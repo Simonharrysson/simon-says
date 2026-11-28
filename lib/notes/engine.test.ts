@@ -512,14 +512,14 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
       expect(p).toContain("never give a task to Claude yourself, and never move a person's task to Claude");
     }
     // The 0065 prompts, re-pinned for source moments (0069, "src").
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("e2f575792b79dd4dd1c6381a3de746ee5800bd262f5918cc4e9336c634929a4a");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("22822f680b2b54227685b56c26e80521b33051c5f604aad297355fe9a7c697e8");
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("fb87adf4768b40f4b4a14fc832a4bfb0b271e0ba0f44047fe2613202612bca8e");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("bbcff9a7abc08e0ce7efde08d0dccd8950bc48dd59fe27116d84af35c4420f93");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
-    expect(sha(SYSTEM_PROMPT)).toBe("77cd0d53057cfd1fec691a08bcbebc3287e66fbf8e69504ef294bf2c332855f0");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("2e514b630b7a7a8c96712ffbf8aad20abb8aa34c362e9ed0e68ac249fc5ca53d");
+    expect(sha(SYSTEM_PROMPT)).toBe("53c6c31d806b3a9b62f6947638f7053ada43ad649593ff1b3da96fd3e9d91194");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("2a07f4dc00e4406a08c4bf103d99020d97d0c0064c7fb0b03dd6e16b51447a56");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -585,7 +585,7 @@ describe("v1 prompt and schema stay byte-identical", () => {
   // agent tasks (0065) are parked, so the default prompt is the one from before 0065; re-pinned
   // for source moments (0069: the "src" field and its paragraph).
   it("SYSTEM_PROMPT and OPS_JSON_SCHEMA hash as pinned", () => {
-    expect(sha(SYSTEM_PROMPT)).toBe("77cd0d53057cfd1fec691a08bcbebc3287e66fbf8e69504ef294bf2c332855f0");
+    expect(sha(SYSTEM_PROMPT)).toBe("53c6c31d806b3a9b62f6947638f7053ada43ad649593ff1b3da96fd3e9d91194");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("25e9bace40b9a668e75bbc579d01aac78252f540c8ce64f3bab384ec6f78aef6");
   });
 
@@ -673,7 +673,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("2e514b630b7a7a8c96712ffbf8aad20abb8aa34c362e9ed0e68ac249fc5ca53d");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("2a07f4dc00e4406a08c4bf103d99020d97d0c0064c7fb0b03dd6e16b51447a56");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 

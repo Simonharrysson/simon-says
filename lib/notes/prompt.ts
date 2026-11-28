@@ -21,7 +21,7 @@ Operations (the only output):
 - {"op":"change","id":"<existing id>","text"?:...,"owner"?:...,"due"?:...,"done_when"?:...,"src"?:[...]}  (only the fields that change; "" clears owner, due or done_when)
 - {"op":"remove","id":"<existing id>"}
 Return {"ops":[]} when nothing needs to change. That is the normal answer for many ticks.
-"src" says where in the meeting a decision or action was said: the times of the 1 to 3 transcript lines where it was decided or taken on, copied exactly from the start of those lines (e.g. ["00:41:52"]). Give it with every "add" of a decision or action, and with a "change" only when the meeting changed the item in a later line (then cite that line). Leave it out for "attendees" and "now", and when you are not sure which line it was.
+"src" says where in the meeting a decision or action was said: the times of the 1 to 3 transcript lines that say it, copied exactly from the start of those lines (e.g. ["00:41:52"]). Give it with every "add" of a decision or action, and with a "change" only when the meeting changed the item in a later line (then cite that line). Leave it out for "attendees" and "now", and when you are not sure which line it was. "src" only records where something was said: it never changes what counts as a decision, a action or anything else.
 
 Rules:
 1. Write in the meeting's main language (the language most of the transcript is in), even if some people speak another language. Keep names, dates and amounts exactly as said.
