@@ -9,7 +9,7 @@ import { expect, expectAccessible, test } from "../fixtures";
 // skips and completes steps, leaves and comes back from "Fortsätt konfigurera (n av 6)", and ends
 // on the company page with the card gone. A förening that says it is "Annat" gets the teamet
 // wording, the tree step and no stadgar step (onboarding.spec.ts: the förening's own walk).
-// Every step is screenshotted in light and dark (`SHOTS_DIR` also writes them to disk) and audited
+// Every step is screenshotted in light and dark (the test's output folder and `SHOTS_DIR` get the files) and audited
 // for double borders.
 
 /** Desktop runs at 1440 px; the phone project is already 390 px. */
@@ -25,9 +25,10 @@ async function shoot(page: Page, info: TestInfo, name: string) {
     const body = await page.screenshot({ fullPage: true, animations: "disabled" });
     const file = `${name}-${scheme}-${width}.png`;
     await info.attach(file, { body, contentType: "image/png" });
-    if (process.env.SHOTS_DIR) {
-      mkdirSync(process.env.SHOTS_DIR, { recursive: true });
-      writeFileSync(join(process.env.SHOTS_DIR, file), body);
+    // Also as plain files: the test's output folder (CI's test-results artifact) and SHOTS_DIR.
+    for (const dir of [info.outputPath("shots"), process.env.SHOTS_DIR].filter((d): d is string => Boolean(d))) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, file), body);
     }
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
@@ -134,10 +135,12 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
 
   // Every step handled: the card is gone, and the progress was saved for this org.
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect
+    .poll(async () => (await db.from("org_onboarding").select("done, skipped, completed_at, preset").eq("org_id", id).single()).data, { timeout: 15_000 })
+    .toMatchObject({ done: ["typ", "personer", "mapp"], skipped: ["namn", "kalender", "ai"], preset: "foretag", completed_at: expect.any(String) });
+  await page.reload();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: /Fortsätt konfigurera/ })).toHaveCount(0);
-  const { data: row } = await db.from("org_onboarding").select("done, skipped, completed_at, preset").eq("org_id", id).single();
-  expect(row).toMatchObject({ done: ["typ", "personer", "mapp"], skipped: ["namn", "kalender", "ai"], preset: "foretag" });
-  expect(row!.completed_at).not.toBeNull();
 });
 
 test("a förening that is 'Annat': teamet wording, the tree step, no stadgar step; Dölj hides the card @phone", async ({ page, seedOrg, db }, info) => {
@@ -175,6 +178,8 @@ test("a förening that is 'Annat': teamet wording, the tree step, no stadgar ste
   await expect(page.getByRole("heading", { name: "Röster (valfritt)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Så brukar ni ha möten" })).toHaveCount(0);
 
+  // Saved behind each step (the guide moves on at once): wait for the last one.
+  await expect.poll(async () => (await db.from("org_onboarding").select("skipped").eq("org_id", org.id).single()).data?.skipped, { timeout: 15_000 }).toContain("mapp");
   const { data: row } = await db.from("org_onboarding").select("preset").eq("org_id", org.id).single();
   expect(row?.preset).toBe("annat");
   const { data: o } = await db.from("orgs").select("kind").eq("id", org.id).single();

@@ -124,11 +124,12 @@ export function Onboarding(p: OnboardingProps) {
   const prevOf = (s: StepId): StepId | null => ids[ids.indexOf(s) - 1] ?? null;
 
   const finish = async (s: StepId, how: "done" | "skipped", within: GuideContext = ctx) => {
-    setBusy(true);
+    // Instant: the next step shows at once and the progress is saved behind it (server actions run
+    // one at a time, in order, so a quick Hoppa över · Hoppa över still saves both).
     setState((cur) => markStep({ ...cur, preset: within.preset ?? cur.preset }, s, how, new Date().toISOString(), within));
-    await stepAction(orgId, s, how).catch(() => null);
     setBusy(false);
     go(nextOf(s, stepIdsFor(within)), "forward", within);
+    await stepAction(orgId, s, how).catch(() => null);
   };
 
   const onGo = (s: StepId) => go(s, step === "klart" || ids.indexOf(s) < ids.indexOf(step) ? "back" : "forward");
