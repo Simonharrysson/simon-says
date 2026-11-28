@@ -98,6 +98,8 @@ export interface OrgDetailViewProps {
   groupSettings?: ReactNode;
   /** Admins: "Vad Claude ska veta" (`OrgMemory`, 0065), Inställningar → its own section. */
   memorySettings?: ReactNode;
+  /** Members may edit the people list (false for a Företag, 0050: admins only). Default true. */
+  membersEditPeople?: boolean;
   /** An org with the tree (0050, 0072): who the viewer's meetings are, above Möten. */
   visibilityNote?: string;
   /** Admins: Funktioner (`OrgModules`, 0072), Inställningar → its own section. */
@@ -485,7 +487,8 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
           {/* Members: who is in the förening and the invite link; admins have all of it under Inställningar. */}
           {!isAdmin && (
             <div className="flex flex-col gap-6">
-              <PeoplePanel orgId={org.id} people={people} members={members} isAdmin={false} actions={actions} />
+              {/* A company's people list is the admins' (0050 RLS): members read it under Personer. */}
+              {props.membersEditPeople !== false && <PeoplePanel orgId={org.id} people={people} members={members} isAdmin={false} actions={actions} />}
               {invitePanel}
               {actions.leaveOrg && (
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1">

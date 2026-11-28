@@ -97,9 +97,10 @@ export async function queueMeetingInvites(input: QueueInput): Promise<void> {
       ...guests.map((g) => g.email),
     ];
     const accounts = await accountEmails(db, candidateEmails);
-    // A förening with groups: only people who will see this meeting once linked (the tree rule).
+    // Only people who will see this meeting once linked (the tree rule; also a group's meeting
+    // after the tree was turned off, 0072: person_may_see_meeting answers yes for the rest).
     let allowed: Set<string> | null = null;
-    if (input.org.groups_enabled) {
+    {
       allowed = new Set();
       for (const p of input.people) {
         if (!candidates.has(p.id) || p.member_user_id || !p.email) continue;

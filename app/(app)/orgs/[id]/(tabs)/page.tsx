@@ -371,6 +371,7 @@ export default async function OrgPage({
       notice={notice}
       wording={wording}
       visibilityNote={visibilityNote}
+      membersEditPeople={!company}
       statusFlag={org.kind === "forening"}
       inviteFlag={org.kind === "forening"}
       modulesSettings={settings ? <OrgModules org={org} modules={modules} placed={placed} setTree={setGroupsAction} /> : undefined}

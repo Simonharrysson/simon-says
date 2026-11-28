@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
 import { createOrg } from "@/lib/db/orgs";
+import { previousMeeting } from "@/lib/agenda/followup";
 
 // 0072 (Organisationer): one concept, kind = wording + default modules. Against the real schema:
 // the defaults keep today's behaviour, guests stay impossible in a Företag whatever its switch says
@@ -168,6 +169,14 @@ describe.skipIf(!hasLocalSupabase)("organisationer: modules (0072)", () => {
       expect(await canSee("anna", m.priv)).toBe(true);
       // The rows under a meeting follow the meeting.
       expect((await u.maja.db.from("note_items").select("meeting_id").eq("meeting_id", m.dev)).data).toEqual([]);
+    });
+
+    it("after: the follow-up (service role, no scope) never draws from a group's or a Privat möte", async () => {
+      // A group's meeting and a Privat möte newer than the whole-company one: neither is a source.
+      await meeting(orgId, u.jonas, g.dev);
+      await meeting(orgId, u.jonas, null, { private: true });
+      const latest = await previousMeeting(orgId, false, new Date(Date.now() + 60_000), db(), undefined, null);
+      expect(latest?.id).toBe(m.whole);
     });
 
     it("after: a meeting for the whole company opens to every member, an unplaced one too (stated)", async () => {
