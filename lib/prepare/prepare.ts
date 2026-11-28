@@ -141,7 +141,9 @@ async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType,
   const scope = hasTree(org) ? { groupId: null } : null;
   const [prev, protocol, ppl] = await Promise.all([
     hasFollowup ? previousMeetingOfKinds(orgId, now, kindsOfType(type), db, scope) : Promise.resolve(null),
-    hasFollowup ? latestProtocol(orgId, date) : Promise.resolve(null),
+    // Imported old minutes (0032) are the admins' only when the tree is on (0074): the agenda Doc
+    // goes to every member, so such an org carries from its own meetings only.
+    hasFollowup && !scope ? latestProtocol(orgId, date) : Promise.resolve(null),
     db.from("people").select("id, name, role").eq("org_id", orgId),
   ]);
   if (ppl.error) throw new Error(`prepare: people: ${ppl.error.message}`);

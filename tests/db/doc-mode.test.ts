@@ -108,6 +108,33 @@ describe.skipIf(!hasLocalSupabase)("doc mode and protocol uploads (0074)", () =>
     expect(rows ?? []).toHaveLength(0);
   });
 
+  it("imported old minutes: every member reads them while the tree is off; with it on, admins only", async () => {
+    const { data: protocolId, error } = await admin.db.rpc("save_history_protocol", {
+      p_org_id: orgId,
+      p_drive_file_id: `upload_${"a".repeat(40)}`,
+      p_section: 0,
+      p_sections: 1,
+      p_meeting_date: "2025-09-02",
+      p_date_from: "doc",
+      p_items: [{ kind: "decision", text: "Hackathonet planeras till februari" }],
+    });
+    expect(error).toBeNull();
+    const read = async (u: TestUser) => ({
+      protocols: ((await u.db.from("history_protocols").select("id").eq("id", protocolId as string)).data ?? []).length,
+      items: ((await u.db.from("history_items").select("text").eq("protocol_id", protocolId as string)).data ?? []).length,
+    });
+    // Tree off (the default): members and admins read; outsiders never.
+    expect(await read(member)).toEqual({ protocols: 1, items: 1 });
+    expect(await read(admin)).toEqual({ protocols: 1, items: 1 });
+    expect(await read(outsider)).toEqual({ protocols: 0, items: 0 });
+    // Tree on: admins only.
+    await adminClient().from("orgs").update({ groups_enabled: true }).eq("id", orgId);
+    expect(await read(member)).toEqual({ protocols: 0, items: 0 });
+    expect(await read(admin)).toEqual({ protocols: 1, items: 1 });
+    await adminClient().from("orgs").update({ groups_enabled: false }).eq("id", orgId);
+    expect(await read(member)).toEqual({ protocols: 1, items: 1 });
+  });
+
   it("the stale-upload sweep is the service role's only", async () => {
     const { error } = await admin.db.rpc("stale_protocol_uploads");
     expect(error).not.toBeNull();

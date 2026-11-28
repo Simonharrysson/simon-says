@@ -100,3 +100,14 @@ end;
 $$;
 revoke all on function public.claim_protocol_upload(uuid, text) from public, anon;
 grant execute on function public.claim_protocol_upload(uuid, text) to authenticated;
+
+-- Imported old minutes (0032), uploaded or from Drive, are org-wide text: with the tree on (a
+-- Företag, or a förening with groups, 0054) they would step around who may see which meeting.
+-- One rule: every member reads them while the tree is off; with it on, admins only. The same for
+-- the protocols (their dates) and the items (their lines); writes stay admins-only (0032).
+drop policy history_protocols_select on public.history_protocols;
+drop policy history_items_select on public.history_items;
+create policy history_protocols_select on public.history_protocols for select to authenticated
+  using (public.is_org_admin(org_id) or (public.is_org_member(org_id) and not public.org_has_tree(org_id)));
+create policy history_items_select on public.history_items for select to authenticated
+  using (public.is_org_admin(org_id) or (public.is_org_member(org_id) and not public.org_has_tree(org_id)));
