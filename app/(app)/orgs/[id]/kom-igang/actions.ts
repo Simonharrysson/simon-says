@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
-import { deletePerson, listPeople, myRole, renamePerson, setPersonRole, updateOrgSettings } from "@/lib/db/orgs";
+import { deletePerson, getOrg, listPeople, myRole, renamePerson, setPersonRole, updateOrgSettings } from "@/lib/db/orgs";
 import { validName } from "@/lib/names/validate";
 import { recordStep, setDismissed } from "@/lib/onboarding/store";
-import { isStepId } from "@/lib/onboarding/steps";
+import { isStepFor, onboardingKind } from "@/lib/onboarding/steps";
 import { parseProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
 import { cleanEmail } from "@/lib/people/board";
 import { validRole } from "@/lib/people/roles";
@@ -37,9 +37,11 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
   const t = await copy();
   const db = await adminDb(orgId);
   if (!db) return fail(t("adminOnly"));
-  if (!isStepId(step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
+  // The org's own step list (a Företag's since 0071): a förening step is refused for a company and back.
+  const kind = onboardingKind((await getOrg(db, orgId))?.kind);
+  if (!isStepFor(kind, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
   // A missing row (förening from before onboarding, opened from Inställningar) is fine: nothing to save.
-  await recordStep(db, orgId, step, how);
+  await recordStep(db, orgId, step, how, kind);
   refresh(orgId);
   return OK;
 }

@@ -12,7 +12,7 @@ import { Check, Field, hintClass } from "@/components/ui/Field";
 import { IconCheck, IconChevronDown, IconFolder, IconLink, IconPencil, IconPlus, IconTrash, IconUser, IconX } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { STEPS, type StepId } from "@/lib/onboarding/steps";
+import { stepCopyKey, stepIdsFor, type OnboardingKind, type StepId } from "@/lib/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
 import { LOGO_TYPES } from "@/lib/orgs/logo";
 import { formatDateTime } from "@/lib/format";
@@ -885,6 +885,8 @@ export function DoneStep({
   orgHref,
   onGo,
   editHref,
+  kind = "forening",
+  actions,
 }: {
   done: StepId[];
   skipped: StepId[];
@@ -893,12 +895,17 @@ export function DoneStep({
   onGo?: (s: StepId) => void;
   /** Where a done step's setting lives now (Inställningar's section): "Ändra" links there. */
   editHref?: (s: StepId) => string;
+  /** Which step list the summary shows (a Företag's since 0071). */
+  kind?: OnboardingKind;
+  /** The buttons under the summary, in place of Förbered första mötet · Till föreningen. */
+  actions?: ReactNode;
 }) {
   const t = useTranslations("onboarding");
   return (
     <div className="flex flex-col gap-8">
       <ul className="flex flex-col rounded-lg bg-surface shadow-panel">
-        {STEPS.map((s) => {
+        {stepIdsFor(kind).map((id) => {
+          const s = { id, copy: stepCopyKey(id, kind) };
           const isDone = done.includes(s.id);
           return (
             <li key={s.id} className="flex min-h-12 items-center gap-3 border-t border-line px-4 py-2 first:border-t-0">
@@ -906,7 +913,7 @@ export function DoneStep({
                 {isDone ? <IconCheck size={18} /> : "–"}
               </span>
               <span className="flex-1">
-                {t(`steps.${s.id}.title`)}
+                {t(`${s.copy}.title`)}
                 <span className="sr-only">{isDone ? t("done.isDone") : t("done.isSkipped")}</span>
               </span>
               {!isDone && onGo && (
@@ -917,7 +924,7 @@ export function DoneStep({
               {isDone && editHref && (
                 <ButtonLink href={editHref(s.id)} variant="ghost" size="sm">
                   {t("done.change")}
-                  <span className="sr-only">: {t(`steps.${s.id}.title`)}</span>
+                  <span className="sr-only">: {t(`${s.copy}.title`)}</span>
                 </ButtonLink>
               )}
             </li>
@@ -925,12 +932,16 @@ export function DoneStep({
         })}
       </ul>
       <div className="flex flex-wrap items-center gap-3 max-[30rem]:flex-col max-[30rem]:items-stretch">
-        <ButtonLink href={prepareHref} variant="primary" size="lg">
-          {t("done.prepare")}
-        </ButtonLink>
-        <ButtonLink href={orgHref} variant="ghost" size="lg">
-          {t("done.toOrg")}
-        </ButtonLink>
+        {actions ?? (
+          <>
+            <ButtonLink href={prepareHref} variant="primary" size="lg">
+              {t("done.prepare")}
+            </ButtonLink>
+            <ButtonLink href={orgHref} variant="ghost" size="lg">
+              {t("done.toOrg")}
+            </ButtonLink>
+          </>
+        )}
       </div>
     </div>
   );

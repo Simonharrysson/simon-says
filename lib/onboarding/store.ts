@@ -1,9 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isStepId, markStep, type OnboardingState, type StepId } from "./steps";
+import { isStepId, markStep, type OnboardingKind, type OnboardingState, type StepId } from "./steps";
 
-// The förening's onboarding row (0035), read and written as the signed-in user: members read,
-// admins write (RLS). No row (a förening from before onboarding) → null: no card.
+// The org's onboarding row (0035; a Företag's steps since 0071), read and written as the signed-in
+// user: members read, admins write (RLS). No row (a förening from before onboarding) → null: no card.
 
 export async function loadOnboarding(db: SupabaseClient, orgId: string): Promise<OnboardingState | null> {
   const { data, error } = await db
@@ -36,10 +36,10 @@ async function save(db: SupabaseClient, orgId: string, s: OnboardingState): Prom
 }
 
 /** Marks a step done or skipped (admins). Null when there is no row or the user may not. */
-export async function recordStep(db: SupabaseClient, orgId: string, step: StepId, how: "done" | "skipped"): Promise<OnboardingState | null> {
+export async function recordStep(db: SupabaseClient, orgId: string, step: StepId, how: "done" | "skipped", kind: OnboardingKind = "forening"): Promise<OnboardingState | null> {
   const current = await loadOnboarding(db, orgId);
   if (!current) return null;
-  const next = markStep(current, step, how, new Date().toISOString());
+  const next = markStep(current, step, how, new Date().toISOString(), kind);
   return (await save(db, orgId, next)) ? next : null;
 }
 

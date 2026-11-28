@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handled, markStep, resumeStep, showCard, stepFromNumber, stepNumber, STEP_IDS, type OnboardingState } from "./steps";
+import { FORETAG_STEP_IDS, handled, isStepFor, isStepId, markStep, onboardingKind, resumeStep, showCard, stepFromNumber, stepIdsFor, stepNumber, STEP_IDS, type OnboardingState } from "./steps";
 
 const fresh: OnboardingState = { done: [], skipped: [], completedAt: null, dismissedAt: null };
 const NOW = "2026-11-26T12:00:00Z";
@@ -40,5 +40,37 @@ describe("onboarding steps", () => {
     expect(stepFromNumber("6")).toBe("roster");
     expect(stepFromNumber("0")).toBeNull();
     expect(stepFromNumber("x")).toBeNull();
+  });
+
+  it("has its own step list per kind; the förening's is unchanged", () => {
+    expect(stepIdsFor()).toEqual(["namn", "styrelsen", "mapp", "format", "protokoll", "roster"]);
+    expect(stepIdsFor("forening")).toBe(STEP_IDS);
+    expect(stepIdsFor("foretag")).toEqual(["namn", "personer", "kalender", "mapp", "ai"]);
+    // No förening-only step (board, stadgar/format, old minutes, voices) for a company.
+    for (const id of ["styrelsen", "format", "protokoll", "roster"]) expect(isStepFor("foretag", id)).toBe(false);
+    for (const id of ["personer", "kalender", "ai"]) expect(isStepFor("forening", id)).toBe(false);
+    expect(isStepId("kalender")).toBe(true);
+    expect(isStepId("okand")).toBe(false);
+    expect(onboardingKind("foretag")).toBe("foretag");
+    expect(onboardingKind("forening")).toBe("forening");
+    expect(onboardingKind(undefined)).toBe("forening");
+  });
+
+  it("a company resumes, numbers and completes on its own list", () => {
+    expect(resumeStep(fresh, "foretag")).toBe("namn");
+    expect(resumeStep({ done: ["namn"], skipped: ["personer"] }, "foretag")).toBe("kalender");
+    expect(stepNumber("kalender", "foretag")).toBe(3);
+    expect(stepNumber("mapp", "foretag")).toBe(4);
+    expect(stepFromNumber("5", "foretag")).toBe("ai");
+    expect(stepFromNumber("6", "foretag")).toBeNull();
+    let s = fresh;
+    for (const id of FORETAG_STEP_IDS) {
+      expect(s.completedAt).toBeNull();
+      s = markStep(s, id, id === "ai" ? "skipped" : "done", NOW, "foretag");
+    }
+    expect(s).toMatchObject({ done: ["namn", "personer", "kalender", "mapp"], skipped: ["ai"], completedAt: NOW });
+    expect(handled(s, "foretag")).toHaveLength(5);
+    // The förening list would still have steps to go: progress is counted per kind.
+    expect(resumeStep(s, "forening")).toBe("styrelsen");
   });
 });
