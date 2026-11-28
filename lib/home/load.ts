@@ -82,6 +82,9 @@ export async function loadHome(db: SupabaseClient, userId: string): Promise<Home
       tree: hasTree(o),
     }))
     .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, "sv") : KIND_ORDER[a.kind] - KIND_ORDER[b.kind]));
+  // "Vem av dessa är du?" (0051) is a förening's only; "annat" (0072) lists as a förening here but
+  // its admins place people, like a company.
+  const claimable = new Set(((orgs ?? []) as { id: string; kind: string }[]).filter((o) => (o.kind ?? "forening") === "forening").map((o) => o.id));
   // Föreningar and Företag share the note-row path (RLS narrows a Företag to what the user may see).
   const foreningIds = spaces.filter((s) => s.kind === "forening" || s.kind === "foretag").map((s) => s.id);
   // Handoffs (0050, 0054): a Företag, a förening with groups, or one that had them (its Privat
@@ -195,7 +198,7 @@ export async function loadHome(db: SupabaseClient, userId: string): Promise<Home
 
   const brandNew = foreningIds.length === 0 && privatMeetings.length === 0 && privatTasks.length === 0;
   const unlinked = spaces
-    .filter((s) => s.kind === "forening" && !people.some((p) => p.org_id === s.id && p.member_user_id === userId))
+    .filter((s) => claimable.has(s.id) && !people.some((p) => p.org_id === s.id && p.member_user_id === userId))
     .map((s) => ({ id: s.id, name: s.name }));
   const docs: Record<string, string> = {};
   for (const m of foreningMeetings) if (m.doc_id) docs[m.id] = docUrl(m.doc_id);

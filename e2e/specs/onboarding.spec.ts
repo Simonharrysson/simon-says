@@ -12,8 +12,8 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await page.goto("/");
   await page.getByRole("button", { name: "Kom igång gratis" }).first().click();
   await expect(page).toHaveURL(/\/orgs$/);
-  await expect(page.getByRole("heading", { name: "Föreningar" })).toBeVisible();
-  await expect(page.getByText("Du är inte med i någon förening än")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Organisationer" })).toBeVisible();
+  await expect(page.getByText("Du är inte med i någon organisation än")).toBeVisible();
   await expectAccessible(page);
 
   await page.getByLabel("Namn").fill(orgName);

@@ -9,8 +9,8 @@ import { StartAction } from "./StartAction";
 /** The landing's sections, in page order: the header links and the sheet menu use the same list. */
 export const LANDING_NAV = [
   { href: "#funktioner", key: "features" },
-  { href: "#foretag", key: "foretag" },
-  { href: "#foreningar", key: "foreningar" },
+  // Organisationer (0072): one link to the use cases (Företag, then Föreningar, both kept as sections).
+  { href: "#foretag", key: "organisationer" },
   { href: "#pris", key: "pricing" },
   { href: "#faq", key: "faq" },
 ] as const;

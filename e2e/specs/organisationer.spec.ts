@@ -1,0 +1,129 @@
+import type { Page } from "@playwright/test";
+import { ensureUser, expect, expectAccessible, test } from "../fixtures";
+
+// Organisationer (0072): Föreningar and Företag are one concept. The top rail is Hem · Privat ·
+// Organisationer · Konto; /orgs lists every org with a small type label; /foretag redirects there
+// (301); Inställningar › Funktioner switches the modules, and the tabs follow (Kunder). Fictional data.
+
+const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+  return r.data;
+};
+
+/** A full-page screenshot in the report (checked by eye at desktop and 390 px). */
+async function snap(page: Page, name: string) {
+  await test.info().attach(name, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+}
+
+test("the rail says Organisationer, one list holds both kinds, /foretag redirects @phone", async ({ db, signedIn, newEmail, seedOrg }) => {
+  const email = newEmail("orgs");
+  const userId = await ensureUser(db, email);
+  const forening = await seedOrg({ admin: email, name: `Exempelföreningen ${Date.now().toString(36)}` });
+  const company = `Exempelbolaget ${Date.now().toString(36)} AB`;
+  must("company", await db.rpc("create_foretag", { p_user: userId, p_name: company, p_root_name: "Ledning", p_person_name: "Vera Dahl" }));
+  const { page } = await signedIn(email, "/hem");
+
+  const rail = page.getByRole("navigation", { name: "Huvudmeny" });
+  await expect(rail.getByRole("link")).toHaveText(["Hem", "Privat", "Organisationer", "Konto"]);
+  await expect(rail.getByRole("link", { name: "Företag", exact: true })).toHaveCount(0);
+  await rail.getByRole("link", { name: "Organisationer", exact: true }).click();
+  await expect(page).toHaveURL(/\/orgs$/);
+  await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
+
+  const list = page.getByRole("region", { name: "Dina organisationer" });
+  await expect(list.getByRole("link", { name: forening.name })).toContainText("Förening");
+  await expect(list.getByRole("link", { name: company })).toContainText("Företag");
+  await expectAccessible(page);
+  await snap(page, "organisationer-lista");
+
+  // An old /foretag link: a permanent redirect to the one list.
+  const res = await page.request.get("/foretag", { maxRedirects: 0 });
+  expect(res.status()).toBe(301);
+  expect(res.headers()["location"]).toMatch(/\/orgs$/);
+  await page.goto("/foretag");
+  await expect(page).toHaveURL(/\/orgs$/);
+  // A company's page sits under Organisationer too.
+  await list.getByRole("link", { name: company }).click();
+  await expect(page.getByRole("heading", { name: company, level: 1 })).toBeVisible();
+  await expect(rail.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
+});
+
+test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
+  const email = newEmail("funktioner");
+  const userId = await ensureUser(db, email);
+  const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
+  const id = must("company", await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Vera Dahl" })) as string;
+  const { page } = await signedIn(email, `/orgs/${id}?flik=installningar&del=funktioner`);
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
+
+  // A company's words: Teamet och medlemmar, not Styrelsen.
+  const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
+  await expect(sections.getByRole("link", { name: "Teamet och medlemmar" })).toBeVisible();
+  await expect(sections.getByRole("link", { name: "Styrelsen och medlemmar" })).toHaveCount(0);
+
+  const panel = page.getByRole("region", { name: "Funktioner" });
+  await expect(panel.getByRole("switch", { name: "Kunder" })).not.toBeChecked();
+  // Stadgar is a förening's: no switch here.
+  await expect(panel.getByText("Stadgar och ert anteckningsformat")).toHaveCount(0);
+  await expect(panel.getByText("Förinställt för företag: av")).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await expectAccessible(page);
+  await snap(page, "funktioner-foretag");
+
+  await panel.getByRole("switch", { name: "Kunder" }).click();
+  await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(true);
+  await page.reload();
+  await expect(tabs.getByRole("link", { name: "Kunder" })).toBeVisible();
+  await tabs.getByRole("link", { name: "Kunder" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}\\?flik=kunder$`));
+  await expect(page.getByText("Inga kunder än")).toBeVisible();
+
+  await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
+  await panel.getByRole("switch", { name: "Kunder" }).click();
+  await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(false);
+  await page.reload();
+  await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  // Its pages are gone with it.
+  await page.goto(`/orgs/${id}?flik=kunder`);
+  await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
+
+  // The tree (on for a company): the same switch; turning it off asks first and says what opens.
+  await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
+  const tree = panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" });
+  await expect(tree).toBeChecked();
+  await tree.click();
+  const dialog = page.getByRole("dialog", { name: "Stänga av organisationsträdet?" });
+  await expect(dialog.getByText("Alla i organisationen kommer att se alla möten som inte är privata.")).toBeVisible();
+  await snap(page, "funktioner-trad-av");
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tree).toBeChecked();
+  expect((must("org", await db.from("orgs").select("groups_enabled").eq("id", id).single()) as { groups_enabled: boolean }).groups_enabled).toBe(true);
+  await tree.click();
+  await dialog.getByRole("button", { name: "Stäng av" }).click();
+  await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(false);
+  await expect(tree).not.toBeChecked();
+  // On again straight away (no question: nobody sees more).
+  await tree.click();
+  await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(true);
+});
+
+test("a förening: Funktioner offers stadgar, and the tree from the same switch @phone", async ({ page, seedOrg }) => {
+  const org = await seedOrg({ people: ["Erik Lund"] });
+  await page.goto(`${org.url}?flik=installningar&del=funktioner`);
+  const panel = page.getByRole("region", { name: "Funktioner" });
+  await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).toBeChecked();
+  await expect(panel.getByRole("switch", { name: "Kunder" })).not.toBeChecked();
+  await expect(panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).not.toBeChecked();
+  await expect(panel.getByText("Förinställt för förening: på")).toBeVisible();
+  // Stadgar off: the format card leaves Möten.
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
+  await page.goto(`${org.url}?flik=installningar&del=funktioner`);
+  await panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" }).click();
+  await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).not.toBeChecked();
+  await expect(panel.getByText("Sparat")).toBeVisible({ timeout: 15_000 });
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
+  await expectAccessible(page);
+});

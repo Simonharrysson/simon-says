@@ -197,8 +197,8 @@ export const onboardingRender: Record<string, () => ReactNode> = {
   "orgs-logos": () => (
     <OrgsView
       orgs={[
-        { id: ORG_ID, name: ORG, role: "admin", logoUrl: DEMO_LOGO },
-        { id: "00000000-0000-4000-8000-000000000002", name: "Golfklubben Tia", role: "member" },
+        { id: ORG_ID, name: ORG, role: "admin", kind: "forening", logoUrl: DEMO_LOGO },
+        { id: "00000000-0000-4000-8000-000000000002", name: "Golfklubben Tia", role: "member", kind: "forening" },
       ]}
       notice={null}
       createOrg={async () => {}}

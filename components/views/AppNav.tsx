@@ -11,16 +11,14 @@ import { IconUser } from "@/components/ui/icons";
 import { navLinkClass as baseLinkClass } from "@/components/ui/SiteHeader";
 import { navSection, type NavSection } from "@/lib/nav/section";
 
-// Four links fit a 390px phone next to the wordmark only with less padding. With Företag (five)
-// the rail takes its own row on a phone (SiteHeader `wideNav`) and Konto shrinks to an icon.
-const navLinkClass = `${baseLinkClass} relative max-[30rem]:px-2`;
-const wideLinkClass = `${baseLinkClass} relative max-[30rem]:px-1.5`;
+// Four links (Hem · Privat · Organisationer · Konto) take their own row on a phone (SiteHeader
+// `wideNav`): "Organisationer" is long, so Konto shrinks to an icon there.
+const linkClass = `${baseLinkClass} relative max-[30rem]:px-1.5`;
 
-const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "foretag" | "account" }[] = [
+const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" }[] = [
   { href: "/hem", key: "home" },
   { href: "/privat", key: "privat" },
   { href: "/orgs", key: "orgs" },
-  { href: "/foretag", key: "foretag" },
   { href: "/installningar", key: "account" },
 ];
 
@@ -29,27 +27,25 @@ const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "foretag" 
  * the email and Logga ut drop out (Logga ut is also on the Konto page), so the rail never scrolls
  * sideways. The current section's pill slides to a clicked link at once (optimistic, like the
  * förening tabs), and a hover pill follows the mouse (components/motion/Slider.tsx).
- * Företag shows only to members of a company or those who may create one (`companyIds`,
- * `showForetag` from the layout); a company's /orgs/<id> pages mark Företag, not Föreningar.
+ * Organisationer (0072) holds every org, föreningar and företag alike.
  */
-export function AppNav({ email, signOut, showForetag = false, companyIds = [] }: { email: string; signOut: FormAction; showForetag?: boolean; companyIds?: string[] }) {
+export function AppNav({ email, signOut }: { email: string; signOut: FormAction }) {
   const t = useTranslations("common");
   const path = usePathname() ?? "";
   const [shownPath, setShownPath] = useOptimistic(path);
-  const current = navSection(shownPath, companyIds);
+  const current = navSection(shownPath);
   const slider = useSlider<HTMLSpanElement>(current);
-  const linkClass = showForetag ? wideLinkClass : navLinkClass;
   return (
     <>
       <span
         ref={slider.ref}
-        className={`relative flex items-center gap-1 ${showForetag ? "max-[30rem]:flex-1 max-[30rem]:justify-between max-[30rem]:gap-0" : ""}`}
+        className="relative flex items-center gap-1 max-[30rem]:flex-1 max-[30rem]:justify-between max-[30rem]:gap-0"
         data-slider={slider.ready || undefined}
         {...slider.hoverProps}
       >
         <span aria-hidden="true" data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.activeStyle} />
-        {SECTIONS.filter((s) => showForetag || s.href !== "/foretag").map((s) => (
+        {SECTIONS.map((s) => (
           <AppLink
             key={s.href}
             className={linkClass}
@@ -59,7 +55,7 @@ export function AppNav({ email, signOut, showForetag = false, companyIds = [] }:
             // Urgent, so it lands with the click; the navigation's own transition settles it.
             onNavigate={() => startTransition(() => setShownPath(s.href))}
           >
-            {showForetag && s.key === "account" ? (
+            {s.key === "account" ? (
               <>
                 <IconUser className="hidden max-[30rem]:block" />
                 <span className="max-[30rem]:sr-only">{t(s.key)}</span>

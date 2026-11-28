@@ -32,10 +32,10 @@ export async function reconcileForetag(orgId: string): Promise<ReconcileResult> 
   const { data: org, error: oe } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
   if (oe) throw new Error(`reconcile: org: ${oe.message}`);
   if (!hasTree(org as { kind?: string; groups_enabled?: boolean } | null)) {
-    // A förening that turned its groups off (0054): a group's meetings are everyone's again, so a
+    // An org with the tree off (0054; any kind, 0072): every non-private meeting is everyone's, so a
     // task waiting for approval there is withdrawn (create_task_handoffs withdraws exactly those whose
     // owner can see the meeting now); one from a Privat möte keeps waiting. Approved ones stay.
-    if ((org as { kind?: string } | null)?.kind === "forening") {
+    if ((org as { kind?: string } | null)?.kind !== "privat") {
       const { data: held, error } = await db.from("task_handoffs").select("meeting_id").eq("org_id", orgId).eq("status", "pending");
       if (error) console.error(`reconcile ${orgId}: pending handoffs: ${error.message}`);
       for (const id of new Set(((held ?? []) as { meeting_id: string }[]).map((h) => h.meeting_id))) {
@@ -43,7 +43,7 @@ export async function reconcileForetag(orgId: string): Promise<ReconcileResult> 
         if (e2) console.error(`reconcile ${orgId}: withdraw handoffs: ${e2.message}`);
       }
     }
-    return result;
+    // A Privat möte still narrows who sees it (0072): its Doc shares are checked below like any.
   }
 
   // `*`: drive_account_sub (0070) when the database has it.

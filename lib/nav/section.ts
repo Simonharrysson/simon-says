@@ -1,17 +1,15 @@
 // Which top-rail section a path belongs to (components/views/AppNav.tsx). Pure, for tests.
+//
+// Organisationer (0072): Hem · Privat · Organisationer · Konto. Every org, förening or företag,
+// lives under /orgs; an old /foretag link redirects there (next.config.ts) and still marks it.
 
-export type NavSection = "/hem" | "/privat" | "/orgs" | "/foretag" | "/installningar";
+export type NavSection = "/hem" | "/privat" | "/orgs" | "/installningar";
 
-const PREFIXES: NavSection[] = ["/hem", "/privat", "/foretag", "/orgs", "/installningar"];
+const PREFIXES: NavSection[] = ["/hem", "/privat", "/orgs", "/installningar"];
 
 const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 
-/**
- * A company keeps its /orgs/<id> URLs but belongs to Företag, so a page under one of the user's
- * companies (`companyIds`) is Företag; every other /orgs page is Föreningar.
- */
-export function navSection(path: string, companyIds: readonly string[]): NavSection | undefined {
-  const org = /^\/orgs\/([^/?#]+)/.exec(path)?.[1];
-  if (org && companyIds.includes(org)) return "/foretag";
+export function navSection(path: string): NavSection | undefined {
+  if (under(path, "/foretag")) return "/orgs";
   return PREFIXES.find((prefix) => under(path, prefix));
 }

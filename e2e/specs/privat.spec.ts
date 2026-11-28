@@ -131,9 +131,9 @@ test("Privat: record without a Doc → summary e-mail → the context keeps the 
   }).toPass({ timeout: 30_000 });
   await expect.poll(async () => (await db.from("context_tasks").select("done").eq("meeting_id", second).single()).data?.done).toBe(true);
 
-  // Privat is not a förening.
+  // Privat is not an organisation (0072: the list holds every other kind).
   await page.goto("/orgs");
-  await expect(page.getByText("Du är inte med i någon förening än")).toBeVisible();
+  await expect(page.getByText("Du är inte med i någon organisation än")).toBeVisible();
 });
 
 test("Privat: deleting a recording removes its notes and summary", async ({ signedIn, newEmail, db }) => {

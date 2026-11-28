@@ -11,7 +11,10 @@
   "visibility": {
     "admin": "Du är admin och ser alla möten i företaget.",
     "placed": "Du ser möten för {group}, alla team under det och hela företaget.",
-    "unplaced": "Du har ingen plats i företaget än. Du ser bara möten du själv startar eller är med på. En admin placerar dig under Personer."
+    "unplaced": "Du har ingen plats i företaget än. Du ser bara möten du själv startar eller är med på. En admin placerar dig under Personer.",
+    "adminForening": "Du är admin och ser alla möten i föreningen.",
+    "placedForening": "Du ser möten för {group}, alla grupper under den och hela föreningen.",
+    "unplacedForening": "Du har ingen plats i föreningen än. Du ser bara möten du själv startar eller är med på. En admin placerar dig under Inställningar."
   },
   "start": {
     "title": "Starta ett möte",
@@ -140,7 +143,7 @@
     "onNow": "På: var och en ser sitt teams möten och alla möten i team under sin nivå. Vid Starta väljer man vilket team mötet är för.",
     "turnOff": "Sluta använda trädet",
     "turnOffTitle": "Sluta använda trädet?",
-    "turnOffText": "Alla medlemmar ser då alla gruppers möten igen. Privata möten förblir privata: bara den som startade och admins ser dem. Grupperna och placeringarna sparas om ni slår på det igen.",
+    "turnOffText": "Alla i föreningen kommer att se alla möten som inte är privata. Privata möten förblir privata: bara de som var med och admins ser dem. Grupperna och placeringarna sparas om ni slår på det igen.",
     "turningOff": "Stänger av…"
   },
   "tree": {

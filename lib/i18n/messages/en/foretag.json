@@ -11,7 +11,10 @@
   "visibility": {
     "admin": "You're an admin and see every meeting in the company.",
     "placed": "You see the meetings of {group}, every team below it and the whole company.",
-    "unplaced": "You don't have a place in the company yet. You only see meetings you start or attend. An admin places you under People."
+    "unplaced": "You don't have a place in the company yet. You only see meetings you start or attend. An admin places you under People.",
+    "adminForening": "You're an admin and see every meeting of the association.",
+    "placedForening": "You see meetings for {group}, every group below it and the whole association.",
+    "unplacedForening": "You don't have a place in the association yet. You only see meetings you start or attend. An admin places you under Settings."
   },
   "start": {
     "title": "Start a meeting",
@@ -140,7 +143,7 @@
     "onNow": "On: everyone sees their own team's meetings and every meeting of the teams below their level. At Start you choose which team the meeting is for.",
     "turnOff": "Stop using the tree",
     "turnOffTitle": "Stop using the tree?",
-    "turnOffText": "Every member then sees every group's meetings again. Private meetings stay private: only whoever started them and admins see them. The groups and places are kept if you turn it on again.",
+    "turnOffText": "Everyone in the association will see every meeting that isn't private. Private meetings stay private: only those who attended and admins see them. The groups and places are kept if you turn it on again.",
     "turningOff": "Turning off…"
   },
   "tree": {
