@@ -30,6 +30,8 @@ async function openAllAccountSections(page: Page) {
 }
 
 test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's page, every settings section, Konto, the start screen @phone", async ({ page, seedOrg, db }, info) => {
+  // Seven settings sections now (Funktioner, 0072): more pages than the default 90 s covers on a phone.
+  test.setTimeout(150_000);
   await sizeFor(page, info);
   const org = await seedOrg({ people: [{ name: "Emma Bertmar", email: "emma.bertmar@e2e.test" }, "Erik Lund"] });
   const meeting = await seedMeeting(db, org, { items: [{ section: "action", text: "Boka lokal till årsmötet", owner: "Erik Lund" }, { section: "decision", text: "Årsmötet hålls i mars" }] });
