@@ -138,5 +138,14 @@
     "robots": "Webbplatsen ber automatiska läsare att inte hämta sidorna, så vi lät bli."
   },
   "driveAccountLost": "Drive-kopplingen behöver förnyas. Välj ”Förnya” vid mötesmappen.",
-  "driveAccountLostStart": "Föreningens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten."
+  "driveAccountLostStart": "Föreningens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten.",
+  "needsDrive": "Förbered möte och dagordningar kräver Google Drive just nu. Föreningens dokument ligger i Simon Says (Inställningar › Möten).",
+  "uploadAdminsOnly": "Bara föreningens administratörer kan läsa in gamla protokoll.",
+  "uploadBadType": "Filen är inte en PDF, ett Word-dokument (.docx) eller en textfil.",
+  "uploadTooLarge": "Filen är större än 10 MB.",
+  "uploadEmpty": "Vi hittade ingen text i filen. Är det en inskannad bild? Spara den som text eller Word och försök igen.",
+  "uploadUnreadable": "Vi kunde inte läsa filen. Spara den på nytt (som PDF, Word eller text) och försök igen.",
+  "uploadGone": "Filen finns inte längre. Ladda upp den igen.",
+  "uploadChanged": "Filen har ändrats sedan den lästes. Ladda upp den igen.",
+  "exportFailed": "Vi kunde inte skapa filen. Försök igen om en liten stund."
 }

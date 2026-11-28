@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/db/ids";
 import { myRole, setSummarySettings, updateOrgSettings } from "@/lib/db/orgs";
 import type { SummaryMode } from "@/lib/db/types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isDocMode, type DocMode } from "@/lib/orgs/doc-mode";
 
 // Inställningar's save-on-change controls (a switch, the summary's choices): each saves only what
 // changed and returns the outcome, so the page says "Sparat" only after it worked and can roll
@@ -45,6 +46,24 @@ export async function saveSummaryAction(orgId: string, mode: SummaryMode, person
   const db = await adminDb(orgId);
   if (!db) return failed();
   if (!(await setSummarySettings(db, orgId, mode, personIds.map(String).filter(isUuid)))) return failed();
+  revalidatePath(`/orgs/${orgId}`);
+  return { ok: true };
+}
+
+/**
+ * "Var ska mötesdokumenten ligga?" (0072): Google Drive or in Simon Says ("Ladda upp"). That
+ * column only; admins only (here and in the database: the column grant and orgs_update). Takes
+ * effect from the next meeting: a running meeting keeps what it started with.
+ */
+export async function setDocModeAction(orgId: string, mode: DocMode): Promise<SettingResult> {
+  if (!isDocMode(mode)) return failed();
+  const db = await adminDb(orgId);
+  if (!db) return failed();
+  const { data, error } = await db.from("orgs").update({ doc_mode: mode }).eq("id", orgId).select("id");
+  if (error || !(data ?? []).length) {
+    if (error) console.error(`settings: doc mode: ${error.code ?? error.message}`);
+    return failed();
+  }
   revalidatePath(`/orgs/${orgId}`);
   return { ok: true };
 }

@@ -52,6 +52,8 @@
     "moreLabel": "Fler sätt att starta",
     "calendarSame": "Från kalendern: {title}",
     "calendarWhen": "{when} · från kalendern",
-    "announceEnded": "Mötet är avslutat."
+    "announceEnded": "Mötet är avslutat.",
+    "doclessText": "Anteckningarna skrivs i Simon Says, och efteråt kan ni ladda ner mötet som Word eller PDF.",
+    "doclessPrepare": "Förbered möte och er egen dagordning kräver Google Drive just nu."
   }
 }

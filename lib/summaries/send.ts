@@ -70,7 +70,8 @@ interface MeetingForSummary {
   org_id: string;
   status: string;
   is_test: boolean | null;
-  doc_id: string;
+  /** Null: no Google Doc ("Ladda upp", 0072, or a Doc-less Privat recording). */
+  doc_id: string | null;
   doc_paused_at: string | null;
   started_at: string;
   started_by: string | null;
@@ -83,13 +84,18 @@ interface MeetingForSummary {
 /** Where "Öppna protokollet" goes for this recipient, and the line under it. */
 export function accessFor(
   r: Pick<Recipient, "userId">,
-  m: { id: string; org_id: string; doc_id: string; started_by: string | null },
+  m: { id: string; org_id: string; doc_id: string | null; started_by: string | null },
   shared: Set<string>,
   origin: string,
   starterName: string | null,
   locale: Locale = defaultLocale,
 ): { href: string; note: string | null } {
   const t = translator(locale);
+  // No Google Doc (0072): the meeting's page in Simon Says is where the notes are, for everyone
+  // (never a Docs link to nothing). Without an account the mail itself holds the decisions and tasks.
+  if (!m.doc_id) {
+    return { href: `${origin}/orgs/${m.org_id}/mote/${m.id}`, note: r.userId ? null : t("emails.summary.accessNoDoc") };
+  }
   if (r.userId && (r.userId === m.started_by || shared.has(r.userId))) return { href: docUrl(m.doc_id), note: null };
   if (r.userId) {
     return {

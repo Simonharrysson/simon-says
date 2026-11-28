@@ -1,4 +1,5 @@
 import { refuseForetag } from "@/lib/foretag/guard";
+import { refuseDocless } from "@/lib/orgs/doc-mode-guard";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiT, localizeMessage, requestLocale } from "@/lib/i18n/api";
 import { isUuid } from "@/lib/db/ids";
@@ -33,6 +34,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // Förening only: never for a Företag (0050, lib/foretag/guard.ts).
   const foretagRefusal = await refuseForetag(id);
   if (foretagRefusal) return foretagRefusal;
+  // "Ladda upp" (0072): the förening keeps no Google Docs; an agenda Doc is never written for it.
+  const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
+  if (doclessRefusal) return doclessRefusal;
   const { db, user } = await signedIn();
   if (!user) return fail("unauthenticated", 401, t("api.unauthenticated"));
   if (!isUuid(id)) return fail("not_found", 404, t("api.orgNotFound"));
@@ -61,6 +65,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Förening only: never for a Företag (0050, lib/foretag/guard.ts).
   const foretagRefusal = await refuseForetag(id);
   if (foretagRefusal) return foretagRefusal;
+  // "Ladda upp" (0072): the förening keeps no Google Docs; an agenda Doc is never written for it.
+  const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
+  if (doclessRefusal) return doclessRefusal;
   const { db, user } = await signedIn();
   if (!user) return fail("unauthenticated", 401, t("api.unauthenticated"));
   if (!isUuid(id)) return fail("not_found", 404, t("api.orgNotFound"));

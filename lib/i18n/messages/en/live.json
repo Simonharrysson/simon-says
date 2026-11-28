@@ -30,6 +30,18 @@
     "newTab": "(Google Doc, opens in a new tab)",
     "pausedForening": "Paused — the Drive connection needs renewing"
   },
+  "notes": {
+    "where": "Written in Simon Says",
+    "empty": "The first notes arrive within a minute. Decisions and what you talk about show here as you talk.",
+    "now": "Right now",
+    "decisions": "Decisions",
+    "noDecisions": "No decisions yet.",
+    "points": "Notes",
+    "attended": "Present: {names}",
+    "startTitle": "The notes are written in Simon Says",
+    "startText": "The meeting runs in the Simple format and shows live here, and on the meeting page afterwards, where you can download it as Word or PDF.",
+    "startFormat": "Your own format and agenda need Google Drive for now."
+  },
   "controls": {
     "resume": "Resume",
     "pause": "Pause",

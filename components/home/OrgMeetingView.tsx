@@ -13,7 +13,8 @@ import type { SummaryStatus } from "@/lib/meetings/recap";
 import { longDay } from "@/lib/privat/format";
 import { meetingDayLabel } from "@/lib/home/tasks";
 import { MeetingTasks } from "./MeetingTasks";
-import { MomentLink, MomentsProvider } from "./Moments";
+import { DecisionList } from "./DecisionList";
+import { MomentsProvider } from "./Moments";
 import type { SaveTick, TickState } from "./MyTasks";
 
 /**
@@ -177,19 +178,7 @@ export function OrgMeetingView({
           <Panel flush title={t("meeting.decisionsTitle")} titleId="decisions-title">
             <div className={panelPadClass}>
               {decisions.length ? (
-                <ul aria-labelledby="decisions-title" className="list-dash flex flex-col gap-2">
-                  {decisionItems.map((d) => (
-                    <li key={d.itemId} className="wrap-anywhere">
-                      {d.text}
-                      {d.saidAtMs !== null && (
-                        <>
-                          {" "}
-                          <MomentLink itemId={d.itemId} saidAtMs={d.saidAtMs} className="-my-0.5 ml-0.5" />
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <DecisionList items={decisionItems} labelledBy="decisions-title" />
               ) : (
                 <p className="text-sm text-ink-3">{t("meeting.noDecisions")}</p>
               )}

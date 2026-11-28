@@ -21,6 +21,8 @@ import { PartialStrip } from "./PartialStrip";
 import { ResumeMeeting } from "./ResumeMeeting";
 import { SpeakerList } from "./SpeakerList";
 import { TasksPanel } from "./TasksPanel";
+import { LiveNotes } from "./LiveNotes";
+import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndStats, TaskAnswer, TaskView } from "@/lib/notes/tasks";
 import type { EndAsk } from "./EndTasksDialog";
 import type { ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
@@ -113,6 +115,11 @@ export interface LiveMeetingProps {
   answersLost?: boolean;
   /** This meeting's tasks ("Uppgifter"); undefined: not loaded yet (no panel). */
   tasks?: TaskView[];
+  /**
+   * A meeting without a Google Doc ("Ladda upp", 0072, not Privat): its running notes take the Doc
+   * card's place. Absent: the Doc card. `null` inside: not read yet.
+   */
+  liveNotes?: { notes: LiveNotesData | undefined };
   /** Avsluta asks about these first (the förening requires Vem, När, Klart när). */
   askTasks?: () => Promise<EndAsk>;
   onReLogin: () => void;
@@ -313,14 +320,18 @@ export function LiveMeeting(p: LiveMeetingProps) {
         >
           <div className="flex min-w-0 flex-col gap-4">
             {nameRound && <NameRound entries={p.nameRound} onDone={p.onNameRoundDone} onSkip={p.onNameRoundSkip} busy={p.nameRoundBusy} />}
-            <DocLink
-              url={p.docUrl}
-              title={p.title}
-              lastUpdatedAt={p.lastUpdatedAt}
-              updatedMinutesAgo={p.updatedMinutesAgo}
-              health={status.doc}
-              pausedForening={p.docPausedForening}
-            />
+            {p.liveNotes ? (
+              <LiveNotes title={p.title} notes={p.liveNotes.notes} lastUpdatedAt={p.lastUpdatedAt} updatedMinutesAgo={p.updatedMinutesAgo} health={status.doc} />
+            ) : (
+              <DocLink
+                url={p.docUrl}
+                title={p.title}
+                lastUpdatedAt={p.lastUpdatedAt}
+                updatedMinutesAgo={p.updatedMinutesAgo}
+                health={status.doc}
+                pausedForening={p.docPausedForening}
+              />
+            )}
             <PartialStrip text={p.partialText} speaker={p.partialSpeaker} mode={status.partial} level={p.micLevel} />
           </div>
           {!nameRound && (

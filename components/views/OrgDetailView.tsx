@@ -37,7 +37,7 @@ export interface OrgDetailMeeting {
   status: MeetingStatus;
   started_at: string;
   ended_at: string | null;
-  doc_id: string;
+  doc_id: string | null;
   started_by: string | null;
   /** A förening with groups (0054): who the meeting is for ("Utveckling", "Hela föreningen"); absent without groups. */
   forGroup?: string | null;
@@ -408,7 +408,13 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                 meeting={{ id: active.id, title: null, startedAt: active.started_at, endedAt: active.ended_at, decisions: 0, tasks: 0 }}
                 continueHref={active.status === "live" && userId !== null && liveMeetingHref ? liveMeetingHref(active.id) : null}
                 liveDoc={
-                  access(active) !== "open" && active.started_by !== userId ? (
+                  // "Ladda upp" (0072): no Google Doc, the notes live in Simon Says (the live page shows them).
+                  !active.doc_id ? (
+                    <p>
+                      {t("activeTextNoDoc")}
+                      {t("activeAutoEnd")}
+                    </p>
+                  ) : access(active) !== "open" && active.started_by !== userId ? (
                     <div className="flex flex-col items-start gap-2">
                       <p>
                         {t("activeText")}
@@ -416,7 +422,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                       </p>
                       <DocAccessButton
                         meetingId={active.id}
-                        docHref={docUrl(active.doc_id)}
+                        docHref={docUrl(active.doc_id!)}
                         starter={starter(active)}
                         email={viewerEmail}
                         askOnly={access(active) === "ask"}
@@ -426,7 +432,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                     <p>
                       {t.rich("activeTextLink", {
                         link: (chunks) => (
-                          <a href={docUrl(active.doc_id)} target="_blank" rel="noopener noreferrer">
+                          <a href={docUrl(active.doc_id!)} target="_blank" rel="noopener noreferrer">
                             {chunks}
                           </a>
                         ),
@@ -659,7 +665,8 @@ function MeetingRow({
               {t("resume")}
             </ButtonLink>
           )}
-          {access(meeting) !== "open" && !mine ? (
+          {/* No Google Doc ("Ladda upp", 0072): nothing to open here; the meeting page holds the notes. */}
+          {!meeting.doc_id ? null : access(meeting) !== "open" && !mine ? (
             <DocAccessButton
               meetingId={meeting.id}
               docHref={docUrl(meeting.doc_id)}

@@ -138,5 +138,14 @@
     "robots": "The website asks automated readers not to fetch its pages, so we didn't."
   },
   "driveAccountLost": "The Drive connection needs renewing. Choose “Renew” by the meeting folder.",
-  "driveAccountLostStart": "The association's Drive connection needs renewing. An admin renews it under Settings › Meetings."
+  "driveAccountLostStart": "The association's Drive connection needs renewing. An admin renews it under Settings › Meetings.",
+  "needsDrive": "Preparing a meeting and agendas need Google Drive for now. Your documents are kept in Simon Says (Settings › Meetings).",
+  "uploadAdminsOnly": "Only the association's admins can read in old minutes.",
+  "uploadBadType": "The file isn't a PDF, a Word document (.docx) or a text file.",
+  "uploadTooLarge": "The file is larger than 10 MB.",
+  "uploadEmpty": "We found no text in the file. Is it a scanned image? Save it as text or Word and try again.",
+  "uploadUnreadable": "We couldn't read the file. Save it again (as PDF, Word or text) and try again.",
+  "uploadGone": "The file is no longer there. Upload it again.",
+  "uploadChanged": "The file changed since it was read. Upload it again.",
+  "exportFailed": "We couldn't create the file. Try again in a moment."
 }

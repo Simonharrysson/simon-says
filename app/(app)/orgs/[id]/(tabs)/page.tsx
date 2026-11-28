@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { FormatCard } from "@/components/views/FormatCard";
 import { NextMeetingHero, type NextMeetingHeroProps } from "@/components/views/NextMeetingHero";
+import { docModeOf, startsDocless } from "@/lib/orgs/doc-mode";
 import { MeetingMoreMenu } from "@/components/views/MeetingMoreMenu";
 import { nextMeetingState, type HeroInput } from "@/lib/meetings/next-meeting";
 import { loadSummaryStatus } from "@/lib/meetings/recap";
@@ -52,6 +53,7 @@ import { messages } from "@/lib/i18n/messages";
 import { OrgDetailsForm } from "@/components/settings/OrgDetails";
 import { ReopenKomIgang } from "@/components/settings/ReopenKomIgang";
 import { MeetingFolderSetting, VoicesSetting } from "@/components/settings/MeetingSettings";
+import { DocModeSetting } from "@/components/settings/DocModeSetting";
 import { DriveAccountLostBanner } from "@/components/settings/DriveAccountLostBanner";
 import { orgDriveAccount } from "@/lib/google/drive-account";
 import { driveAccountView, driveResultOf, memberNames } from "@/lib/google/drive-account-rules";
@@ -284,12 +286,14 @@ export default async function OrgPage({
       prepared: prepared.map((p) => ({ date: p.meeting_date, time: p.meeting_time, kind: p.kind, docUrl: docUrl(p.doc_id) })),
       now,
       today: stockholmDay(now),
-      canPrepare: true,
+      // "Ladda upp" (0072): no Förbered (it writes an agenda Doc); the card offers Starta only.
+      canPrepare: !startsDocless(org),
     };
     const state = nextMeetingState(input);
     const about = state.kind === "ended" ? meetings.find((m) => m.id === state.meetingId) : undefined;
     const heroProps: Omit<NextMeetingHeroProps, "state" | "calendar"> = {
       orgId: org.id,
+      docless: startsDocless(org),
       meeting: about
         ? {
             id: about.id,
@@ -409,15 +413,18 @@ export default async function OrgPage({
       }
       folderSettings={
         settings ? (
-          <MeetingFolderSetting
-            orgId={org.id}
-            folderName={org.meeting_folder_name ?? null}
-            folderSet={Boolean(org.meeting_folder_id)}
-            pickerEnabled={pickerEnabled(getEnv())}
-            driveAccount={driveView}
-            driveResult={driveResultOf(drivekonto)}
-            stuckShares={stuckShares}
-          />
+          // "Var ska mötesdokumenten ligga?" (0072): the Drive folder only in Drive mode.
+          <DocModeSetting orgId={org.id} mode={docModeOf(org)}>
+            <MeetingFolderSetting
+              orgId={org.id}
+              folderName={org.meeting_folder_name ?? null}
+              folderSet={Boolean(org.meeting_folder_id)}
+              pickerEnabled={pickerEnabled(getEnv())}
+              driveAccount={driveView}
+              driveResult={driveResultOf(drivekonto)}
+              stuckShares={stuckShares}
+            />
+          </DocModeSetting>
         ) : undefined
       }
       voiceSettings={settings ? <VoicesSetting orgId={org.id} board={board} /> : undefined}

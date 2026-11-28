@@ -30,6 +30,18 @@
     "newTab": "(Google-dokument, öppnas i ny flik)",
     "pausedForening": "Pausat — Drive-kopplingen behöver förnyas"
   },
+  "notes": {
+    "where": "Skrivs i Simon Says",
+    "empty": "De första anteckningarna kommer inom en minut. Beslut och det ni pratar om visas här medan ni pratar.",
+    "now": "Just nu",
+    "decisions": "Beslut",
+    "noDecisions": "Inga beslut än.",
+    "points": "Anteckningar",
+    "attended": "Närvarande: {names}",
+    "startTitle": "Anteckningarna skrivs i Simon Says",
+    "startText": "Mötet körs i formatet Enkel och syns live här och på mötessidan efteråt, där ni kan ladda ner det som Word eller PDF.",
+    "startFormat": "Ert eget format och er dagordning kräver Google Drive just nu."
+  },
   "controls": {
     "resume": "Fortsätt",
     "pause": "Paus",

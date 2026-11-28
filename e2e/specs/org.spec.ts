@@ -24,7 +24,7 @@ test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone",
   // Välj mötesmapp: the Picker hands back a folder the admin owns.
   const folder = await fake.createDoc({ name: `Möten ${org.name}`, mimeType: "application/vnd.google-apps.folder" });
   await queuePick(page, [{ id: folder.id, name: folder.name, mimeType: "application/vnd.google-apps.folder" }]);
-  const folderPanel = page.locator("section", { has: page.getByRole("heading", { name: "Mötesmapp", exact: true }) });
+  const folderPanel = page.locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) });
   await folderPanel.getByRole("button", { name: "Välj mapp i Google Drive" }).click();
   await expect(folderPanel.getByText(folder.name)).toBeVisible();
   const { data } = await db.from("orgs").select("meeting_folder_id").eq("id", org.id).single();
