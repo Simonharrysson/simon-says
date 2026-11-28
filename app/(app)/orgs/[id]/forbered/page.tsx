@@ -10,6 +10,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { stockholmDateTime } from "@/lib/calendar/events";
 import { orgEvent } from "@/lib/calendar/load";
 
+import { ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Panel } from "@/components/ui/Panel";
+import { startsDocless } from "@/lib/orgs/doc-mode";
+
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("common"))("metaPrepare"), robots: { index: false, follow: false } };
@@ -28,6 +33,23 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   const org = await getOrg(db, id);
   if (!org || (await myRole(db, id)) === null) notFound();
   if (org.kind === "privat") redirect("/privat");
+  // "Ladda upp" (0074): Förbered möte writes an agenda Doc; this förening keeps no Google Docs.
+  if (startsDocless(org)) {
+    const t = await getTranslations("prepare.docless");
+    return (
+      <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-6 px-gutter">
+        <PageHeader back={{ href: `/orgs/${org.id}`, label: org.name }} title={t("title")} />
+        <Panel>
+          <div className="flex flex-col items-start gap-4">
+            <p className="text-ink-2">{t("text")}</p>
+            <ButtonLink href={`/meetings/ny/${org.id}`} variant="primary">
+              {t("start")}
+            </ButtonLink>
+          </div>
+        </Panel>
+      </div>
+    );
+  }
 
   // RLS: this förening's meetings only. The last real one sets the proposed weekday and time.
   const { data: last } = await db

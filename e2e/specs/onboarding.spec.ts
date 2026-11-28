@@ -52,12 +52,12 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expect(page.getByRole("button", { name: "Koppla kalender" })).toBeVisible();
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // 5. Mötesmapp: three tiles (Google Drive chosen; OneDrive and Ladda upp coming), skip
+  // 5. Mötesmapp: three tiles (Google Drive chosen; Ladda upp works, OneDrive coming), skip
   await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
-  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole("button", { name: "Hoppa över" }).click();

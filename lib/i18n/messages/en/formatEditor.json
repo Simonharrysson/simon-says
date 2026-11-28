@@ -104,6 +104,7 @@
     "everyAgenda": "They are included on every agenda:",
     "inUse": " · in use now",
     "switching": "Switching…",
-    "switchShort": "Switch"
+    "switchShort": "Switch",
+    "needsDrive": "Your own format needs Google Drive for now. Meetings run in the Simple format."
   }
 }

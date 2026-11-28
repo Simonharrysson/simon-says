@@ -29,8 +29,15 @@ interface ItemRow {
   done: boolean | null;
 }
 
-/** Every imported protocol of the org as history meetings, oldest first. */
+/**
+ * Every imported protocol of the org as history meetings, oldest first. None while the org uses
+ * the tree ("Vem ser vad"): imported notes belong to no team, so only admins may read them (0074),
+ * and the callers here (goals, the digest, Översikt) feed things every member sees.
+ */
 export async function loadImportedHistory(db: SupabaseClient, orgId: string): Promise<HistoryMeeting[]> {
+  const { data: org, error: orgError } = await db.from("orgs").select("groups_enabled").eq("id", orgId).maybeSingle();
+  if (orgError) throw new Error(`history: org: ${orgError.message}`);
+  if ((org as { groups_enabled?: boolean } | null)?.groups_enabled) return [];
   const { data, error } = await db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId).order("meeting_date");
   if (error) throw new Error(`history: protocols: ${error.message}`);
   const protocols = (data ?? []) as { id: string; meeting_date: string }[];

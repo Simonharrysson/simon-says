@@ -65,5 +65,10 @@
   "tagGoal": "Mål",
   "goalsTitle": "Mål att ta upp",
   "goalsHint": "Föreningens mål som kan behöva en stund på mötet.",
-  "goalFallback": "Ett av föreningens mål"
+  "goalFallback": "Ett av föreningens mål",
+  "docless": {
+    "title": "Förbered möte kräver Google Drive",
+    "text": "Förbered möte skriver dagordningen i ett Google-dokument, och föreningens dokument ligger i Simon Says. Starta mötet direkt i stället: anteckningarna skrivs live och kan laddas ner som Word eller PDF efteråt. Vill ni använda Google Drive byter en administratör i Inställningar › Möten.",
+    "start": "Starta ett möte"
+  }
 }

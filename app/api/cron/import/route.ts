@@ -2,6 +2,7 @@ import { verifyCron } from "@/lib/cron";
 import { advanceJob, failStaleSubmits, openBatchJobIds } from "@/lib/history/jobs";
 import { batchClient } from "@/lib/history/route-kit";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { PROTOCOL_UPLOADS } from "@/lib/history/upload-file";
 
 export const dynamic = "force-dynamic";
 // The goals digest of a finished batch import can take ~4 minutes.
@@ -17,7 +18,7 @@ const DIGEST_START_MS = 10_000;
  * one step (poll Anthropic, save the results of an ended batch, or run its goals digest once:
  * only at the start of a run, so it fits the time limit), fails batch jobs whose submit never
  * finished, and removes finished imports older than 7 days (0036). Also sweeps hung invite e-mails
- * (0038). Logs only counts and step names.
+ * (0038) and old-minutes uploads left behind (0074). Logs only counts and step names.
  */
 export async function GET(request: Request) {
   if (!verifyCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -45,6 +46,14 @@ export async function GET(request: Request) {
   const { data: swept, error: sweepError } = await db.rpc("sweep_stale_invite_sends");
   if (sweepError) console.error(`cron import: invite sweep: ${sweepError.message}`.slice(0, 200));
   else if (swept) steps.push(`invites:${swept}`);
+  // Old minutes an admin uploaded (0074) and the page never finished: removed after two hours.
+  const { data: stale, error: staleError } = await db.rpc("stale_protocol_uploads");
+  if (staleError) console.error(`cron import: uploads: ${staleError.code ?? staleError.message}`.slice(0, 200));
+  else if ((stale as string[] | null)?.length) {
+    const { error: rmError } = await db.storage.from(PROTOCOL_UPLOADS).remove(stale as string[]);
+    if (rmError) console.error(`cron import: uploads remove: ${rmError.message}`.slice(0, 200));
+    else steps.push(`uploads:${(stale as string[]).length}`);
+  }
   console.log(`cron import: ${JSON.stringify({ steps, removed: removed ?? 0 })}`);
   return Response.json({ steps, removed: removed ?? 0 });
 }

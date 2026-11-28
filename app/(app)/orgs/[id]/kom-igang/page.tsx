@@ -6,6 +6,7 @@ import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import { PeopleTree } from "@/components/groups/PeopleTree";
 import { NoticeBanner } from "@/components/views/NoticeBanner";
 import { isUuid } from "@/lib/db/ids";
+import { docModeOf } from "@/lib/orgs/doc-mode";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
 import { getOrg, listPeople, myRole } from "@/lib/db/orgs";
 import { getEnv, pickerEnabled } from "@/lib/env";
@@ -114,6 +115,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     logoAspect: org.logo_aspect ?? null,
     folderSet: Boolean(org.meeting_folder_id),
     folderName: org.meeting_folder_name ?? null,
+    docMode: docModeOf(org),
     profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null },
   };
   const treeActions = { setManager: setManagerAction, addPerson: addTreePersonAction };

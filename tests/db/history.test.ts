@@ -40,6 +40,20 @@ describe.skipIf(!hasLocalSupabase)("imported protocols (0032)", () => {
     expect(await historySummary(outsider.db, orgId)).toEqual({ count: 0, first: null, last: null });
   });
 
+  it("tree on: goals, the digest and Översikt get no imported notes, even through the service role; tree off brings them back", async () => {
+    const svc = adminClient();
+    const before = await loadImportedHistory(svc, orgId);
+    expect(before.length).toBeGreaterThan(0);
+    await svc.from("orgs").update({ groups_enabled: true }).eq("id", orgId);
+    try {
+      expect(await loadImportedHistory(svc, orgId)).toEqual([]);
+      expect(await loadImportedHistory(admin.db, orgId)).toEqual([]);
+    } finally {
+      await svc.from("orgs").update({ groups_enabled: false }).eq("id", orgId);
+    }
+    expect((await loadImportedHistory(svc, orgId)).length).toBe(before.length);
+  });
+
   it("members cannot save or clear, nobody writes the tables directly, bad input refused", async () => {
     const denied = await saveImportedProtocol(member.db, { orgId, driveFileId: "doc-cccccccccc", date: "2025-09-09", section: 0, sections: 1, dateFrom: "doc", items: [] });
     expect(denied).toMatchObject({ ok: false, code: "42501" });

@@ -70,5 +70,32 @@
     "hoursMinutes": "ca {h} h {m} min kvar",
     "hours": "ca {h} h kvar"
   },
-  "section": "{name}, möte {n} av {of}"
+  "section": "{name}, möte {n} av {of}",
+  "upload": {
+    "intro": "Ladda upp gamla protokoll som PDF, Word (.docx) eller text. Upp till {max} filer, högst 10 MB var. En fil kan innehålla flera möten.",
+    "pick": "Välj filer eller dra hit dem",
+    "kinds": "PDF, Word (.docx) eller text · högst 10 MB per fil",
+    "listLabel": "Filer att läsa in",
+    "remove": "Ta bort {name}",
+    "queued": "Väntar",
+    "uploading": "Laddar upp …",
+    "reading": "Läser filen …",
+    "importing": "Läser möte {done, number} av {total, number} …",
+    "done": "{meetings, plural, =0 {Inga möten inlästa} one {# möte inläst} other {# möten inlästa}} · {decisions, plural, one {# beslut} other {# beslut}}, {tasks, plural, one {# uppgift} other {# uppgifter}}",
+    "someFailed": "{count, plural, one {# möte gick inte} other {# möten gick inte}}",
+    "failed": "Det gick inte att läsa in filen. Försök igen.",
+    "uploadFailed": "Filen kunde inte laddas upp. Försök igen.",
+    "skipType": "{name} är inte en PDF, ett Word-dokument (.docx) eller en textfil.",
+    "skipSize": "{name} är större än 10 MB.",
+    "skipEmpty": "{name} är tom.",
+    "skipMany": "Högst {max} filer åt gången.",
+    "start": "{count, plural, =0 {Läs in} one {Läs in # fil} other {Läs in # filer}}",
+    "running": "Läser in …",
+    "cancel": "Avbryt",
+    "title": "Gamla protokoll",
+    "settingsText": "Har ni gamla mötesanteckningar som PDF, Word eller text kan Simon Says läsa dem, så att besluten och uppgifterna finns med från början.",
+    "open": "Läs in gamla protokoll",
+    "resultImported": "{count, plural, one {# möte inläst.} other {# möten inlästa.}}",
+    "resultNone": "Inga möten lästes in."
+  }
 }

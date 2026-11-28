@@ -90,7 +90,14 @@
     "momentRetry": "Försök igen",
     "momentClose": "Stäng",
     "momentUnknownSpeaker": "Okänd talare",
-    "momentSourceLine": "Här sades det"
+    "momentSourceLine": "Här sades det",
+    "download": {
+      "label": "Ladda ner",
+      "word": "Word (.docx)",
+      "wordHint": "Öppnas i Word, Pages eller Google Docs",
+      "pdf": "PDF",
+      "pdfHint": "För att skriva ut eller arkivera"
+    }
   },
   "openCount": "{count, plural, one {# öppen uppgift} other {# öppna uppgifter}}",
   "overdueCount": "{count, plural, one {# försenad} other {# försenade}}",

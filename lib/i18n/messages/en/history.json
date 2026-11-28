@@ -70,5 +70,32 @@
     "hoursMinutes": "about {h} h {m} min left",
     "hours": "about {h} h left"
   },
-  "section": "{name}, meeting {n} of {of}"
+  "section": "{name}, meeting {n} of {of}",
+  "upload": {
+    "intro": "Upload old minutes as PDF, Word (.docx) or text. Up to {max} files, at most 10 MB each. One file can hold several meetings.",
+    "pick": "Choose files or drop them here",
+    "kinds": "PDF, Word (.docx) or text · at most 10 MB per file",
+    "listLabel": "Files to read in",
+    "remove": "Remove {name}",
+    "queued": "Waiting",
+    "uploading": "Uploading …",
+    "reading": "Reading the file …",
+    "importing": "Reading meeting {done, number} of {total, number} …",
+    "done": "{meetings, plural, =0 {No meetings read} one {# meeting read} other {# meetings read}} · {decisions, plural, one {# decision} other {# decisions}}, {tasks, plural, one {# task} other {# tasks}}",
+    "someFailed": "{count, plural, one {# meeting failed} other {# meetings failed}}",
+    "failed": "The file couldn't be read. Try again.",
+    "uploadFailed": "The file couldn't be uploaded. Try again.",
+    "skipType": "{name} isn't a PDF, a Word document (.docx) or a text file.",
+    "skipSize": "{name} is larger than 10 MB.",
+    "skipEmpty": "{name} is empty.",
+    "skipMany": "At most {max} files at a time.",
+    "start": "{count, plural, =0 {Read in} one {Read in # file} other {Read in # files}}",
+    "running": "Reading in …",
+    "cancel": "Cancel",
+    "title": "Old minutes",
+    "settingsText": "If you have old meeting notes as PDF, Word or text, Simon Says can read them, so the decisions and tasks are there from the start.",
+    "open": "Read in old minutes",
+    "resultImported": "{count, plural, one {# meeting read.} other {# meetings read.}}",
+    "resultNone": "No meetings were read."
+  }
 }

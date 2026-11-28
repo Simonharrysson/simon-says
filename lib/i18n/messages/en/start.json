@@ -52,6 +52,8 @@
     "moreLabel": "More ways to start",
     "calendarSame": "From the calendar: {title}",
     "calendarWhen": "{when} · from the calendar",
-    "announceEnded": "The meeting has ended."
+    "announceEnded": "The meeting has ended.",
+    "doclessText": "The notes are written in Simon Says, and afterwards you can download the meeting as Word or PDF.",
+    "doclessPrepare": "Preparing a meeting and your own agenda need Google Drive for now."
   }
 }

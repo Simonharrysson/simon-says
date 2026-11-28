@@ -88,6 +88,11 @@ export interface NextMeetingHeroProps {
   more?: ReactNode;
   /** A Företag: "Starta möte" goes straight to the start screen (no Förbered there). */
   foretag?: boolean;
+  /**
+   * "Ladda upp" (0074): the förening's documents live in Simon Says. Förbered möte writes an agenda
+   * Doc, so it is not offered; the card says why, once, instead of a button that would fail.
+   */
+  docless?: boolean;
 }
 
 /**
@@ -191,7 +196,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
               {t("toMeeting")}
             </ButtonLink>
           )}
-          {!props.foretag && (
+          {!props.foretag && !props.docless && (
             <ButtonLink href={`/orgs/${orgId}/forbered`} variant="secondary" size="lg" className="max-sm:w-full">
               {t("prepareNext")}
             </ButtonLink>
@@ -260,7 +265,14 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
     case "start": {
       // A Företag: who the meeting is for is chosen on the start screen.
       title = tForetag("start.title");
-      text = tForetag("start.text");
+      text = props.docless ? (
+        <>
+          <span className="block">{t("doclessText")}</span>
+          <span className="mt-1 block text-sm text-ink-3">{t("doclessPrepare")}</span>
+        </>
+      ) : (
+        tForetag("start.text")
+      );
       actions = (
         <ButtonLink href={`/meetings/ny/${orgId}`} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
           {t("start")}

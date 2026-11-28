@@ -90,7 +90,14 @@
     "momentRetry": "Try again",
     "momentClose": "Close",
     "momentUnknownSpeaker": "Unknown speaker",
-    "momentSourceLine": "Said here"
+    "momentSourceLine": "Said here",
+    "download": {
+      "label": "Download",
+      "word": "Word (.docx)",
+      "wordHint": "Opens in Word, Pages or Google Docs",
+      "pdf": "PDF",
+      "pdfHint": "To print or archive"
+    }
   },
   "openCount": "{count, plural, one {# open task} other {# open tasks}}",
   "overdueCount": "{count} overdue",

@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { signOut } from "@/app/login/actions";
 import { AppNav } from "@/components/views/AppNav";
 import { RefreshOnBack } from "@/components/views/RefreshOnBack";
+import { ViewTransitionGuard } from "@/components/motion/ViewTransitionGuard";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { markInviteReturn, RETURN_COOKIE } from "@/lib/growth/claim";
@@ -41,6 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </ViewTransition>
       <SiteFooter />
       <RefreshOnBack />
+      <ViewTransitionGuard />
     </>
   );
 }

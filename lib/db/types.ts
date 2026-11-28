@@ -96,6 +96,8 @@ export interface OrgRow {
   kind?: SpaceKind;
   /** 0054/0072: the tree module (who sees what). On by default for a Företag and "annat", opt-in for a förening. */
   groups_enabled?: boolean;
+  /** 0074: where the meeting documents live ("Ladda upp": `simon_says`, no Google Doc); absent before 0074 (= drive). */
+  doc_mode?: "drive" | "simon_says";
   /** 0072: the Kunder module (off by default). */
   customers_enabled?: boolean;
   /** 0072: the stadgar module (a förening only; on by default). */

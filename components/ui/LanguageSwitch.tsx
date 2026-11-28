@@ -15,7 +15,10 @@ export function LanguageSwitch() {
   const back = usePathname() ?? "/";
   const to = locale === "en" ? "sv" : "en";
   return (
+    // On a rewritten 404 (proxy.ts → /_finns-inte) the server's path differs from the address bar's;
+    // the href is set from the address bar on click anyway, so that difference is expected.
     <a
+      suppressHydrationWarning
       href={`/sprak?till=${to}&tillbaka=${encodeURIComponent(back)}`}
       hrefLang={to}
       lang={to}

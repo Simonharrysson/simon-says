@@ -38,6 +38,7 @@
   "activeText": "The notes are being written in the meeting document. A new meeting can be started when it has ended.",
   "activeAutoEnd": " If nobody is left in the meeting, it ends by itself after a few minutes and the notes are finished.",
   "activeTextLink": "The notes are being written in the <link>meeting document</link>. A new meeting can be started when it has ended.",
+  "activeTextNoDoc": "The notes are written in Simon Says and show on the meeting page. A new meeting can start once this one has ended.",
   "startPanel": "Start meeting",
   "inviteTitle": "Invite",
   "inviteByEmail": "Invite by e-mail",
@@ -139,7 +140,7 @@
     },
     "detailsTitle": "Name, logo and about",
     "visibilityTitle": "Status page",
-    "folderTitle": "Meeting folder",
+    "folderTitle": "Meeting documents",
     "duringTitle": "During the meeting",
     "voicesTitle": "Voices",
     "save": "Save",
@@ -147,7 +148,21 @@
     "saved": "Saved",
     "saveFailed": "Couldn't save. Try again.",
     "reopen": "Show Get started again",
-    "reopenHint": "The steps to get started, as a checklist."
+    "reopenHint": "The steps to get started, as a checklist.",
+    "docMode": {
+      "legend": "Where should the meeting documents live?",
+      "modes": {
+        "drive": {
+          "title": "Google Drive",
+          "hint": "Each meeting gets a Google Doc in the association's meeting folder. The notes are written in the document as you talk."
+        },
+        "simon_says": {
+          "title": "In Simon Says",
+          "hint": "No Google account needed. The notes are written in Simon Says and show live during the meeting. Afterwards you download the meeting as Word or PDF."
+        }
+      },
+      "limits": "Your own format and agendas (Prepare a meeting) need Google Drive for now. Meetings run in the Simple format. If you switch back, the meeting folder is still there."
+    }
   },
   "websiteBoard": {
     "title": "The board from your website",

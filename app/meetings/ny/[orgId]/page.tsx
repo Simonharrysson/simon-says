@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import type { AgendaFormatOption } from "@/components/live/AgendaStep";
 import { LiveMeetingController } from "@/components/live/LiveMeetingController";
 import { isUuid } from "@/lib/db/ids";
+import { startsDocless } from "@/lib/orgs/doc-mode";
 import { getOrg, myRole } from "@/lib/db/orgs";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { formatLabel, formatName } from "@/lib/formats/standard";
@@ -176,6 +177,7 @@ export default async function NewMeetingPage({
         orgHref={`/orgs/${org.id}`}
         shareTranscript={org.share_transcript}
         meeting={null}
+        docless={startsDocless(org)}
         formats={startFormats(def, rows, await getLocale())}
         pickerEnabled={pickerEnabled(getEnv())}
         goals={goals.map((g) => ({ id: g.goalId, label: goalLabel(g.title), reason: g.reason }))}

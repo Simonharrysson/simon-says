@@ -84,7 +84,9 @@
     "logoHint": "PNG, JPEG or WebP. The whole logo shows, nothing is cropped. It only shows here in Simon Says – on the company page and in the list – never in the meeting documents.",
     "websiteLegend": "Website",
     "websiteIntro": "Shown at the top of the company page for all colleagues. Optional.",
-    "onlineLabel": "The company online"
+    "onlineLabel": "The company online",
+    "docsTitle": "Meeting documents",
+    "oldMinutesTitle": "Old minutes"
   },
   "picker": {
     "label": "Meeting for",

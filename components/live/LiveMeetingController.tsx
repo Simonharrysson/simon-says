@@ -21,6 +21,7 @@ import { LiveMeeting, type LiveNotice } from "./LiveMeeting";
 import type { NameRoundEntry } from "./NameRound";
 import type { ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
+import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndAsk } from "./EndTasksDialog";
 
 /** Notes count as stale when runs posted this long ago have not reached the Doc yet. */
@@ -121,6 +122,11 @@ export interface LiveMeetingControllerProps {
     groups: { id: string; name: string; depth: number }[];
     initialGroupId: string | null;
   };
+  /**
+   * "Ladda upp" (0074): the förening's documents live in Simon Says. No agenda step (no agenda
+   * Doc, no learned format): the meeting runs in Enkel and its notes show on the live page.
+   */
+  docless?: boolean;
 }
 
 function initialPhase(m: LiveMeetingInfo | null): LivePhase {
@@ -756,6 +762,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   // "Uppgifter" (concrete tasks) follows the server like the speaker list, more calmly.
   const [tasks, setTasks] = useState<TaskView[] | undefined>(undefined);
+  // A meeting without a Doc (0074): its running notes, read with the tasks.
+  const [notes, setNotes] = useState<LiveNotesData | undefined>(undefined);
   const tasksUrl = meeting ? `/api/meetings/${meeting.id}/tasks` : null;
   const fetchTasks = useCallback(
     async (timeoutMs?: number): Promise<{ mode: TaskMode; tasks: TaskView[]; admin?: boolean } | null> => {
@@ -763,8 +771,9 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       try {
         const res = await fetch(tasksUrl, { cache: "no-store", ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}) });
         if (!res.ok) return null;
-        const v = (await res.json()) as { mode: TaskMode; tasks: TaskView[]; admin?: boolean };
+        const v = (await res.json()) as { mode: TaskMode; tasks: TaskView[]; admin?: boolean; notes?: LiveNotesData };
         setTasks(v.tasks);
+        if (v.notes) setNotes(v.notes);
         return v;
       } catch {
         return null; // next poll
@@ -1066,6 +1075,20 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
             onChange={setPrivatChoice}
             disabled={phase === "starting"}
           />
+        ) : props.meeting === null && props.docless ? (
+          <div className="flex flex-col gap-6">
+            {props.groups && (
+              <GroupPicker
+                space="forening"
+                groups={props.groups.groups}
+                initialGroupId={props.groups.initialGroupId}
+                event={null}
+                onChange={setGroupChoice}
+                disabled={phase === "starting"}
+              />
+            )}
+            <DoclessStartNote />
+          </div>
         ) : props.meeting === null ? (
           <div className="flex flex-col gap-6">
             {props.groups && (
@@ -1094,7 +1117,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           </div>
         ) : undefined
       }
-      agendaConfirmed={props.meeting === null ? (props.foretag ? foretagChoice !== null : props.privat ? privatChoice !== null : agenda?.confirmed === true && (!props.groups || groupChoice !== null)) : true}
+      agendaConfirmed={props.meeting === null ? (props.foretag ? foretagChoice !== null : props.privat ? privatChoice !== null : props.docless ? !props.groups || groupChoice !== null : agenda?.confirmed === true && (!props.groups || groupChoice !== null)) : true}
       agendaDoc={agenda?.agendaDocId ? { transcriptInDoc: agenda.transcriptInDoc } : null}
       onNewDocInstead={
         startError === "start-failed" && startErrorCode?.startsWith("agenda_")
@@ -1166,6 +1189,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onStop={onStop}
       answersLost={props.answersLost}
       tasks={tasks}
+      liveNotes={meeting && !meeting.docUrl && !props.privat ? { notes } : undefined}
       askTasks={askTasks}
       onReLogin={reLogin}
       onAssignSpeaker={onAssignSpeaker}
@@ -1179,5 +1203,20 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onRetry={() => void stream.current?.retry()}
       onLeave={onLeave}
     />
+  );
+}
+
+/** The start screen of a förening without Google Drive (0074): what happens, said plainly. */
+function DoclessStartNote() {
+  const t = useTranslations("live.notes");
+  return (
+    // Plain text inside the consent card: a card here would be a box in a box.
+    <section aria-labelledby="docless-start-title" className="flex flex-col gap-2">
+      <h2 id="docless-start-title" className="text-lg tracking-[-0.02em]">
+        {t("startTitle")}
+      </h2>
+      <p className="text-ink-2">{t("startText")}</p>
+      <p className="text-sm text-ink-3">{t("startFormat")}</p>
+    </section>
   );
 }

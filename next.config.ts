@@ -6,6 +6,13 @@ import { NOINDEX_ONLY_PREFIXES, PRIVATE_PREFIXES } from "./lib/seo-paths";
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  // "Ladda ner" and the file upload (0074): pdfkit loads its standard fonts at runtime (package
+  // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
+  // bundled; pdfkit's files go with the export route.
+  serverExternalPackages: ["pdfkit", "unpdf", "mammoth"],
+  outputFileTracingIncludes: {
+    "/api/orgs/[id]/mote/[meetingId]/ladda-ner": ["./node_modules/pdfkit/js/**/*", "./node_modules/pdfkit/lib/**/*", "./node_modules/pdfkit/package.json"],
+  },
   // Organisationer (0072): Föreningar and Företag are one list. Old /foretag links (and anything
   // under it) land there; a company's own pages always were /orgs/<id>.
   async redirects() {

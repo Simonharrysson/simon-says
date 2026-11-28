@@ -3,7 +3,10 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { DocPlaceTiles, type DocPlace } from "@/components/onboarding/DocPlaceTiles";
+import { DocPlaceTiles } from "@/components/onboarding/DocPlaceTiles";
+import type { DocMode } from "@/lib/orgs/doc-mode";
+import { SaveState } from "./SaveState";
+import { useDocPlace } from "./useDocPlace";
 import { FolderStep, VoicesStep, type DriveAccountResult } from "@/components/onboarding/steps";
 import { connectDriveAccount, disconnectDriveAccount } from "@/app/(app)/orgs/drive-account-actions";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
@@ -29,9 +32,10 @@ export function MeetingFolderSetting({
   driveResult = null,
   from = "installningar",
   stuckShares = 0,
-  uploadEnabled = false,
+  uploadEnabled = true,
   uploadPanel,
   team = false,
+  docMode = "drive",
 }: {
   orgId: string;
   folderName: string | null;
@@ -47,20 +51,20 @@ export function MeetingFolderSetting({
   uploadPanel?: ReactNode;
   /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
   team?: boolean;
+  /** The org's saved mode (0074): Ladda upp is chosen when it is `simon_says`; a tile saves on change. */
+  docMode?: DocMode;
 }) {
   const t = useTranslations("onboarding.place");
   const folder = useMeetingFolderPicker(orgId);
-  const [place, setPlace] = useState<DocPlace>("drive");
+  const { place, choose, status, moved } = useDocPlace(orgId, docMode);
   // The panel rises in only after a tile was changed: never on first load.
-  const [moved, setMoved] = useState(false);
   const enter = moved ? "animate-step-in" : undefined;
   return (
     <div className="flex flex-col gap-6">
-      <DocPlaceTiles value={place} onChange={(p) => {
-          if (p !== place) setMoved(true);
-          setPlace(p);
-        }}
-        uploadEnabled={uploadEnabled} label={t("label")} />
+      <div className="flex flex-col gap-2">
+        <DocPlaceTiles value={place} onChange={choose} uploadEnabled={uploadEnabled} label={t("label")} />
+        <SaveState status={status} />
+      </div>
       {place === "drive" && (
         <div key="drive" className={enter}>
           <FolderStep

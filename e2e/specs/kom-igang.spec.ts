@@ -110,7 +110,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
-  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
   await places.getByRole("radio", { name: /OneDrive/ }).click({ force: true });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("I er egen Google Drive")).toBeVisible();
@@ -215,7 +215,7 @@ test("Inställningar › Möten: the same three document tiles above the meeting
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
-  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
   await expectAccessible(page);
   await shoot(page, info, "installningar-moten");

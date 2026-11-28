@@ -13,7 +13,9 @@ import type { SummaryStatus } from "@/lib/meetings/recap";
 import { longDay } from "@/lib/privat/format";
 import { meetingDayLabel } from "@/lib/home/tasks";
 import { MeetingTasks } from "./MeetingTasks";
-import { MomentLink, MomentsProvider } from "./Moments";
+import { DecisionList } from "./DecisionList";
+import { DownloadMeeting } from "./DownloadMeeting";
+import { MomentsProvider } from "./Moments";
 import type { SaveTick, TickState } from "./MyTasks";
 
 /**
@@ -71,11 +73,15 @@ export function OrgMeetingView({
           </p>
         }
         actions={
-          page.docUrl && (
-            <ButtonLink href={page.docUrl} target="_blank" rel="noreferrer" variant="secondary" icon={<IconExternal />} className="max-sm:w-full">
-              {t("meeting.openDoc")}
-            </ButtonLink>
-          )
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+            {page.docUrl && (
+              <ButtonLink href={page.docUrl} target="_blank" rel="noreferrer" variant="secondary" icon={<IconExternal />} className="max-sm:w-full">
+                {t("meeting.openDoc")}
+              </ButtonLink>
+            )}
+            {/* "Ladda ner" (0074): any meeting, as Word or PDF; the only copy when there is no Doc. */}
+            <DownloadMeeting orgId={org.id} meetingId={meeting.id} />
+          </div>
         }
       />
 
@@ -177,19 +183,7 @@ export function OrgMeetingView({
           <Panel flush title={t("meeting.decisionsTitle")} titleId="decisions-title">
             <div className={panelPadClass}>
               {decisions.length ? (
-                <ul aria-labelledby="decisions-title" className="list-dash flex flex-col gap-2">
-                  {decisionItems.map((d) => (
-                    <li key={d.itemId} className="wrap-anywhere">
-                      {d.text}
-                      {d.saidAtMs !== null && (
-                        <>
-                          {" "}
-                          <MomentLink itemId={d.itemId} saidAtMs={d.saidAtMs} className="-my-0.5 ml-0.5" />
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                <DecisionList items={decisionItems} labelledBy="decisions-title" />
               ) : (
                 <p className="text-sm text-ink-3">{t("meeting.noDecisions")}</p>
               )}

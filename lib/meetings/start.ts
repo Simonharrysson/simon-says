@@ -38,6 +38,7 @@ import { calendarSnapshotForStart } from "@/lib/calendar/load";
 import { isUuid } from "@/lib/db/ids";
 import { privatTitle } from "@/lib/privat/format";
 import { isPrivat } from "@/lib/privat/space";
+import { doclessStartOptions, startsDocless } from "@/lib/orgs/doc-mode";
 import { customerForEvent, planForetagStart, saveAttendees, type ForetagStart } from "@/lib/foretag/start";
 import { orgModules } from "@/lib/orgs/modules";
 import { hasTree } from "@/lib/foretag/tree";
@@ -217,7 +218,12 @@ export async function startMeeting(
   const privat = isPrivat(org) ? await privatContext(orgId, opts.contextId) : null;
   if (isPrivat(org) && !privat) return failed("bad_context", 400, "Välj vad inspelningen gäller och försök igen.");
   if (privat) opts = { formatKind: "enkel", isTest: opts.isTest, contextId: privat.id, withDoc: opts.withDoc === true };
-  const docless = privat !== null && !opts.withDoc;
+  // "Ladda upp" (0074): an org whose documents live in Simon Says starts every meeting without a
+  // Doc, in Enkel (the Privat path). Everything that needs a Doc is dropped here, never trusted
+  // from the page; who the meeting is for (group, Privat möte, attendees, the event) stays.
+  const orgDocless = !privat && startsDocless(org);
+  if (orgDocless) opts = doclessStartOptions(opts);
+  const docless = (privat !== null && !opts.withDoc) || orgDocless;
   // The tree (Företag 0050, a förening with groups 0054): the group, Privat möte, attendees, the
   // Doc's share list; a Företag also its customer. A förening keeps its formats and agenda Docs,
   // but a Doc shared outside Simon Says (its own agenda, a prepared one) only for a meeting of the
@@ -338,7 +344,7 @@ export async function startMeeting(
   };
 
   const setup = docless
-    ? doclessSetup(privat!.name, startedAt)
+    ? doclessSetup(privat ? privatTitle(privat.name, startedAt) : meetingTitle(org.name, startedAt, { test: isTest, eventTitle: ctx.eventTitle }))
     : agendaMode
     ? await agendaSetup(ctx, opts.agendaDocId!, format.profile)
     : format.profile.kind === "enkel"
@@ -468,7 +474,7 @@ export async function startMeeting(
   if (calendarEvent) await saveCalendarEvent(meetingId, calendarEvent);
   if (foretag) await saveAttendees(meetingId, foretag.attendees);
 
-  const missedMeetingFolder = setup.place === "own_folder" && Boolean(org.meeting_folder_id);
+  const missedMeetingFolder = !docless && setup.place === "own_folder" && Boolean(org.meeting_folder_id);
   // Who got the Doc (the org page shows "Dokument" only to them and the starter). Best effort.
   // A prepared agenda was shared with the members when it was made (through the preparer's grant).
   await recordDocShares(meetingId, [...new Set([...setup.sharedWith, ...(prepared?.shared_with ?? [])])], { ...preparedShareDetails(prepared?.share_grants), ...(setup.shareDetails ?? {}) });
@@ -581,7 +587,7 @@ async function privatContext(orgId: string, contextId: unknown): Promise<{ id: s
 }
 
 /** A Privat recording without a Doc: nothing in Google; the row's Doc fields stay empty. */
-function doclessSetup(contextName: string, startedAt: Date): DocSetup {
+function doclessSetup(title: string): DocSetup {
   return {
     docId: null!,
     notesTabId: null!,
@@ -592,7 +598,7 @@ function doclessSetup(contextName: string, startedAt: Date): DocSetup {
     shareFailed: 0,
     sharedWith: [],
     place: "own_folder",
-    title: privatTitle(contextName, startedAt),
+    title,
     anchor: null,
   };
 }

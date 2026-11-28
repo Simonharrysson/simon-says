@@ -38,6 +38,7 @@
   "activeText": "Anteckningarna skrivs i mötesdokumentet. Ett nytt möte kan startas när det är avslutat.",
   "activeAutoEnd": " Är ingen kvar i mötet avslutas det av sig självt efter några minuter, och anteckningarna görs klara.",
   "activeTextLink": "Anteckningarna skrivs i <link>mötesdokumentet</link>. Ett nytt möte kan startas när det är avslutat.",
+  "activeTextNoDoc": "Anteckningarna skrivs i Simon Says och syns på mötessidan. Ett nytt möte kan startas när det är avslutat.",
   "startPanel": "Starta möte",
   "inviteTitle": "Bjud in",
   "inviteByEmail": "Bjud in via mejl",
@@ -139,7 +140,7 @@
     },
     "detailsTitle": "Namn, logga och om oss",
     "visibilityTitle": "Statussidan",
-    "folderTitle": "Mötesmapp",
+    "folderTitle": "Mötesdokument",
     "duringTitle": "Under mötet",
     "voicesTitle": "Röster",
     "save": "Spara",
@@ -147,7 +148,21 @@
     "saved": "Sparat",
     "saveFailed": "Det gick inte att spara. Försök igen.",
     "reopen": "Visa Kom igång igen",
-    "reopenHint": "Stegen för att komma igång, som en checklista."
+    "reopenHint": "Stegen för att komma igång, som en checklista.",
+    "docMode": {
+      "legend": "Var ska mötesdokumenten ligga?",
+      "modes": {
+        "drive": {
+          "title": "Google Drive",
+          "hint": "Varje möte får ett Google-dokument i föreningens mötesmapp. Anteckningarna skrivs i dokumentet medan ni pratar."
+        },
+        "simon_says": {
+          "title": "I Simon Says",
+          "hint": "Inget Google-konto behövs. Anteckningarna skrivs i Simon Says och syns live under mötet. Efteråt laddar ni ner mötet som Word eller PDF."
+        }
+      },
+      "limits": "Ert eget format och dagordningar (Förbered möte) kräver Google Drive just nu. Möten körs i formatet Enkel. Byter ni tillbaka finns mötesmappen kvar."
+    }
   },
   "websiteBoard": {
     "title": "Styrelsen från webbplatsen",

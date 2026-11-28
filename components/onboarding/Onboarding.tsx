@@ -22,7 +22,13 @@ import type { BoardRow } from "@/lib/people/board";
 import type { InviteRow } from "@/lib/invites/rules";
 import { presetAction, stepAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { OnboardingShell, StepFooter, type ShellStep } from "./OnboardingShell";
-import { ChoiceTiles, DocPlaceTiles, DriveMark, type DocPlace } from "./DocPlaceTiles";
+import { ChoiceTiles, DocPlaceTiles, DriveMark } from "./DocPlaceTiles";
+import { NoDriveStart } from "./NoDriveStart";
+import { SaveState } from "@/components/settings/SaveState";
+import { useDocPlace } from "@/components/settings/useDocPlace";
+import type { DocMode } from "@/lib/orgs/doc-mode";
+import { cn } from "@/lib/utils";
+
 import { DoneStep, HistoryStep, LogoStep } from "./steps";
 
 // Kom igång (todo #5; one guide for every org since 0073), the container: one step at a time, each
@@ -57,6 +63,8 @@ export interface OnboardingProps {
     folderSet: boolean;
     folderName: string | null;
     profile?: Partial<OrgProfile>;
+    /** 0074: where the documents live (Ladda upp: `simon_says`). */
+    docMode?: DocMode;
   };
   initialStep: ShellStep;
   state: OnboardingState;
@@ -100,7 +108,11 @@ export function Onboarding(p: OnboardingProps) {
   const [typeError, setTypeError] = useState<string | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
   const [preset, setPreset] = useState<OrgPreset>(p.state.preset ?? presetOfKind(kind));
-  const [place, setPlace] = useState<DocPlace>("drive");
+  // The documents' place (0074): a tile saves the mode at once; Ladda upp needs no Drive at all.
+  const docPlace = useDocPlace(p.org.id, p.org.docMode ?? "drive");
+  const noDrive = (
+    <NoDriveStart orgId={p.org.id} onContinue={() => void finish("mapp", "done")} />
+  );
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
   const details = useOrgDetails(p.org);
@@ -317,13 +329,21 @@ export function Onboarding(p: OnboardingProps) {
     }
     case "mapp":
       return (
-        <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", company || p.org.folderSet ? "done" : "skipped"))}>
+        <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", company || p.org.folderSet || docPlace.place === "upload" ? "done" : "skipped"))}>
           {company ? (
             // A Företag's Docs go in the starter's own folder, never a shared one (it would step around
             // who may see the meeting, spec 2026-11-27): Google Drive explains, there is nothing to pick.
             <div className="flex flex-col gap-6">
-              <DocPlaceTiles value={place} onChange={setPlace} label={t("place.label")} />
-              <div className="flex max-w-[34rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel">
+              <div className="flex flex-col gap-2">
+                <DocPlaceTiles value={docPlace.place} onChange={docPlace.choose} uploadEnabled label={t("place.label")} />
+                <SaveState status={docPlace.status} />
+              </div>
+              {docPlace.place === "upload" ? (
+                <div key="upload" className={docPlace.moved ? "animate-step-in" : undefined}>
+                  {noDrive}
+                </div>
+              ) : (
+              <div key="drive" className={cn("flex max-w-[34rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel", docPlace.moved && "animate-step-in")}>
                 <span className="grid size-11 flex-none place-items-center rounded-md bg-sunk">
                   <DriveMark size={24} />
                 </span>
@@ -332,6 +352,7 @@ export function Onboarding(p: OnboardingProps) {
                   <span className="text-sm text-ink-2">{t("place.ownText")}</span>
                 </span>
               </div>
+              )}
             </div>
           ) : (
             <MeetingFolderSetting
@@ -344,6 +365,8 @@ export function Onboarding(p: OnboardingProps) {
               stuckShares={p.stuckShares ?? 0}
               from="kom-igang"
               team={team}
+              docMode={p.org.docMode ?? "drive"}
+              uploadPanel={noDrive}
             />
           )}
         </OnboardingShell>

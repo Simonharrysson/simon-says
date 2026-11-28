@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { FormatCard } from "@/components/views/FormatCard";
 import { NextMeetingHero, type NextMeetingHeroProps } from "@/components/views/NextMeetingHero";
+import { docModeOf, startsDocless } from "@/lib/orgs/doc-mode";
 import { MeetingMoreMenu } from "@/components/views/MeetingMoreMenu";
 import { nextMeetingState, type HeroInput } from "@/lib/meetings/next-meeting";
 import { loadSummaryStatus } from "@/lib/meetings/recap";
@@ -52,6 +53,7 @@ import { messages } from "@/lib/i18n/messages";
 import { OrgDetailsForm } from "@/components/settings/OrgDetails";
 import { ReopenKomIgang } from "@/components/settings/ReopenKomIgang";
 import { MeetingFolderSetting, VoicesSetting } from "@/components/settings/MeetingSettings";
+import { DoclessPanel } from "@/components/settings/DoclessPanel";
 import { DriveAccountLostBanner } from "@/components/settings/DriveAccountLostBanner";
 import { orgDriveAccount } from "@/lib/google/drive-account";
 import { driveAccountView, driveResultOf, memberNames } from "@/lib/google/drive-account-rules";
@@ -312,7 +314,8 @@ export default async function OrgPage({
       prepared: prepared.map((p) => ({ date: p.meeting_date, time: p.meeting_time, kind: p.kind, docUrl: docUrl(p.doc_id) })),
       now,
       today: stockholmDay(now),
-      canPrepare: true,
+      // "Ladda upp" (0074): no Förbered (it writes an agenda Doc); the card offers Starta only.
+      canPrepare: !startsDocless(org),
       // A company runs several meetings at once (0050): the card follows the viewer's own.
       ...(company && me ? { onlyStartedBy: me } : {}),
     };
@@ -320,6 +323,7 @@ export default async function OrgPage({
     const about = state.kind === "ended" ? meetings.find((m) => m.id === state.meetingId) : undefined;
     const heroProps: Omit<NextMeetingHeroProps, "state" | "calendar"> = {
       orgId: org.id,
+      docless: startsDocless(org),
       meeting: about
         ? {
             id: about.id,
@@ -398,6 +402,7 @@ export default async function OrgPage({
                 meetingFolder: org.meeting_folder_id ? { id: org.meeting_folder_id, name: org.meeting_folder_name ?? t("meetingFolderFallback") } : null,
               }}
               importJob={importJob}
+              docless={startsDocless(org)}
               initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
             />
           ) : undefined,
@@ -453,6 +458,8 @@ export default async function OrgPage({
       }
       folderSettings={
         settings ? (
+          // "Var ska mötesdokumenten ligga?" (0074): the tiles save the mode; Ladda upp shows what it
+          // means and the old-minutes upload, Google Drive the folder.
           <MeetingFolderSetting
             orgId={org.id}
             folderName={org.meeting_folder_name ?? null}
@@ -461,6 +468,8 @@ export default async function OrgPage({
             driveAccount={driveView}
             driveResult={driveResultOf(drivekonto)}
             stuckShares={stuckShares}
+            docMode={docModeOf(org)}
+            uploadPanel={<DoclessPanel orgId={org.id} />}
           />
         ) : undefined
       }
@@ -494,7 +503,9 @@ export default async function OrgPage({
         // The stadgar module (0072): formats and the learned format, a förening's.
         modules.stadgar && <FormatCard
           orgId={org.id}
-          current={{ kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
+          // "Ladda upp" (0074): what runs is Enkel, and the format can't change without Drive.
+          current={startsDocless(org) ? { kind: "enkel", name: formatName("enkel", locale) } : { kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
+          needsDrive={startsDocless(org)}
           isAdmin={role === "admin"}
           formats={formats}
           changeFormat={changeFormatAction}

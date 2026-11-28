@@ -76,7 +76,7 @@ test("Inställningar's sections: a deep link opens one, the sub-nav switches at 
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
   await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
   await expect(sections.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "true");
-  for (const name of ["Mötesformat", "Mötesmapp", "Under mötet", "Röster"]) {
+  for (const name of ["Mötesformat", "Mötesdokument", "Under mötet", "Röster"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("heading", { name: "Radera föreningen" })).toHaveCount(0);

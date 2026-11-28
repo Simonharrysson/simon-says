@@ -104,6 +104,7 @@
     "everyAgenda": "De kommer med på varje dagordning:",
     "inUse": " · används nu",
     "switching": "Byter…",
-    "switchShort": "Byt"
+    "switchShort": "Byt",
+    "needsDrive": "Ert eget format kräver Google Drive just nu. Mötena körs i formatet Enkel."
   }
 }
