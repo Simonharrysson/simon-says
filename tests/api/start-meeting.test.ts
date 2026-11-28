@@ -53,6 +53,8 @@ const m = vi.hoisted(() => ({
   /** Företag (0050): the start plan (lib/foretag/start.ts). */
   planForetag: vi.fn(),
   saveAttendees: vi.fn(),
+  /** Kunder without the tree (0072). */
+  customerForEvent: vi.fn(),
 }));
 
 const has = (q: Query, op: string, col: string) => q.filters.some((f) => f[0] === op && f[1] === col);
@@ -171,7 +173,7 @@ vi.mock("@/lib/google/client", async (importOriginal) => ({
 }));
 vi.mock("@/lib/crypto", () => ({ decrypt: (b: string) => b, encrypt: (b: string) => b }));
 
-vi.mock("@/lib/foretag/start", () => ({ planForetagStart: m.planForetag, saveAttendees: m.saveAttendees }));
+vi.mock("@/lib/foretag/start", () => ({ planForetagStart: m.planForetag, saveAttendees: m.saveAttendees, customerForEvent: m.customerForEvent }));
 
 const { POST } = await import("@/app/api/meetings/route");
 const { AgendaShapeError } = await import("@/lib/agenda/anchor");
@@ -1273,6 +1275,35 @@ describe("POST /api/meetings in a Företag (0050)", () => {
     expect(m.planForetag).not.toHaveBeenCalled();
     expect(insertedRow().group_id).toBeUndefined();
   });
+  describe("Kunder follows its own switch, not the tree (0072)", () => {
+    beforeEach(() => m.customerForEvent.mockReset().mockResolvedValue("cust9"));
+
+    it("a company with the tree on passes the switch to the plan", async () => {
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Testbolag", kind: "foretag", groups_enabled: true, customers_enabled: false, share_transcript: true });
+      expect((await call({ orgId: ORG, consent: true, groupId: GROUP, calendarEventId: "ev1" })).status).toBe(200);
+      expect(m.planForetag).toHaveBeenCalledWith(expect.objectContaining({ customers: false, readCalendar: true, calendarEventId: "ev1" }));
+      expect(m.customerForEvent).not.toHaveBeenCalled();
+    });
+
+    it("a company with the tree off and Kunder on still finds the customer of the confirmed event", async () => {
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Testbolag", kind: "foretag", groups_enabled: false, customers_enabled: true, share_transcript: true });
+      expect((await call({ orgId: ORG, consent: true, calendarEventId: "ev1" })).status).toBe(200);
+      expect(m.planForetag).not.toHaveBeenCalled();
+      expect(m.customerForEvent).toHaveBeenCalledWith({ orgId: ORG, userId: "u1", calendarEventId: "ev1" });
+      expect(insertedRow()).toMatchObject({ context_id: "cust9" });
+    });
+
+    it("a förening with Kunder on (no tree) too; never for a Privat möte or with Kunder off", async () => {
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Föreningen", kind: "forening", groups_enabled: false, customers_enabled: true, share_transcript: true });
+      expect((await call({ orgId: ORG, consent: true, calendarEventId: "ev1" })).status).toBe(200);
+      expect(insertedRow()).toMatchObject({ context_id: "cust9" });
+      m.customerForEvent.mockClear();
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Föreningen", kind: "forening", groups_enabled: false, customers_enabled: false, share_transcript: true });
+      expect((await call({ orgId: ORG, consent: true, calendarEventId: "ev1" })).status).toBe(200);
+      expect(m.customerForEvent).not.toHaveBeenCalled();
+    });
+  });
+
   describe("a förening with groups (0054)", () => {
     beforeEach(() => {
       m.getOrg.mockResolvedValue({ id: ORG, name: "Föreningen", kind: "forening", groups_enabled: true, share_transcript: true, meeting_folder_id: "shared-folder" });

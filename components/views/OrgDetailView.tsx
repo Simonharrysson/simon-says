@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { CopyField } from "@/components/ui/CopyField";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconArrowRight, IconChevronDown, IconExternal, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconTrash } from "@/components/ui/icons";
+import { IconArrowRight, IconChevronDown, IconExternal, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconTrash, IconUsers } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -31,6 +31,7 @@ import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";
 import type { MeetingListInfo } from "@/lib/meetings/list";
+import type { OrgWording } from "@/lib/orgs/modules";
 
 export interface OrgDetailMeeting {
   id: string;
@@ -99,6 +100,18 @@ export interface OrgDetailViewProps {
   groupSettings?: ReactNode;
   /** Admins: "Vad Claude ska veta" (`OrgMemory`, 0065), Inställningar → its own section. */
   memorySettings?: ReactNode;
+  /** Members may edit the people list (false for a Företag, 0050: admins only). Default true. */
+  membersEditPeople?: boolean;
+  /** An org with the tree (0050, 0072): who the viewer's meetings are, above Möten. */
+  visibilityNote?: string;
+  /** Admins: Funktioner (`OrgModules`, 0072), Inställningar → its own section. */
+  modulesSettings?: ReactNode;
+  /** The org's words (0072): a förening's board, or a team (företag, annat). Default: förening. */
+  wording?: OrgWording;
+  /** Inställningar: the status page switch (a förening only, 0072). Default: shown. */
+  statusFlag?: boolean;
+  /** Inställningar: the guest invites switch (a förening only, 0067/0072). Default: shown. */
+  inviteFlag?: boolean;
   /**
    * Link into a meeting's live page (Task 7), e.g. id => `/meetings/${id}`. Any member may
    * continue a running meeting (and one abandoned < 2 h ago) there. Hidden when absent.
@@ -109,7 +122,7 @@ export interface OrgDetailViewProps {
    * "oversikt": `overview`; "installningar" (admins only): the board, invites, format, settings and
    * deleting the förening. `href` builds the links. Without tabs everything shows on one page.
    */
-  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode };
+  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode; customers?: ReactNode; people?: ReactNode };
   actions: {
     rotateInvite: FormAction;
     addPerson: FormAction;
@@ -240,12 +253,21 @@ function MemberControls({
   return controls;
 }
 
-export type OrgTab = "moten" | "oversikt" | "installningar";
-const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabSettings"; adminOnly?: boolean }[] = [
+export type OrgTab = "moten" | "oversikt" | "kunder" | "personer" | "installningar";
+const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabCustomers" | "tabPeople" | "tabSettings"; adminOnly?: boolean; module?: "customers" | "people" }[] = [
   { id: "moten", label: "tabMeetings" },
   { id: "oversikt", label: "tabOverview" },
+  // The Kunder and tree modules (0072): only when the page passes their panel.
+  { id: "kunder", label: "tabCustomers", module: "customers" },
+  { id: "personer", label: "tabPeople", module: "people" },
   { id: "installningar", label: "tabSettings", adminOnly: true },
 ];
+
+/** A label in the org's words (0072): `org.team.<key>` for a team when there is one, else `org.<key>`. */
+export function useOrgWords(wording: OrgWording | undefined) {
+  const t = useTranslations("org") as unknown as { (key: string): string; has: (key: string) => boolean };
+  return (key: string): string => (wording === "team" && t.has(`team.${key}`) ? t(`team.${key}`) : t(key));
+}
 
 /** Everyone in the list plus members nobody has named yet, the same count as Personer shows. */
 function peopleTotal(people: OrgDetailViewProps["people"], members: OrgDetailViewProps["members"]): number {
@@ -262,6 +284,7 @@ const statusTone: Record<MeetingStatus, BadgeTone> = {
 export function OrgDetailView(props: OrgDetailViewProps) {
   const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, logoAspect, komIgang, inviteByEmail } = props;
   const t = useTranslations("org");
+  const w = useOrgWords(props.wording);
   const tc = useTranslations("common");
   // A live meeting wins over one whose notes are still being finished.
   const active = meetings.find((m) => m.status === "live") ?? meetings.find((m) => m.status === "ending");
@@ -341,7 +364,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
               <Badge tone={isAdmin ? "info" : "neutral"}>{isAdmin ? t("youAreAdmin") : t("youAreMember")}</Badge>
               <CountUp className="text-sm text-ink-3" text={t("counts", { people: peopleCount, meetings: meetings.length })} />
             </div>
-            <OrgAbout profile={org} />
+            <OrgAbout profile={org} label={props.wording === "team" ? w("onlineLabel") : undefined} />
           </div>
         }
         actions={
@@ -363,10 +386,10 @@ export function OrgDetailView(props: OrgDetailViewProps) {
         <OrgTabsShell
           key={org.id}
           active={tab}
-          label={t("tabsLabel")}
+          label={w("tabsLabel")}
           loadingLabel={tc("loading")}
           settingsNav={isAdmin}
-          tabs={TABS.filter((x) => isAdmin || !x.adminOnly).map((x) => ({ id: x.id, label: t(x.label), href: tabs.href(x.id) }))}
+          tabs={TABS.filter((x) => (isAdmin || !x.adminOnly) && (!x.module || tabs[x.module] !== undefined)).map((x) => ({ id: x.id, label: t(x.label), href: tabs.href(x.id) }))}
           between={
             <>
               <NoticeBanner notice={notice} />
@@ -374,7 +397,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
             </>
           }
         >
-          {tab === "oversikt" ? tabs.overview : panel}
+          {tab === "oversikt" ? tabs.overview : tab === "kunder" ? tabs.customers : tab === "personer" ? tabs.people : panel}
         </OrgTabsShell>
       ) : (
         <>
@@ -391,6 +414,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
 function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: ReactNode; memberControls: Record<string, ReactNode> }) {
   const { org, isAdmin, userId, members, people, meetings, meetingInfo, viewerEmail, startMeeting, liveMeetingHref, tabs, actions, tab, invitePanel, memberControls } = props;
   const t = useTranslations("org");
+  const w = useOrgWords(props.wording);
   const access = (m: OrgDetailMeeting): DocAccess => props.docAccess?.[m.id] ?? "open";
   const starter = (m: OrgDetailMeeting) => members?.find((x) => x.userId === m.started_by)?.email || t("starterFallback");
   // A live meeting wins over one whose notes are still being finished.
@@ -399,6 +423,12 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
   const meetingsHere = !tabs || tab === "moten";
   return (
     <>
+      {meetingsHere && props.visibilityNote && (
+        <p className="flex items-start gap-2 text-sm text-ink-2" data-visibility-note>
+          <IconUsers size={16} className="mt-[0.15rem] flex-none text-ink-3" />
+          <span>{props.visibilityNote}</span>
+        </p>
+      )}
       {meetingsHere && (
         <div className={isAdmin ? "flex flex-col gap-6" : "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-start gap-6 max-[56rem]:grid-cols-[minmax(0,1fr)]"}>
           <div className="flex flex-col gap-6">
@@ -465,7 +495,8 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
           {/* Members: who is in the förening and the invite link; admins have all of it under Inställningar. */}
           {!isAdmin && (
             <div className="flex flex-col gap-6">
-              <PeoplePanel orgId={org.id} people={people} members={members} isAdmin={false} actions={actions} />
+              {/* A company's people list is the admins' (0050 RLS): members read it under Personer. */}
+              {props.membersEditPeople !== false && <PeoplePanel orgId={org.id} people={people} members={members} isAdmin={false} actions={actions} />}
               {invitePanel}
               {actions.leaveOrg && (
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -473,11 +504,11 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                   <ConfirmAction
                     action={actions.leaveOrg}
                     hidden={{ orgId: org.id }}
-                    trigger={t("leaveConfirm")}
+                    trigger={w("leaveConfirm")}
                     triggerVariant="ghost"
                     title={t("leaveTitle", { org: org.name })}
                     description={t("leaveText")}
-                    confirmLabel={t("leaveConfirm")}
+                    confirmLabel={w("leaveConfirm")}
                     pendingLabel={t("leaving")}
                   />
                 </div>

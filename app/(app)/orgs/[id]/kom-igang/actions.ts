@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
-import { deletePerson, listPeople, myRole, renamePerson, setPersonRole, updateOrgSettings } from "@/lib/db/orgs";
+import { deletePerson, getOrg, listPeople, myRole, renamePerson, setPersonRole, updateOrgSettings } from "@/lib/db/orgs";
 import { validName } from "@/lib/names/validate";
-import { recordStep, setDismissed } from "@/lib/onboarding/store";
-import { isStepId } from "@/lib/onboarding/steps";
+import { loadOnboarding, recordStep, setDismissed, setPreset } from "@/lib/onboarding/store";
+import { isOrgPreset } from "@/lib/orgs/modules";
+import { isStepFor, onboardingKind } from "@/lib/onboarding/steps";
 import { parseProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
 import { cleanEmail } from "@/lib/people/board";
 import { validRole } from "@/lib/people/roles";
@@ -37,10 +38,37 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
   const t = await copy();
   const db = await adminDb(orgId);
   if (!db) return fail(t("adminOnly"));
-  if (!isStepId(step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
+  // The org's own step list (0073: its kind and the preset it chose): another list's step is refused.
+  const [org, current] = await Promise.all([getOrg(db, orgId), loadOnboarding(db, orgId)]);
+  const ctx = { kind: onboardingKind(org?.kind), preset: current?.preset ?? null };
+  if (!isStepFor(ctx, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
   // A missing row (förening from before onboarding, opened from Inställningar) is fine: nothing to save.
-  await recordStep(db, orgId, step, how);
-  refresh(orgId);
+  await recordStep(db, orgId, step, how, ctx);
+  // The org page's card only: the guide keeps its own state, so re-rendering it here would only
+  // slow every Fortsätt down.
+  revalidatePath(`/orgs/${orgId}`);
+  return OK;
+}
+
+/**
+ * "Vad är ni?" (0073, step 1): Förening, Företag or Annat. Only the guide's wording and which steps
+ * it suggests follow; the org's kind and who sees what never change (orgs.kind has no client grant).
+ */
+export async function presetAction(orgId: string, preset: string): Promise<ActionResult> {
+  const t = await copy();
+  const db = await adminDb(orgId);
+  if (!db) return fail(t("adminOnly"));
+  if (!isOrgPreset(preset)) return fail(t("unknownStep"));
+  // A Privat space has no guide.
+  if ((await getOrg(db, orgId))?.kind === "privat") return fail(t("unknownStep"));
+  // Only an admin's org gets here (adminDb); a row is made when it is missing (an org from before
+  // onboarding), and nothing saved is never reported as saved.
+  const saved = await setPreset(db, orgId, preset).catch((err: Error) => {
+    console.error(err.message.slice(0, 200));
+    return false;
+  });
+  if (!saved) return fail(t("presetFailed"));
+  revalidatePath(`/orgs/${orgId}`);
   return OK;
 }
 

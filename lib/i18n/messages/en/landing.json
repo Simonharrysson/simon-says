@@ -11,7 +11,8 @@
     "signIn": "Sign in",
     "menu": "Menu",
     "menuTitle": "Menu",
-    "close": "Close the menu"
+    "close": "Close the menu",
+    "organisationer": "Organisations"
   },
   "heroTitle": "The meeting ends. The notes are done.",
   "heroText": "Simon Says listens to your meeting, around the table or in Google Meet, and writes decisions and tasks into your own Google Doc while you talk. By the time you stand up, everyone knows what to do.",

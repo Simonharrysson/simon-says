@@ -20,7 +20,7 @@ async function snap(page: Page, name: string) {
   await test.info().attach(name, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 }
 
-/** The top rail (five items with Företag) stays on the screen, also at 390 px. Mobile emulation
+/** The top rail (Hem · Privat · Organisationer · Konto) stays on the screen, also at 390 px. Mobile emulation
  * widens the layout viewport to fit an overflow, so measure the last link against the screen. */
 async function navFits(page: Page) {
   const width = page.viewportSize()!.width;
@@ -43,35 +43,35 @@ interface Company {
 async function buildCompany(page: Page, db: SupabaseClient, people: { dev: string; head: string; com: string }): Promise<Company> {
   const name = `Testbolag ${Date.now().toString(36)}`;
   const nav = page.getByRole("navigation", { name: "Huvudmeny" });
-  // A company is not a förening: Föreningar offers no company, Företag (its own top-rail item) does.
+  // Organisationer (0072): one list and one "Skapa en organisation"; a Företag is a kind there
+  // (the allow-list only, lib/foretag/gate.ts). No Företag item in the top rail any more.
   await page.goto("/orgs");
   // This spec drives the list editor's forms (the canvas: group-canvas.spec.ts).
   await treeAsList(page);
-  await expect(page.getByRole("region", { name: "Skapa ett företag" })).toHaveCount(0);
-  await nav.getByRole("link", { name: "Företag", exact: true }).click();
-  await expect(page).toHaveURL(/\/foretag$/);
-  await expect(page.getByRole("heading", { name: "Företag", level: 1 })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Företag", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Företag", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
   await expectAccessible(page);
   await navFits(page);
-  const create = page.getByRole("region", { name: "Skapa ett företag" });
-  await create.getByLabel("Företagets namn").fill(name);
-  await create.getByRole("button", { name: "Skapa företag" }).click();
-  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\?flik=personer$/, { timeout: 30_000 });
+  const create = page.getByRole("region", { name: "Skapa en organisation" });
+  await create.getByText("Företag", { exact: true }).click();
+  await create.getByLabel("Namn").fill(name);
+  await create.getByRole("button", { name: "Skapa" }).click();
+  // A new company starts in Kom igång (0073), like every org (kom-igang.spec.ts walks it).
+  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Vad är ni?", level: 1 })).toBeVisible();
   const id = new URL(page.url()).pathname.split("/")[2];
+  await page.goto(`/orgs/${id}`);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  // The company's pages keep /orgs/<id> but sit under Företag: the rail marks it, the back link leads there.
-  await expect(nav.getByRole("link", { name: "Företag", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link", { name: "Föreningar", exact: true })).not.toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("main").getByRole("link", { name: "Företag", exact: true })).toHaveAttribute("href", "/foretag");
-  // Listed under Dina företag, never under Föreningar.
+  // Every org's pages sit under Organisationer; the back link leads there.
+  await expect(nav.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("main").getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("href", "/orgs");
+  // Listed in the one list with its type label; an old /foretag link lands there.
   await page.goto("/foretag");
-  await expect(page.getByRole("region", { name: "Dina företag" }).getByRole("link", { name })).toBeVisible();
-  await page.goto("/orgs");
-  await expect(page.getByRole("link", { name })).toHaveCount(0);
-  await expect(page.getByText("Dina företag")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Skapa ett företag" })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Föreningar", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(/\/orgs$/);
+  const listed = page.getByRole("region", { name: "Dina organisationer" }).getByRole("link", { name });
+  await expect(listed).toBeVisible();
+  await expect(listed).toContainText("Företag");
   await page.goto(`/orgs/${id}?flik=personer`);
 
   // People, not groups (0062): the colleagues join (the invite link's join_org) and show up under
@@ -123,7 +123,8 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   const { page: dev } = await signedIn(people.dev, company.url);
   const headsTeam = `${ownerOf(company.names.head, "sv")} team`;
   await expect(dev.getByText(`Du ser möten för ${headsTeam}, alla team under det och hela företaget.`)).toBeVisible();
-  await dev.getByRole("link", { name: "Starta möte", exact: true }).click();
+  // One org page for every kind (0072): the Nästa möte card's "Starta utan förberedelse".
+  await dev.getByRole("link", { name: "Starta utan förberedelse", exact: true }).click();
   await expect(dev.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   await expect(dev.getByLabel("Möte för")).toHaveValue(company.groups.dev);
   await expect(dev.getByText(`Ser mötet: ${headsTeam}, cheferna ovanför och admins.`)).toBeVisible();
@@ -177,10 +178,16 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   expect((await com.request.post(`/api/meetings/${meetingId}/token`, { data: {} })).status()).toBe(404);
   expect((await com.request.post(`/api/meetings/${meetingId}/end`, { data: {} })).status()).toBe(404);
   expect((await com.request.get(`/api/meetings/${meetingId}/tasks`)).status()).toBe(404);
-  // Förening-only features don't exist for a company (they would read around the tree).
-  await com.goto(`/orgs/${company.id}/forbered`);
-  await expect(com.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
-  expect((await com.request.get(`/api/orgs/${company.id}/prepare`)).status()).toBe(404);
+  // Stadgar and the learned format are a förening's (0072): never a company's.
+  expect((await com.request.post(`/api/orgs/${company.id}/formats`, { data: {} })).status()).toBe(404);
+
+  // Kunder is a module (0072), off by default: no tab, no customer page until an admin turns it on.
+  await ceo.goto(company.url);
+  await expect(ceo.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await ceo.goto(`${company.url}?flik=installningar&del=funktioner`);
+  await ceo.getByRole("switch", { name: "Kunder" }).click();
+  await expect(ceo.getByRole("switch", { name: "Kunder" })).toBeChecked();
+  await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", company.id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(true);
 
   // The customer page: a meeting with Acme (found from a guest's domain) and its open task.
   const devId = await ensureUser(db, people.dev);
@@ -297,6 +304,8 @@ test("Företag: the calendar event attaches only when the starter confirms it, w
   const [ceoEmail, starterEmail, lisaEmail, perEmail, danEmail] = [newEmail("vd"), newEmail("starter"), newEmail("lisa"), newEmail("per"), newEmail("dan")];
   const [ceoId, starterId, lisaId, perId, danId] = await Promise.all([ceoEmail, starterEmail, lisaEmail, perEmail, danEmail].map((e) => ensureUser(db, e)));
   const companyId = must("company", await db.rpc("create_foretag", { p_user: ceoId, p_name: `Kalenderbolag ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Vera Vd" })) as string;
+  // Kunder (0072) is a switch, off by default: this company uses it.
+  must("customers on", await db.from("orgs").update({ customers_enabled: true }).eq("id", companyId));
   const root = (must("root", await db.from("groups").select("id").eq("org_id", companyId).single()) as { id: string }).id;
   must("members", await db.from("org_members").insert([starterId, lisaId, perId, danId].map((user_id) => ({ org_id: companyId, user_id, role: "member" }))));
   must(

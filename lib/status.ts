@@ -25,10 +25,11 @@ export async function loadStatus(db: SupabaseClient, killSwitch: boolean, now = 
   const orgIds = [...new Set(meetings.map((m) => m.org_id as string))];
   const names = new Map<string, string>();
   if (orgIds.length > 0) {
-    const orgs = await db.from("orgs").select("id, name, show_on_status").in("id", orgIds).eq("show_on_status", true);
+    const orgs = await db.from("orgs").select("id, name, kind, show_on_status").in("id", orgIds).eq("show_on_status", true);
     if (orgs.error) throw new Error(`status query failed: ${orgs.error.message}`);
-    // Re-check the flag here too: the name must never leak if the filter above is ever lost.
-    for (const o of orgs.data ?? []) if (o.show_on_status === true) names.set(o.id as string, o.name as string);
+    // Re-check the flag here too: the name must never leak if the filter above is ever lost. The
+    // status page is a förening's (0072): a company or any other kind is only counted.
+    for (const o of orgs.data ?? []) if (o.show_on_status === true && (o.kind ?? "forening") === "forening") names.set(o.id as string, o.name as string);
   }
 
   const seconds = (usage.data ?? []).reduce((sum, r) => sum + Number(r.seconds ?? 0), 0);

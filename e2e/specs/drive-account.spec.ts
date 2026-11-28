@@ -14,13 +14,13 @@ const noDoubleBorders = async (page: Page, where: string) => expect(formatOffend
 
 test("folder step: connect the förening's Google account, pick its folder, disconnect @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
-  await page.goto(`${org.url}/kom-igang?steg=3`);
+  await page.goto(`${org.url}/kom-igang?steg=mapp`);
   await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();
-  await expect(page).toHaveURL(/kom-igang\?steg=3&drivekonto=ok/);
+  await expect(page).toHaveURL(/kom-igang\?steg=mapp&drivekonto=ok/);
   await expect(page.getByText("Kontot är kopplat. Välj mötesmappen i det kontot.")).toBeVisible();
   await expect(page.getByText(`Dokumenten ligger i ${ACCOUNT}`)).toBeVisible();
   await expectAccessible(page);

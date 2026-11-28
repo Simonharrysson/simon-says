@@ -2,7 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { DocPlaceTiles } from "@/components/onboarding/DocPlaceTiles";
+import type { DocMode } from "@/lib/orgs/doc-mode";
+import { SaveState } from "./SaveState";
+import { useDocPlace } from "./useDocPlace";
 import { FolderStep, VoicesStep, type DriveAccountResult } from "@/components/onboarding/steps";
 import { connectDriveAccount, disconnectDriveAccount } from "@/app/(app)/orgs/drive-account-actions";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
@@ -14,8 +18,10 @@ import { useSettingsSection } from "./SettingsSections";
 // Möten's own editors, rendered by Inställningar → Möten and by Kom igång's steps 3 and 6 alike.
 
 /**
- * The förening's meeting folder in Drive (admins pick it in the Google Picker; saved at once), and
+ * Where the förening's meeting documents live: the three tiles (Google Drive · OneDrive · Ladda upp),
+ * and under Google Drive the meeting folder (admins pick it in the Google Picker; saved at once) and
  * the förening's own Drive account it lives in (0070: "Använd ett annat Google-konto").
+ * `uploadEnabled` / `uploadPanel`: the hook for the upload PR (off: the tile says "Kommer snart").
  */
 export function MeetingFolderSetting({
   orgId,
@@ -26,6 +32,10 @@ export function MeetingFolderSetting({
   driveResult = null,
   from = "installningar",
   stuckShares = 0,
+  uploadEnabled = true,
+  uploadPanel,
+  team = false,
+  docMode = "drive",
 }: {
   orgId: string;
   folderName: string | null;
@@ -36,19 +46,46 @@ export function MeetingFolderSetting({
   from?: "kom-igang" | "installningar";
   /** 0070: shares of deleted accounts still waiting for the förening's account. */
   stuckShares?: number;
+  /** The Ladda upp tile works (the upload PR); `uploadPanel` is what it shows when chosen. */
+  uploadEnabled?: boolean;
+  uploadPanel?: ReactNode;
+  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
+  team?: boolean;
+  /** The org's saved mode (0074): Ladda upp is chosen when it is `simon_says`; a tile saves on change. */
+  docMode?: DocMode;
 }) {
+  const t = useTranslations("onboarding.place");
   const folder = useMeetingFolderPicker(orgId);
+  const { place, choose, status, moved } = useDocPlace(orgId, docMode);
+  // The panel rises in only after a tile was changed: never on first load.
+  const enter = moved ? "animate-step-in" : undefined;
   return (
-    <FolderStep
-      folderName={folderName}
-      folderSet={folderSet}
-      pickerEnabled={pickerEnabled}
-      busy={folder.busy}
-      message={folder.message}
-      onPick={folder.pick}
-      pickReady={folder.ready}
-      drive={{ view: driveAccount, result: driveResult, stuckShares, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
-    />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <DocPlaceTiles value={place} onChange={choose} uploadEnabled={uploadEnabled} label={t("label")} />
+        <SaveState status={status} />
+      </div>
+      {place === "drive" && (
+        <div key="drive" className={enter}>
+          <FolderStep
+            team={team}
+            folderName={folderName}
+            folderSet={folderSet}
+            pickerEnabled={pickerEnabled}
+            busy={folder.busy}
+            message={folder.message}
+            onPick={folder.pick}
+            pickReady={folder.ready}
+            drive={{ view: driveAccount, result: driveResult, stuckShares, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
+          />
+        </div>
+      )}
+      {place === "upload" && uploadEnabled && (
+        <div key="upload" className={enter}>
+          {uploadPanel}
+        </div>
+      )}
+    </div>
   );
 }
 

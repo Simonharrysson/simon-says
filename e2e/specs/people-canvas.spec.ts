@@ -168,3 +168,32 @@ test("People tree on a phone: the indented list, with the same actions @phone", 
   await expectAccessible(page);
   await snap(page, "telefon-lista");
 });
+
+test("Canvas: Lägg ut alla puts everyone from Utan plats on the board at the top, and a reload keeps it", async ({ page, db }) => {
+  test.skip(test.info().project.name !== "desktop", "the canvas is the desktop view");
+  test.setTimeout(120_000);
+  const c = await company(db);
+  const names = ["Ella Utan", "Omar Utan", "Maja Utan"];
+  must("people", await db.from("people").insert(names.map((name) => ({ org_id: c.id, name }))));
+
+  await page.goto(c.url);
+  const canvas = page.getByRole("region", { name: "Personerna som karta" });
+  await expect(canvas).toBeVisible({ timeout: 30_000 });
+  const tray = canvas.locator("[data-tray]");
+  await expect(tray.getByRole("heading")).toContainText("3");
+  await tray.getByRole("button", { name: "Lägg ut alla" }).click();
+  for (const name of names) await expect(card(page, name)).toBeVisible({ timeout: 15_000 });
+  await expect(tray.getByText("Alla har en plats.")).toBeVisible();
+
+  // The board moves at once; the saves run one by one. When they're done the canvas says so.
+  await expect(canvas.getByText("3 personer ligger nu på kartan.", { exact: false })).toBeVisible({ timeout: 30_000 });
+  // Saved: every one has a place now (a group), and a reload keeps them on the board.
+  await expect
+    .poll(async () => {
+      const rows = must("placed", await db.from("people").select("group_id").eq("org_id", c.id).in("name", names)) as { group_id: string | null }[];
+      return rows.filter((r) => r.group_id !== null).length;
+    }, { timeout: 15_000 })
+    .toBe(names.length);
+  await page.reload();
+  for (const name of names) await expect(card(page, name)).toBeVisible({ timeout: 30_000 });
+});

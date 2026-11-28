@@ -111,3 +111,22 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await sees(ADMIN_EMAIL, true);
   await sees(people.com, false);
 });
+
+// In Inställningar the column sits beside the sub-nav, so the canvas must fill that column rather
+// than break out centred on it (which ran past the viewport's right edge, cutting off "Fäst" and
+// the minimap).
+test("Förening tree canvas in Inställningar stays inside the viewport", async ({ db, seedOrg, signedIn }) => {
+  test.skip(test.info().project.name === "phone", "the canvas is desktop only");
+  const org = await seedOrg({ people: ["Hedda Head"] });
+  must("tree on", await db.from("orgs").update({ groups_enabled: true }).eq("id", org.id));
+  const { page } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar&del=styrelsen`);
+  const canvas = page.locator(".tree-canvas");
+  await expect(canvas).toBeVisible({ timeout: 15_000 });
+  // The canvas sits below the fold: bring it into view first (the check is about its sides).
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const width = page.viewportSize()!.width;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, `canvas right edge ${Math.round(box.x + box.width)} vs viewport ${width}`).toBeLessThanOrEqual(width);
+  await expect(page.getByRole("button", { name: "Ordna automatiskt" })).toBeInViewport();
+});

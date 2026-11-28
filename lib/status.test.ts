@@ -50,6 +50,18 @@ describe("loadStatus", () => {
     expect(JSON.stringify(data)).not.toContain("Hemliga Klubben");
   });
 
+  it("a company's name never shows, even opted in: the status page is a förening's (0072)", async () => {
+    const withCompany = {
+      ...tables,
+      meetings: [...tables.meetings, { id: "m3", org_id: "o3", started_at: "2026-11-24T11:40:00Z", failed_ticks: 0 }],
+      orgs: [...tables.orgs, { id: "o3", name: "Bolaget AB", kind: "foretag", show_on_status: true }],
+    };
+    const data = await loadStatus(fakeDb(withCompany), false, NOW);
+    expect(data.liveCount).toBe(3);
+    expect(data.liveMeetings.map((m) => m.orgName)).toEqual(["Synliga Föreningen"]);
+    expect(JSON.stringify(data)).not.toContain("Bolaget AB");
+  });
+
   it("reports paused on the kill switch and degraded on repeated failed ticks", async () => {
     expect((await loadStatus(fakeDb(tables), true, NOW)).health).toBe("paused");
     const failing = { ...tables, meetings: [{ ...tables.meetings[0], failed_ticks: 3 }] };

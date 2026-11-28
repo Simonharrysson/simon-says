@@ -317,9 +317,10 @@ describe.skipIf(!hasLocalSupabase)("a förening with groups (0054)", () => {
       expect(at).toMatchObject({ Jonas: false, Erik: true, Maja: true });
     });
 
-    it("only a förening: never a Företag or Privat", async () => {
+    it("any organisation's admin (a Företag too, 0072); never someone else's", async () => {
       const ftg = must("ftg", await adminClient().rpc("create_foretag", { p_user: u.anna.id, p_name: "Bolag", p_root_name: "VD", p_person_name: "Anna" })) as string;
-      expect((await u.anna.db.rpc("set_org_groups", { p_org_id: ftg, p_on: false, p_root_name: null })).data).toBe(false);
+      expect((await u.erik.db.rpc("set_org_groups", { p_org_id: ftg, p_on: false, p_root_name: null })).data).toBe(false);
+      expect((await u.anna.db.rpc("set_org_groups", { p_org_id: ftg, p_on: false, p_root_name: null })).data).toBe(true);
     });
   });
 });

@@ -12,7 +12,7 @@ import { Check, Field, hintClass } from "@/components/ui/Field";
 import { IconCheck, IconChevronDown, IconFolder, IconLink, IconPencil, IconPlus, IconTrash, IconUser, IconX } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { STEPS, type StepId } from "@/lib/onboarding/steps";
+import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
 import { LOGO_TYPES, logoTileWidth } from "@/lib/orgs/logo";
 import { formatDateTime } from "@/lib/format";
@@ -59,6 +59,8 @@ export interface LogoStepProps {
   profileOpen?: boolean;
   /** Företag: the name has its own form, so no name field here. */
   hideName?: boolean;
+  /** "Namn" instead of "Föreningens namn" (Kom igång's teamet wording, 0073). */
+  team?: boolean;
   /** Företag: its own hint under the logo, and only some of the profile fields with their own legend. */
   logoHint?: string;
   profileFields?: ProfileField[];
@@ -82,7 +84,7 @@ export function LogoStep(p: LogoStepProps) {
       {!p.hideName && (
         <Field
           id={`${id}-name`}
-          label={t("orgName")}
+          label={t(p.team ? "orgNameTeam" : "orgName")}
           value={p.name}
           maxLength={100}
           autoComplete="organization"
@@ -265,6 +267,8 @@ export interface BoardStepProps {
   linkActions?: ReactNode;
   /** Sends the invite e-mail to a person's address from their row; an error sentence, or null. */
   onInvite?: (email: string) => Promise<string | null>;
+  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
+  team?: boolean;
   /** "Det stämmer inte" on a "Nyss kopplad" row (0051): unlinks a member's self link. */
   onUndoSelfLink?: (personId: string) => Promise<string | null>;
 }
@@ -281,11 +285,11 @@ export function BoardStep(p: BoardStepProps) {
         ))}
       </datalist>
       {p.rows.length === 0 ? (
-        <EmptyState title={t("emptyTitle")}>
+        <EmptyState title={t(p.team ? "emptyTitleTeam" : "emptyTitle")}>
           <p>{t("emptyText")}</p>
         </EmptyState>
       ) : (
-        <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none" aria-label={t("listLabel")}>
+        <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none" aria-label={t(p.team ? "listLabelTeam" : "listLabel")}>
           {p.rows.map((row) => {
             const key = row.personId ?? `m:${row.member?.userId}`;
             return (
@@ -328,7 +332,7 @@ export function BoardStep(p: BoardStepProps) {
         <PersonForm uid={`${id}-new`} rolesList={`${id}-roles`} initial={{ name: "", role: "", email: "" }} submitLabel={t("add")} onSubmit={(input) => p.onAdd(input)} onEditExisting={setEditing} resetOnSuccess />
       </div>
 
-      <InviteArea inviteUrl={p.inviteUrl} inviteEmail={p.inviteEmail} linkActions={p.linkActions} />
+      <InviteArea inviteUrl={p.inviteUrl} inviteEmail={p.inviteEmail} linkActions={p.linkActions} team={p.team} />
     </div>
   );
 }
@@ -338,7 +342,7 @@ export function BoardStep(p: BoardStepProps) {
  * via mejl" (several addresses at once, the e-mail's preview, every invite sent) and "Dela länk"
  * (the invite link to pass on). Someone on the list gets theirs from their own row.
  */
-function InviteArea({ inviteUrl, inviteEmail, linkActions }: { inviteUrl: string; inviteEmail?: ReactNode; linkActions?: ReactNode }) {
+function InviteArea({ inviteUrl, inviteEmail, linkActions, team }: { inviteUrl: string; inviteEmail?: ReactNode; linkActions?: ReactNode; team?: boolean }) {
   const t = useTranslations("onboarding.board");
   const id = useId();
   const [mail, setMail] = useState(false);
@@ -367,7 +371,7 @@ function InviteArea({ inviteUrl, inviteEmail, linkActions }: { inviteUrl: string
       )}
       {link && (
         <div id={`${id}-link`} className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-panel animate-notice-in in-card:bg-sunk/60 in-card:shadow-none">
-          <p className="text-sm text-ink-2">{t("shareText")}</p>
+          <p className="text-sm text-ink-2">{t(team ? "shareTextTeam" : "shareText")}</p>
           <CopyField id={`${id}-invite`} value={inviteUrl} label={t("inviteLink")} />
           {linkActions && <div>{linkActions}</div>}
         </div>
@@ -648,6 +652,8 @@ export interface FolderDriveAccount {
 export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
 
 export interface FolderStepProps {
+  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
+  team?: boolean;
   folderName: string | null;
   folderSet: boolean;
   pickerEnabled: boolean;
@@ -738,7 +744,7 @@ export function FolderStep(p: FolderStepProps) {
             ) : undefined
           }
         >
-          <p>{account && !account.mine ? t("account.otherAdmin") : t("noneText")}</p>
+          <p>{account && !account.mine ? t("account.otherAdmin") : t(p.team ? "noneTextTeam" : "noneText")}</p>
         </EmptyState>
       )}
       {p.drive && p.pickerEnabled && (account ? (
@@ -889,6 +895,8 @@ export function DoneStep({
   orgHref,
   onGo,
   editHref,
+  ctx,
+  actions,
 }: {
   done: StepId[];
   skipped: StepId[];
@@ -897,12 +905,17 @@ export function DoneStep({
   onGo?: (s: StepId) => void;
   /** Where a done step's setting lives now (Inställningar's section): "Ändra" links there. */
   editHref?: (s: StepId) => string;
+  /** Whose steps the summary lists (the org's kind and preset, 0073). */
+  ctx?: GuideContext;
+  /** The buttons under the summary, in place of Förbered första mötet · Till föreningen. */
+  actions?: ReactNode;
 }) {
   const t = useTranslations("onboarding");
   return (
     <div className="flex flex-col gap-8">
       <ul className="flex flex-col rounded-lg bg-surface shadow-panel">
-        {STEPS.map((s) => {
+        {stepIdsFor(ctx).map((id) => {
+          const s = { id, copy: stepCopy(id, ctx) };
           const isDone = done.includes(s.id);
           return (
             <li key={s.id} className="flex min-h-12 items-center gap-3 border-t border-line px-4 py-2 first:border-t-0">
@@ -910,7 +923,7 @@ export function DoneStep({
                 {isDone ? <IconCheck size={18} /> : "–"}
               </span>
               <span className="flex-1">
-                {t(`steps.${s.id}.title`)}
+                {t(`steps.${s.copy}.title`)}
                 <span className="sr-only">{isDone ? t("done.isDone") : t("done.isSkipped")}</span>
               </span>
               {!isDone && onGo && (
@@ -921,7 +934,7 @@ export function DoneStep({
               {isDone && editHref && (
                 <ButtonLink href={editHref(s.id)} variant="ghost" size="sm">
                   {t("done.change")}
-                  <span className="sr-only">: {t(`steps.${s.id}.title`)}</span>
+                  <span className="sr-only">: {t(`steps.${s.copy}.title`)}</span>
                 </ButtonLink>
               )}
             </li>
@@ -929,12 +942,16 @@ export function DoneStep({
         })}
       </ul>
       <div className="flex flex-wrap items-center gap-3 max-[30rem]:flex-col max-[30rem]:items-stretch">
-        <ButtonLink href={prepareHref} variant="primary" size="lg">
-          {t("done.prepare")}
-        </ButtonLink>
-        <ButtonLink href={orgHref} variant="ghost" size="lg">
-          {t("done.toOrg")}
-        </ButtonLink>
+        {actions ?? (
+          <>
+            <ButtonLink href={prepareHref} variant="primary" size="lg">
+              {t("done.prepare")}
+            </ButtonLink>
+            <ButtonLink href={orgHref} variant="ghost" size="lg">
+              {t("done.toOrg")}
+            </ButtonLink>
+          </>
+        )}
       </div>
     </div>
   );

@@ -35,12 +35,13 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
   const offenders: string[] = [];
 
-  // Inställningar › Möten: "Var ska mötesdokumenten ligga?" → I Simon Says (saved on change).
+  // Inställningar › Möten: the tiles → Ladda upp (saved on change).
   await page.goto(`${org.url}?flik=installningar&del=moten`);
-  const choice = page.getByRole("group", { name: "Var ska mötesdokumenten ligga?" });
-  await expect(choice.getByRole("radio", { name: /Google Drive/ })).toBeChecked();
+  const choice = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
+  await expect(choice.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(async () => {
-    await choice.getByRole("radio", { name: /I Simon Says/ }).check({ timeout: 2000 });
+    await choice.getByRole("radio", { name: /Ladda upp/ }).click({ timeout: 2000 });
+    await expect(choice.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "true", { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await expect(page.getByText("Sparat")).toBeVisible();
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");

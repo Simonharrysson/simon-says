@@ -8,7 +8,7 @@ const at = (min: number) => new Date(NOW.getTime() + min * 60_000).toISOString()
 const SHARED = "c_board1234@group.calendar.google.com";
 
 const forening: BriefSpace = { id: "f1", name: "Föreningen", kind: "forening", calendarId: SHARED, calendarFilter: "möte" };
-const company: BriefSpace = { id: "c1", name: "Bolaget AB", kind: "foretag", calendarId: null, calendarFilter: null };
+const company: BriefSpace = { id: "c1", name: "Bolaget AB", kind: "foretag", calendarId: null, calendarFilter: null, customers: true };
 
 const user = (over: Partial<BriefUser> = {}): BriefUser => ({
   id: "u1",
@@ -111,6 +111,10 @@ describe("which spaces may brief (default on for Företag, opt-in for föreninga
     expect(eligibleSpaces(user()).calendars).toEqual([forening]);
     expect(eligibleSpaces(user({ spaces: [{ ...forening, calendarId: "anna@gmail.com" }] })).calendars).toEqual([]);
     expect(eligibleSpaces(user({ briefForeningar: false, spaces: [company] })).foretag).toEqual([company]);
+    // Kunder (0072) is a switch: off, no customer briefs; on, any organisation (not Privat).
+    expect(eligibleSpaces(user({ spaces: [{ ...company, customers: false }] })).foretag).toEqual([]);
+    expect(eligibleSpaces(user({ spaces: [{ ...forening, customers: true }] })).foretag).toEqual([{ ...forening, customers: true }]);
+    expect(eligibleSpaces(user({ spaces: [{ ...forening, kind: "privat", customers: true }] })).foretag).toEqual([]);
     expect(eligibleSpaces(user({ spaces: [{ ...forening, kind: "privat" }] })).calendars).toEqual([]);
   });
 });

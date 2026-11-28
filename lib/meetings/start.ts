@@ -39,7 +39,8 @@ import { isUuid } from "@/lib/db/ids";
 import { privatTitle } from "@/lib/privat/format";
 import { isPrivat } from "@/lib/privat/space";
 import { doclessStartOptions, startsDocless } from "@/lib/orgs/doc-mode";
-import { planForetagStart, saveAttendees, type ForetagStart } from "@/lib/foretag/start";
+import { customerForEvent, planForetagStart, saveAttendees, type ForetagStart } from "@/lib/foretag/start";
+import { orgModules } from "@/lib/orgs/modules";
 import { hasTree } from "@/lib/foretag/tree";
 
 export type { StandardKind } from "@/lib/formats/standard";
@@ -229,15 +230,20 @@ export async function startMeeting(
   // whole förening: a group's or a Privat möte's notes never go into a Doc everyone already has.
   let foretag: ForetagStart | null = null;
   const company = org.kind === "foretag";
+  // Kunder (0072): the customer follows its own switch, with or without the tree.
+  const customersOn = orgModules(org).customers;
+  const readEvent = (company || customersOn) && eventKind === "started";
+  let customerId: string | null = null;
   if (hasTree(org)) {
     const planned = await planForetagStart({
       orgId,
       user,
       groupId: opts.groupId,
       private: opts.private,
-      calendarEventId: company ? (opts.calendarEventId ?? null) : null,
+      calendarEventId: company || customersOn ? (opts.calendarEventId ?? null) : null,
       attendeeIds: company ? (opts.attendeeIds ?? []) : [],
-      readCalendar: company && eventKind === "started",
+      readCalendar: readEvent,
+      customers: customersOn,
     });
     if (!planned.ok) return failed("bad_group", 400, "Gruppen finns inte längre. Ladda om sidan och välj igen.");
     foretag = planned.plan;
@@ -245,6 +251,8 @@ export async function startMeeting(
     else if ((foretag.groupId || foretag.private) && opts.agendaDocId) {
       return failed("agenda_restricted", 400, "Ett möte för en grupp eller ett privat möte får ett nytt dokument. Välj ”Skapa nytt dokument”, eller ”Hela föreningen”.");
     }
+  } else if (customersOn && readEvent && opts.calendarEventId && opts.private !== true) {
+    customerId = await customerForEvent({ orgId, userId: user.id, calendarEventId: opts.calendarEventId });
   }
 
   // F14: the org's live meeting and the starter's limits are checked before any Doc is touched.
@@ -375,6 +383,7 @@ export async function startMeeting(
       ...(opts.inviteAttendees === false ? { invite_attendees: false } : {}),
       ...(privat ? { context_id: privat.id } : {}),
       ...(foretag ? { group_id: foretag.groupId, private: foretag.private, context_id: foretag.customerId } : {}),
+      ...(!foretag && customerId ? { context_id: customerId } : {}),
   };
   // 0030: Simon Says only ever shares a Doc it created.
   const appCreated = !agendaMode || opts.agendaCreatedByApp === true || prepared !== null;

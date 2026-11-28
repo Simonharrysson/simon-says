@@ -783,8 +783,8 @@ const render: Record<string, () => ReactNode> = {
         render={(locale) => (
           <OrgsView
             orgs={[
-              { id: ORG_ID, name: "Exempelföreningen", role: "admin" },
-              { id: "o2", name: "Golfklubbens styrelse", role: "member" },
+              { id: ORG_ID, name: "Exempelföreningen", role: "admin", kind: "forening" },
+              { id: "o2", name: "Exempelbolaget AB", role: "member", kind: "foretag" },
             ]}
             notice={orgsNotice("limit", undefined, locale)}
             createOrg={noopAction}
