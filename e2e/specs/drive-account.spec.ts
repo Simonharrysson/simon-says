@@ -39,13 +39,13 @@ test("folder step: connect the förening's Google account, pick its folder, disc
   // Saved first (the server's 204), then the card shows it after its refresh.
   await expect.poll(async () => (await db.from("org_drive_accounts").select("folder_id").eq("org_id", org.id).single()).data?.folder_id, { timeout: 20_000 }).toBe(folder.id);
   await expect(page.getByText(folder.name)).toBeVisible({ timeout: 20_000 });
-  const opened = await page.evaluate(() => (window as unknown as { __e2ePickerOpened: { account: string; features: string[]; views: { viewId: string; parent: string | null; drives: boolean; ownedByMe: boolean | null }[] }[] }).__e2ePickerOpened.at(-1));
+  const opened = await page.evaluate(() => (window as unknown as { __e2ePickerOpened: { account: string; features: string[]; views: { viewId: string; parent: string | null; drives: boolean; ownedByMe: boolean | null; label: string | null }[] }[] }).__e2ePickerOpened.at(-1));
   expect(opened?.account).toBe(ACCOUNT);
   expect(opened?.features).toContain("supportDrives");
-  expect(opened?.views.map((v) => ({ viewId: v.viewId, parent: v.parent, drives: v.drives, ownedByMe: v.ownedByMe }))).toEqual([
-    { viewId: "folders", parent: "root", drives: false, ownedByMe: null },
-    { viewId: "folders", parent: null, drives: false, ownedByMe: false },
-    { viewId: "folders", parent: null, drives: true, ownedByMe: null },
+  expect(opened?.views.map((v) => ({ viewId: v.viewId, parent: v.parent, drives: v.drives, ownedByMe: v.ownedByMe, label: v.label }))).toEqual([
+    { viewId: "folders", parent: "root", drives: false, ownedByMe: null, label: "Min enhet" },
+    { viewId: "folders", parent: null, drives: false, ownedByMe: false, label: "Delade med mig" },
+    { viewId: "folders", parent: null, drives: true, ownedByMe: null, label: "Delade enheter" },
   ]);
   const { data: picked } = await db.from("org_drive_accounts").select("folder_id").eq("org_id", org.id).single();
   expect(picked?.folder_id).toBe(folder.id);

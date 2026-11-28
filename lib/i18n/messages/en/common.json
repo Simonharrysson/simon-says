@@ -39,7 +39,8 @@
     "loadFailed": "The Google picker couldn't be loaded. Check the network and try again.",
     "folderTitle": "Choose the meeting folder",
     "folderSaveFailed": "The meeting folder couldn't be saved. Try again.",
-    "folderSaved": "The meeting folder is saved."
+    "folderSaved": "The meeting folder is saved.",
+    "tabs": { "myDrive": "My Drive", "sharedWithMe": "Shared with me", "sharedDrives": "Shared drives", "folder": "The folder" }
   },
   "metaPrepare": "Prepare meeting",
   "metaNewMeeting": "New meeting",

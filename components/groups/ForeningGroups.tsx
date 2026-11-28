@@ -72,7 +72,7 @@ export function ForeningGroups({ org, userId, groups, people, members, actions, 
           {t("onNow")}
         </p>
       </div>
-      <PeopleTreeViews orgId={org.id} isAdmin userId={userId} groups={groups} people={people} members={members} actions={actions} hidden={hidden} />
+      <PeopleTreeViews orgId={org.id} isAdmin userId={userId} groups={groups} people={people} members={members} actions={actions} hidden={hidden} contained />
       <div className="flex justify-end">
         <ConfirmAction
           action={actions.setGroups}
