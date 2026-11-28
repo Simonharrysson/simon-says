@@ -5,6 +5,9 @@ import { expect, expectAccessible, test } from "../fixtures";
 // The shared guide (0073) for a förening: Vad är ni? (Förening chosen), the förening's own steps
 // as before, plus the calendar and the AI; no tree step (kom-igang.spec.ts: företag and annat).
 
+// The whole guide, step by step, each saved on the server: longer than one page's default.
+test.describe.configure({ timeout: 180_000 });
+
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test("a new user signs in, creates a förening and goes through Kom igång @phone", async ({ page, nextLogin, newEmail }) => {

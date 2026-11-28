@@ -2,7 +2,7 @@
 
 import { AppLink } from "@/components/ui/AppLink";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { IconArrowLeft, IconArrowRight, IconCheck } from "@/components/ui/icons";
 import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
@@ -157,23 +157,26 @@ export function StepFooter({
   nextDisabled?: boolean;
 }) {
   const t = useTranslations("onboarding");
+  // A press before hydration does nothing (the handlers aren't there yet): wait, as the folder card does.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6 max-[30rem]:flex-col-reverse max-[30rem]:items-stretch">
       <div>
         {onBack && (
-          <Button variant="ghost" icon={<IconArrowLeft size={18} />} onClick={onBack} disabled={busy} className="max-[30rem]:w-full">
+          <Button variant="ghost" icon={<IconArrowLeft size={18} />} onClick={onBack} disabled={busy || !ready} className="max-[30rem]:w-full">
             {t("shell.back")}
           </Button>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 max-[30rem]:flex-col-reverse max-[30rem]:items-stretch">
         {onSkip && (
-          <Button variant="ghost" onClick={onSkip} disabled={busy}>
+          <Button variant="ghost" onClick={onSkip} disabled={busy || !ready}>
             {skipLabel ?? t("shell.skip")}
           </Button>
         )}
         {onNext && (
-          <Button variant="primary" onClick={onNext} loading={busy} disabled={nextDisabled}>
+          <Button variant="primary" onClick={onNext} loading={busy} disabled={nextDisabled || !ready}>
             <span className="inline-flex items-center gap-2 whitespace-nowrap">
               {nextLabel ?? t("shell.next")}
               <IconArrowRight size={18} />

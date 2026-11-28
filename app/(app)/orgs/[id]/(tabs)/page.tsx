@@ -360,7 +360,8 @@ export default async function OrgPage({
         <>
           {welcome}
           {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
-          {role === "admin" && showCard(onboarding) && tab !== "installningar" && (
+          {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only. */}
+          {role === "admin" && showCard(onboarding) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
             <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}

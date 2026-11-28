@@ -44,7 +44,9 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
   if (!isStepFor(ctx, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
   // A missing row (förening from before onboarding, opened from Inställningar) is fine: nothing to save.
   await recordStep(db, orgId, step, how, ctx);
-  refresh(orgId);
+  // The org page's card only: the guide keeps its own state, so re-rendering it here would only
+  // slow every Fortsätt down.
+  revalidatePath(`/orgs/${orgId}`);
   return OK;
 }
 
@@ -66,7 +68,7 @@ export async function presetAction(orgId: string, preset: string): Promise<Actio
     return false;
   });
   if (!saved) return fail(t("presetFailed"));
-  refresh(orgId);
+  revalidatePath(`/orgs/${orgId}`);
   return OK;
 }
 

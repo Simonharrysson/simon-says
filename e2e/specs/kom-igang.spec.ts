@@ -35,6 +35,9 @@ async function shoot(page: Page, info: TestInfo, name: string) {
   expect(formatOffenders(name, await auditBorders(page)), "double borders").toEqual([]);
 }
 
+// The whole guide, step by step, each saved on the server: longer than one page's default.
+test.describe.configure({ timeout: 180_000 });
+
 const next = (page: Page) => page.getByRole("button", { name: "Fortsätt", exact: true }).click();
 const skip = (page: Page) => page.getByRole("button", { name: "Hoppa över" }).click();
 
