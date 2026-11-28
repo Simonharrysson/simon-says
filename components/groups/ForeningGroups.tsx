@@ -20,11 +20,13 @@ export interface ForeningGroupsProps {
   people: PersonRow[];
   members: OrgMember[];
   actions: PeopleTreeActions & { setGroups: FormAction };
+  /** Hidden fields the tree's forms send (where a refusal comes back); Inställningar by default. */
+  hidden?: Record<string, string>;
 }
 
 const HIDDEN = { from: "forening" };
 
-export function ForeningGroups({ org, userId, groups, people, members, actions }: ForeningGroupsProps) {
+export function ForeningGroups({ org, userId, groups, people, members, actions, hidden = HIDDEN }: ForeningGroupsProps) {
   const t = useTranslations("foretag.groups");
   const on = org.groups_enabled === true;
 
@@ -70,7 +72,7 @@ export function ForeningGroups({ org, userId, groups, people, members, actions }
           {t("onNow")}
         </p>
       </div>
-      <PeopleTreeViews orgId={org.id} isAdmin userId={userId} groups={groups} people={people} members={members} actions={actions} hidden={HIDDEN} contained />
+      <PeopleTreeViews orgId={org.id} isAdmin userId={userId} groups={groups} people={people} members={members} actions={actions} hidden={hidden} contained />
       <div className="flex justify-end">
         <ConfirmAction
           action={actions.setGroups}

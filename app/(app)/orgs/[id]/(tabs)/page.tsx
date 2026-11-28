@@ -39,7 +39,7 @@ import { dueDayLabel } from "@/lib/home/tasks";
 import { inviterNameFor, listInvites } from "@/lib/invites/send";
 import type { InviteRow } from "@/lib/invites/rules";
 import { loadOnboarding } from "@/lib/onboarding/store";
-import { showCard } from "@/lib/onboarding/steps";
+import { onboardingKind, showCard } from "@/lib/onboarding/steps";
 import { logoUrl } from "@/lib/orgs/logo";
 import { dismissAction } from "../kom-igang/actions";
 import { Suspense, type ReactNode } from "react";
@@ -359,9 +359,10 @@ export default async function OrgPage({
       komIgang={
         <>
           {welcome}
-          {/* Kom igång is a förening's in v1 (its page 404s for a company until the shared guide lands). */}
-          {role === "admin" && org.kind !== "foretag" && showCard(onboarding) && tab !== "installningar" && (
-            <KomIgangCard orgId={org.id} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
+          {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
+          {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only. */}
+          {role === "admin" && showCard(onboarding) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
+            <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
           {driveView?.lost && !settings && <DriveAccountLostBanner email={driveView.email} href={`${orgTabHref(org.id, "installningar")}&del=moten`} />}
@@ -446,7 +447,7 @@ export default async function OrgPage({
         ) : undefined
       }
       reopenKomIgang={
-        settings && org.kind !== "foretag" && onboarding && (onboarding.dismissedAt || onboarding.completedAt) ? (
+        settings && onboarding && (onboarding.dismissedAt || onboarding.completedAt) ? (
           <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
         ) : undefined
       }

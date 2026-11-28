@@ -64,7 +64,7 @@ beforeEach(() => {
 describe("GET /api/google/drive-account/callback", () => {
   it("the admin who started it: stores the account for the förening, back to the step, cookie cleared", async () => {
     const res = await answer({ code: "c1" });
-    expect(location(res)).toBe(`https://example.com/orgs/${ORG}/kom-igang?steg=3&drivekonto=ok`);
+    expect(location(res)).toBe(`https://example.com/orgs/${ORG}/kom-igang?steg=mapp&drivekonto=ok`);
     expect(m.store).toHaveBeenCalledWith({ orgId: ORG, connectedBy: "u-admin", googleSub: "sub-ekdala", googleEmail: "styrelsen@ekdala.test", refreshToken: "rt", scope: ACCOUNT.scope });
     expect(res.headers.get("set-cookie")).toMatch(new RegExp(`${STATE_COOKIE}=;.*Max-Age=0`, "i"));
     expect(res.headers.get("cache-control")).toBe("no-store");

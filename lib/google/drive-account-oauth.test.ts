@@ -43,7 +43,7 @@ describe("authorize URL", () => {
   });
 
   it("returns to the step it came from", () => {
-    expect(returnPath(ORG, "kom-igang")).toBe(`/orgs/${ORG}/kom-igang?steg=3`);
+    expect(returnPath(ORG, "kom-igang")).toBe(`/orgs/${ORG}/kom-igang?steg=mapp`);
     expect(returnPath(ORG, "installningar")).toBe(`/orgs/${ORG}?flik=installningar&del=moten`);
   });
 });

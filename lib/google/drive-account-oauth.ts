@@ -22,7 +22,7 @@ export const STATE_TTL_SECONDS = 600;
 export type DriveAccountReturn = "kom-igang" | "installningar";
 
 export function returnPath(orgId: string, from: DriveAccountReturn): string {
-  return from === "kom-igang" ? `/orgs/${orgId}/kom-igang?steg=3` : `/orgs/${orgId}?flik=installningar&del=moten`;
+  return from === "kom-igang" ? `/orgs/${orgId}/kom-igang?steg=mapp` : `/orgs/${orgId}?flik=installningar&del=moten`;
 }
 
 export const callbackUrl = () => `${appOrigin()}/api/google/drive-account/callback`;

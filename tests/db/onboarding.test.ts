@@ -60,6 +60,27 @@ describe.skipIf(!hasLocalSupabase)("onboarding (0035)", () => {
     expect(hidden ?? []).toHaveLength(0);
   });
 
+  it("0073: the shared guide's steps and the preset; admins only, unknown values refused", async () => {
+    const { data: ok, error } = await admin.db
+      .from("org_onboarding")
+      .update({ done: ["typ", "namn", "personer", "kalender"], skipped: ["ai"], preset: "annat" })
+      .eq("org_id", orgId)
+      .select("done, preset");
+    expect(error).toBeNull();
+    expect(ok?.[0]).toMatchObject({ done: ["typ", "namn", "personer", "kalender"], preset: "annat" });
+
+    const { error: badPreset } = await admin.db.from("org_onboarding").update({ preset: "kund" }).eq("org_id", orgId);
+    expect(badPreset?.code).toBe("23514");
+
+    const { data: denied } = await member.db.from("org_onboarding").update({ preset: "foretag" }).eq("org_id", orgId).select("org_id");
+    expect(denied ?? []).toHaveLength(0);
+
+    // The preset never touches the org itself.
+    const { data: org } = await admin.db.from("orgs").select("kind").eq("id", orgId).single();
+    expect(org?.kind).toBe("forening");
+    await admin.db.from("org_onboarding").update({ done: [], skipped: [], preset: null }).eq("org_id", orgId);
+  });
+
   it("an e-mail on a board person links them to the member with that address", async () => {
     const p = await person(orgId, "Erik Lund");
     expect((await member.db.rpc("set_person_email", { p_person_id: p, p_email: member.email })).data).toBe("forbidden");

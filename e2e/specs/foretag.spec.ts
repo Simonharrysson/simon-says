@@ -57,8 +57,11 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await create.getByText("Företag", { exact: true }).click();
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
-  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\?flik=personer$/, { timeout: 30_000 });
+  // A new company starts in Kom igång (0073), like every org (kom-igang.spec.ts walks it).
+  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Vad är ni?", level: 1 })).toBeVisible();
   const id = new URL(page.url()).pathname.split("/")[2];
+  await page.goto(`/orgs/${id}`);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   // Every org's pages sit under Organisationer; the back link leads there.
   await expect(nav.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");

@@ -23,6 +23,34 @@
     "roster": {
       "title": "Voices",
       "short": "Voices"
+    },
+    "typ": {
+      "title": "What are you?",
+      "short": "Type"
+    },
+    "teamet": {
+      "title": "The team",
+      "short": "Team"
+    },
+    "personer": {
+      "title": "Who reports to whom",
+      "short": "People"
+    },
+    "kalender": {
+      "title": "Calendar",
+      "short": "Calendar"
+    },
+    "mappTeam": {
+      "title": "Meeting documents",
+      "short": "Documents"
+    },
+    "ai": {
+      "title": "Connect your AI",
+      "short": "AI"
+    },
+    "namnTeam": {
+      "title": "Name, logo and website",
+      "short": "Logo"
     }
   },
   "titles": {
@@ -40,11 +68,11 @@
     },
     "format": {
       "title": "How you usually meet",
-      "lead": "Simon Says writes the minutes in your format, a Weekly meeting to start with. Under Change you can switch format, let Simon Says learn from your old minutes or read the annual meeting's agenda from your statutes."
+      "lead": "Simon Says writes the meeting notes in your format, a Weekly meeting to start with. Under Change you can switch format, let Simon Says learn from your old meeting notes or read the annual meeting's agenda from your statutes."
     },
     "protokoll": {
       "title": "Your earlier meetings",
-      "lead": "Import old minutes, so Simon Says knows what you've decided and what's going on – already for the first meeting."
+      "lead": "Import old meeting notes, so Simon Says knows what you've decided and what's going on – already for the first meeting."
     },
     "roster": {
       "title": "Voices (optional)",
@@ -53,16 +81,50 @@
     "klart": {
       "title": "You're ready",
       "lead": "Now you can prepare the first meeting. Anything you skipped can be done at any time."
+    },
+    "typ": {
+      "title": "What are you?",
+      "lead": "Simon Says then fits its words and the next steps to you. You can change it at any time; nothing you already have changes."
+    },
+    "teamet": {
+      "title": "Who is on the team?",
+      "lead": "One list for everyone: name and role for the notes, e-mail for anyone who should be able to start meetings."
+    },
+    "personer": {
+      "title": "Who works here?",
+      "lead": "Add names and e-mail addresses and who each person reports to. Whoever reports to you sees your shared meetings; everyone else sees only their own."
+    },
+    "kalender": {
+      "title": "Connect your calendar",
+      "lead": "Simon Says reads your Google Calendar (read only) and sees which meetings are coming up."
+    },
+    "mappTeam": {
+      "title": "Where should the meeting documents go?",
+      "lead": "Simon Says writes each meeting in a document. Choose where the documents should live."
+    },
+    "ai": {
+      "title": "Connect your AI (optional)",
+      "lead": "Let Claude, ChatGPT or another AI read your meetings, decisions and tasks, so you can ask it about them."
+    },
+    "klartForetag": {
+      "title": "You're ready",
+      "lead": "Start the first meeting when it suits you, or try a test meeting first. Anything you skipped can be done at any time."
+    },
+    "namnTeam": {
+      "title": "Welcome! What do you look like?",
+      "lead": "Check the name and feel free to add your logo and website, so everyone recognises you."
     }
   },
   "card": {
     "title": "Get started",
     "next": "Next: {title}",
     "progress": "{n} of {total} steps",
-    "text": "Logo, the board, meeting folder, how you usually meet, your old minutes and voices. Everything is optional and takes a few minutes.",
+    "text": "Logo, the board, meeting folder, how you usually meet, your old meeting notes and voices. Everything is optional and is quick.",
     "start": "Start",
     "continue": "Continue",
-    "hide": "Hide"
+    "hide": "Hide",
+    "continueTitle": "Continue setting up ({n} of {total})",
+    "textTeam": "Name and logo, the team, your calendar, where the documents go and your AI. Everything is optional and quick."
   },
   "shell": {
     "later": "Continue later",
@@ -78,7 +140,8 @@
     "back": "Back",
     "finish": "Done",
     "doneNote": "Done. You can change this at any time under <link>Settings → {section}</link>.",
-    "importNote": "Read in more minutes at any time under <link>Earlier minutes</link>."
+    "importNote": "Read in more meeting notes at any time under <link>Earlier meeting notes</link>.",
+    "doneNoteAt": "Done. You can change this at any time under <link>{place}</link>."
   },
   "logo": {
     "saveFailed": "The logo couldn't be saved. Try again.",
@@ -98,7 +161,8 @@
     "upload": "Upload logo",
     "changeImage": "Change image",
     "remove": "Remove",
-    "hint": "PNG, JPEG or WebP. The whole logo shows, nothing is cropped. It only shows here in Simon Says – on the association page and in the list – never in the meeting documents."
+    "hint": "PNG, JPEG or WebP. The whole logo shows, nothing is cropped. It only shows here in Simon Says – on the association page and in the list – never in the meeting documents.",
+    "orgNameTeam": "Name"
   },
   "pickerFailed": "The Google picker couldn't be opened. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",
@@ -116,7 +180,7 @@
       "PR officer"
     ],
     "emptyTitle": "Who is on the board?",
-    "emptyText": "Start with yourself. The names help Simon Says recognise who is speaking, and the roles end up in the minutes: “Treasurer: book a room”. An e-mail address is only needed for anyone who should be able to start meetings and get the documents.",
+    "emptyText": "Start with yourself. The names help Simon Says recognise who is speaking, and the roles end up in the meeting notes: “Treasurer: book a room”. An e-mail address is only needed for anyone who should be able to start meetings and get the documents.",
     "listLabel": "The board",
     "save": "Save",
     "add": "Add",
@@ -149,7 +213,10 @@
     "shareLink": "Share link",
     "selfLinked": "Just linked: linked themselves to this name {when}.",
     "undoSelfLink": "That's not right",
-    "undoSelfLinkLabel": "That's not right, unlink the account from {name}"
+    "undoSelfLinkLabel": "That's not right, unlink the account from {name}",
+    "emptyTitleTeam": "Who is on the team?",
+    "listLabelTeam": "The team",
+    "shareTextTeam": "Share the link, e.g. in the team's chat. Whoever opens it and signs in with Google becomes a member; with an address from the list they're linked to their name."
   },
   "folder": {
     "fallbackName": "The meeting folder",
@@ -157,7 +224,7 @@
     "change": "Change",
     "noneTitle": "No meeting folder yet",
     "pick": "Choose a folder in Google Drive",
-    "noneText": "Choose the folder where you already keep your minutes, or create a new one in Drive first (e.g. “Board 2026–2027”). Share it with the board, so everyone can reach the documents.",
+    "noneText": "Choose the folder where you already keep your meeting notes, or create a new one in Drive first (e.g. “Board 2026–2027”). Share it with the board, so everyone can reach the documents.",
     "pickerOff": "The Google picker isn't set up yet. Without a meeting folder, the documents go in the Drive of whoever starts the meeting.",
     "pickIn": "Choose folder in {email}",
     "account": {
@@ -186,7 +253,8 @@
       "stuckTitle": "{count, plural, one {# share couldn't be removed} other {# shares couldn't be removed}}",
       "stuckText": "Deleted accounts can still open documents in the association's Drive. Renew or reconnect the account that owns the documents, and the shares are removed. You can also remove them yourself under Share in Google Drive."
     },
-    "pickShort": "Choose folder"
+    "pickShort": "Choose folder",
+    "noneTextTeam": "Choose the folder where you already keep your meeting notes, or create a new one in Drive first. Share it with the team, so everyone can reach the documents."
   },
   "format": {
     "preview": [
@@ -200,23 +268,23 @@
     "keepHint": "The format you have already chosen.",
     "weekly": "Weekly meeting",
     "weeklyHint": "The usual meeting: {items}. Tasks are followed up next time. (Meeting documents are written in Swedish.)",
-    "learn": "Like our old minutes",
-    "learnHint": "Simon Says reads the structure of a couple of old minutes (only the headings and the order) and writes the same way.",
+    "learn": "Like our old meeting notes",
+    "learnHint": "Simon Says reads the structure of a couple of old meeting notes (only the headings and the order) and writes the same way.",
     "legend": "Your usual meetings",
     "default": " (default)",
     "statutes": "Statutes",
     "optional": "(optional)"
   },
   "history": {
-    "pick": "Choose minutes",
-    "pickText": "Select your old minutes in Google Drive – ideally a whole year of activity.",
+    "pick": "Choose meeting notes",
+    "pickText": "Select your old meeting notes in Google Drive – ideally a whole year of activity.",
     "cost": "See what it costs",
     "costText": "Before anything is read, you see how many meetings it is and what it costs.",
     "order": "Simon Says reads in order",
     "orderText": "Decisions, tasks and what you've worked on end up in Overview, and become proposed goals.",
-    "soFar": "{count, plural, one {# set of minutes} other {# sets of minutes}} imported so far.",
-    "more": "Import more minutes",
-    "choose": "Choose old minutes",
+    "soFar": "{count, plural, one {# set of meeting notes} other {# sets of meeting notes}} imported so far.",
+    "more": "Import more meeting notes",
+    "choose": "Choose old meeting notes",
     "hint": "Opens Overview. Come back here with “Get started” on the association page."
   },
   "voices": {
@@ -252,6 +320,61 @@
     "checkFields": "Check the name, role and e-mail and try again.",
     "gone": "The person no longer exists. Reload the page.",
     "roleFailed": "The role couldn't be saved. Try again.",
-    "orgName": "Enter a name of at most 100 characters."
+    "orgName": "Enter a name of at most 100 characters.",
+    "presetFailed": "Your choice wasn't saved. Try again."
+  },
+  "places": {
+    "personer": "People",
+    "konto": "Account → Calendar",
+    "ai": "Account → Connect your AI",
+    "typ": "Get started, step 1",
+    "installningar": "Settings"
+  },
+  "typ": {
+    "label": "What are you?",
+    "forening": "Association",
+    "foreningText": "A board, statutes and an annual meeting",
+    "foretag": "Company",
+    "foretagText": "Teams, customers and who reports to whom",
+    "annat": "Other",
+    "annatText": "A team, a project or a group",
+    "saveFailed": "Your choice wasn't saved. Try again.",
+    "companyNote": "You're set up as a company: meetings are visible to the people they concern. This choice only changes the guide's words."
+  },
+  "people": {
+    "mapLink": "Open the map",
+    "mapHint": "The map shows the same people as a picture: drag to move someone.",
+    "groupsLead": "Want everyone to see only their team's meetings? Organise yourselves in a tree. Otherwise everyone sees every meeting, as now."
+  },
+  "calendar": {
+    "why": "Why connect your calendar:",
+    "whyGuests": "Customers show up by themselves: the guests of a meeting in your calendar become customers in Simon Says.",
+    "whyBrief": "Before a customer meeting you get a short brief of what you said last time and what's still to do.",
+    "whyMeetings": "You start meetings straight from the calendar, and the meeting's name and attendees come along.",
+    "whyForening": "The board's meetings show up in Simon Says, so you can prepare them and start them with one tap.",
+    "connected": "Connected. Simon Says sees your upcoming meetings.",
+    "orgCalendar": "Choose which calendar holds the association's meetings under <link>Settings → Meetings</link>.",
+    "whyTeam": "The team's meetings show up in Simon Says, so you can prepare them and start them with one tap."
+  },
+  "place": {
+    "label": "Where the meeting documents live",
+    "drive": "Google Drive",
+    "onedrive": "OneDrive",
+    "upload": "Upload",
+    "soon": "Coming soon",
+    "soonTooltip": "We're building it",
+    "ownTitle": "In your own Google Drive",
+    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the Simon Says folder, and shared only with the people who may see the meeting. You don't need to choose a folder."
+  },
+  "ai": {
+    "text": "It takes a moment and you do it under Account, where you also see which AI tools are connected and can disconnect them.",
+    "open": "Connect your AI"
+  },
+  "finish": {
+    "start": "Start the first meeting",
+    "test": "Try a test meeting",
+    "testing": "Starting test meeting …",
+    "testFailed": "The test meeting couldn't be started. Try again in a little while.",
+    "toOrg": "Go to the overview"
   }
 }

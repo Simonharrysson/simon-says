@@ -2,6 +2,11 @@ import { expect, expectAccessible, test } from "../fixtures";
 
 // Landing → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
 // → the förening page. A brand-new user each time (a user may create at most two föreningar).
+// The shared guide (0073) for a förening: Vad är ni? (Förening chosen), the förening's own steps
+// as before, plus the calendar and the AI; no tree step (kom-igang.spec.ts: företag and annat).
+
+// The whole guide, step by step, each saved on the server: longer than one page's default.
+test.describe.configure({ timeout: 180_000 });
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -20,7 +25,14 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await page.getByRole("button", { name: "Skapa" }).click();
   await expect(page).toHaveURL(/\/kom-igang/);
 
-  // 1. Namn och logga
+  // 1. Vad är ni? A new förening starts as Förening.
+  await expect(page.getByRole("heading", { name: "Vad är ni?" })).toBeVisible();
+  await expect(page.getByText("Steg 1 av 9")).toBeAttached();
+  await expect(page.getByRole("radio", { name: /Förening/ })).toHaveAttribute("aria-checked", "true");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Fortsätt" }).click();
+
+  // 2. Namn och logga
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
   await expect(page.getByLabel("Föreningens namn")).toHaveValue(orgName);
   await expectAccessible(page);
@@ -35,26 +47,44 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 3. Mötesmapp: skip
-  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  // 4. Kalender: skip
+  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Koppla kalender" })).toBeVisible();
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // 4. Format: keep Veckomöte
+  // 5. Mötesmapp: three tiles (Google Drive chosen; OneDrive and Ladda upp coming), skip
+  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
+  await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
+  await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Hoppa över" }).click();
+
+  // 6. Format: keep Veckomöte
   await expect(page.getByRole("heading", { name: "Så brukar ni ha möten" })).toBeVisible();
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 5. Protokoll: skip
-  await expect(page.getByRole("heading", { name: "Era tidigare möten" })).toBeVisible();
+  // 7. Protokoll: skip. Fortsätt on the format saves the Veckomöte first (a format row and its
+  // profile; slow under `next dev` in CI, up to ~15 s on a loaded runner), then the step.
+  await expect(page.getByRole("heading", { name: "Era tidigare möten" })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // 6. Röster: skip
+  // 8. Röster: skip
   await expect(page.getByRole("heading", { name: "Röster (valfritt)" })).toBeVisible();
+  await page.getByRole("button", { name: "Hoppa över" }).click();
+
+  // 9. Koppla din AI: skip
+  await expect(page.getByRole("heading", { name: "Koppla din AI (valfritt)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Koppla din AI" })).toHaveAttribute("href", "/installningar#ai");
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
   // Klart
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByText("Styrelsen: klart", { exact: true })).toBeAttached();
   await expect(page.getByText("Mötesmapp: hoppades över", { exact: true })).toBeAttached();
+  await expect(page.getByText("Vad är ni?: klart", { exact: true })).toBeAttached();
   await expectAccessible(page);
   await page.getByRole("link", { name: "Till föreningen" }).click();
 
