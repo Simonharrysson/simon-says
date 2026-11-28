@@ -35,7 +35,7 @@ export const STEP_SECTION: Record<Exclude<StepId, "protokoll">, SettingsSectionI
 };
 
 export interface OnboardingProps {
-  org: { id: string; name: string; logoUpdatedAt: string | null; folderSet: boolean; folderName: string | null; profile?: Partial<OrgProfile> };
+  org: { id: string; name: string; logoUpdatedAt: string | null; logoAspect?: number | null; folderSet: boolean; folderName: string | null; profile?: Partial<OrgProfile> };
   initialStep: ShellStep;
   state: OnboardingState;
   board: BoardRow[];
