@@ -74,7 +74,8 @@ describe.skipIf(!hasLocalSupabase)("Företag visibility (0050)", () => {
     must("speaker", await admin.from("speaker_map").insert({ meeting_id: m.dev, el_session_id: `el-${m.dev}`, speaker_label: "s0", display_name: "Talare 1" }));
     must("event", await admin.from("meeting_events").insert({ meeting_id: m.dev, kind: "tick_ok" }));
 
-    // A förening: a stray group_id never narrows what its members see (a Privat möte does, 0054).
+    // A förening without the tree: every meeting for the whole förening is every member's. A
+    // meeting recorded for a group keeps the tree's rule even with the tree off (0072), like a Privat möte (0054).
     const member = await createTestUser("ftg-fmember");
     const fOrg = (must("forening", await admin.from("orgs").insert({ name: "Föreningen", created_by: u.olle.id }).select("id").single()) as { id: string }).id;
     must("fmember", await admin.from("org_members").insert({ org_id: fOrg, user_id: member.id, role: "member" }));
@@ -396,11 +397,14 @@ describe.skipIf(!hasLocalSupabase)("Företag visibility (0050)", () => {
     expect((await admin.from("groups").select("id").eq("org_id", id)).data).toEqual([]);
   });
 
-  it("föreningar are unchanged: every member sees every meeting", async () => {
-    // Every row of the förening (the stray-group one and those other tests started).
-    const all = must("all", await adminClient().from("meetings").select("id").eq("org_id", forening.id)) as { id: string }[];
+  it("föreningar: every member sees every whole-förening meeting; a group's meeting keeps its rule (0072)", async () => {
+    // Every row of the förening without a group (those other tests started), and the group's one apart.
+    const all = must("all", await adminClient().from("meetings").select("id, group_id, private").eq("org_id", forening.id)) as { id: string; group_id: string | null; private: boolean }[];
+    const whole = all.filter((r) => r.group_id === null && !r.private).map((r) => r.id).sort();
+    expect(whole.length).toBeGreaterThan(0);
     const { data } = await forening.member.db.from("meetings").select("id").eq("org_id", forening.id);
-    expect((data ?? []).map((r) => r.id).sort()).toEqual(all.map((r) => r.id).sort());
+    expect((data ?? []).map((r) => r.id).sort()).toEqual(whole);
     expect(all.map((r) => r.id)).toContain(forening.meeting);
+    expect((data ?? []).map((r) => r.id)).not.toContain(forening.meeting);
   });
 });

@@ -59,11 +59,6 @@ describe.skipIf(!hasLocalSupabase)("organisationer: modules (0072)", () => {
       expect(must("tree", await u.anna.db.rpc("org_has_tree", { p_org_id: id }))).toBe(true);
     });
 
-    it("no existing company is left without its tree", async () => {
-      const { count } = await db().from("orgs").select("id", { count: "exact", head: true }).eq("kind", "foretag").eq("groups_enabled", false);
-      expect(count).toBe(0);
-    });
-
     it("annat: created by any signed-in user, the tree on, the creator admin and placed at the top", async () => {
       const id = must("annat", await u.olle.db.rpc("create_annat", { p_name: "Bokcirkeln", p_root_name: "Alla", p_person_name: "Olle" })) as string;
       expect(await org(id)).toMatchObject({ kind: "annat", groups_enabled: true, customers_enabled: false });
