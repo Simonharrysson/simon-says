@@ -10,10 +10,11 @@ import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { Notice } from "@/lib/ui/messages";
 import { NoticeBanner } from "./NoticeBanner";
-import { OrgLogo } from "@/components/onboarding/OrgLogo";
+import { OrgLogo, OrgLogoSlot } from "@/components/onboarding/OrgLogo";
+import { LOGO_LIST_ASPECT } from "@/lib/orgs/logo";
 
 export interface OrgsViewProps {
-  orgs: { id: string; name: string; role: "admin" | "member"; logoUrl?: string | null }[];
+  orgs: { id: string; name: string; role: "admin" | "member"; logoUrl?: string | null; logoAspect?: number | null }[];
   notice: Notice | null;
   createOrg: FormAction;
   /** True when the last create failed validation (?fel=invalid), to mark the field. */
@@ -41,7 +42,11 @@ export function OrgsView({ orgs, notice, createOrg, nameError }: OrgsViewProps) 
               <ListRow
                 key={org.id}
                 href={`/orgs/${org.id}`}
-                leading={<OrgLogo name={org.name} src={org.logoUrl} size="sm" />}
+                leading={
+                  <OrgLogoSlot>
+                    <OrgLogo name={org.name} src={org.logoUrl} aspect={org.logoAspect} maxAspect={LOGO_LIST_ASPECT} size="sm" />
+                  </OrgLogoSlot>
+                }
                 title={org.name}
                 actions={
                   <>

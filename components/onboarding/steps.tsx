@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
-import { LOGO_TYPES } from "@/lib/orgs/logo";
+import { LOGO_TYPES, logoTileWidth } from "@/lib/orgs/logo";
 import { formatDateTime } from "@/lib/format";
 import type { InviteRow } from "@/lib/invites/rules";
 import type { BoardRow } from "@/lib/people/board";
@@ -42,6 +42,8 @@ function Note({ children, tone = "neutral" }: { children?: ReactNode; tone?: "ne
 export interface LogoStepProps {
   orgName: string;
   logoUrl: string | null;
+  /** The logo's width / height (0071): the preview is as wide as the logo's shape, up to 3:1. */
+  logoAspect?: number | null;
   busy?: boolean;
   message?: { text: string; tone: "neutral" | "danger" | "success" } | null;
   onFile: (file: File) => void;
@@ -104,14 +106,16 @@ export function LogoStep(p: LogoStepProps) {
             onDrop={drop}
             disabled={p.busy}
             aria-describedby={`${id}-hint`}
+            style={{ width: p.logoUrl ? logoTileWidth(128, p.logoAspect) : 128 }}
             className={cn(
-              "group relative grid size-32 flex-none cursor-pointer place-items-center rounded-lg transition-[box-shadow,transform] duration-200 ease-out",
-              p.logoUrl ? "shadow-panel" : "border border-dashed border-rail bg-surface hover:border-control",
+              "group relative grid h-32 max-w-full flex-none cursor-pointer place-items-center rounded-lg transition-[box-shadow,transform] duration-200 ease-out",
+              // No ring around a logo: the tile's own tint is the edge (no double borders in a card).
+              !p.logoUrl && "border border-dashed border-rail bg-surface hover:border-control",
               over && "scale-[1.02] border-blue shadow-[0_0_0_3px_var(--blue-wash)]",
             )}
           >
             {p.logoUrl ? (
-              <OrgLogo name={p.orgName} src={p.logoUrl} size="lg" className="size-32 rounded-lg" />
+              <OrgLogo name={p.orgName} src={p.logoUrl} size="lg" className="size-full rounded-lg p-4" />
             ) : (
               <span className="flex flex-col items-center gap-2 px-3 text-center text-xs text-ink-3">
                 <OrgLogo name={p.orgName} size="md" className="opacity-90" />

@@ -32,17 +32,21 @@ test("folder step: connect the förening's Google account, pick its folder, disc
   expect(row!.refresh_token_enc).toMatch(/^v1:/);
   expect(row!.refresh_token_enc).not.toContain("e2e-refresh");
 
-  // The Picker opens the förening's account, shared drives included.
+  // The Picker opens the förening's account: Min enhet, Delade med mig and Delade enheter.
   const folder = await fake.createDoc({ name: `Styrelsen ${org.name}`, mimeType: "application/vnd.google-apps.folder", owner: ACCOUNT });
   await queuePick(page, [{ id: folder.id, name: folder.name, mimeType: "application/vnd.google-apps.folder" }]);
   await page.getByRole("button", { name: `Välj mapp i ${ACCOUNT}` }).click();
   // Saved first (the server's 204), then the card shows it after its refresh.
   await expect.poll(async () => (await db.from("org_drive_accounts").select("folder_id").eq("org_id", org.id).single()).data?.folder_id, { timeout: 20_000 }).toBe(folder.id);
   await expect(page.getByText(folder.name)).toBeVisible({ timeout: 20_000 });
-  const opened = await page.evaluate(() => (window as unknown as { __e2ePickerOpened: { account: string; features: string[]; views: { drives: boolean }[] }[] }).__e2ePickerOpened.at(-1));
+  const opened = await page.evaluate(() => (window as unknown as { __e2ePickerOpened: { account: string; features: string[]; views: { viewId: string; parent: string | null; drives: boolean; ownedByMe: boolean | null }[] }[] }).__e2ePickerOpened.at(-1));
   expect(opened?.account).toBe(ACCOUNT);
   expect(opened?.features).toContain("supportDrives");
-  expect(opened?.views.every((v) => v.drives)).toBe(true);
+  expect(opened?.views.map((v) => ({ viewId: v.viewId, parent: v.parent, drives: v.drives, ownedByMe: v.ownedByMe }))).toEqual([
+    { viewId: "folders", parent: "root", drives: false, ownedByMe: null },
+    { viewId: "folders", parent: null, drives: false, ownedByMe: false },
+    { viewId: "folders", parent: null, drives: true, ownedByMe: null },
+  ]);
   const { data: picked } = await db.from("org_drive_accounts").select("folder_id").eq("org_id", org.id).single();
   expect(picked?.folder_id).toBe(folder.id);
   const { data: orgRow } = await db.from("orgs").select("meeting_folder_id").eq("id", org.id).single();

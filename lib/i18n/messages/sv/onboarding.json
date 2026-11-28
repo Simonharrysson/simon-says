@@ -161,7 +161,7 @@
     "upload": "Ladda upp logga",
     "changeImage": "Byt bild",
     "remove": "Ta bort",
-    "hint": "PNG, JPEG eller WebP. Simon Says beskär den till en kvadrat. Den syns bara här i Simon Says – på föreningssidan och i listan – aldrig i mötesdokumenten.",
+    "hint": "PNG, JPEG eller WebP. Hela loggan syns, inget beskärs. Den syns bara här i Simon Says – på föreningssidan och i listan – aldrig i mötesdokumenten.",
     "orgNameTeam": "Namn"
   },
   "pickerFailed": "Google-väljaren kunde inte öppnas. Försök igen.",

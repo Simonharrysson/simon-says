@@ -78,7 +78,7 @@
     "leaveText": "Du ser inte längre företagets möten. En admin kan bjuda in dig igen.",
     "leaving": "Lämnar…",
     "detailsTitle": "Logga och webbplats",
-    "logoHint": "PNG, JPEG eller WebP. Simon Says beskär den till en kvadrat. Den syns bara här i Simon Says – på företagssidan och i listan – aldrig i mötesdokumenten.",
+    "logoHint": "PNG, JPEG eller WebP. Hela loggan syns, inget beskärs. Den syns bara här i Simon Says – på företagssidan och i listan – aldrig i mötesdokumenten.",
     "websiteLegend": "Webbplats",
     "websiteIntro": "Visas överst på företagssidan för alla kolleger. Valfritt.",
     "onlineLabel": "Företaget på nätet"

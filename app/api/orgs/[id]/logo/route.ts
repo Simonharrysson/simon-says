@@ -3,7 +3,7 @@ import { apiT } from "@/lib/i18n/api";
 import type { Translator } from "@/lib/i18n/translator";
 import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
-import { LOGO_BUCKET, LOGO_MAX_BYTES, logoPath, sniffImage } from "@/lib/orgs/logo";
+import { LOGO_BUCKET, LOGO_MAX_BYTES, imageSize, logoPath, sniffImage } from "@/lib/orgs/logo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -67,12 +67,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("save_failed", 500, t("api.logoSaveFailed"));
   }
   const updatedAt = new Date().toISOString();
-  const { error: orgError } = await db.from("orgs").update({ logo_updated_at: updatedAt }).eq("id", id);
+  // The logo's shape from its own bytes (0071): the tile's width follows it, reserved server-side.
+  const size = imageSize(bytes);
+  const logoAspect = size ? Math.min(20, Math.max(0.05, size.width / size.height)) : null;
+  const { error: orgError } = await db.from("orgs").update({ logo_updated_at: updatedAt, logo_aspect: logoAspect }).eq("id", id);
   if (orgError) {
     console.error(`logo: org: ${orgError.message}`.slice(0, 200));
     return fail("save_failed", 500, t("api.logoSaveFailed"));
   }
-  return NextResponse.json({ updatedAt }, { headers: noStore });
+  return NextResponse.json({ updatedAt, logoAspect }, { headers: noStore });
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -80,7 +83,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const { id } = await params;
   const { db, res } = await admin(id, t);
   if (res) return res;
-  const { error } = await db.from("orgs").update({ logo_updated_at: null }).eq("id", id);
+  const { error } = await db.from("orgs").update({ logo_updated_at: null, logo_aspect: null }).eq("id", id);
   if (error) return fail("save_failed", 500, t("api.logoRemoveFailed"));
   const { error: rm } = await db.storage.from(LOGO_BUCKET).remove([logoPath(id)]);
   if (rm) console.error(`logo: remove: ${rm.message}`.slice(0, 200));

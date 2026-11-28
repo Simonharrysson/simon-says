@@ -58,7 +58,7 @@ export function OnboardingShell(p: OnboardingShellProps) {
       <header className="flex flex-col gap-5">
         <div className="flex items-center justify-between gap-4">
           <AppLink className="inline-flex min-h-11 items-center gap-2 text-sm text-ink-3 no-underline hover:text-ink md:min-h-0" href={p.orgHref}>
-            <OrgLogo name={p.orgName} src={p.logoUrl} size="sm" className="size-6 rounded-[5px] text-2xs" />
+            <OrgLogo name={p.orgName} src={p.logoUrl} size="sm" className="size-6 rounded-[5px] p-0.5 text-2xs" />
             <span className="wrap-anywhere">{p.orgName}</span>
           </AppLink>
           <AppLink className="inline-flex min-h-11 items-center text-sm text-ink-3 no-underline hover:text-ink md:min-h-0" href={p.orgHref}>

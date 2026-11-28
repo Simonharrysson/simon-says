@@ -29,6 +29,7 @@
   --rail: #c7c7c7; /* decorative strong lines: timer track, dashed empty states */
   --line: #ebebeb; /* hairlines: card borders, row dividers */
   --control-border: #8a8a8a; /* edges of inputs, selects, checkboxes, bordered buttons: >= 3:1 (WCAG 1.4.11) */
+  --logo-tile: var(--surface-sunk); /* behind an uploaded logo (OrgLogo): a quiet tint, never a frame */
 
   /* Text: neutral greys */
   --ink: #171717;
@@ -85,6 +86,9 @@
     --rail: #454545;
     --line: #2e2e2e;
     --control-border: #6e6e6e;
+    /* Logos are mostly drawn for white paper: dark artwork on a transparent PNG vanishes on black,
+       so in dark mode the tile stays light (a fixed near-white, not a flipped token). */
+    --logo-tile: #f5f5f5;
 
     --ink: #ededed;
     --ink-2: #bdbdbd;
@@ -142,6 +146,7 @@
   --color-rail: var(--rail);
   --color-line: var(--line);
   --color-control: var(--control-border);
+  --color-logo-tile: var(--logo-tile);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
@@ -566,5 +571,52 @@ li:first-child[data-exiting] + li > :first-child {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+}
+
+/* ---------- Google Picker ---------- */
+/* Google places .picker-dialog with position:absolute and an inline top/left measured from the
+   top of the document, so on a scrolled page (Inställningar › Möten) it opened above the viewport
+   with its tabs cut off. Pin it to the viewport instead: centred, never taller or wider than the
+   screen (the content shrinks and the iframe fills it at 100%), and a full-screen sheet on a phone.
+   !important beats Google's inline styles, which it rewrites on resize. */
+.picker-dialog-bg {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+.picker-dialog {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+}
+.picker-dialog-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-width: 100%;
+}
+.picker-dialog-content iframe {
+  width: 100% !important;
+  height: 100% !important;
+}
+@media (max-width: 40rem) {
+  .picker-dialog {
+    inset: 0 !important;
+    transform: none;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+  }
+  .picker-dialog-content {
+    width: 100% !important;
+    height: 100% !important;
   }
 }
