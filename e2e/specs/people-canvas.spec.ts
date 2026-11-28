@@ -168,3 +168,26 @@ test("People tree on a phone: the indented list, with the same actions @phone", 
   await expectAccessible(page);
   await snap(page, "telefon-lista");
 });
+
+test("Canvas: Lägg ut alla puts everyone from Utan plats on the board at the top, and a reload keeps it", async ({ page, db }) => {
+  test.skip(test.info().project.name !== "desktop", "the canvas is the desktop view");
+  test.setTimeout(120_000);
+  const c = await company(db);
+  const names = ["Ella Utan", "Omar Utan", "Maja Utan"];
+  must("people", await db.from("people").insert(names.map((name) => ({ org_id: c.id, name }))));
+
+  await page.goto(c.url);
+  const canvas = page.getByRole("region", { name: "Personerna som karta" });
+  await expect(canvas).toBeVisible({ timeout: 30_000 });
+  const tray = canvas.locator("[data-tray]");
+  await expect(tray.getByRole("heading")).toContainText("3");
+  await tray.getByRole("button", { name: "Lägg ut alla" }).click();
+  for (const name of names) await expect(card(page, name)).toBeVisible({ timeout: 15_000 });
+  await expect(tray.getByText("Alla har en plats.")).toBeVisible();
+
+  // Saved: every one has a place now, at the top (no manager), and a reload keeps them on the board.
+  const rows = must("placed", await db.from("people").select("name, group_id").eq("org_id", c.id).in("name", names)) as { name: string; group_id: string | null }[];
+  expect(rows.every((r) => r.group_id !== null)).toBe(true);
+  await page.reload();
+  for (const name of names) await expect(card(page, name)).toBeVisible({ timeout: 30_000 });
+});

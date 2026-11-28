@@ -69,6 +69,8 @@ interface Ctx {
   open: (d: Dialogs) => void;
   dropOn: (key: string, managerId: string | null) => void;
   askDetach: (childId: string) => void;
+  placeAll: () => void;
+  placingAll: boolean;
 }
 const CanvasCtx = createContext<Ctx | null>(null);
 const useCanvas = () => use(CanvasCtx)!;
@@ -379,6 +381,35 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
     if (!r?.ok) say(t("failed"), "error");
   }, [api, flow, orgId, rows, run, say, t]);
 
+  // ---- "Lägg ut alla": everyone in "Utan plats" goes on the board at the top (reporting to no one
+  // yet), one write each, then a tidy layout. A refused one stays in the tray.
+  const [placingAll, setPlacingAll] = useState(false);
+  const [tidyAfterPlace, setTidyAfterPlace] = useState(false);
+  const placeAll = useCallback(async () => {
+    const waiting = people.filter((p) => !p.placed);
+    if (!waiting.length || placingAll) return;
+    setPlacingAll(true);
+    const keys = new Set(waiting.map((p) => p.key));
+    setPeople((ps) => ps.map((p) => (keys.has(p.key) ? { ...p, placed: true, managerId: null } : p)));
+    let failed = 0;
+    for (const p of waiting) {
+      const r = await run(() => api.setManager(orgId, whoOf(p), "top"));
+      if (!r?.ok) {
+        failed++;
+        setPeople((ps) => ps.map((q) => (q.key === p.key ? { ...q, placed: false } : q)));
+      }
+    }
+    setPlacingAll(false);
+    setTidyAfterPlace(true);
+    say(failed ? t("placeAllPartly", { failed }) : t("placeAllDone", { count: waiting.length }), failed ? "error" : "ok");
+  }, [api, orgId, people, placingAll, run, say, t]);
+  // Tidy once the placed cards are in `rows` (the next render).
+  useEffect(() => {
+    if (!tidyAfterPlace) return;
+    setTidyAfterPlace(false);
+    void tidy();
+  }, [tidyAfterPlace, tidy]);
+
   // ---- Keyboard: Enter edits the focused card, Delete removes the arrow above it (or the selected arrow).
   const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -405,7 +436,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
     setNodes((nds) => nds.map((n) => (n.selected === (n.id === id) ? n : { ...n, selected: n.id === id })));
   };
 
-  const ctx: Ctx = { isAdmin, dragging, setDragging, open: setDialog, dropOn, askDetach };
+  const ctx: Ctx = { isAdmin, dragging, setDragging, open: setDialog, dropOn, askDetach, placeAll: () => void placeAll(), placingAll };
   const unplaced = people.filter((p) => !p.placed);
   const addSpot = nodes.find((n) => n.type === "add")?.position ?? null;
   const teamOf = (managerName: string) => tt("team", { owner: ownerOf(managerName, locale) });
@@ -720,9 +751,21 @@ function Tray({ people }: { people: TreePersonView[] }) {
         ctx.dropOn(e.dataTransfer.getData(PERSON_MIME), null);
       }}
     >
-      <h3 id="tray-title" className="text-sm font-semibold">
-        {t("unplaced")} <span className="font-normal text-ink-3">{people.length}</span>
-      </h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 id="tray-title" className="text-sm font-semibold">
+          {t("unplaced")} <span className="font-normal text-ink-3">{people.length}</span>
+        </h3>
+        {ctx.isAdmin && people.length > 0 && (
+          <button
+            type="button"
+            onClick={ctx.placeAll}
+            disabled={ctx.placingAll}
+            className="nodrag nopan inline-flex min-h-7 items-center rounded-md bg-sunk px-2 text-xs font-medium text-ink-2 transition-colors hover:bg-ink hover:text-on-ink focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
+          >
+            {ctx.placingAll ? t("placingAll") : t("placeAll")}
+          </button>
+        )}
+      </div>
       {people.length ? (
         <ul className="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
           {people.map((p) => (
