@@ -358,7 +358,8 @@ export default async function OrgPage({
       komIgang={
         <>
           {welcome}
-          {role === "admin" && showCard(onboarding) && tab !== "installningar" && (
+          {/* Kom igång is a förening's in v1 (its page 404s for a company until the shared guide lands). */}
+          {role === "admin" && org.kind !== "foretag" && showCard(onboarding) && tab !== "installningar" && (
             <KomIgangCard orgId={org.id} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
@@ -442,7 +443,7 @@ export default async function OrgPage({
         ) : undefined
       }
       reopenKomIgang={
-        settings && onboarding && (onboarding.dismissedAt || onboarding.completedAt) ? (
+        settings && org.kind !== "foretag" && onboarding && (onboarding.dismissedAt || onboarding.completedAt) ? (
           <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
         ) : undefined
       }
