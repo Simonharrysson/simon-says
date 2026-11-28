@@ -176,7 +176,7 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   expect((await com.request.post(`/api/meetings/${meetingId}/end`, { data: {} })).status()).toBe(404);
   expect((await com.request.get(`/api/meetings/${meetingId}/tasks`)).status()).toBe(404);
   // Stadgar and the learned format are a förening's (0072): never a company's.
-  expect((await com.request.get(`/api/orgs/${company.id}/formats`)).status()).toBe(404);
+  expect((await com.request.post(`/api/orgs/${company.id}/formats`, { data: {} })).status()).toBe(404);
 
   // Kunder is a module (0072), off by default: no tab, no customer page until an admin turns it on.
   await ceo.goto(company.url);
