@@ -11,11 +11,12 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { OrgPreset } from "@/lib/orgs/modules";
 import type { Notice } from "@/lib/ui/messages";
 import { NoticeBanner } from "./NoticeBanner";
-import { OrgLogo } from "@/components/onboarding/OrgLogo";
+import { OrgLogo, OrgLogoSlot } from "@/components/onboarding/OrgLogo";
+import { LOGO_LIST_ASPECT } from "@/lib/orgs/logo";
 
 export interface OrgsViewProps {
   /** Every org the user is in but the Privat space (0072): föreningar, företag and "annat". */
-  orgs: { id: string; name: string; role: "admin" | "member"; kind: OrgPreset; logoUrl?: string | null }[];
+  orgs: { id: string; name: string; role: "admin" | "member"; kind: OrgPreset; logoUrl?: string | null; logoAspect?: number | null }[];
   notice: Notice | null;
   createOrg: FormAction;
   /** The kinds this user may create: a Företag only on the allow-list (lib/foretag/gate.ts). */
@@ -43,7 +44,11 @@ export function OrgsView({ orgs, notice, createOrg, kinds = ["forening", "annat"
               <ListRow
                 key={org.id}
                 href={`/orgs/${org.id}`}
-                leading={<OrgLogo name={org.name} src={org.logoUrl} size="sm" />}
+                leading={
+                  <OrgLogoSlot>
+                    <OrgLogo name={org.name} src={org.logoUrl} aspect={org.logoAspect} maxAspect={LOGO_LIST_ASPECT} size="sm" />
+                  </OrgLogoSlot>
+                }
                 title={org.name}
                 meta={<span data-org-kind={org.kind}>{t(`kinds.${org.kind}`)}</span>}
                 actions={

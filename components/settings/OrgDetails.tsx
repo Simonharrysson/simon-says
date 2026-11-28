@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LogoStep } from "@/components/onboarding/steps";
-import { squareLogo } from "@/components/onboarding/logo-image";
+import { fitLogo } from "@/components/onboarding/logo-image";
 import { renameOrgAction, saveProfileAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { logoUrl as versionedLogoUrl } from "@/lib/orgs/logo";
 import { parseProfile, profileInput, sameProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
@@ -19,6 +19,8 @@ export interface OrgDetailsInitial {
   id: string;
   name: string;
   logoUpdatedAt: string | null;
+  /** The logo's width / height (0071): the preview tile follows it. */
+  logoAspect?: number | null;
   profile?: Partial<OrgProfile>;
 }
 
@@ -31,6 +33,7 @@ export function useOrgDetails(org: OrgDetailsInitial) {
   const [name, setName] = useState(org.name);
   const [nameError, setNameError] = useState<string | undefined>();
   const [logoAt, setLogoAt] = useState(org.logoUpdatedAt);
+  const [logoAspect, setLogoAspect] = useState(org.logoAspect ?? null);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoMsg, setLogoMsg] = useState<{ text: string; tone: "neutral" | "danger" | "success" } | null>(null);
   const [savedProfile, setSavedProfile] = useState<Partial<OrgProfile>>(org.profile ?? {});
@@ -40,7 +43,7 @@ export function useOrgDetails(org: OrgDetailsInitial) {
   const uploadLogo = async (file: File) => {
     setLogoBusy(true);
     setLogoMsg(null);
-    const sq = await squareLogo(file, locale);
+    const sq = await fitLogo(file, locale);
     if (!sq.ok) {
       setLogoMsg({ text: sq.message, tone: "danger" });
       setLogoBusy(false);
@@ -50,10 +53,11 @@ export function useOrgDetails(org: OrgDetailsInitial) {
     form.set("logo", sq.blob, "logo");
     try {
       const res = await fetch(`/api/orgs/${org.id}/logo`, { method: "POST", body: form });
-      const json = (await res.json().catch(() => null)) as { updatedAt?: string; message?: string } | null;
+      const json = (await res.json().catch(() => null)) as { updatedAt?: string; logoAspect?: number | null; message?: string } | null;
       if (!res.ok || !json?.updatedAt) setLogoMsg({ text: json?.message ?? t("logo.saveFailed"), tone: "danger" });
       else {
         setLogoAt(json.updatedAt);
+        setLogoAspect(json.logoAspect ?? null);
         setLogoMsg({ text: t("logo.saved"), tone: "success" });
         router.refresh();
       }
@@ -68,6 +72,7 @@ export function useOrgDetails(org: OrgDetailsInitial) {
     const res = await fetch(`/api/orgs/${org.id}/logo`, { method: "DELETE" }).catch(() => null);
     if (res?.ok) {
       setLogoAt(null);
+      setLogoAspect(null);
       setLogoMsg({ text: t("logo.removed"), tone: "neutral" });
       router.refresh();
     } else setLogoMsg({ text: t("logo.removeFailed"), tone: "danger" });
@@ -115,6 +120,7 @@ export function useOrgDetails(org: OrgDetailsInitial) {
     fields: {
       orgName: name.trim() || savedName,
       logoUrl: versionedLogoUrl(org.id, logoAt),
+      logoAspect,
       busy: logoBusy,
       message: logoMsg,
       onFile: uploadLogo,

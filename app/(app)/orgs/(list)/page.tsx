@@ -25,7 +25,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
 
   return (
     <OrgsView
-      orgs={orgs.map(({ id, name, role, kind, logo_updated_at }) => ({ id, name, role, kind: presetOfKind(kind), logoUrl: logoUrl(id, logo_updated_at) }))}
+      orgs={orgs.map(({ id, name, role, kind, logo_updated_at, logo_aspect }) => ({ id, name, role, kind: presetOfKind(kind), logoUrl: logoUrl(id, logo_updated_at), logoAspect: logo_aspect ?? null }))}
       notice={fel === "invalid" ? null : notice}
       nameError={fel === "invalid" ? notice?.text : undefined}
       createOrg={createOrgAction}

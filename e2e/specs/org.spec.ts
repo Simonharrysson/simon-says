@@ -31,6 +31,31 @@ test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone",
   expect(data?.meeting_folder_id).toBe(folder.id);
 });
 
+test("a deep link ?flik=installningar&del=… opens that section on a fresh load, rendered by the server @phone", async ({ page, seedOrg }) => {
+  const org = await seedOrg();
+  const sections = [
+    ["moten", "Möten"],
+    ["efter-motet", "Efter mötet"],
+    ["styrelsen", "Styrelsen och medlemmar"],
+    ["radera", "Radera"],
+  ] as const;
+  for (const [id, name] of sections) {
+    const url = `${org.url}?flik=installningar&del=${id}`;
+    // The server's HTML already holds that section and no other (no flash of Föreningen, no CLS).
+    const html = await (await page.request.get(url)).text();
+    expect(html.match(/data-settings-section="[a-z-]+"/g), id).toEqual([`data-settings-section="${id}"`]);
+    // A fresh load (a new document, not a client navigation) shows it, and the nav marks it.
+    await page.goto("about:blank");
+    await page.goto(url);
+    const nav = page.getByRole("navigation", { name: "Inställningarnas delar" });
+    await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(nav.locator("a[aria-current]")).toHaveCount(1);
+    await expect(page.locator(`[data-settings-section="${id}"]`)).toBeVisible();
+    await expect(page.locator('[data-settings-section="foreningen"]')).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`del=${id}`));
+  }
+});
+
 test("the Picker opens inside the viewport on a scrolled page, a full-screen sheet on a phone @phone", async ({ page, seedOrg }) => {
   const org = await seedOrg();
   await page.goto(`${org.url}?flik=installningar&del=moten`);
