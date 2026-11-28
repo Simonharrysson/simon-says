@@ -35,7 +35,7 @@ test("the Picker opens inside the viewport on a scrolled page, a full-screen she
   const org = await seedOrg();
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   const button = page
-    .locator("section", { has: page.getByRole("heading", { name: "Mötesmapp", exact: true }) })
+    .locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) })
     .getByRole("button", { name: "Välj mapp i Google Drive" });
   await expect(button).toBeVisible();
   // Push the page down by a screen and a half and scroll to the button: the page is well scrolled
