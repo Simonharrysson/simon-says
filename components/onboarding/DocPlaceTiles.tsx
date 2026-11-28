@@ -111,7 +111,7 @@ export function ChoiceTiles<T extends string>({ tiles, value, onChange, label, c
           >
             <span className={cn("grid h-10 place-items-center", !works && "opacity-55 grayscale-[35%]")}>{tile.mark}</span>
             <span className="leading-tight">{tile.label}</span>
-            {tile.text && <span className="text-xs leading-snug font-normal text-ink-3 max-[30rem]:sr-only">{tile.text}</span>}
+            {tile.text && <span className="text-xs leading-snug font-normal text-ink-2 max-[30rem]:sr-only">{tile.text}</span>}
             {/* The badge's line is always there, so a label never moves when a tile starts to work. */}
             {!tile.text && (
               <span className="flex h-5 items-center">

@@ -352,7 +352,8 @@
     "whyMeetings": "You start meetings straight from the calendar, and the meeting's name and attendees come along.",
     "whyForening": "The board's meetings show up in Simon Says, so you can prepare them and start them with one tap.",
     "connected": "Connected. Simon Says sees your upcoming meetings.",
-    "orgCalendar": "Choose which calendar holds the association's meetings under <link>Settings → Meetings</link>."
+    "orgCalendar": "Choose which calendar holds the association's meetings under <link>Settings → Meetings</link>.",
+    "whyTeam": "The team's meetings show up in Simon Says, so you can prepare them and start them with one tap."
   },
   "place": {
     "label": "Where the meeting documents live",

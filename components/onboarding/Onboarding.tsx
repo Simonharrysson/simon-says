@@ -115,7 +115,9 @@ export function Onboarding(p: OnboardingProps) {
       url.searchParams.set("steg", to === "klart" ? "klart" : String(stepNumber(to, within)));
       url.searchParams.delete("kalender");
       url.searchParams.delete("drivekonto");
-      window.history.replaceState(null, "", url);
+      // Keep the router's own history state: a bare null makes the app router treat the change as
+      // a new navigation and refetch the page, which can swallow a form's redirect to Google.
+      window.history.replaceState(window.history.state, "", url);
     } catch {
       /* the URL is a convenience */
     }
@@ -268,7 +270,7 @@ export function Onboarding(p: OnboardingProps) {
       );
     case "kalender": {
       const connected = p.calendar?.connected ?? false;
-      const reasons = company ? [t("calendar.whyGuests"), t("calendar.whyBrief"), t("calendar.whyMeetings")] : [t("calendar.whyForening"), t("calendar.whyMeetings")];
+      const reasons = company ? [t("calendar.whyGuests"), t("calendar.whyBrief"), t("calendar.whyMeetings")] : [t(team ? "calendar.whyTeam" : "calendar.whyForening"), t("calendar.whyMeetings")];
       return (
         <OnboardingShell {...shell} footer={footer("kalender", () => finish("kalender", connected ? "done" : "skipped"))}>
           <div className="flex flex-col gap-6">
