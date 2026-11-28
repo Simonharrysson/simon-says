@@ -22,7 +22,7 @@ function orgIdFrom(form: FormData): string {
 
 /**
  * Where a refusal comes back: a Företag's Personer & grupper, a förening's Inställningar
- * (`from=forening`, 0054), or Kom igång's people step (`from=kom-igang`, 0071).
+ * (`from=forening`, 0054), or Kom igång's people step (`from=kom-igang`, 0073).
  */
 function back(orgId: string, code?: string, form?: FormData): string {
   const from = form ? field(form, "from") : "";
@@ -54,7 +54,7 @@ export async function createForetagAction(form: FormData): Promise<void> {
   if (!result.ok) redirect("/foretag?fel=invalid");
   // The top rail shows Företag (and marks it) from the layout: re-render it with the new company.
   revalidatePath("/", "layout");
-  // Straight into Kom igång (0071), like a new förening.
+  // Straight into Kom igång (0073), like a new förening.
   redirect(`/orgs/${result.id}/kom-igang`);
 }
 

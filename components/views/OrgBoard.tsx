@@ -44,7 +44,7 @@ export function OrgBoard({
   memberControls?: Record<string, ReactNode>;
   /** Under "Dela länk" (Inställningar: "Skapa ny länk"). */
   linkActions?: ReactNode;
-  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0071). */
+  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
   team?: boolean;
 }) {
   const router = useRouter();

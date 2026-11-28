@@ -2,7 +2,7 @@ import { isUuid } from "@/lib/db/ids";
 
 /**
  * Where "Koppla kalender" may return: Inställningar, an org page, its Inställningar tab or its Kom
- * igång guide (0071), exactly these paths (never a query string: the result is added as `?kalender=`).
+ * igång guide (0073), exactly these paths (never a query string: the result is added as `?kalender=`).
  */
 export function calendarBackPath(raw: unknown): string {
   const v = typeof raw === "string" ? raw : "";

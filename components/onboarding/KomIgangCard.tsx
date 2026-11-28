@@ -8,7 +8,7 @@ import { handled, peopleWord, resumeStep, stepCopy, stepIdsFor, stepNumber, type
 import { cn } from "@/lib/utils";
 
 // The org page's "Kom igång" card (admins, until every step is handled or it is hidden): "Kom igång"
-// before the first step, then "Fortsätt konfigurera (n av N)". Every org (0071): a förening on its
+// before the first step, then "Fortsätt konfigurera (n av N)". Every org (0073): a förening on its
 // page, a Företag on its Möten tab; the steps follow the org's kind and chosen preset.
 
 export function KomIgangCard({ orgId, state, onDismiss, kind = "forening" }: { orgId: string; state: OnboardingState; onDismiss?: () => Promise<unknown>; kind?: GuideContext["kind"] }) {

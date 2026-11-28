@@ -4,7 +4,7 @@ import type { Page, TestInfo } from "@playwright/test";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, fake, test } from "../fixtures";
 
-// Kom igång for every org (0071): a new Företag lands in the shared guide (Vad är ni? → Namn,
+// Kom igång for every org (0073): a new Företag lands in the shared guide (Vad är ni? → Namn,
 // logga och webbplats → Vilka jobbar här? → Kalender → Mötesdokument → Koppla din AI → Klart),
 // skips and completes steps, leaves and comes back from "Fortsätt konfigurera (n av 6)", and ends
 // on the company page with the card gone. A förening that says it is "Annat" gets the teamet

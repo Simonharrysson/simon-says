@@ -1,7 +1,7 @@
 import { presetFor, presetOfKind, type OrgPreset } from "@/lib/orgs/modules";
 
 // "Kom igång" (todo #5): the onboarding's steps and its progress. Pure; shared by the server
-// page, the wizard and the org page's card. ONE guide for every org (0071): the förening's steps
+// page, the wizard and the org page's card. ONE guide for every org (0073): the förening's steps
 // are the base, and which of them show follows the org's preset ("Vad är ni?", step 1) through
 // presetFor() (lib/orgs/modules.ts) and what the org can do (a Företag, 0050, has no board,
 // stadgar, old meeting notes or voices). The preset changes wording and defaults, never the org.
@@ -13,7 +13,7 @@ export type OnboardingKind = "forening" | "foretag";
 export const ALL_STEP_IDS = ["typ", "namn", "styrelsen", "personer", "kalender", "mapp", "format", "protokoll", "roster", "ai"] as const;
 export type StepId = (typeof ALL_STEP_IDS)[number];
 
-/** The förening's steps before 0071 (the database's first check, 0035). */
+/** The förening's steps before 0073 (the database's first check, 0035). */
 export const STEP_IDS = ["namn", "styrelsen", "mapp", "format", "protokoll", "roster"] as const;
 
 export interface GuideContext {
@@ -65,7 +65,7 @@ export interface OnboardingState {
   skipped: StepId[];
   completedAt: string | null;
   dismissedAt: string | null;
-  /** "Vad är ni?" (0071); null until chosen. */
+  /** "Vad är ni?" (0073); null until chosen. */
   preset?: OrgPreset | null;
 }
 

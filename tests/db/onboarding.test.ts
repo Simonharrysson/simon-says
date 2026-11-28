@@ -60,7 +60,7 @@ describe.skipIf(!hasLocalSupabase)("onboarding (0035)", () => {
     expect(hidden ?? []).toHaveLength(0);
   });
 
-  it("0071: the shared guide's steps and the preset; admins only, unknown values refused", async () => {
+  it("0073: the shared guide's steps and the preset; admins only, unknown values refused", async () => {
     const { data: ok, error } = await admin.db
       .from("org_onboarding")
       .update({ done: ["typ", "namn", "personer", "kalender"], skipped: ["ai"], preset: "annat" })

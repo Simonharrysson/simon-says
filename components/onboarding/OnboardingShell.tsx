@@ -17,7 +17,7 @@ import { OrgLogo } from "./OrgLogo";
 export type ShellStep = StepId | "klart";
 
 export interface OnboardingShellProps {
-  /** Whose steps (the org's kind and chosen preset, 0071); a förening's by default. */
+  /** Whose steps (the org's kind and chosen preset, 0073); a förening's by default. */
   ctx?: GuideContext;
   orgName: string;
   orgHref: string;

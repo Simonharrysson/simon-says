@@ -38,7 +38,7 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
   const t = await copy();
   const db = await adminDb(orgId);
   if (!db) return fail(t("adminOnly"));
-  // The org's own step list (0071: its kind and the preset it chose): another list's step is refused.
+  // The org's own step list (0073: its kind and the preset it chose): another list's step is refused.
   const [org, current] = await Promise.all([getOrg(db, orgId), loadOnboarding(db, orgId)]);
   const ctx = { kind: onboardingKind(org?.kind), preset: current?.preset ?? null };
   if (!isStepFor(ctx, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
@@ -49,7 +49,7 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
 }
 
 /**
- * "Vad är ni?" (0071, step 1): Förening, Företag or Annat. Only the guide's wording and which steps
+ * "Vad är ni?" (0073, step 1): Förening, Företag or Annat. Only the guide's wording and which steps
  * it suggests follow; the org's kind and who sees what never change (orgs.kind has no client grant).
  */
 export async function presetAction(orgId: string, preset: string): Promise<ActionResult> {

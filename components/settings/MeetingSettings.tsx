@@ -45,7 +45,7 @@ export function MeetingFolderSetting({
   /** The Ladda upp tile works (the upload PR); `uploadPanel` is what it shows when chosen. */
   uploadEnabled?: boolean;
   uploadPanel?: ReactNode;
-  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0071). */
+  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
   team?: boolean;
 }) {
   const t = useTranslations("onboarding.place");

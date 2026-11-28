@@ -43,7 +43,7 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
   const tab = foretagTab(flik, isAdmin, notice?.code);
   const [data, onboarding] = await Promise.all([
     loadForetagPage(db, org.id, userId, t("titleAnd")),
-    // Kom igång (0071): admins see "Fortsätt konfigurera" on Möten until it's done or hidden.
+    // Kom igång (0073): admins see "Fortsätt konfigurera" on Möten until it's done or hidden.
     isAdmin && tab === "moten" ? loadOnboarding(db, org.id) : Promise.resolve(null),
   ]);
   // The Möten tab's Nästa möte card: the viewer's own running or just-ended meeting (a company runs

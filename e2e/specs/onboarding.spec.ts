@@ -2,7 +2,7 @@ import { expect, expectAccessible, test } from "../fixtures";
 
 // Landing → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
 // → the förening page. A brand-new user each time (a user may create at most two föreningar).
-// The shared guide (0071) for a förening: Vad är ni? (Förening chosen), the förening's own steps
+// The shared guide (0073) for a förening: Vad är ni? (Förening chosen), the förening's own steps
 // as before, plus the calendar and the AI; no tree step (kom-igang.spec.ts: företag and annat).
 
 test.use({ storageState: { cookies: [], origins: [] } });

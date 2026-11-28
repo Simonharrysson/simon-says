@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOrgPreset, type OrgPreset } from "@/lib/orgs/modules";
 import { isStepId, markStep, type GuideContext, type OnboardingState, type StepId } from "./steps";
 
-// The org's onboarding row (0035; a Företag's steps since 0071), read and written as the signed-in
+// The org's onboarding row (0035; a Företag's steps since 0073), read and written as the signed-in
 // user: members read, admins write (RLS). No row (a förening from before onboarding) → null: no card.
 
 export async function loadOnboarding(db: SupabaseClient, orgId: string): Promise<OnboardingState | null> {
@@ -12,7 +12,7 @@ export async function loadOnboarding(db: SupabaseClient, orgId: string): Promise
     .select("done, skipped, completed_at, dismissed_at, preset")
     .eq("org_id", orgId)
     .maybeSingle();
-  // Before 0071 is applied: the row without its preset (no "Vad är ni?" answer yet).
+  // Before 0073 is applied: the row without its preset (no "Vad är ni?" answer yet).
   if (error && (error.code === "42703" || error.code === "PGRST204")) {
     ({ data, error } = (await db.from("org_onboarding").select("done, skipped, completed_at, dismissed_at").eq("org_id", orgId).maybeSingle()) as unknown as { data: typeof data; error: typeof error });
   }
@@ -57,7 +57,7 @@ export async function setDismissed(db: SupabaseClient, orgId: string, dismissed:
 }
 
 /**
- * "Vad är ni?" (0071): what the org said it is. Only the guide's wording and defaults follow it;
+ * "Vad är ni?" (0073): what the org said it is. Only the guide's wording and defaults follow it;
  * the org's kind and who sees what never change. False when there is no row or the user may not.
  */
 export async function setPreset(db: SupabaseClient, orgId: string, preset: OrgPreset): Promise<boolean> {

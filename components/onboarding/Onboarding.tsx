@@ -25,7 +25,7 @@ import { OnboardingShell, StepFooter, type ShellStep } from "./OnboardingShell";
 import { ChoiceTiles, DocPlaceTiles, DriveMark, type DocPlace } from "./DocPlaceTiles";
 import { DoneStep, HistoryStep, LogoStep } from "./steps";
 
-// Kom igång (todo #5; one guide for every org since 0071), the container: one step at a time, each
+// Kom igång (todo #5; one guide for every org since 0073), the container: one step at a time, each
 // skippable, progress saved on every Fortsätt / Hoppa över (org_onboarding) and kept in the URL
 // (?steg=n), so it can be left and resumed from the org page's card.
 //

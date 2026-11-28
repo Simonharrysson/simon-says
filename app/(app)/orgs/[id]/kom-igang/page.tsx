@@ -55,7 +55,7 @@ async function treeData(db: Db, orgId: string): Promise<{ groups: Awaited<Return
 }
 
 /**
- * Kom igång (todo #5; every org since 0071): the admins set it up one calm step at a time.
+ * Kom igång (todo #5; every org since 0073): the admins set it up one calm step at a time.
  * `?steg=1..n` (or a step's id, or `klart`) opens a step; without it the first step not done yet.
  * Members go to the org. An org from before onboarding has no row: the steps still work, progress
  * is not stored. Once an admin has hidden it ("Dölj" on the card) it is gone: every setting it

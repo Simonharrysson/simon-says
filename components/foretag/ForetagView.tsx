@@ -56,7 +56,7 @@ export interface ForetagViewProps {
   detailsSettings?: ReactNode;
   /** Admins, Inställningar: "Vad Claude ska veta" (`OrgMemory`, 0065). */
   memorySettings?: ReactNode;
-  /** Möten, admins: the Kom igång card ("Fortsätt konfigurera", 0071) until it's done or hidden. */
+  /** Möten, admins: the Kom igång card ("Fortsätt konfigurera", 0073) until it's done or hidden. */
   komIgang?: ReactNode;
   /** Möten: the Nästa möte card (the viewer's own running or just-ended meeting, else Starta). */
   hero?: { state: HeroState; meeting?: HeroMeetingInfo | null; summary?: SummaryStatus | null };

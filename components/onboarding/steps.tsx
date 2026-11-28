@@ -57,7 +57,7 @@ export interface LogoStepProps {
   profileOpen?: boolean;
   /** Företag: the name has its own form, so no name field here. */
   hideName?: boolean;
-  /** "Namn" instead of "Föreningens namn" (Kom igång's teamet wording, 0071). */
+  /** "Namn" instead of "Föreningens namn" (Kom igång's teamet wording, 0073). */
   team?: boolean;
   /** Företag: its own hint under the logo, and only some of the profile fields with their own legend. */
   logoHint?: string;
@@ -263,7 +263,7 @@ export interface BoardStepProps {
   linkActions?: ReactNode;
   /** Sends the invite e-mail to a person's address from their row; an error sentence, or null. */
   onInvite?: (email: string) => Promise<string | null>;
-  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0071). */
+  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
   team?: boolean;
   /** "Det stämmer inte" on a "Nyss kopplad" row (0051): unlinks a member's self link. */
   onUndoSelfLink?: (personId: string) => Promise<string | null>;
@@ -648,7 +648,7 @@ export interface FolderDriveAccount {
 export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
 
 export interface FolderStepProps {
-  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0071). */
+  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
   team?: boolean;
   folderName: string | null;
   folderSet: boolean;
@@ -901,7 +901,7 @@ export function DoneStep({
   onGo?: (s: StepId) => void;
   /** Where a done step's setting lives now (Inställningar's section): "Ändra" links there. */
   editHref?: (s: StepId) => string;
-  /** Whose steps the summary lists (the org's kind and preset, 0071). */
+  /** Whose steps the summary lists (the org's kind and preset, 0073). */
   ctx?: GuideContext;
   /** The buttons under the summary, in place of Förbered första mötet · Till föreningen. */
   actions?: ReactNode;
