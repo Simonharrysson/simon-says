@@ -37,7 +37,7 @@ const useWide = () =>
 const KEY = "tree-view";
 type View = "canvas" | "list";
 
-export function TreeViews({ list, data, api }: { list: ReactNode; data: CanvasData; api?: CanvasApi }) {
+export function TreeViews({ list, data, api, contained = false }: { list: ReactNode; data: CanvasData; api?: CanvasApi; contained?: boolean }) {
   const t = useTranslations("foretag.tree");
   const wide = useWide();
   const [view, setView] = useState<View>("canvas");
@@ -73,8 +73,10 @@ export function TreeViews({ list, data, api }: { list: ReactNode; data: CanvasDa
         ))}
       </div>
       {canvas && (
-        // Wider than the page column: the canvas wants room. Centred on the column, gutters kept.
-        <div className="relative left-1/2 w-[min(calc(100vw-3rem),90rem)] -translate-x-1/2 max-md:hidden">
+        // On a centred page column the canvas breaks out wider (it wants room), centred, gutters kept.
+        // Inside a column that isn't centred (Inställningar, next to its sub-nav) a breakout centred
+        // on the column would run past the viewport's right edge, so there it fills the column.
+        <div className={cn("max-md:hidden", contained ? "w-full" : "relative left-1/2 w-[min(calc(100vw-3rem),90rem)] -translate-x-1/2")}>
           {wide ? <PeopleCanvas data={data} api={api ?? SERVER_API} /> : <CanvasSkeleton />}
         </div>
       )}
