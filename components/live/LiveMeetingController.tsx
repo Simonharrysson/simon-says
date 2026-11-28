@@ -1210,7 +1210,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 function DoclessStartNote() {
   const t = useTranslations("live.notes");
   return (
-    <section aria-labelledby="docless-start-title" className="flex flex-col gap-2 rounded-lg bg-surface px-6 py-5 shadow-panel">
+    // Plain text inside the consent card: a card here would be a box in a box.
+    <section aria-labelledby="docless-start-title" className="flex flex-col gap-2">
       <h2 id="docless-start-title" className="text-lg tracking-[-0.02em]">
         {t("startTitle")}
       </h2>
