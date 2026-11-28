@@ -34,6 +34,8 @@ export interface BriefSpace {
   kind: "forening" | "foretag" | "privat";
   calendarId: string | null;
   calendarFilter: string | null;
+  /** The Kunder module (0072, orgs.customers_enabled): customer briefs only while it is on. */
+  customers?: boolean;
 }
 
 export interface BriefUser {
@@ -103,7 +105,8 @@ export interface UserBriefResult {
 
 /** Spaces whose meetings may get a brief for this user. */
 export function eligibleSpaces(user: BriefUser): { calendars: BriefSpace[]; foretag: BriefSpace[] } {
-  const foretag = user.spaces.filter((s) => s.kind === "foretag");
+  // Customer meetings (the user's own calendar): any organisation with Kunder on (0072).
+  const foretag = user.spaces.filter((s) => s.kind !== "privat" && s.customers === true);
   const calendars = user.spaces.filter(
     (s) => s.calendarId && isOrgCalendarId(s.calendarId) && (s.kind === "foretag" || (s.kind === "forening" && user.briefForeningar)),
   );

@@ -30,9 +30,9 @@ export async function listMyOrgs(db: Db): Promise<(OrgRow & { role: OrgMemberRow
     .eq("org_members.user_id", user.id)
     .order("created_at");
   if (error) fail("listMyOrgs", error);
-  // Föreningar only: the Privat space (0045) and companies (0050, /foretag) have their own pages.
+  // Organisationer (0072): every kind but the Privat space (0045), which has its own page.
   // Filtered here, not in the query, so this works on a database before 0045 too (no kind = förening).
-  return (data ?? []).filter((org) => ((org as OrgRow).kind ?? "forening") === "forening").map(({ org_members, ...org }) => ({
+  return (data ?? []).filter((org) => ((org as OrgRow).kind ?? "forening") !== "privat").map(({ org_members, ...org }) => ({
     ...(org as OrgRow),
     role: (org_members as { role: OrgMemberRow["role"] }[])[0].role,
   }));
@@ -53,6 +53,30 @@ export async function createOrg(db: Db, name: string, exemptFor?: string): Promi
     fail("createOrg", error);
   }
   return { ok: true, id: data.id };
+}
+
+/**
+ * A new "annat" organisation for the signed-in user (0072, create_annat): the tree on, the creator
+ * admin at the top. The förening limits apply (0063).
+ */
+export async function createAnnat(db: Db, name: string, rootName: string, personName: string): Promise<CreateOrgResult> {
+  const trimmed = name.trim();
+  if (trimmed.length < 1 || trimmed.length > 100) return { ok: false, reason: "invalid" };
+  const { data, error } = await db.rpc("create_annat", { p_name: trimmed, p_root_name: rootName.slice(0, 40), p_person_name: personName.slice(0, 100) });
+  if (error) {
+    if (error.message.includes("org limit reached")) return { ok: false, reason: "limit" };
+    if (error.message.includes("org creation cap reached")) return { ok: false, reason: "cap" };
+    fail("createAnnat", error);
+  }
+  if (typeof data !== "string") return { ok: false, reason: "invalid" };
+  return { ok: true, id: data };
+}
+
+/** The signed-in user's first name for their person row ("Simon"), else their address before @. */
+export function accountPersonName(user: { email?: string | null; user_metadata?: Record<string, unknown> }): string {
+  const meta = user.user_metadata ?? {};
+  const full = [meta.full_name, meta.name].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+  return (full ?? (user.email ?? "").split("@")[0] ?? "").trim().slice(0, 100);
 }
 
 export async function getOrg(db: Db, orgId: string): Promise<OrgRow | null> {

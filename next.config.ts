@@ -6,6 +6,14 @@ import { NOINDEX_ONLY_PREFIXES, PRIVATE_PREFIXES } from "./lib/seo-paths";
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  // Organisationer (0072): Föreningar and Företag are one list. Old /foretag links (and anything
+  // under it) land there; a company's own pages always were /orgs/<id>.
+  async redirects() {
+    return [
+      { source: "/foretag", destination: "/orgs", statusCode: 301 },
+      { source: "/foretag/:path*", destination: "/orgs", statusCode: 301 },
+    ];
+  },
   // No page may be framed (clickjacking). A full CSP is a later step.
   async headers() {
     return [

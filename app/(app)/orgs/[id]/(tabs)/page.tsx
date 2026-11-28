@@ -61,7 +61,10 @@ import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
 import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
 import { orgTab, orgTabHref, sectionForCode } from "@/lib/orgs/tabs";
-import { ForetagPage } from "./foretag-page";
+import { orgModules, orgWording } from "@/lib/orgs/modules";
+import { OrgModules } from "@/components/settings/OrgModules";
+import { CustomersPanel } from "@/components/foretag/CustomersPanel";
+import { listCustomers, type CustomerRow } from "@/lib/db/foretag";
 import { boardRows } from "@/lib/people/board";
 import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import type { PersonRow } from "@/lib/groups/people";
@@ -183,6 +186,19 @@ async function loadGroupSettings(db: Awaited<ReturnType<typeof createSupabaseSer
   }
 }
 
+/** Kunder (0072): the customers and how many visible meetings each has, as the user; a failed read shows none. */
+async function safeCustomers(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<{ rows: CustomerRow[]; counts: Record<string, number> }> {
+  try {
+    const [rows, meetings] = await Promise.all([listCustomers(db, orgId), db.from("meetings").select("context_id").eq("org_id", orgId).not("context_id", "is", null)]);
+    const counts: Record<string, number> = {};
+    for (const m of (meetings.data ?? []) as { context_id: string }[]) counts[m.context_id] = (counts[m.context_id] ?? 0) + 1;
+    return { rows, counts };
+  } catch (err) {
+    console.error(`org page: customers: ${(err as Error).message}`);
+    return { rows: [], counts: {} };
+  }
+}
+
 /** Group names by id (0054), read as the user; a failed read only leaves the names out. */
 async function safeGroupNames(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<Map<string, string> | null> {
   try {
@@ -211,14 +227,13 @@ export default async function OrgPage({
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
   const role = await myRole(db, id);
-  // A Företag (0050) has its own page; nothing of the förening page below runs for it.
-  if (org.kind === "foretag") {
-    const { data: me } = await db.auth.getUser();
-    if (!role || !me.user) notFound();
-    return <ForetagPage org={org} role={role} userId={me.user.id} flik={flik} fel={fel} klart={klart} />;
-  }
+  // Organisationer (0072): one page for every kind. The kind picks the words and the defaults;
+  // what shows follows the org's modules (lib/orgs/modules.ts).
+  const modules = orgModules(org);
+  const wording = orgWording(org.kind);
+  const company = org.kind === "foretag";
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
-  const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code });
+  const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, customers: modules.customers });
   const [people, meetings, members, userResult, format, formats, dashboard, prepared, onboarding] = await Promise.all([
     listPeople(db, id),
     listMeetings(db, id),
@@ -263,8 +278,12 @@ export default async function OrgPage({
   const tree = settings ? await loadGroupSettings(db, id) : null;
   // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
   const [shared, flags] = await Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]);
-  // A förening with groups (0054): each meeting's group by name ("Hela föreningen" without one).
-  const groupNames = org.groups_enabled && tab === "moten" ? await safeGroupNames(db, id) : null;
+  // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
+  const groupNames = modules.tree && tab === "moten" ? await safeGroupNames(db, id) : null;
+  // Kunder (0050, 0072): read as the viewer (RLS), only on its tab.
+  const customers = modules.customers && tab === "kunder" ? await safeCustomers(db, id) : null;
+  // People placed in the tree: the Funktioner off confirm says how many.
+  const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   const tp = await getTranslations("foretag.picker.forening");
   const listed = groupNames
     ? meetings.map((m) => ({ ...m, forGroup: m.group_id ? (groupNames.get(m.group_id) ?? null) : tp("whole") }))
@@ -285,6 +304,8 @@ export default async function OrgPage({
       now,
       today: stockholmDay(now),
       canPrepare: true,
+      // A company runs several meetings at once (0050): the card follows the viewer's own.
+      ...(company && me ? { onlyStartedBy: me } : {}),
     };
     const state = nextMeetingState(input);
     const about = state.kind === "ended" ? meetings.find((m) => m.id === state.meetingId) : undefined;
@@ -338,9 +359,14 @@ export default async function OrgPage({
       docAccess={docAccess}
       viewerEmail={userResult.data.user?.email ?? null}
       notice={notice}
+      wording={wording}
+      statusFlag={org.kind === "forening"}
+      inviteFlag={org.kind === "forening"}
+      modulesSettings={settings ? <OrgModules org={org} modules={modules} placed={placed} setTree={setGroupsAction} /> : undefined}
       tabs={{
         active: tab,
         href: (t) => orgTabHref(org.id, t),
+        customers: modules.customers ? customers ? <CustomersPanel orgId={org.id} customers={customers.rows} counts={customers.counts} /> : null : undefined,
         overview:
           tab === "oversikt" ? (
             <OverviewView
@@ -360,7 +386,7 @@ export default async function OrgPage({
             />
           ) : undefined,
       }}
-      settingsSection={settings ? (sectionForCode(notice?.code) ?? undefined) : undefined}
+      settingsSection={settings ? (sectionForCode(notice?.code) ?? (flik === "personer" ? "styrelsen" : undefined)) : undefined}
       boardList={
         settings
           ? (memberControls, linkActions) => (
@@ -447,7 +473,8 @@ export default async function OrgPage({
         ) : undefined
       }
       formatCard={
-        <FormatCard
+        // The stadgar module (0072): formats and the learned format, a förening's.
+        modules.stadgar && <FormatCard
           orgId={org.id}
           current={{ kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
           isAdmin={role === "admin"}

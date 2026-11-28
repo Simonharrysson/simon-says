@@ -48,3 +48,19 @@ export async function saveSummaryAction(orgId: string, mode: SummaryMode, person
   revalidatePath(`/orgs/${orgId}`);
   return { ok: true };
 }
+
+/** Funktioner (0072): Kunder or Stadgar for this org, admins only (set_org_modules decides again). */
+export async function setOrgModuleAction(orgId: string, module: "customers" | "stadgar", value: boolean): Promise<SettingResult> {
+  if ((module !== "customers" && module !== "stadgar") || typeof value !== "boolean") return failed();
+  const db = await adminDb(orgId);
+  if (!db) return failed();
+  const { data, error } = await db.rpc("set_org_modules", {
+    p_org_id: orgId,
+    p_customers: module === "customers" ? value : null,
+    p_stadgar: module === "stadgar" ? value : null,
+  });
+  if (error) console.error(`set_org_modules: ${error.message}`);
+  if (error || data !== true) return failed();
+  revalidatePath(`/orgs/${orgId}`);
+  return { ok: true };
+}

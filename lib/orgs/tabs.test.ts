@@ -10,6 +10,16 @@ describe("orgTab", () => {
     expect(orgTab({ flik: "nagot", isAdmin: true })).toBe("moten");
   });
 
+  it("Kunder only with the module (0072); a company's old Personer tab opens Inställningar", () => {
+    expect(orgTab({ flik: "kunder", isAdmin: false, customers: true })).toBe("kunder");
+    expect(orgTab({ flik: "kunder", isAdmin: true, customers: false })).toBe("moten");
+    expect(orgTab({ flik: "kunder", isAdmin: true })).toBe("moten");
+    expect(orgTab({ flik: "personer", isAdmin: true })).toBe("installningar");
+    expect(orgTab({ flik: "personer", isAdmin: false })).toBe("moten");
+    expect(settingsSection({ noticeCode: "funktioner" })).toBe("funktioner");
+    expect(settingsSection({ del: "funktioner" })).toBe("funktioner");
+  });
+
   it("a settings form's message opens Inställningar for an admin", () => {
     expect(orgTab({ isAdmin: true, noticeCode: "namn" })).toBe("installningar");
     expect(orgTab({ isAdmin: true, noticeCode: "admin-ny" })).toBe("installningar");

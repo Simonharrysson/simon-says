@@ -50,12 +50,13 @@ export async function loadBriefUser(userId: string, db: SupabaseClient = supabas
   ]);
   const orgIds = (must("members", members) as { org_id: string }[]).map((m) => m.org_id);
   const orgs = orgIds.length
-    ? (must("orgs", await db.from("orgs").select("id, name, kind, calendar_id, calendar_filter").in("id", orgIds)) as {
+    ? (must("orgs", await db.from("orgs").select("id, name, kind, calendar_id, calendar_filter, customers_enabled").in("id", orgIds)) as {
         id: string;
         name: string;
         kind: string | null;
         calendar_id: string | null;
         calendar_filter: string | null;
+        customers_enabled: boolean | null;
       }[])
     : [];
   const s = (settings.data ?? {}) as { locale?: unknown; brief_foreningar?: unknown };
@@ -76,6 +77,7 @@ export async function loadBriefUser(userId: string, db: SupabaseClient = supabas
           kind: o.kind === "foretag" ? "foretag" : o.kind === "privat" ? "privat" : "forening",
           calendarId: o.calendar_id,
           calendarFilter: o.calendar_filter,
+          customers: o.customers_enabled === true,
         }),
       )
       .sort((a, b) => a.name.localeCompare(b.name, "sv") || a.id.localeCompare(b.id)),

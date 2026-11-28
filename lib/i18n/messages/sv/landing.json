@@ -11,7 +11,8 @@
     "signIn": "Logga in",
     "menu": "Meny",
     "menuTitle": "Meny",
-    "close": "Stäng menyn"
+    "close": "Stäng menyn",
+    "organisationer": "Organisationer"
   },
   "heroTitle": "Mötet är slut. Anteckningarna är klara.",
   "heroText": "Simon Says lyssnar på mötet, runt bordet eller i Google Meet, och skriver beslut och uppgifter i ditt eget Google-dokument medan ni pratar. När ni reser er vet alla vad de ska göra.",

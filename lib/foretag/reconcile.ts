@@ -32,10 +32,11 @@ export async function reconcileForetag(orgId: string): Promise<ReconcileResult> 
   const { data: org, error: oe } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
   if (oe) throw new Error(`reconcile: org: ${oe.message}`);
   if (!hasTree(org as { kind?: string; groups_enabled?: boolean } | null)) {
-    // A förening that turned its groups off (0054): a group's meetings are everyone's again, so a
+    // An org that turned its tree off (0054, 0072): its whole-org meetings are everyone's, so a
     // task waiting for approval there is withdrawn (create_task_handoffs withdraws exactly those whose
-    // owner can see the meeting now); one from a Privat möte keeps waiting. Approved ones stay.
-    if ((org as { kind?: string } | null)?.kind === "forening") {
+    // owner can see the meeting now); one from a group's meeting or a Privat möte keeps waiting
+    // (they keep their rule, 0072). Approved ones stay.
+    if ((org as { kind?: string } | null)?.kind !== "privat") {
       const { data: held, error } = await db.from("task_handoffs").select("meeting_id").eq("org_id", orgId).eq("status", "pending");
       if (error) console.error(`reconcile ${orgId}: pending handoffs: ${error.message}`);
       for (const id of new Set(((held ?? []) as { meeting_id: string }[]).map((h) => h.meeting_id))) {
@@ -43,7 +44,11 @@ export async function reconcileForetag(orgId: string): Promise<ReconcileResult> 
         if (e2) console.error(`reconcile ${orgId}: withdraw handoffs: ${e2.message}`);
       }
     }
-    return result;
+    // Meetings recorded for a group still follow the tree's rule (0072): a role or membership
+    // change can still take one away, so their Doc shares are checked below. Without any: done.
+    const { count, error: ge } = await db.from("meetings").select("id", { count: "exact", head: true }).eq("org_id", orgId).not("group_id", "is", null);
+    if (ge) throw new Error(`reconcile: group meetings: ${ge.message}`);
+    if (!count) return result;
   }
 
   // `*`: drive_account_sub (0070) when the database has it.

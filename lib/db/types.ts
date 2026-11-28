@@ -59,7 +59,7 @@ export type MeetingEventKind =
   | "invites";
 
 /** 0045: a förening (the default), the user's own Privat space, or (later) a company. */
-export type SpaceKind = "forening" | "privat" | "foretag";
+export type SpaceKind = "forening" | "privat" | "foretag" | "annat";
 
 export interface OrgRow {
   id: string;
@@ -92,8 +92,12 @@ export interface OrgRow {
   calendar_filter?: string | null;
   /** 0045: the kind of space; absent on rows read before 0045 (= förening). */
   kind?: SpaceKind;
-  /** 0054: a förening that organises its people in groups (the Företag tree and its visibility rule). Off by default. */
+  /** 0054/0072: the tree module (who sees what). On by default for a Företag and "annat", opt-in for a förening. */
   groups_enabled?: boolean;
+  /** 0072: the Kunder module (off by default). */
+  customers_enabled?: boolean;
+  /** 0072: the stadgar module (a förening only; on by default). */
+  stadgar_enabled?: boolean;
   created_by: string | null;
   created_at: string;
 }
