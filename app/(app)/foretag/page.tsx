@@ -22,7 +22,7 @@ export default async function ForetagListPage({ searchParams }: { searchParams: 
 
   return (
     <ForetagListView
-      companies={companies.map(({ id, name, role, logo_updated_at }) => ({ id, name, role, logoUrl: logoUrl(id, logo_updated_at) }))}
+      companies={companies.map(({ id, name, role, logo_updated_at, logo_aspect }) => ({ id, name, role, logoUrl: logoUrl(id, logo_updated_at), logoAspect: logo_aspect }))}
       notice={fel === "invalid" ? null : notice}
       nameError={fel === "invalid" ? notice?.text : undefined}
       // Only the allow-list may create one until a DPA exists.

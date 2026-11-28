@@ -58,7 +58,7 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
   };
   return (
     <ForetagView
-      org={{ id: org.id, name: org.name, logoUrl: logoUrl(org.id, org.logo_updated_at), website_url: org.website_url ?? null }}
+      org={{ id: org.id, name: org.name, logoUrl: logoUrl(org.id, org.logo_updated_at), logoAspect: org.logo_aspect ?? null, website_url: org.website_url ?? null }}
       isAdmin={isAdmin}
       userId={userId}
       tab={tab}
@@ -77,7 +77,7 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
       detailsSettings={
         isAdmin ? (
           <CompanyDetailsForm
-            org={{ id: org.id, name: org.name, logoUpdatedAt: org.logo_updated_at ?? null, profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null } }}
+            org={{ id: org.id, name: org.name, logoUpdatedAt: org.logo_updated_at ?? null, logoAspect: org.logo_aspect ?? null, profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null } }}
           />
         ) : undefined
       }
