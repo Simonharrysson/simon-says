@@ -15,6 +15,7 @@
   DocsView.prototype.setMode = function () { return this; };
   DocsView.prototype.setEnableDrives = function (on) { this.drives = on; return this; };
   DocsView.prototype.setOwnedByMe = function (me) { this.ownedByMe = me; return this; };
+  DocsView.prototype.setLabel = function (l) { this.label = l; return this; };
 
   function PickerBuilder() {
     this.views = [];
@@ -71,7 +72,7 @@
           // The access token's account (the fake's `e2e-at:<email>`), never a real token.
           account: typeof self.token === "string" ? self.token.replace(/^e2e-at:/, "") : null,
           features: self.features,
-          views: self.views.map(function (v) { return { viewId: v.viewId, mimeTypes: v.mimeTypes, parent: v.parent, drives: Boolean(v.drives), ownedByMe: v.ownedByMe === undefined ? null : v.ownedByMe }; }),
+          views: self.views.map(function (v) { return { viewId: v.viewId, mimeTypes: v.mimeTypes, parent: v.parent, drives: Boolean(v.drives), ownedByMe: v.ownedByMe === undefined ? null : v.ownedByMe, label: v.label || null }; }),
         });
         var picks = window.__e2ePicks || [];
         var next = picks.length ? picks.shift() : null;
