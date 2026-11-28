@@ -185,9 +185,15 @@ test("Canvas: Lägg ut alla puts everyone from Utan plats on the board at the to
   for (const name of names) await expect(card(page, name)).toBeVisible({ timeout: 15_000 });
   await expect(tray.getByText("Alla har en plats.")).toBeVisible();
 
-  // Saved: every one has a place now, at the top (no manager), and a reload keeps them on the board.
-  const rows = must("placed", await db.from("people").select("name, group_id").eq("org_id", c.id).in("name", names)) as { name: string; group_id: string | null }[];
-  expect(rows.every((r) => r.group_id !== null)).toBe(true);
+  // The board moves at once; the saves run one by one. When they're done the canvas says so.
+  await expect(canvas.getByText("3 personer ligger nu på kartan.", { exact: false })).toBeVisible({ timeout: 30_000 });
+  // Saved: every one has a place now (a group), and a reload keeps them on the board.
+  await expect
+    .poll(async () => {
+      const rows = must("placed", await db.from("people").select("group_id").eq("org_id", c.id).in("name", names)) as { group_id: string | null }[];
+      return rows.filter((r) => r.group_id !== null).length;
+    }, { timeout: 15_000 })
+    .toBe(names.length);
   await page.reload();
   for (const name of names) await expect(card(page, name)).toBeVisible({ timeout: 30_000 });
 });
