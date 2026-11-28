@@ -118,7 +118,7 @@ export interface OrgDetailViewProps {
    * "oversikt": `overview`; "installningar" (admins only): the board, invites, format, settings and
    * deleting the förening. `href` builds the links. Without tabs everything shows on one page.
    */
-  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode; customers?: ReactNode };
+  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode; customers?: ReactNode; people?: ReactNode };
   actions: {
     rotateInvite: FormAction;
     addPerson: FormAction;
@@ -249,12 +249,13 @@ function MemberControls({
   return controls;
 }
 
-export type OrgTab = "moten" | "oversikt" | "kunder" | "installningar";
-const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabCustomers" | "tabSettings"; adminOnly?: boolean; customers?: boolean }[] = [
+export type OrgTab = "moten" | "oversikt" | "kunder" | "personer" | "installningar";
+const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabCustomers" | "tabPeople" | "tabSettings"; adminOnly?: boolean; module?: "customers" | "people" }[] = [
   { id: "moten", label: "tabMeetings" },
   { id: "oversikt", label: "tabOverview" },
-  // The Kunder module (0072): only when the page passes its panel.
-  { id: "kunder", label: "tabCustomers", customers: true },
+  // The Kunder and tree modules (0072): only when the page passes their panel.
+  { id: "kunder", label: "tabCustomers", module: "customers" },
+  { id: "personer", label: "tabPeople", module: "people" },
   { id: "installningar", label: "tabSettings", adminOnly: true },
 ];
 
@@ -359,7 +360,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
               <Badge tone={isAdmin ? "info" : "neutral"}>{isAdmin ? t("youAreAdmin") : t("youAreMember")}</Badge>
               <CountUp className="text-sm text-ink-3" text={t("counts", { people: peopleCount, meetings: meetings.length })} />
             </div>
-            <OrgAbout profile={org} />
+            <OrgAbout profile={org} label={props.wording === "team" ? w("onlineLabel") : undefined} />
           </div>
         }
         actions={
@@ -384,7 +385,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
           label={w("tabsLabel")}
           loadingLabel={tc("loading")}
           settingsNav={isAdmin}
-          tabs={TABS.filter((x) => (isAdmin || !x.adminOnly) && (!x.customers || tabs.customers !== undefined)).map((x) => ({ id: x.id, label: t(x.label), href: tabs.href(x.id) }))}
+          tabs={TABS.filter((x) => (isAdmin || !x.adminOnly) && (!x.module || tabs[x.module] !== undefined)).map((x) => ({ id: x.id, label: t(x.label), href: tabs.href(x.id) }))}
           between={
             <>
               <NoticeBanner notice={notice} />
@@ -392,7 +393,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
             </>
           }
         >
-          {tab === "oversikt" ? tabs.overview : tab === "kunder" ? tabs.customers : panel}
+          {tab === "oversikt" ? tabs.overview : tab === "kunder" ? tabs.customers : tab === "personer" ? tabs.people : panel}
         </OrgTabsShell>
       ) : (
         <>

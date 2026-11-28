@@ -75,11 +75,11 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   const name = `Webbbolaget ${Date.now().toString(36)}`;
   const { data: id, error } = await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Admin" });
   if (error) throw new Error(error.message);
+  // Organisationer (0072): a company has the förening's details editor (name, logo, Om oss, links)
+  // but never "Hämta styrelsen från webbplatsen" (a board is a förening's).
   await page.goto(`/orgs/${id}?flik=installningar`);
-  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Logga och webbplats" }) });
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) });
   await expect(panel.getByRole("button", { name: "Ladda upp logga", exact: true })).toBeVisible();
-  await expect(panel.getByLabel("Facebook")).toHaveCount(0);
-  await expect(panel.getByLabel("Om oss")).toHaveCount(0);
   await panel.getByLabel("Webbplats").fill("bolaget-exempel.example");
   await panel.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(panel.getByText("Sparat")).toBeVisible();
@@ -87,7 +87,7 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   await expectAccessible(page);
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByRole("list", { name: "Företaget på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
+  await expect(header.getByRole("list", { name: "Organisationen på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
   const { data } = await db.from("orgs").select("website_url, about").eq("id", id).single();
   expect(data).toEqual({ website_url: "https://bolaget-exempel.example/", about: null });
 });

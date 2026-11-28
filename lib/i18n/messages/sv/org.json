@@ -187,7 +187,8 @@
     "sections": {
       "foreningen": "Organisationen",
       "styrelsen": "Teamet och medlemmar"
-    }
+    },
+    "onlineLabel": "Organisationen på nätet"
   },
   "modules": {
     "title": "Funktioner",
@@ -215,5 +216,6 @@
     "saving": "Sparar…",
     "failed": "Det gick inte att spara. Försök igen."
   },
-  "tabCustomers": "Kunder"
+  "tabCustomers": "Kunder",
+  "tabPeople": "Personer"
 }

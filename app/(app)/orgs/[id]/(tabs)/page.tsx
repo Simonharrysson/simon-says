@@ -64,6 +64,7 @@ import { orgTab, orgTabHref, sectionForCode } from "@/lib/orgs/tabs";
 import { orgModules, orgWording } from "@/lib/orgs/modules";
 import { OrgModules } from "@/components/settings/OrgModules";
 import { CustomersPanel } from "@/components/foretag/CustomersPanel";
+import { PeoplePanel } from "@/components/groups/PeoplePanel";
 import { listCustomers, type CustomerRow } from "@/lib/db/foretag";
 import { boardRows } from "@/lib/people/board";
 import { ForeningGroups } from "@/components/groups/ForeningGroups";
@@ -233,7 +234,7 @@ export default async function OrgPage({
   const wording = orgWording(org.kind);
   const company = org.kind === "foretag";
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
-  const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, customers: modules.customers });
+  const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, customers: modules.customers, tree: modules.tree });
   const [people, meetings, members, userResult, format, formats, dashboard, prepared, onboarding] = await Promise.all([
     listPeople(db, id),
     listMeetings(db, id),
@@ -275,7 +276,7 @@ export default async function OrgPage({
   const stuckShares = settings ? await blockedRevocationCount(id) : 0;
   const board = boardRows(people, members ?? []);
   // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
-  const tree = settings ? await loadGroupSettings(db, id) : null;
+  const tree = settings || tab === "personer" ? await loadGroupSettings(db, id) : null;
   // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
   const [shared, flags] = await Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]);
   // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
@@ -376,6 +377,8 @@ export default async function OrgPage({
         active: tab,
         href: (t) => orgTabHref(org.id, t),
         customers: modules.customers ? customers ? <CustomersPanel orgId={org.id} customers={customers.rows} counts={customers.counts} /> : null : undefined,
+        // Personer (0050, 0072): the tree, read by everyone (RLS), edited by admins.
+        people: modules.tree ? (tab === "personer" && tree && me ? <PeoplePanel orgId={org.id} isAdmin={isAdmin} userId={me} groups={tree.groups} people={tree.people} members={members ?? []} /> : null) : undefined,
         overview:
           tab === "oversikt" ? (
             <OverviewView
@@ -428,6 +431,7 @@ export default async function OrgPage({
       detailsSettings={
         settings ? (
           <OrgDetailsForm
+            boardFetch={org.kind === "forening"}
             org={{
               id: org.id,
               name: org.name,

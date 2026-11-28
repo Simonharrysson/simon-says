@@ -145,7 +145,7 @@ const sameProfileInput = (input: ProfileInput, saved: Partial<OrgProfile>) => {
  * and "Hämta styrelsen från webbplatsen" under it, which also starts by itself when Spara saved a
  * new website. Kom igång shares `useOrgDetails` but never fetches the website.
  */
-export function OrgDetailsForm({ org }: { org: OrgDetailsInitial }) {
+export function OrgDetailsForm({ org, boardFetch = true }: { org: OrgDetailsInitial; /** "Hämta styrelsen från webbplatsen": a förening's only (0072). */ boardFetch?: boolean }) {
   const t = useTranslations("org.settings");
   const details = useOrgDetails(org);
   const { status, run } = useSaveState();
@@ -174,7 +174,7 @@ export function OrgDetailsForm({ org }: { org: OrgDetailsInitial }) {
           <SaveState status={status} />
         </div>
       </form>
-      {details.savedWebsite && <BoardFromWebsite orgId={org.id} website={details.savedWebsite} autoStart={autoFetch} />}
+      {boardFetch && details.savedWebsite && <BoardFromWebsite orgId={org.id} website={details.savedWebsite} autoStart={autoFetch} />}
     </div>
   );
 }

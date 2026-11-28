@@ -187,7 +187,8 @@
     "sections": {
       "foreningen": "The organisation",
       "styrelsen": "Team and members"
-    }
+    },
+    "onlineLabel": "The organisation online"
   },
   "modules": {
     "title": "Features",
@@ -215,5 +216,6 @@
     "saving": "Saving…",
     "failed": "Couldn't save. Try again."
   },
-  "tabCustomers": "Customers"
+  "tabCustomers": "Customers",
+  "tabPeople": "People"
 }

@@ -10,7 +10,9 @@ describe("orgTab", () => {
     expect(orgTab({ flik: "nagot", isAdmin: true })).toBe("moten");
   });
 
-  it("Kunder only with the module (0072); a company's old Personer tab opens Inställningar", () => {
+  it("Kunder and Personer only with their module (0072); Personer without the tree opens Inställningar", () => {
+    expect(orgTab({ flik: "personer", isAdmin: false, tree: true })).toBe("personer");
+    expect(orgTab({ flik: "personer", isAdmin: true, tree: true })).toBe("personer");
     expect(orgTab({ flik: "kunder", isAdmin: false, customers: true })).toBe("kunder");
     expect(orgTab({ flik: "kunder", isAdmin: true, customers: false })).toBe("moten");
     expect(orgTab({ flik: "kunder", isAdmin: true })).toBe("moten");

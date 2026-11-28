@@ -5,7 +5,7 @@
 // Inställningar, so the message shows next to what it is about (the actions stay unchanged).
 // "Koppla kalender" in Inställningar returns through `/orgs/<id>/installningar` (a plain path).
 
-export type OrgTabId = "moten" | "oversikt" | "kunder" | "installningar";
+export type OrgTabId = "moten" | "oversikt" | "kunder" | "personer" | "installningar";
 
 /** `?fel=` / `?klart=` codes of Inställningar's forms (lib/ui/messages.ts, app/(app)/orgs/actions.ts). */
 export function isSettingsCode(code: string | null | undefined): boolean {
@@ -20,12 +20,15 @@ export function orgTab(input: {
   noticeCode?: string | null;
   /** The Kunder module is on (0072): the Kunder tab exists. */
   customers?: boolean;
+  /** The tree module is on (0072): the Personer tab exists (everyone reads it, admins edit it). */
+  tree?: boolean;
 }): OrgTabId {
   const { flik, isAdmin } = input;
   if (flik === "oversikt") return "oversikt";
   if (flik === "kunder") return input.customers ? "kunder" : "moten";
+  if (flik === "personer" && input.tree) return "personer";
   if (!isAdmin) return "moten";
-  // A Företag's old Personer & grupper tab (0050): the tree now sits in Inställningar.
+  // Personer without the tree: its switch and the people list sit in Inställningar.
   if (flik === "installningar" || flik === "personer") return "installningar";
   if (flik) return "moten";
   if (isSettingsCode(input.noticeCode)) return "installningar";
