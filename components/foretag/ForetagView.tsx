@@ -43,7 +43,7 @@ export interface ForetagActions {
 }
 
 export interface ForetagViewProps {
-  org: { id: string; name: string; logoUrl?: string | null; website_url?: string | null };
+  org: { id: string; name: string; logoUrl?: string | null; logoAspect?: number | null; website_url?: string | null };
   isAdmin: boolean;
   userId: string;
   tab: ForetagTab;
@@ -71,7 +71,7 @@ export function ForetagView(props: ForetagViewProps) {
       <PageHeader
         title={
           <span className="flex items-center gap-4">
-            <OrgLogo name={org.name} src={org.logoUrl} size="md" />
+            <OrgLogo name={org.name} src={org.logoUrl} aspect={org.logoAspect} size="md" />
             <span className="min-w-0">{org.name}</span>
           </span>
         }

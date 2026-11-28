@@ -92,7 +92,7 @@ test("org logo: a dark transparent logo sits on a light tile in dark mode, no bo
   expect(offenders, "double borders (box in a box, or lines that touch)").toEqual([]);
 });
 
-test("org logo: a wide wordmark is stored whole (never cropped to a square) and fitted into the tile", async ({ page, seedOrg }) => {
+test("org logo: a wide wordmark is stored whole (never cropped) and gets a wider tile, at most 3:1", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   await page.emulateMedia({ colorScheme: "dark" });
   const preview = await upload(page, org.url, "wide-wordmark.png");
@@ -105,7 +105,20 @@ test("org logo: a wide wordmark is stored whole (never cropped to a square) and 
 
   await page.goto(org.url);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).locator("img[data-org-logo]");
+  // The route read the shape from the stored bytes (4:1); the tile follows it, capped at 3:1.
+  const { data } = await db.from("orgs").select("logo_aspect").eq("id", org.id).single();
+  expect(data?.logo_aspect).toBeCloseTo(4, 3);
   const h = await tile(header);
-  expect([h.width, h.height]).toEqual([48, 48]);
+  expect([h.width, h.height]).toEqual([144, 48]);
   expect(h.natural).toEqual({ width: 256, height: 64 });
+  expect(h.luminance).toBeGreaterThan(0.8);
+  expect([h.border, h.shadow]).toEqual([0, "none"]);
+  // The width is in the server HTML (no layout shift): the attribute, before any image loads.
+  await expect(header).toHaveAttribute("width", "144");
+
+  await page.goto("/orgs");
+  const row = page.getByRole("link", { name: org.name }).locator("img[data-org-logo]");
+  const l = await tile(row);
+  expect([l.width, l.height]).toEqual([108, 36]);
+  expect(await auditBorders(page)).toEqual([]);
 });

@@ -72,6 +72,8 @@ export interface OrgRow {
   meeting_folder_name?: string | null;
   /** 0035: when the logo (storage org-logos/<id>/logo) was last set; null = no logo. */
   logo_updated_at?: string | null;
+  /** 0073: the logo's width / height, read from the stored image; null = unknown (drawn square). */
+  logo_aspect?: number | null;
   /** 0035: the förening's own Styrelsemöte / Årsmöte formats (from the stadgar), used by Förbered möte. */
   styrelse_format_id?: string | null;
   arsmote_format_id?: string | null;

@@ -325,6 +325,7 @@ export default async function OrgPage({
       meetings={listed}
       meetingInfo={meetingInfo}
       logoUrl={logoUrl(org.id, org.logo_updated_at)}
+      logoAspect={org.logo_aspect ?? null}
       komIgang={
         <>
           {welcome}

@@ -10,10 +10,10 @@ import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { Notice } from "@/lib/ui/messages";
 import { NoticeBanner } from "./NoticeBanner";
-import { OrgLogo } from "@/components/onboarding/OrgLogo";
+import { OrgLogo, OrgLogoColumn } from "@/components/onboarding/OrgLogo";
 
 export interface ForetagListViewProps {
-  companies: { id: string; name: string; role: "admin" | "member"; logoUrl?: string | null }[];
+  companies: { id: string; name: string; role: "admin" | "member"; logoUrl?: string | null; logoAspect?: number | null }[];
   notice: Notice | null;
   /** "Skapa ett företag": the allow-list only (lib/foretag/gate.ts). */
   createForetag?: FormAction;
@@ -40,7 +40,11 @@ export function ForetagListView({ companies, notice, createForetag, nameError }:
               <ListRow
                 key={c.id}
                 href={`/orgs/${c.id}`}
-                leading={<OrgLogo name={c.name} src={c.logoUrl} size="sm" />}
+                leading={
+                  <OrgLogoColumn rows={companies}>
+                    <OrgLogo name={c.name} src={c.logoUrl} aspect={c.logoAspect} size="sm" />
+                  </OrgLogoColumn>
+                }
                 title={c.name}
                 actions={
                   <>
