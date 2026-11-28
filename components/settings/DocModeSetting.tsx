@@ -37,10 +37,8 @@ export function DocModeSetting({
   return (
     <div className="flex flex-col gap-6">
       <fieldset className="flex max-w-[40rem] flex-col gap-3">
-        <div className="mb-1 flex items-baseline justify-between gap-4">
-          <legend className="font-medium">{t("legend")}</legend>
-          <SaveState status={setting.status} className="flex-none" />
-        </div>
+        {/* The legend first in the fieldset: it names the group (a wrapper would leave it nameless). */}
+        <legend className="mb-1 font-medium">{t("legend")}</legend>
         {DOC_MODES.map((m) => {
           const checked = mode === m;
           return (
@@ -54,6 +52,7 @@ export function DocModeSetting({
           );
         })}
         {mode === "simon_says" && <p className="text-sm text-ink-3">{t("limits")}</p>}
+        <SaveState status={setting.status} />
       </fieldset>
       {mode === "drive" && children}
     </div>
