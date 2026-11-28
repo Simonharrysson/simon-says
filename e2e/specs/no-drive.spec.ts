@@ -1,0 +1,139 @@
+import type { Page, TestInfo } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { Document, Packer, Paragraph } from "docx";
+import mammoth from "mammoth";
+import { extractText, getDocumentProxy } from "unpdf";
+import { auditBorders, formatOffenders } from "../border-audit";
+import { SCRIPTED } from "../fakes/scripted";
+import { expect, expectAccessible, fake, test } from "../fixtures";
+
+// "Ladda upp" (0072): a förening that keeps its documents in Simon Says, not Google Drive.
+// Inställningar › Möten switches it → Starta möte (no agenda step, no Doc) → the live page shows
+// the running notes → Avsluta → the meeting page → Ladda ner as Word and as PDF (the scripted
+// decision inside, the Swedish name) → Översikt: two old minutes uploaded as files → goals.
+// Screenshots (light, dark) are attached; every screen is audited for double borders.
+
+async function shot(page: Page, info: TestInfo, name: string, offenders: string[]) {
+  offenders.push(...formatOffenders(name, await auditBorders(page)));
+  await info.attach(`${name}-${info.project.name}-light`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await info.attach(`${name}-${info.project.name}-dark`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+async function docxOf(lines: string[]): Promise<Buffer> {
+  return Packer.toBuffer(new Document({ sections: [{ children: lines.map((l) => new Paragraph(l)) }] }));
+}
+
+test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page → Word and PDF → old minutes as files → goals @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+  test.setTimeout(300_000);
+  const admin = newEmail("nodrive");
+  const org = await seedOrg({ admin, name: `Hook & Look ${Math.random().toString(36).slice(2, 6)}`, people: ["Anna Berg", "Erik Lund"] });
+  const { page } = await signedIn(admin, org.url);
+  if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
+  const offenders: string[] = [];
+
+  // Inställningar › Möten: "Var ska mötesdokumenten ligga?" → I Simon Says (saved on change).
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  const choice = page.getByRole("group", { name: "Var ska mötesdokumenten ligga?" });
+  await expect(choice.getByRole("radio", { name: /Google Drive/ })).toBeChecked();
+  await expect(async () => {
+    await choice.getByRole("radio", { name: /I Simon Says/ }).check({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(page.getByText("Sparat")).toBeVisible();
+  await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
+  await expect(page.getByText(/Ert eget format och dagordningar \(Förbered möte\) kräver Google Drive just nu/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toHaveCount(0);
+  await expectAccessible(page);
+  await shot(page, info, "settings", offenders);
+
+  // Möten: no Förbered, only Starta, and why.
+  await page.goto(org.url);
+  await expect(page.getByText("Förbered möte och er egen dagordning kräver Google Drive just nu.")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
+  await page.getByRole("link", { name: "Starta möte" }).click();
+
+  // The start screen: no agenda step, says where the notes go.
+  await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Anteckningarna skrivs i Simon Says" })).toBeVisible();
+  await expect(page.getByText(/^Nytt dokument i /)).toHaveCount(0);
+  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  await expect(async () => {
+    await consent.check({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await expectAccessible(page);
+  await shot(page, info, "start", offenders);
+  await page.getByRole("button", { name: "Starta mötet" }).click();
+
+  await expect(page.getByRole("heading", { name: "Namnrunda" })).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/);
+  const meetingId = page.url().split("/").at(-1)!;
+  const { data: row } = await db.from("meetings").select("doc_id, layout").eq("id", meetingId).single();
+  expect(row?.doc_id).toBeNull();
+  expect(await fake.files(`Mötesprotokoll – ${org.name}`)).toHaveLength(0);
+  await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
+  await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
+
+  // The running notes on the live page, in the Doc card's place.
+  const notes = page.getByRole("region", { name: /Mötesprotokoll/ });
+  await expect(notes.getByText(/^Skrivs i Simon Says/)).toBeVisible();
+  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 90_000 });
+  await expectAccessible(page);
+  await shot(page, info, "live", offenders);
+
+  await page.getByRole("button", { name: "Avsluta", exact: true }).click();
+  await page.getByRole("dialog", { name: "Avsluta mötet?" }).getByRole("button", { name: "Avsluta mötet" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meetingId}$`), { timeout: 90_000 });
+  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toHaveCount(0);
+  await expectAccessible(page);
+  await shot(page, info, "meeting", offenders);
+
+  // Ladda ner: Word, then PDF, named after the date and the förening, with the decision inside.
+  for (const [item, ext] of [
+    ["Word (.docx)", "docx"],
+    ["PDF", "pdf"],
+  ] as const) {
+    await page.getByRole("button", { name: "Ladda ner" }).click();
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: new RegExp(`^${escape(item)}`) }).click()]);
+    expect(download.suggestedFilename()).toMatch(new RegExp(`^Möte \\d{4}-\\d{2}-\\d{2} – ${escape(org.name)}\\.${ext}$`));
+    const bytes = await readFile((await download.path())!);
+    const text =
+      ext === "docx"
+        ? (await mammoth.extractRawText({ buffer: bytes })).value
+        : (await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true })).text.replace(/\s+/g, " ");
+    expect(text).toContain(SCRIPTED.decision);
+    expect(text).toContain("Beslut");
+    expect(text).toContain("Uppgifter");
+  }
+
+  // Översikt: old minutes as files (no Drive): one text file with two meetings, one Word file.
+  await page.goto(`${org.url}?flik=oversikt`);
+  await page.getByRole("button", { name: "Läs in gamla protokoll" }).click();
+  await expect(page.getByText(/Ladda upp gamla protokoll som PDF, Word \(\.docx\) eller text/)).toBeVisible();
+  const txt = ["Styrelsemöte 2025-09-02", "§1 Mötets öppnande", "§2 Beslut: hackathonet planeras till februari.", "", "Styrelsemöte 2025-09-16", "§1 Mötets öppnande", "§2 Att göra: Anna bokar lokal."].join("\n");
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: "Protokoll hösten 2025.txt", mimeType: "text/plain", buffer: Buffer.from(txt, "utf8") },
+    { name: "Styrelsemöte 2025-10-07.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: await docxOf(["Styrelsemöte 2025-10-07", "Närvarande: Anna Berg, Erik Lund", "Beslut: hackathonet planeras till februari.", "Att göra: Anna bokar lokal."]) },
+  ]);
+  const files = page.getByRole("list", { name: "Filer att läsa in" });
+  await expect(files.getByRole("listitem")).toHaveCount(2);
+  await expectAccessible(page);
+  await shot(page, info, "upload", offenders);
+  await page.getByRole("button", { name: "Läs in 2 filer" }).click();
+
+  // Both read (3 meetings), the files gone from storage, then the goals over the whole history.
+  await expect(page.getByLabel("Mål 1", { exact: true })).toHaveValue("Ett hackathon i februari", { timeout: 120_000 });
+  expect(await fake.claudeCalls("extract")).not.toHaveLength(0);
+  await expect.poll(async () => (await db.from("history_protocols").select("drive_file_id").eq("org_id", org.id)).data?.length).toBe(3);
+  const { data: left } = await db.storage.from("protocol-uploads").list(org.id);
+  expect(left ?? []).toHaveLength(0);
+  await page.getByRole("button", { name: "Godkänn målen" }).click();
+  await expect(page.getByRole("list", { name: "Mål" })).toContainText("Ett hackathon i februari");
+  await expect(page.getByText(/3 inlästa gamla protokoll/)).toBeVisible();
+  await shot(page, info, "goals", offenders);
+
+  expect(offenders, offenders.join("\n")).toEqual([]);
+});

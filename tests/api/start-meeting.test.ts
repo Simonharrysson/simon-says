@@ -528,6 +528,32 @@ describe("POST /api/meetings", () => {
   });
 });
 
+describe("POST /api/meetings: a förening without Google Drive (0072, Ladda upp)", () => {
+  it("starts without a Doc in Enkel: no Google call, doc_id null, nothing a stale page asks for", async () => {
+    m.getOrg.mockResolvedValue({ id: ORG, name: "Hook & Look", share_transcript: true, doc_mode: "simon_says", meeting_folder_id: "folder1" });
+    const res = await call({ orgId: ORG, consent: true, agendaDocId: "agendaDoc12345", formatKind: "veckomote", transcriptInDoc: true });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.docUrl).toBe("");
+    expect(json.title).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}\.\d{2} Mötesprotokoll – Hook & Look$/);
+    expect(json.missedMeetingFolder).toBe(false);
+    expect(m.getGoogleAuth).not.toHaveBeenCalled();
+    expect(m.createMeetingDoc).not.toHaveBeenCalled();
+    expect(m.createFormatDoc).not.toHaveBeenCalled();
+    expect(m.checkAgendaDoc).not.toHaveBeenCalled();
+    expect(m.anchorAgenda).not.toHaveBeenCalled();
+    expect(m.addTranscriptTab).not.toHaveBeenCalled();
+    expect(insertedRow()).toMatchObject({ org_id: ORG, doc_id: null, notes_tab_id: null, transcript_tab_id: null, agenda_doc: false, layout: "v1", status: "live" });
+  });
+
+  it("an org in Drive mode is unchanged", async () => {
+    m.getOrg.mockResolvedValue({ id: ORG, name: "Styrelsen", share_transcript: true, doc_mode: "drive" });
+    const res = await call({ orgId: ORG, consent: true });
+    expect((await res.json()).docUrl).toBe("https://docs.google.com/document/d/doc1/edit");
+    expect(m.createMeetingDoc).toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
   const agendaCall = (extra: Record<string, unknown> = {}) => call({ orgId: ORG, consent: true, agendaDocId: AGENDA_DOC, ...extra });
 
