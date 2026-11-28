@@ -722,8 +722,9 @@ has hidden the card, `/kom-igang` redirects to Inställningar.
    stored privately in storage `org-logos/<id>/logo`, served member-checked at
    `GET /api/orgs/<id>/logo?v=…`. `OrgLogo` shows it on the förening page and in the list only,
    never in the Docs, fitted (object-contain, ~12% inner padding) into its tile, whose width follows the logo's
-   aspect ratio at a fixed height (`orgs.logo_aspect`, 0073, read from the stored bytes; square to
-   at most 3:1, set in the server HTML; list rows share one logo column so titles align): no border or
+   aspect ratio at a fixed height (`orgs.logo_aspect`, 0071, read from the stored bytes; square to
+   at most 3:1 in headers and the Inställningar preview, set in the server HTML; list rows use a
+   fixed 72×36 slot, wide logos filling it, so names align with a modest gap): no border or
    ring, a quiet tint in light mode and a fixed near-white in dark mode (`--logo-tile`), so dark
    artwork on a transparent PNG stays readable; without one, the first letter on ink. Behind a quiet disclosure, "Om
    föreningen och länkar (valfritt)": the same fields as Inställningar → Föreningen, saved on

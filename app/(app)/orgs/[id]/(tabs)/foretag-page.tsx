@@ -77,7 +77,7 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
       detailsSettings={
         isAdmin ? (
           <CompanyDetailsForm
-            org={{ id: org.id, name: org.name, logoUpdatedAt: org.logo_updated_at ?? null, profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null } }}
+            org={{ id: org.id, name: org.name, logoUpdatedAt: org.logo_updated_at ?? null, logoAspect: org.logo_aspect ?? null, profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null } }}
           />
         ) : undefined
       }

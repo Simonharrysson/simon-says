@@ -47,5 +47,8 @@ describe("logo helpers", () => {
     expect(logoTileWidth(36, 4)).toBe(108);
     expect(logoTileWidth(36, null)).toBe(36);
     expect(logoTileWidth(36, Number.NaN)).toBe(36);
+    // List rows cap at 2:1, so a wide logo fills the fixed 72×36 slot.
+    expect(logoTileWidth(36, 4, 2)).toBe(72);
+    expect(logoTileWidth(36, 1.5, 2)).toBe(54);
   });
 });

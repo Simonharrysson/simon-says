@@ -10,7 +10,8 @@ import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { Notice } from "@/lib/ui/messages";
 import { NoticeBanner } from "./NoticeBanner";
-import { OrgLogo, OrgLogoColumn } from "@/components/onboarding/OrgLogo";
+import { OrgLogo, OrgLogoSlot } from "@/components/onboarding/OrgLogo";
+import { LOGO_LIST_ASPECT } from "@/lib/orgs/logo";
 
 export interface ForetagListViewProps {
   companies: { id: string; name: string; role: "admin" | "member"; logoUrl?: string | null; logoAspect?: number | null }[];
@@ -41,9 +42,9 @@ export function ForetagListView({ companies, notice, createForetag, nameError }:
                 key={c.id}
                 href={`/orgs/${c.id}`}
                 leading={
-                  <OrgLogoColumn rows={companies}>
-                    <OrgLogo name={c.name} src={c.logoUrl} aspect={c.logoAspect} size="sm" />
-                  </OrgLogoColumn>
+                  <OrgLogoSlot>
+                    <OrgLogo name={c.name} src={c.logoUrl} aspect={c.logoAspect} maxAspect={LOGO_LIST_ASPECT} size="sm" />
+                  </OrgLogoSlot>
                 }
                 title={c.name}
                 actions={

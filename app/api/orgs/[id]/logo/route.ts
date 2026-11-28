@@ -67,7 +67,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("save_failed", 500, t("api.logoSaveFailed"));
   }
   const updatedAt = new Date().toISOString();
-  // The logo's shape from its own bytes (0073): the tile's width follows it, reserved server-side.
+  // The logo's shape from its own bytes (0071): the tile's width follows it, reserved server-side.
   const size = imageSize(bytes);
   const logoAspect = size ? Math.min(20, Math.max(0.05, size.width / size.height)) : null;
   const { error: orgError } = await db.from("orgs").update({ logo_updated_at: updatedAt, logo_aspect: logoAspect }).eq("id", id);
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     console.error(`logo: org: ${orgError.message}`.slice(0, 200));
     return fail("save_failed", 500, t("api.logoSaveFailed"));
   }
-  return NextResponse.json({ updatedAt }, { headers: noStore });
+  return NextResponse.json({ updatedAt, logoAspect }, { headers: noStore });
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

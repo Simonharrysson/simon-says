@@ -102,6 +102,11 @@ test("org logo: a wide wordmark is stored whole (never cropped) and gets a wider
   expect(p.fit).toBe("contain");
   expect(p.luminance).toBeGreaterThan(0.8);
   await expect(page.getByText("Hela loggan syns, inget beskärs.")).toBeVisible();
+  // The preview follows the logo's shape too (128 px high, up to 3:1), now and after a reload.
+  expect([p.width, p.height]).toEqual([384, 128]);
+  await page.reload();
+  const again = await tile(page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) }).locator("img[data-org-logo]"));
+  expect([again.width, again.height]).toEqual([384, 128]);
 
   await page.goto(org.url);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }).locator("img[data-org-logo]");
@@ -119,6 +124,13 @@ test("org logo: a wide wordmark is stored whole (never cropped) and gets a wider
   await page.goto("/orgs");
   const row = page.getByRole("link", { name: org.name }).locator("img[data-org-logo]");
   const l = await tile(row);
-  expect([l.width, l.height]).toEqual([108, 36]);
+  // List rows: a fixed 72×36 slot; a wide logo fills it.
+  expect([l.width, l.height]).toEqual([72, 36]);
+  // Every name starts at the same x, whatever the logo's shape (or no logo).
+  const xs = await page
+    .locator('ul[aria-labelledby="orgs-title"] > li')
+    .evaluateAll((items) => items.map((li) => Math.round(li.querySelector("a > span:not([aria-hidden]):not([style])")?.getBoundingClientRect().left ?? -1)));
+  expect(xs.length).toBeGreaterThan(1);
+  expect(new Set(xs).size, `title x per row: ${xs.join(", ")}`).toBe(1);
   expect(await auditBorders(page)).toEqual([]);
 });

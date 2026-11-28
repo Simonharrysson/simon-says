@@ -10,7 +10,8 @@ import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { Notice } from "@/lib/ui/messages";
 import { NoticeBanner } from "./NoticeBanner";
-import { OrgLogo, OrgLogoColumn } from "@/components/onboarding/OrgLogo";
+import { OrgLogo, OrgLogoSlot } from "@/components/onboarding/OrgLogo";
+import { LOGO_LIST_ASPECT } from "@/lib/orgs/logo";
 
 export interface OrgsViewProps {
   orgs: { id: string; name: string; role: "admin" | "member"; logoUrl?: string | null; logoAspect?: number | null }[];
@@ -42,9 +43,9 @@ export function OrgsView({ orgs, notice, createOrg, nameError }: OrgsViewProps) 
                 key={org.id}
                 href={`/orgs/${org.id}`}
                 leading={
-                  <OrgLogoColumn rows={orgs}>
-                    <OrgLogo name={org.name} src={org.logoUrl} aspect={org.logoAspect} size="sm" />
-                  </OrgLogoColumn>
+                  <OrgLogoSlot>
+                    <OrgLogo name={org.name} src={org.logoUrl} aspect={org.logoAspect} maxAspect={LOGO_LIST_ASPECT} size="sm" />
+                  </OrgLogoSlot>
                 }
                 title={org.name}
                 actions={

@@ -66,7 +66,7 @@ export interface OrgDetailViewProps {
   settingsSection?: SettingsSectionId;
   /** The förening's logo (0035), shown next to its name; null: the first letter. */
   logoUrl?: string | null;
-  /** The logo's width / height (0073): the header tile's width follows it. */
+  /** The logo's width / height (0071): the header tile's width follows it. */
   logoAspect?: number | null;
   /** The "Kom igång" card (admins, onboarding not done), above everything else. */
   komIgang?: ReactNode;

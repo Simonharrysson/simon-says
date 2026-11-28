@@ -43,7 +43,7 @@ export function sniffImage(bytes: Uint8Array): LogoType | null {
 
 /**
  * The pixel size of a PNG, WebP or JPEG from its own bytes (the route trusts these, not the
- * browser), or null when it can't be read. Used to store the logo's aspect ratio (0073).
+ * browser), or null when it can't be read. Used to store the logo's aspect ratio (0071).
  */
 export function imageSize(bytes: Uint8Array): { width: number; height: number } | null {
   const type = sniffImage(bytes);
@@ -83,12 +83,14 @@ export function imageSize(bytes: Uint8Array): { width: number; height: number } 
 
 /** The widest a logo tile gets: 3:1 (a 48 px header tile is at most 144 px wide). */
 export const LOGO_MAX_ASPECT = 3;
+/** List rows: one fixed 2:1 slot (72×36), so every name starts at the same x with a modest gap. */
+export const LOGO_LIST_ASPECT = 2;
 
 /**
  * The tile's width for a fixed height: square for square (or tall) logos, wider for wide ones,
- * capped at 3:1. Unknown aspect (logos stored before 0073) draws square.
+ * capped at `max` (3:1; list rows 2:1). Unknown aspect (logos stored before 0071) draws square.
  */
-export function logoTileWidth(height: number, aspect: number | null | undefined): number {
-  const a = typeof aspect === "number" && Number.isFinite(aspect) ? Math.min(LOGO_MAX_ASPECT, Math.max(1, aspect)) : 1;
+export function logoTileWidth(height: number, aspect: number | null | undefined, max: number = LOGO_MAX_ASPECT): number {
+  const a = typeof aspect === "number" && Number.isFinite(aspect) ? Math.min(max, Math.max(1, aspect)) : 1;
   return Math.round(height * a);
 }
