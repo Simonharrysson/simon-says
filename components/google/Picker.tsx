@@ -160,7 +160,12 @@ export function usePicker(scope: { orgId?: string } = {}): {
     ]);
     setReady(true);
 
-    const views: DocsView[] = pickerViews(picker, opts);
+    const views: DocsView[] = pickerViews(picker, opts, {
+      myDrive: t("tabs.myDrive"),
+      sharedWithMe: t("tabs.sharedWithMe"),
+      sharedDrives: t("tabs.sharedDrives"),
+      folder: t("tabs.folder"),
+    });
 
     return new Promise<PickedFile[] | null>((resolve) => {
       let builder = new picker.PickerBuilder();

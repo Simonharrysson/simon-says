@@ -39,7 +39,8 @@
     "loadFailed": "Google-väljaren kunde inte laddas. Kontrollera nätet och försök igen.",
     "folderTitle": "Välj mötesmappen",
     "folderSaveFailed": "Mötesmappen kunde inte sparas. Försök igen.",
-    "folderSaved": "Mötesmappen är sparad."
+    "folderSaved": "Mötesmappen är sparad.",
+    "tabs": { "myDrive": "Min enhet", "sharedWithMe": "Delade med mig", "sharedDrives": "Delade enheter", "folder": "Mappen" }
   },
   "metaPrepare": "Förbered möte",
   "metaNewMeeting": "Nytt möte",
