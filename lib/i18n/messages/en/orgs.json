@@ -1,16 +1,24 @@
 {
-  "metaTitle": "Associations",
-  "title": "Associations",
-  "intro": "Each association has its own people list, its meetings and its invite link.",
-  "emptyTitle": "You're not in any association yet",
-  "emptyText": "Has someone sent you an invite link? Open it and you'll end up in the right place. Otherwise, create the association below — you become its admin and can invite the rest.",
-  "yours": "Your associations",
+  "metaTitle": "Organisations",
+  "title": "Organisations",
+  "intro": "Associations, companies and other groups. Each has its own people list, its meetings and its invite link.",
+  "emptyTitle": "You're not in any organisation yet",
+  "emptyText": "Did someone send you an invite link? Open it and you'll land in the right place. Otherwise create the organisation below — you become admin and can invite the rest.",
+  "yours": "Your organisations",
   "admin": "Admin",
-  "createTitle": "Create an association",
+  "createTitle": "Create an organisation",
   "name": "Name",
   "namePlaceholder": "e.g. LiU AI Society",
   "creating": "Creating…",
   "create": "Create",
-  "limit": "You can have at most 10 associations you created yourself. Joining other people's doesn't count, and neither do companies.",
-  "toYours": "Go to your associations"
+  "limit": "You can have at most 10 associations and other groups you created yourself. Joining others' doesn't count, and neither do companies.",
+  "toYours": "To your organisations",
+  "kindLabel": "What are you?",
+  "kindHint": "It only sets the words and what's on from the start. You can turn features on and off later.",
+  "kinds": {
+    "forening": "Association",
+    "foretag": "Company",
+    "annat": "Other"
+  },
+  "annatRootName": "Everyone"
 }

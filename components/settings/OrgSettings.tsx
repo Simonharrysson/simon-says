@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ConfirmAction } from "@/components/ui/ConfirmAction";
 import { IconTrash } from "@/components/ui/icons";
 import { Panel } from "@/components/ui/Panel";
-import type { OrgDetailViewProps } from "@/components/views/OrgDetailView";
+import { useOrgWords, type OrgDetailViewProps } from "@/components/views/OrgDetailView";
 import { OrgFlag, OrgFlagsProvider } from "./OrgFlags";
 import { SaveStatesProvider } from "./SaveState";
 import { SettingsSections } from "./SettingsSections";
@@ -14,8 +14,9 @@ import { SettingsSections } from "./SettingsSections";
  * MeetingFolderSetting, FormatCard, VoicesSetting) and links here once a step is done.
  */
 export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record<string, ReactNode>; rotateInvite: ReactNode }) {
-  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, folderSettings, calendarSettings, voiceSettings, summarySettings, groupSettings, memorySettings } = props;
+  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, folderSettings, calendarSettings, voiceSettings, summarySettings, groupSettings, memorySettings, modulesSettings } = props;
   const t = useTranslations("org");
+  const w = useOrgWords(props.wording);
   const tasks = useTranslations("tasks.settings");
   const s = useTranslations("org.settings");
 
@@ -24,6 +25,7 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
       <SaveStatesProvider>
       <SettingsSections
         notice={props.settingsSection ?? null}
+        wording={props.wording}
         sections={{
           foreningen: (
             <>
@@ -32,17 +34,20 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
                   {detailsSettings}
                 </Panel>
               )}
-              <Panel title={s("visibilityTitle")} titleId="visibility-title">
-                <OrgFlag name="show_on_status" id="settings-status" title={t("showOnStatus")}>
-                  {t("showOnStatusText")}
-                </OrgFlag>
-              </Panel>
+              {/* The status page (0072: a förening only). */}
+              {props.statusFlag !== false && (
+                <Panel title={s("visibilityTitle")} titleId="visibility-title">
+                  <OrgFlag name="show_on_status" id="settings-status" title={t("showOnStatus")}>
+                    {t("showOnStatusText")}
+                  </OrgFlag>
+                </Panel>
+              )}
               {reopenKomIgang}
             </>
           ),
           styrelsen: (
             <>
-              <Panel title={t("boardTitle")} titleId="board-title">
+              <Panel title={w("boardTitle")} titleId="board-title">
                 <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("boardText")}</p>
                 {boardList?.(memberControls, rotateInvite)}
               </Panel>
@@ -80,24 +85,28 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
           "efter-motet": summarySettings ? (
             <>
               <Panel>{summarySettings}</Panel>
-              {/* The growth loop (0067): the starter can still turn it off per meeting at Starta. */}
-              <Panel title={t("inviteAttendeesTitle")} titleId="invite-attendees-title">
-                <OrgFlag name="invite_attendees" id="settings-invite-attendees" title={t("inviteAttendees")}>
-                  {t("inviteAttendeesText")}
-                </OrgFlag>
-              </Panel>
+              {/* The growth loop (0067): the starter can still turn it off per meeting at Starta. A förening only (0072). */}
+              {props.inviteFlag !== false && (
+                <Panel title={t("inviteAttendeesTitle")} titleId="invite-attendees-title">
+                  <OrgFlag name="invite_attendees" id="settings-invite-attendees" title={t("inviteAttendees")}>
+                    {t("inviteAttendeesText")}
+                  </OrgFlag>
+                </Panel>
+              )}
             </>
           ) : null,
+          // Funktioner (0072): the module switches.
+          funktioner: modulesSettings ?? null,
           // Vad Claude ska veta (0065): what the members' Claude reads (get_org_memory).
           claude: memorySettings ?? null,
           radera: (
-            <Panel title={t("deleteOrgTitle")} titleId="danger-title" className="shadow-[0_0_0_1px_color-mix(in_srgb,var(--red)_40%,var(--line))]">
+            <Panel title={w("deleteOrgTitle")} titleId="danger-title" className="shadow-[0_0_0_1px_color-mix(in_srgb,var(--red)_40%,var(--line))]">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="max-w-[68ch] text-sm text-ink-3">{t("deleteOrgText")}</p>
+                <p className="max-w-[68ch] text-sm text-ink-3">{w("deleteOrgText")}</p>
                 <ConfirmAction
                   action={actions.deleteOrg}
                   hidden={{ orgId: org.id }}
-                  trigger={t("deleteOrg")}
+                  trigger={w("deleteOrg")}
                   triggerVariant="danger"
                   triggerSize="md"
                   triggerIcon={<IconTrash size={18} />}

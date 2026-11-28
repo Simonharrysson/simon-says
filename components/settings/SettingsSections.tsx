@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Activity, createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { HASH_SECTIONS, isSettingsSection, SETTINGS_SECTIONS, settingsSection, type SettingsSectionId } from "@/lib/orgs/tabs";
+import type { OrgWording } from "@/lib/orgs/modules";
 import { cn } from "@/lib/utils";
 
 /**
@@ -25,8 +26,13 @@ const SectionNav = createContext<(id: SettingsSectionId) => void>(() => {});
 /** Show another section (e.g. Röster's "Lägg till styrelsen" → Styrelsen och medlemmar). */
 export const useSettingsSection = () => useContext(SectionNav);
 
-export function SettingsSections({ notice = null, sections }: { notice?: SettingsSectionId | null; sections: Record<SettingsSectionId, ReactNode> }) {
+export function SettingsSections({ notice = null, sections, wording }: { notice?: SettingsSectionId | null; sections: Record<SettingsSectionId, ReactNode>; wording?: OrgWording }) {
   const t = useTranslations("org.settings");
+  const team = useTranslations("org.team.sections") as unknown as { (key: string): string; has: (key: string) => boolean };
+  // The org's words (0072): Organisationen, Teamet och medlemmar for a team.
+  const label = (id: SettingsSectionId) => (wording === "team" && team.has(id) ? team(id) : t(`sections.${id}`));
+  // A section without content (Funktioner for a page that passes none) is not offered.
+  const offered = SETTINGS_SECTIONS.filter((id) => id !== "funktioner" || sections[id] != null);
   const params = useSearchParams();
   const del = params.get("del");
   const [kept, setKept] = useState<SettingsSectionId>(() => settingsSection({ del, notice }));
@@ -88,7 +94,7 @@ export function SettingsSections({ notice = null, sections }: { notice?: Setting
       <div className="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
         <nav aria-label={t("navLabel")} className="lg:sticky lg:top-20">
           <ul className="flex flex-wrap gap-2 lg:flex-col lg:gap-0.5">
-            {SETTINGS_SECTIONS.map((id) => (
+            {offered.map((id) => (
               <li key={id}>
                 <a
                   href={hrefFor(id)}
@@ -102,7 +108,7 @@ export function SettingsSections({ notice = null, sections }: { notice?: Setting
                     id === "radera" && "lg:mt-3",
                   )}
                 >
-                  {t(`sections.${id}`)}
+                  {label(id)}
                 </a>
               </li>
             ))}

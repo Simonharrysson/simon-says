@@ -130,7 +130,8 @@ export async function sendMeetingSummaries(
   // meeting wait for approval, never mailed.
   const isForetag = space?.kind === "foretag";
   const tree = hasTree(space);
-  if (tree && !m.is_test) await holdCrossingTasks(m.id);
+  // A Privat möte narrows who sees it with the tree off too (0072): its tasks for others are held.
+  if ((tree || m.private) && !m.is_test) await holdCrossingTasks(m.id);
 
   let state: SummaryState;
   let recipients: Recipient[] = [];

@@ -20,7 +20,10 @@ describe.skipIf(!hasLocalSupabase)("org limits per kind (0063)", () => {
     // Before 0063 the first förening was already refused (30 rows in the ledger, 30 orgs).
     for (let i = 1; i <= 10; i++) expect((await createOrg(user.db, `Förening ${i}`)).ok, `förening ${i}`).toBe(true);
     expect(await createOrg(user.db, "Elva")).toEqual({ ok: false, reason: "limit" });
-    expect(await listMyOrgs(user.db)).toHaveLength(10);
+    // Organisationer (0072): one list for both kinds.
+    const mine = await listMyOrgs(user.db);
+    expect(mine.filter((o) => o.kind === "forening")).toHaveLength(10);
+    expect(mine.filter((o) => o.kind === "foretag")).toHaveLength(30);
     // Privat is still made (and is no creation in the ledger).
     expect(must("privat", await user.db.rpc("ensure_my_privat_space"))).toEqual(expect.any(String));
     const ledger = must("ledger", await admin.from("org_creations").select("kind").eq("user_id", user.id)) as { kind: string }[];

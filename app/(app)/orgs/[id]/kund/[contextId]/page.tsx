@@ -1,3 +1,4 @@
+import { orgModules } from "@/lib/orgs/modules";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
@@ -27,7 +28,8 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   } = await db.auth.getUser();
   if (!user) redirect(`/login?next=/orgs/${id}/kund/${contextId}`);
   const org = await getOrg(db, id);
-  if (!org || org.kind !== "foretag") notFound();
+  // The Kunder module (0072): off, the customer pages are gone too (the data stays).
+  if (!org || !orgModules(org).customers) notFound();
   const [page, groups, role] = await Promise.all([loadCustomerPage(db, id, contextId), listTeams(db, id), myRole(db, id)]);
   if (!page) notFound();
   const locale = (await getLocale()) as Locale;

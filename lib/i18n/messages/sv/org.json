@@ -28,7 +28,7 @@
   "tabOverview": "Översikt",
   "tabsLabel": "Föreningens vyer",
   "starterFallback": "den som startade mötet",
-  "back": "Föreningar",
+  "back": "Organisationer",
   "youAreAdmin": "Du är admin",
   "youAreMember": "Du är medlem",
   "counts": "{people, plural, one {# person} other {# personer}} · {meetings, plural, one {# möte} other {# möten}}",
@@ -134,7 +134,8 @@
       "moten": "Möten",
       "efter-motet": "Efter mötet",
       "claude": "Vad Claude ska veta",
-      "radera": "Radera"
+      "radera": "Radera",
+      "funktioner": "Funktioner"
     },
     "detailsTitle": "Namn, logga och om oss",
     "visibilityTitle": "Statussidan",
@@ -174,5 +175,43 @@
   },
   "inviteAttendeesTitle": "Deltagare utan konto",
   "inviteAttendees": "Skicka anteckningar till deltagare utan konto",
-  "inviteAttendeesText": "De som var med på mötet eller stod på gästlistan, men inte har något konto, får sina egna uppgifter mejlade från den som startade mötet, med en länk in. Högst en påminnelse. Den som startar kan stänga av det för ett möte."
+  "inviteAttendeesText": "De som var med på mötet eller stod på gästlistan, men inte har något konto, får sina egna uppgifter mejlade från den som startade mötet, med en länk in. Högst en påminnelse. Den som startar kan stänga av det för ett möte.",
+  "team": {
+    "metaTitle": "Organisation",
+    "tabsLabel": "Organisationens vyer",
+    "leaveConfirm": "Lämna organisationen",
+    "deleteOrgTitle": "Radera organisationen",
+    "deleteOrg": "Radera organisationen",
+    "deleteOrgText": "Tar bort organisationen med alla möten, transkriptioner, anteckningar och personer här. Det går inte att ångra. Google-dokumenten ligger kvar i Drive.",
+    "boardTitle": "Teamet och medlemmar",
+    "sections": {
+      "foreningen": "Organisationen",
+      "styrelsen": "Teamet och medlemmar"
+    },
+    "onlineLabel": "Organisationen på nätet"
+  },
+  "modules": {
+    "title": "Funktioner",
+    "intro": "Slå på det ni använder. Inget raderas när ni stänger av något: det syns bara inte.",
+    "presetForening": "Förinställt för förening: {state}",
+    "presetTeam": "Förinställt för företag: {state}",
+    "on": "på",
+    "off": "av",
+    "customers": "Kunder",
+    "customersText": "Möten med folk utanför organisationen samlas per kund, efter deras e-postdomän. En flik Kunder visar dem.",
+    "tree": "Vem ser vad (organisationsträd)",
+    "treeText": "Rita vem som rapporterar till vem. Var och en ser sitt teams möten och alla möten i team under sin nivå. Admins ser allt.",
+    "treeTurnOff": "Stäng av",
+    "treeOffTitle": "Stänga av organisationsträdet?",
+    "treeOffText": "Alla i organisationen kommer att se alla möten som inte är privata.",
+    "treeOffPlaced": "{count, plural, one {# person är placerad i trädet.} other {# personer är placerade i trädet.}}",
+    "treeEdit": "Rita trädet under {section}.",
+    "stadgar": "Stadgar och ert anteckningsformat",
+    "stadgarText": "Årsmötets dagordning från era stadgar, och ett anteckningsformat som följer era gamla protokoll.",
+    "saving": "Sparar…",
+    "failed": "Det gick inte att spara. Försök igen.",
+    "treeOffPrivate": "Privata möten förblir privata: bara de som var med och admins ser dem. Trädet och placeringarna sparas om ni slår på det igen."
+  },
+  "tabCustomers": "Kunder",
+  "tabPeople": "Personer"
 }

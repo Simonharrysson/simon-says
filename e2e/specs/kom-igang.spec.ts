@@ -41,10 +41,11 @@ const skip = (page: Page) => page.getByRole("button", { name: "Hoppa över" }).c
 test("a new company goes through Kom igång: skip and complete steps, resume from the card, land on the company page @phone", async ({ page, db }, info) => {
   await sizeFor(page, info);
   const name = `Guidebolaget ${Date.now().toString(36)}`;
-  await page.goto("/foretag");
-  const create = page.getByRole("region", { name: "Skapa ett företag" });
-  await create.getByLabel("Företagets namn").fill(name);
-  await create.getByRole("button", { name: "Skapa företag" }).click();
+  await page.goto("/orgs");
+  const create = page.getByRole("region", { name: "Skapa en organisation" });
+  await create.getByText("Företag", { exact: true }).click();
+  await create.getByLabel("Namn").fill(name);
+  await create.getByRole("button", { name: "Skapa" }).click();
 
   // 1. Vad är ni? A company starts as Företag.
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });

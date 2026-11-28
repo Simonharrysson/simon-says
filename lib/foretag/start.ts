@@ -41,6 +41,8 @@ export async function planForetagStart(input: {
   attendeeIds?: string[];
   /** Testmöte and other server starts skip the calendar. */
   readCalendar: boolean;
+  /** The Kunder module (0072): the customer is found only while it is on. Default on (0050). */
+  customers?: boolean;
 }): Promise<ForetagStartResult> {
   const groupId = input.groupId ?? null;
   if (groupId) {
@@ -67,7 +69,7 @@ export async function planForetagStart(input: {
     { userId: input.user.id, source: "starter" },
     ...[...onEvent].filter((id) => id !== input.user.id && ticked.has(id)).map((userId) => ({ userId, source: "calendar" as const })),
   ];
-  const domain = event && !priv ? customerDomain(guests, ownDomains(members.map((m) => m.email))) : null;
+  const domain = event && !priv && input.customers !== false ? customerDomain(guests, ownDomains(members.map((m) => m.email))) : null;
   const customerId = domain ? await customerForDomain(input.orgId, domain, customerName(domain)) : null;
   const viewers = new Set(
     await audienceIds(
@@ -79,6 +81,17 @@ export async function planForetagStart(input: {
     ),
   );
   return { ok: true, plan: { groupId, private: priv, attendees, customerId, eventTitle: event?.title || null, viewers, members } };
+}
+
+/**
+ * The customer of a confirmed calendar event for an org WITHOUT the tree (0072: Kunder follows its
+ * own switch, not the tree). The caller checks the switch and that the meeting is not private.
+ */
+export async function customerForEvent(input: { orgId: string; userId: string; calendarEventId: string }): Promise<string | null> {
+  const [members, event] = await Promise.all([orgMemberList(input.orgId), foretagEventById(input.userId, input.calendarEventId)]);
+  if (!event) return null;
+  const domain = customerDomain(event.guests.map((g) => g.email), ownDomains(members.map((m) => m.email)));
+  return domain ? await customerForDomain(input.orgId, domain, customerName(domain)) : null;
 }
 
 /** After the start stands: who attended (best effort; the starter is visible as starter anyway). */

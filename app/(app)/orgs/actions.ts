@@ -2,6 +2,7 @@
 
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
+import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { getEnv } from "@/lib/env";
 import { isAdminEmail } from "@/lib/testmeeting/admin";
@@ -12,6 +13,8 @@ import {
   addPerson,
   addSelfPerson,
   claimPerson,
+  accountPersonName as personNameOf,
+  createAnnat,
   createOrg,
   isLinkedIn,
   deleteMeeting,
@@ -35,6 +38,7 @@ import { shareOrgDocsWithNewMember } from "@/lib/docs/access";
 import { adoptFormat, chooseStandardFormat } from "@/lib/formats/store";
 import { endFromOrgPage } from "@/lib/meetings/end-from-org";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
+import { createForetagAction } from "./foretag-actions";
 import { END_BUDGET_MS, finishMeeting } from "@/lib/meetings/tick";
 import { validRole } from "@/lib/people/roles";
 import { LOGO_BUCKET, logoPath } from "@/lib/orgs/logo";
@@ -51,15 +55,30 @@ function orgIdFrom(form: FormData): string {
   return id;
 }
 
-/** Where an org's list page is: /foretag for a company (0050), /orgs for a förening. */
-async function listPathOf(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<"/foretag" | "/orgs"> {
-  return (await getOrg(db, orgId))?.kind === "foretag" ? "/foretag" : "/orgs";
+/** Is this org a company (0050)? Its notice after delete / leave says "företaget". Every org's list is /orgs (0072). */
+async function isCompany(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<boolean> {
+  return (await getOrg(db, orgId))?.kind === "foretag";
 }
 
+/**
+ * "Skapa en organisation" (0072): a förening (default), "annat", or a Företag (the allow-list only,
+ * lib/foretag/gate.ts, until a DPA exists). Then the setup guide.
+ */
 export async function createOrgAction(form: FormData): Promise<void> {
+  const kind = field(form, "kind");
+  if (kind === "foretag") return createForetagAction(form);
   const db = await createSupabaseServerClient();
   const { data } = await db.auth.getUser();
   const user = data.user;
+  if (kind === "annat") {
+    if (!user) redirect("/orgs?fel=invalid");
+    const name = field(form, "name").trim();
+    if (name.length < 1 || name.length > 100) redirect("/orgs?fel=invalid");
+    const t = await getTranslations({ locale: await getLocale(), namespace: "orgs" });
+    const r = await createAnnat(db, name, t("annatRootName"), personNameOf(user));
+    if (!r.ok) redirect(`/orgs?fel=${r.reason}`);
+    redirect(`/orgs/${r.id}/kom-igang`);
+  }
   // ADMIN_EMAILS skip the create limits (0041): the insert goes through the service role.
   const env = getEnv();
   const exempt = user && isAdminEmail(user.email, env.ADMIN_EMAILS, env.ALARM_EMAIL) ? user.id : undefined;
@@ -81,10 +100,9 @@ export async function joinOrgAction(form: FormData): Promise<void> {
   const { data } = await db.auth.getUser();
   const user = data.user;
   const org = await getOrg(db, orgId);
-  // Företag (0050): admins place people; no "Vem av dessa är du?" (0051 is föreningar only).
-  if (org?.kind === "foretag") {
-    // The top rail gains Företag (from the layout) with the first company.
-    revalidatePath("/", "layout");
+  // Företag (0050) and "annat" (0072): admins place people; no "Vem av dessa är du?" (0051 is
+  // föreningar only, claim_person refuses the rest).
+  if (org && org.kind !== "forening") {
     redirect(`/orgs/${orgId}`);
   }
   if (user?.email && !wasMember) {
@@ -240,14 +258,14 @@ export async function endMeetingAction(form: FormData): Promise<void> {
 export async function deleteOrgAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const db = await createSupabaseServerClient();
-  // A company goes back to Företag, a förening to Föreningar (read before it is gone).
-  const list = await listPathOf(db, orgId);
+  // Back to Organisationer; a company's notice says so (read before it is gone).
+  const company = await isCompany(db, orgId);
   const result = await deleteOrg(db, orgId, field(form, "confirmName"));
   if (result === "deleted") {
     // The logo is not under the org's cascade (storage): remove it as the service role.
     await supabaseAdmin().storage.from(LOGO_BUCKET).remove([logoPath(orgId)]).catch(() => null);
-    if (list === "/foretag") revalidatePath("/", "layout");
-    redirect(list === "/foretag" ? "/foretag?klart=foretag-raderat" : "/orgs?klart=raderad");
+    revalidatePath("/", "layout");
+    redirect(company ? "/orgs?klart=foretag-raderat" : "/orgs?klart=raderad");
   }
   redirect(`/orgs/${orgId}?fel=org-${result}`);
 }
@@ -267,11 +285,11 @@ export async function leaveOrgAction(form: FormData): Promise<void> {
   const db = await createSupabaseServerClient();
   // A Företag (0050): whoever can no longer see a meeting loses its Doc (no-op for a förening).
   reconcileAfter(orgId);
-  const list = await listPathOf(db, orgId);
+  const company = await isCompany(db, orgId);
   const result = await leaveOrg(db, orgId);
   if (result === "removed") {
-    if (list === "/foretag") revalidatePath("/", "layout");
-    redirect(list === "/foretag" ? "/foretag?klart=foretag-lamnat" : "/orgs?klart=lamnat");
+    revalidatePath("/", "layout");
+    redirect(company ? "/orgs?klart=foretag-lamnat" : "/orgs?klart=lamnat");
   }
   redirect(`/orgs/${orgId}?fel=medlem-${result}`);
 }
