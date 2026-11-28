@@ -165,6 +165,12 @@
     },
     "chef-utan-plats": {
       "text": "That person has no place in the tree yet and can't be a manager. Give them a place first."
+    },
+    "leder-tillsammans": {
+      "text": "Couldn't change who the person leads together with. The other person needs a place in the tree, and someone who leads alone can't leave."
+    },
+    "leder-har-team": {
+      "text": "The person has people under them. Move them first to lead together with someone."
     }
   }
 }

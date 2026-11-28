@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
-import { addPerson, archiveGroup, createForetag, placeMember, placePerson, saveGroup, setAccountManager, setManager } from "@/lib/db/foretag";
+import { addPerson, archiveGroup, createForetag, leaveCoHead, placeMember, placePerson, saveGroup, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
 import { canCreateForetag } from "@/lib/foretag/gate";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -131,6 +131,27 @@ export async function setManagerAction(form: FormData): Promise<void> {
         ? await setAccountManager(db, orgId, userId, field(form, "name"), to)
         : "invalid";
   if (result !== "ok") redirect(back(orgId, result === "not_placed" ? "chef-utan-plats" : "rapporterar", form));
+  reconcileAfter(orgId);
+  refresh(orgId);
+}
+
+/**
+ * 0075 "Leder tillsammans med" in the list: `with` a person id (join their box) or "" (Lämna).
+ * The phone and no-JS path of the canvas's choice.
+ */
+export async function setCoHeadAction(form: FormData): Promise<void> {
+  const orgId = orgIdFrom(form);
+  const personId = field(form, "personId");
+  const withId = field(form, "with");
+  const db = await createSupabaseServerClient();
+  const result = !isUuid(personId)
+    ? "invalid"
+    : withId === ""
+      ? await leaveCoHead(db, personId)
+      : isUuid(withId) && withId !== personId
+        ? await setCoHead(db, personId, withId)
+        : "invalid";
+  if (result !== "ok") redirect(back(orgId, result === "has_reports" ? "leder-har-team" : "leder-tillsammans", form));
   reconcileAfter(orgId);
   refresh(orgId);
 }

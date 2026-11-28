@@ -13,14 +13,16 @@ function fail(what: string, error: { message: string }): never {
 }
 
 export async function listGroups(db: Db, orgId: string): Promise<GroupRow[]> {
-  const { data, error } = await db
-    .from("groups")
-    .select("id, name, parent_group_id, depth, position, archived_at, head_person_id")
-    .eq("org_id", orgId)
-    .order("depth")
-    .order("position");
-  if (error) fail("groups", error);
-  return (data ?? []) as GroupRow[];
+  const [groups, heads] = await Promise.all([
+    db.from("groups").select("id, name, parent_group_id, depth, position, archived_at, head_person_id").eq("org_id", orgId).order("depth").order("position"),
+    // 0075: every head of each team (a box), oldest first.
+    db.from("group_heads").select("group_id, person_id, groups!inner(org_id)").eq("groups.org_id", orgId).order("created_at").order("person_id"),
+  ]);
+  if (groups.error) fail("groups", groups.error);
+  if (heads.error) fail("group heads", heads.error);
+  const byGroup = new Map<string, string[]>();
+  for (const h of (heads.data ?? []) as { group_id: string; person_id: string }[]) byGroup.set(h.group_id, [...(byGroup.get(h.group_id) ?? []), h.person_id]);
+  return ((groups.data ?? []) as GroupRow[]).map((g) => (byGroup.has(g.id) ? { ...g, head_ids: byGroup.get(g.id) } : g));
 }
 
 /** Create (no id) or rename / move a group. False when refused (not admin, bad name, bad parent, cycle). */
@@ -50,6 +52,27 @@ function managerResult(what: string, data: unknown, error: { code?: string; mess
 export async function setManager(db: Db, personId: string, to: ManagerTo): Promise<ManagerResult> {
   const { data, error } = await db.rpc("set_manager", { p_person_id: personId, ...managerArgs(to) });
   return managerResult("set_manager", data, error);
+}
+
+export type CoHeadResult = "ok" | "forbidden" | "invalid" | "not_placed" | "cycle" | "has_reports" | "last_head";
+function coHeadResult(what: string, data: unknown, error: { code?: string; message: string } | null): CoHeadResult {
+  if (error) {
+    if (error.code === "22023") return "cycle";
+    fail(what, error);
+  }
+  return (["ok", "forbidden", "invalid", "not_placed", "cycle", "has_reports", "last_head"] as const).find((r) => r === data) ?? "invalid";
+}
+
+/** 0075 "Leder tillsammans med": `personId` co-leads with `withId` (one box, one team). */
+export async function setCoHead(db: Db, personId: string, withId: string): Promise<CoHeadResult> {
+  const { data, error } = await db.rpc("set_co_head", { p_person_id: personId, p_with_id: withId });
+  return coHeadResult("set_co_head", data, error);
+}
+
+/** 0075 "Lämna": stop co-leading (the others keep the box). The last head can't. */
+export async function leaveCoHead(db: Db, personId: string): Promise<CoHeadResult> {
+  const { data, error } = await db.rpc("leave_co_head", { p_person_id: personId });
+  return coHeadResult("leave_co_head", data, error);
 }
 
 /** 0062: the same for a member account without a person row: its row and the line in one transaction. */

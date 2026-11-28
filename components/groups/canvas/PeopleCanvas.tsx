@@ -31,13 +31,14 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/Field";
 import { IconPencil, IconPlus } from "@/components/ui/icons";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { parentChoices, treeRows } from "@/lib/foretag/tree";
 import { canvasPositions, connectCheck, initials, layoutTree, nextFreeSpot, type ConnectCheck } from "@/lib/groups/canvas";
-import { asTreeRows, type TreePersonView } from "@/lib/groups/people";
+import { asTreeRows, boxMembers, boxName, joinBox, leaveBox, type TreePersonView } from "@/lib/groups/people";
 import { ownerOf } from "@/lib/groups/teams";
 import { cn } from "@/lib/utils";
 import type { CanvasApi, CanvasData, ManagerTo, PersonInput, Who } from "./types";
@@ -47,6 +48,10 @@ import type { CanvasApi, CanvasData, ManagerTo, PersonInput, Who } from "./types
 // "rapporterar till" (one manager each, never a cycle); new people from "+ Lägg till person" or the
 // "+" under a card. Admins edit, members look. Every change is optimistic and rolled back when the
 // database refuses it. The list (PeopleTree) is the phone view and "Lista".
+//
+// "Leder tillsammans" (0075): a person dropped on someone's card (dragged card or tray avatar) gets a
+// small choice, "Rapporterar till {A}" or "Leder tillsammans med {A}". A box (several heads) is one
+// card with every face on it; its pencil (or Enter) opens a menu to edit each head or let one leave.
 
 const PERSON_MIME = "application/x-simon-person";
 const GRID = 16;
@@ -54,7 +59,7 @@ const GRID = 16;
 const FIT = { padding: { top: "84px", left: "264px", right: "48px", bottom: "56px" }, maxZoom: 1 } as const;
 const CARD = { width: 240, height: 96, gapX: 40, gapY: 88 };
 
-type PersonNodeData = { person: TreePersonView; managerName: string | null; reports: number };
+type PersonNodeData = { person: TreePersonView; managerName: string | null; reports: number; /** A box's heads (first head first), else empty. */ members: TreePersonView[] };
 type PersonNode = Node<PersonNodeData, "person">;
 type AddNode = Node<Record<string, never>, "add">;
 type CanvasNode = PersonNode | AddNode;
@@ -62,8 +67,17 @@ type ReportEdge = Edge<{ fresh: boolean }, "reports">;
 
 type Dialogs = { kind: "edit"; id: string } | { kind: "add"; manager: string | null } | { kind: "manager"; key: string } | { kind: "detach"; childId: string } | null;
 
+/** A drop on a card waiting for "Rapporterar till" / "Leder tillsammans med". */
+type Choice = { key: string; targetId: string; reports: { ok: true } | { ok: false; why: string }; together: boolean };
+
 interface Ctx {
   isAdmin: boolean;
+  choice: Choice | null;
+  choose: (how: "reports" | "together" | null) => void;
+  hoverTarget: string | null;
+  menuFor: string | null;
+  setMenuFor: (id: string | null) => void;
+  leave: (personId: string) => void;
   dragging: string | null;
   setDragging: (key: string | null) => void;
   open: (d: Dialogs) => void;
@@ -134,6 +148,9 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [dragging, setDragging] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialogs>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [hoverTarget, setHoverTarget] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const [snapOn, setSnapOn] = useState(false);
@@ -181,16 +198,22 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
         const old = before.get(group.id) as PersonNode | undefined;
         const manager = person.managerId ? (byId.get(person.managerId)?.name ?? null) : null;
         const reports = reportsOf(group.id);
+        const members = person.box ? boxMembers(people, person.box) : [];
         return {
           ...(old ?? {}),
           id: group.id,
           type: "person",
           position: old?.position ?? placed.get(group.id) ?? { x: 0, y: 0 },
-          data: { person, managerName: manager, reports },
+          data: { person, managerName: manager, reports, members },
           draggable: isAdmin,
           connectable: isAdmin,
           deletable: false,
-          ariaLabel: t("nodeLabel", { name: person.name, role: person.role ?? "none", manager: manager ?? "none", reports }),
+          // The card with an open choice sits above its neighbours.
+          zIndex: choice?.targetId === group.id ? 1000 : undefined,
+          ariaLabel:
+            members.length >= 2
+              ? t("boxLabel", { names: boxName(people, person), manager: manager ?? "none", reports })
+              : t("nodeLabel", { name: person.name, role: person.role ?? "none", manager: manager ?? "none", reports }),
         } satisfies PersonNode;
       });
       if (isAdmin) {
@@ -211,7 +234,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
       }
       return out;
     });
-  }, [ordered, rows, byId, reportsOf, isAdmin, t]);
+  }, [ordered, rows, byId, reportsOf, isAdmin, t, people, choice]);
 
   const edges: ReportEdge[] = useMemo(
     () =>
@@ -219,6 +242,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
         const person = byId.get(group.id)!;
         const manager = person.managerId ? byId.get(person.managerId) : undefined;
         if (!manager) return [];
+        const managerName = boxName(people, manager);
         return [
           {
             id: `${manager.personId}->${person.personId}`,
@@ -229,13 +253,13 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
             selectable: true,
             focusable: true,
             selected: selectedEdge === `${manager.personId}->${person.personId}`,
-            ariaLabel: t("edgeLabel", { child: person.name, manager: manager.name }),
+            ariaLabel: t("edgeLabel", { child: boxName(people, person), manager: managerName }),
             markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
             data: { fresh: fresh.has(person.personId!) },
           } satisfies ReportEdge,
         ];
       }),
-    [ordered, byId, fresh, selectedEdge, t],
+    [ordered, byId, fresh, selectedEdge, t, people],
   );
 
   // ---- Saving positions: after a drag ends or a keyboard move, debounced, never mid-drag.
@@ -298,7 +322,10 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
       const before = people;
       const managerId = typeof to === "object" ? to.manager : null;
       const old = person.managerId ? byId.get(person.managerId) : undefined;
-      setPeople(people.map((p) => (p.key === person.key ? { ...p, placed: to !== "none", managerId } : p)));
+      // A box moves as one (0075); out of the tree, only this head goes (leaving the box first).
+      const movesBox = (p: TreePersonView) => p.key === person.key || (to !== "none" && person.box !== null && p.box === person.box);
+      const base = to === "none" && person.box && person.personId ? leaveBox(people, person.personId) : people;
+      setPeople(base.map((p) => (movesBox(p) ? { ...p, placed: to !== "none", managerId } : p)));
       if (managerId && person.personId) markFresh(person.personId);
       const r = await run(() => api.setManager(orgId, whoOf(person), to));
       if (!r?.ok) {
@@ -325,6 +352,87 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
       return true;
     },
     [api, byId, orgId, people, run, say, t],
+  );
+
+  /** "Leder tillsammans med" (0075), optimistic; rolled back when refused. */
+  const coHead = useCallback(
+    async (person: TreePersonView, withId: string) => {
+      if (!person.personId) return false;
+      const before = people;
+      const target = byId.get(withId);
+      const name = target ? boxName(people, target) : "";
+      setPeople((ps) => joinBox(ps, person.personId!, withId));
+      const r = await run(() => api.setCoHead(orgId, person.personId!, withId));
+      if (!r?.ok) {
+        setPeople(before);
+        const reason = r && "reason" in r ? r.reason : undefined;
+        say(
+          reason === "has_reports"
+            ? t("refusedCoHead.hasReports", { child: person.name })
+            : reason === "cycle"
+              ? t("refusedCoHead.cycle", { child: person.name, name })
+              : reason === "not_placed"
+                ? t("refusedCoHead.notPlaced", { name })
+                : t("failed"),
+          "error",
+        );
+        return false;
+      }
+      say(t("joined", { child: person.name, name }));
+      return true;
+    },
+    [api, byId, orgId, people, run, say, t],
+  );
+
+  /** "Lämna" (0075): stop co-leading; the others keep the box. */
+  const leave = useCallback(
+    async (personId: string) => {
+      const person = byId.get(personId);
+      if (!person) return false;
+      const before = people;
+      setPeople((ps) => leaveBox(ps, personId));
+      const r = await run(() => api.leaveCoHead(orgId, personId));
+      if (!r?.ok) {
+        setPeople(before);
+        say(r && "reason" in r && r.reason === "last_head" ? t("refusedCoHead.lastHead", { name: person.name }) : t("failed"), "error");
+        return false;
+      }
+      say(t("left", { name: person.name }));
+      return true;
+    },
+    [api, byId, orgId, people, run, say, t],
+  );
+
+  /**
+   * Someone dropped on `targetId`'s card: what may happen? "Leder tillsammans" for a person row who
+   * leads nobody alone (a box card moves as a box: only "Rapporterar till"); "Rapporterar till" by
+   * the usual check. Null: nothing to choose, do as before.
+   */
+  const choiceFor = useCallback(
+    (person: TreePersonView, targetId: string): Choice | null => {
+      const target = byId.get(targetId);
+      if (!target || !person.personId || person.personId === targetId) return null;
+      const targetBox = target.box ?? targetId;
+      const together = !(person.box && (person.box === person.personId || person.box === targetBox)) && !(!person.box && reportsOf(person.personId) > 0);
+      if (!together) return null;
+      const check = person.placed ? connectCheck(rows, targetId, person.personId) : ({ ok: true, replaces: null } as const);
+      const reports = check.ok ? ({ ok: true } as const) : ({ ok: false, why: t(`refused.${check.reason}`, { manager: boxName(people, target), child: person.name }) } as const);
+      return { key: person.key, targetId, reports, together };
+    },
+    [byId, people, reportsOf, rows, t],
+  );
+
+  const choose = useCallback(
+    (how: "reports" | "together" | null) => {
+      const c = choice;
+      setChoice(null);
+      if (!c || !how) return;
+      const person = byKey.get(c.key);
+      if (!person) return;
+      if (how === "together") void coHead(person, c.targetId);
+      else if (c.reports.ok) void setManager(person, { manager: c.targetId });
+    },
+    [byKey, choice, coHead, setManager],
   );
 
   const refuse = useCallback(
@@ -360,6 +468,8 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
       const person = byKey.get(key);
       if (!person) return;
       if (managerId) {
+        const offer = choiceFor(person, managerId);
+        if (offer) return setChoice(offer);
         // Someone outside the tree has no reports: any manager in the tree will do.
         const check = person.placed && person.personId ? connectCheck(rows, managerId, person.personId) : ({ ok: true, replaces: null } as const);
         if (!check.ok) return refuse(check, byId.get(managerId)?.name ?? "", person.name);
@@ -368,7 +478,62 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
         void setManager(person, "none");
       }
     },
-    [byId, byKey, refuse, rows, setManager],
+    [byId, byKey, choiceFor, refuse, rows, setManager],
+  );
+
+  // ---- A placed card dragged onto another card: the same choice (the card goes back to where it was).
+  const dragStart = useRef<{ id: string; x: number; y: number } | null>(null);
+  const cardUnder = useCallback(
+    (event: MouseEvent | TouchEvent, draggedId: string): string | null => {
+      const point = "changedTouches" in event ? event.changedTouches[0] : event;
+      if (!point) return null;
+      const at = flow.screenToFlowPosition({ x: point.clientX, y: point.clientY });
+      const hit = flow
+        .getNodes()
+        .find(
+          (n) =>
+            n.type === "person" &&
+            n.id !== draggedId &&
+            at.x >= n.position.x &&
+            at.x <= n.position.x + (n.measured?.width ?? CARD.width) &&
+            at.y >= n.position.y &&
+            at.y <= n.position.y + (n.measured?.height ?? CARD.height),
+        );
+      return hit?.id ?? null;
+    },
+    [flow],
+  );
+  const onNodeDragStart = useCallback((_: unknown, node: CanvasNode) => {
+    dragStart.current = { id: node.id, ...node.position };
+    setChoice(null);
+  }, []);
+  const onNodeDrag = useCallback(
+    (event: MouseEvent | TouchEvent, node: CanvasNode) => {
+      const under = node.type === "person" ? cardUnder(event, node.id) : null;
+      setHoverTarget((h) => (h === under ? h : under));
+    },
+    [cardUnder],
+  );
+  const onNodeDragStop = useCallback(
+    (event: MouseEvent | TouchEvent, node: CanvasNode) => {
+      setHoverTarget(null);
+      const start = dragStart.current;
+      dragStart.current = null;
+      if (node.type !== "person" || !start || start.id !== node.id) return;
+      const targetId = cardUnder(event, node.id);
+      if (!targetId) return;
+      const person = byId.get(node.id);
+      if (!person) return;
+      // Back to where it was: a card never stays on top of another.
+      setNodes((nds) => nds.map((n) => (n.id === node.id ? { ...n, position: { x: start.x, y: start.y } } : n)));
+      queueSave([node.id]);
+      const offer = choiceFor(person, targetId);
+      if (offer) return setChoice(offer);
+      const check = connectCheck(rows, targetId, node.id);
+      if (!check.ok) return refuse(check, boxName(people, byId.get(targetId)!), boxName(people, person));
+      void setManager(person, { manager: targetId });
+    },
+    [byId, cardUnder, choiceFor, people, queueSave, refuse, rows, setManager],
   );
 
   // ---- "Ordna automatiskt": tidy top-down, animated by the cards' CSS transition.
@@ -419,7 +584,9 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
     if (e.key === "Enter" && nodeId && nodeId !== "__add") {
       e.preventDefault();
       e.stopPropagation();
-      setDialog({ kind: "edit", id: nodeId });
+      // A box: the menu (edit each head, or let one leave).
+      if (byId.get(nodeId)?.box) setMenuFor(nodeId);
+      else setDialog({ kind: "edit", id: nodeId });
     } else if (e.key === "Delete" || e.key === "Backspace") {
       const childId = nodeId && nodeId !== "__add" ? nodeId : edgeId ? edgeId.split("->")[1] : null;
       if (!childId) return;
@@ -436,7 +603,22 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
     setNodes((nds) => nds.map((n) => (n.selected === (n.id === id) ? n : { ...n, selected: n.id === id })));
   };
 
-  const ctx: Ctx = { isAdmin, dragging, setDragging, open: setDialog, dropOn, askDetach, placeAll: () => void placeAll(), placingAll };
+  const ctx: Ctx = {
+    isAdmin,
+    dragging,
+    setDragging,
+    open: setDialog,
+    dropOn,
+    askDetach,
+    placeAll: () => void placeAll(),
+    placingAll,
+    choice,
+    choose,
+    hoverTarget,
+    menuFor,
+    setMenuFor,
+    leave: (id) => void leave(id),
+  };
   const unplaced = people.filter((p) => !p.placed);
   const addSpot = nodes.find((n) => n.type === "add")?.position ?? null;
   const teamOf = (managerName: string) => tt("team", { owner: ownerOf(managerName, locale) });
@@ -465,13 +647,19 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
           onNodesChange={onNodesChange}
+          onNodeDragStart={onNodeDragStart}
+          onNodeDrag={onNodeDrag}
+          onNodeDragStop={onNodeDragStop}
           onConnect={onConnect}
           onConnectStart={() => setConnecting(true)}
           onConnectEnd={() => setConnecting(false)}
           isValidConnection={isValidConnection}
           onEdgeClick={(_, edge) => setSelectedEdge(edge.id)}
-          onPaneClick={() => setSelectedEdge(null)}
-          onNodeDoubleClick={(_, node) => isAdmin && node.type === "person" && setDialog({ kind: "edit", id: node.id })}
+          onPaneClick={() => {
+            setSelectedEdge(null);
+            setChoice(null);
+          }}
+          onNodeDoubleClick={(_, node) => isAdmin && node.type === "person" && (byId.get(node.id)?.box ? setMenuFor(node.id) : setDialog({ kind: "edit", id: node.id }))}
           nodesDraggable={isAdmin}
           nodesConnectable={isAdmin}
           nodesFocusable
@@ -557,6 +745,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
             return false;
           }
           const view: TreePersonView = {
+            box: null,
             key: `p:${r.id}`,
             personId: r.id,
             userId: null,
@@ -594,6 +783,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
           return true;
         }}
         onManager={(person, to) => void setManager(person, to)}
+        onTogether={(person, withId) => (withId ? coHead(person, withId) : person.personId ? leave(person.personId) : Promise.resolve(false))}
       />
       <Dialog open={detachChild !== null && detachManager !== null} onOpenChange={(o) => !o && setDialog(null)}>
         {detachChild && detachManager && (
@@ -643,19 +833,46 @@ function Face({ person, size = "md" }: { person: TreePersonView; size?: "md" | "
   );
 }
 
+function Faces({ members }: { members: TreePersonView[] }) {
+  // Stacked, each one's left edge cut out by a sliver of the card's colour (an offset shadow, never a
+  // ring: no line around a face inside the card).
+  const shown = members.slice(0, 3);
+  return (
+    <span aria-hidden className="flex flex-none items-center">
+      {shown.map((m, i) => (
+        <span
+          key={m.key}
+          className={cn("face-in inline-flex size-9 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#171717]", i > 0 && "-ml-3 shadow-[-2px_0_0_0_var(--surface)]")}
+          style={{ background: tint(m.key) }}
+        >
+          {initials(m.name)}
+        </span>
+      ))}
+      {members.length > shown.length && (
+        <span className="-ml-3 inline-flex size-9 flex-none items-center justify-center rounded-full bg-sunk text-xs font-semibold text-ink-2 shadow-[-2px_0_0_0_var(--surface)]">+{members.length - shown.length}</span>
+      )}
+    </span>
+  );
+}
+
 function PersonCard({ id, data, selected, dragging: lifted }: NodeProps<PersonNode>) {
   const t = useTranslations("foretag.tree");
   const ctx = useCanvas();
   const [over, setOver] = useState(false);
-  const { person, reports } = data;
+  const { person, reports, members } = data;
+  const box = members.length >= 2;
+  const names = box ? members.map((m) => m.name).join(" · ") : person.name;
   const accepts = (e: DragEvent) => ctx.isAdmin && e.dataTransfer.types.includes(PERSON_MIME);
+  const hovered = over || ctx.hoverTarget === id;
+  const choosing = ctx.choice?.targetId === id ? ctx.choice : null;
   return (
     <div
       data-person-card={person.name}
+      data-box={box ? names : undefined}
       className={cn(
         "group-card relative flex w-[240px] items-center gap-3 rounded-lg border bg-surface px-3 py-3 text-ink",
         selected ? "border-blue ring-2 ring-blue/25" : "border-line",
-        over && "border-blue bg-blue-wash",
+        (hovered || choosing) && "border-blue bg-blue-wash",
         lifted && "is-lifted",
       )}
       onDragOver={(e) => {
@@ -673,19 +890,19 @@ function PersonCard({ id, data, selected, dragging: lifted }: NodeProps<PersonNo
       }}
     >
       <Handle type="target" position={Position.Top} isConnectable={ctx.isAdmin} aria-hidden className="tree-handle" />
-      <Face person={person} size="lg" />
+      {box ? <Faces members={members} /> : <Face person={person} size="lg" />}
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-sm leading-5 font-semibold" title={person.name}>
-          {person.name}
-          {person.you && <span className="ml-1 font-normal text-ink-3">{t("youMark")}</span>}
+        <h3 className="truncate text-sm leading-5 font-semibold" title={names}>
+          {names}
+          {!box && person.you && <span className="ml-1 font-normal text-ink-3">{t("youMark")}</span>}
         </h3>
-        {person.role && <p className="truncate text-xs text-ink-2">{person.role}</p>}
+        {box ? <p className="truncate text-xs text-ink-2">{t("together")}</p> : person.role && <p className="truncate text-xs text-ink-2">{person.role}</p>}
         <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
-          {person.admin && <Badge tone="info">{t("admin")}</Badge>}
+          {!box && person.admin && <Badge tone="info">{t("admin")}</Badge>}
           {reports > 0 && <span>{t("reports", { count: reports })}</span>}
         </p>
       </div>
-      {ctx.isAdmin && (
+      {ctx.isAdmin && !box && (
         <button
           type="button"
           tabIndex={-1}
@@ -696,19 +913,84 @@ function PersonCard({ id, data, selected, dragging: lifted }: NodeProps<PersonNo
           <IconPencil size={14} />
         </button>
       )}
+      {ctx.isAdmin && box && (
+        <DropdownMenu open={ctx.menuFor === id} onOpenChange={(o) => ctx.setMenuFor(o ? id : null)}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              tabIndex={-1}
+              className="nodrag nopan -mt-6 -mr-1 inline-flex size-7 flex-none items-center justify-center self-start rounded-md text-ink-3 hover:bg-sunk hover:text-ink"
+              aria-label={t("boxMenu", { names })}
+            >
+              <IconPencil size={14} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="nodrag nopan" aria-label={t("boxMenu", { names })}>
+            {members.map((m) => (
+              <DropdownMenuItem key={m.key} onSelect={() => ctx.open({ kind: "edit", id: m.personId! })}>
+                {t("editMember", { name: m.name })}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            {members.map((m) => (
+              <DropdownMenuItem key={`leave-${m.key}`} hint={t("leaveHint")} onSelect={() => ctx.leave(m.personId!)}>
+                {t("leave", { name: m.name })}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {ctx.isAdmin && (
         <button
           type="button"
           tabIndex={-1}
           className="add-report nodrag nopan absolute -bottom-3 left-1/2 inline-flex size-6 translate-x-3 items-center justify-center rounded-full border border-control bg-surface text-ink-2 shadow-sm hover:border-ink-3 hover:text-ink"
-          aria-label={t("addReport", { name: person.name })}
+          aria-label={t("addReport", { name: names })}
           onClick={() => ctx.open({ kind: "add", manager: id })}
         >
           <IconPlus size={12} />
         </button>
       )}
-      {over && <p className="pointer-events-none absolute inset-x-0 -bottom-7 text-center text-xs font-medium text-blue">{t("dropHere", { name: person.name })}</p>}
+      {hovered && !choosing && <p className="pointer-events-none absolute inset-x-0 -bottom-7 text-center text-xs font-medium text-blue">{t("dropChoose", { name: names })}</p>}
+      {choosing && <ChoiceMenu choice={choosing} name={names} />}
       <Handle type="source" position={Position.Bottom} isConnectable={ctx.isAdmin} aria-hidden className="tree-handle" />
+    </div>
+  );
+}
+
+/** "Rapporterar till {A}" / "Leder tillsammans med {A}": floats under the card (a shadow, no frame). Esc or a click outside cancels. */
+function ChoiceMenu({ choice, name }: { choice: Choice; name: string }) {
+  const t = useTranslations("foretag.tree");
+  const ctx = useCanvas();
+  const reportsRef = useRef<HTMLButtonElement>(null);
+  const togetherRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => (choice.reports.ok ? reportsRef : togetherRef).current?.focus(), [choice.reports.ok]);
+  const item =
+    "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-sunk focus-visible:bg-sunk focus-visible:outline-none active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 max-md:min-h-11";
+  return (
+    <div
+      role="group"
+      aria-label={t("dropChoose", { name })}
+      data-choice
+      className="choice-menu nodrag nopan absolute top-full left-1/2 z-10 mt-3 w-[17rem] -translate-x-1/2 rounded-lg bg-surface p-1 text-ink shadow-lift"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          ctx.choose(null);
+        }
+      }}
+    >
+      <button ref={reportsRef} type="button" className={item} disabled={!choice.reports.ok} onClick={() => ctx.choose("reports")}>
+        <span>{t("chooseReports", { name })}</span>
+        {!choice.reports.ok && <span className="text-xs font-normal text-ink-3">{choice.reports.why}</span>}
+      </button>
+      <button ref={togetherRef} type="button" className={item} onClick={() => ctx.choose("together")}>
+        <span>{t("chooseTogether", { name })}</span>
+        <span className="text-xs font-normal text-ink-3">{t("chooseTogetherHint")}</span>
+      </button>
+      <button type="button" className={cn(item, "text-ink-2")} onClick={() => ctx.choose(null)}>
+        {t("cancel")}
+      </button>
     </div>
   );
 }
@@ -850,6 +1132,7 @@ function PersonDialog({
   onAdd,
   onEdit,
   onManager,
+  onTogether,
 }: {
   dialog: Dialogs;
   close: () => void;
@@ -858,6 +1141,8 @@ function PersonDialog({
   onAdd: (input: PersonInput, to: ManagerTo) => Promise<boolean>;
   onEdit: (person: TreePersonView, input: PersonInput, to: ManagerTo) => Promise<boolean>;
   onManager: (person: TreePersonView, to: ManagerTo) => void;
+  /** 0075: lead together with someone (a person id), or stop (null). */
+  onTogether: (person: TreePersonView, withId: string | null) => Promise<boolean>;
 }) {
   const t = useTranslations("foretag.tree");
   const [busy, setBusy] = useState(false);
@@ -868,10 +1153,14 @@ function PersonDialog({
   useEffect(() => setConfirmRemove(false), [dialog]);
   const open = kind === "add" || ((kind === "edit" || kind === "manager") && person !== null);
   const rows = asTreeRows(people);
-  const allowed = new Set((person?.personId ? parentChoices(rows, person.personId) : rows).map((r) => r.id));
+  // A box moves as one: its choices are the box row's (0075).
+  const allowed = new Set((person?.personId ? parentChoices(rows, person.box ?? person.personId) : rows).map((r) => r.id));
   const options = treeRows(rows).filter((r) => allowed.has(r.group.id));
   const initial = dialog?.kind === "add" ? (dialog.manager ?? "top") : managerValue(person);
-  const hasReports = person?.personId ? people.some((p) => p.managerId === person.personId && p.placed) : false;
+  // In a box the others keep the team: leaving the tree is fine (0075).
+  const hasReports = person?.personId && !person.box ? people.some((p) => p.managerId === person.personId && p.placed) : false;
+  const togetherNow = person?.box ?? "";
+  const togetherOptions = person?.personId ? treeRows(rows).filter((r) => r.group.id !== person.personId || person.box) : [];
   const manager = dialog?.kind === "add" && dialog.manager ? byId.get(dialog.manager) : undefined;
 
   const select = (
@@ -888,7 +1177,23 @@ function PersonDialog({
           </option>
         ))}
       </NativeSelect>
-      <p className="text-xs text-ink-3">{t("topHint")}</p>
+      <p className="text-xs text-ink-3">{person?.box ? t("boxMoves", { name: person.name }) : t("topHint")}</p>
+    </div>
+  );
+
+  // "Leder tillsammans med …" (edit only): the keyboard and screen-reader way to the canvas's choice.
+  const together = kind === "edit" && person?.personId && (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="canvas-person-together">{t("leadsWithFor", { name: person.name })}</Label>
+      <NativeSelect id="canvas-person-together" name="with" defaultValue={togetherNow} disabled={hasReports}>
+        <option value="">{t("leadsAlone")}</option>
+        {togetherOptions.map((r) => (
+          <option key={r.group.id} value={r.group.id}>
+            {`${" ".repeat(r.depth)}${r.group.name}`}
+          </option>
+        ))}
+      </NativeSelect>
+      <p className="text-xs text-ink-3">{hasReports ? t("leadsWithBlocked", { name: person.name }) : t("leadsWithHint")}</p>
     </div>
   );
 
@@ -911,7 +1216,15 @@ function PersonDialog({
               }
               if (!input.name) return;
               setBusy(true);
-              const ok = kind === "add" ? await onAdd(input, to) : await onEdit(person!, input, to);
+              // A new "Leder tillsammans med" decides the place; otherwise "Rapporterar till" does.
+              const withValue = form.get("with")?.toString();
+              const togetherChanged = kind === "edit" && withValue !== undefined && withValue !== togetherNow;
+              const ok =
+                kind === "add"
+                  ? await onAdd(input, to)
+                  : togetherChanged
+                    ? (await onEdit(person!, input, managerValue(person) === "none" ? "none" : toOf(managerValue(person)))) && (await onTogether(person!, withValue || null))
+                    : await onEdit(person!, input, to);
               setBusy(false);
               if (ok) close();
             }}
@@ -928,6 +1241,7 @@ function PersonDialog({
                 </>
               )}
               {select}
+              {together}
               {kind === "edit" && person?.placed && (
                 <div className="mt-1 border-t border-line pt-3">
                   {hasReports ? (
