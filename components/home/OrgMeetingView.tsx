@@ -14,6 +14,7 @@ import { longDay } from "@/lib/privat/format";
 import { meetingDayLabel } from "@/lib/home/tasks";
 import { MeetingTasks } from "./MeetingTasks";
 import { DecisionList } from "./DecisionList";
+import { DownloadMeeting } from "./DownloadMeeting";
 import { MomentsProvider } from "./Moments";
 import type { SaveTick, TickState } from "./MyTasks";
 
@@ -72,11 +73,15 @@ export function OrgMeetingView({
           </p>
         }
         actions={
-          page.docUrl && (
-            <ButtonLink href={page.docUrl} target="_blank" rel="noreferrer" variant="secondary" icon={<IconExternal />} className="max-sm:w-full">
-              {t("meeting.openDoc")}
-            </ButtonLink>
-          )
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
+            {page.docUrl && (
+              <ButtonLink href={page.docUrl} target="_blank" rel="noreferrer" variant="secondary" icon={<IconExternal />} className="max-sm:w-full">
+                {t("meeting.openDoc")}
+              </ButtonLink>
+            )}
+            {/* "Ladda ner" (0072): any meeting, as Word or PDF; the only copy when there is no Doc. */}
+            <DownloadMeeting orgId={org.id} meetingId={meeting.id} />
+          </div>
         }
       />
 

@@ -1,0 +1,93 @@
+import "server-only";
+import PDFDocument from "pdfkit";
+import { LABELS, type ExportMeeting } from "./model";
+
+// The meeting as a PDF (pdfkit, Helvetica: one of PDF's standard fonts, nothing embedded or
+// fetched). Those fonts encode WinAnsi (Latin-1 plus –, —, “ ” and €), which holds Swedish and the
+// other Western European letters; anything outside it becomes its closest plain letter (Ł → L) or
+// "?" (`pdfSafe`), so a name never breaks the file. Text wraps at the margins; long lists break pages.
+
+/** WinAnsi's characters beyond Latin-1 (pdfkit's standard-font encoding). */
+const WIN_ANSI_EXTRA = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ");
+
+export function pdfSafe(text: string): string {
+  let out = "";
+  for (const ch of text.normalize("NFC")) {
+    const code = ch.codePointAt(0)!;
+    if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff) || WIN_ANSI_EXTRA.has(ch)) {
+      out += ch;
+      continue;
+    }
+    if (ch === "\n" || ch === "\t") {
+      out += " ";
+      continue;
+    }
+    if (ch === "→") {
+      out += "->";
+      continue;
+    }
+    // A letter with a mark Latin-1 lacks (ł, ő, č): its base letter, when that is plain.
+    const base = ch.normalize("NFKD").replace(/[̀-ͯ]/g, "");
+    const plain = { "ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ı": "i" }[ch] ?? (base.length === 1 && base.codePointAt(0)! < 0x7f ? base : "?");
+    out += plain;
+  }
+  return out;
+}
+
+const INK = "#1a1a1a";
+const MUTED = "#666666";
+
+export function meetingPdf(m: ExportMeeting): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: "A4", margin: 56, info: { Title: pdfSafe(m.title), Author: "Simon Says", Creator: "Simon Says" } });
+    const chunks: Buffer[] = [];
+    doc.on("data", (c: Buffer) => chunks.push(c));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+    const s = pdfSafe;
+
+    doc.font("Helvetica-Bold").fontSize(20).fillColor(INK).text(s(m.title));
+    doc.moveDown(0.3);
+    doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(s(`${m.orgName}  ·  ${m.when}${m.isTest ? `  ·  ${LABELS.test}` : ""}`));
+
+    const heading = (text: string) => {
+      doc.moveDown(1.2);
+      doc.font("Helvetica-Bold").fontSize(13).fillColor(INK).text(s(text));
+      doc.moveDown(0.4);
+    };
+    const body = () => doc.font("Helvetica").fontSize(11).fillColor(INK);
+
+    if (m.attendees.length) {
+      heading(LABELS.attendees);
+      body().text(s(m.attendees.join(", ")));
+    }
+
+    heading(LABELS.decisions);
+    if (!m.decisions.length) body().fillColor(MUTED).text(s(LABELS.noDecisions));
+    for (const d of m.decisions) {
+      body().text(s(`•  ${d.text}`), { indent: 0, continued: Boolean(d.at) });
+      if (d.at) doc.fillColor(MUTED).fontSize(9).text(s(`   ${LABELS.said} ${d.at}`));
+      doc.moveDown(0.25);
+    }
+
+    heading(LABELS.tasks);
+    if (!m.tasks.length) body().fillColor(MUTED).text(s(LABELS.noTasks));
+    for (const t of m.tasks) {
+      doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(s(`•  ${t.text}`), { continued: Boolean(t.done || t.at) });
+      if (t.done || t.at) doc.font("Helvetica").fillColor(MUTED).fontSize(9).text(s(`${t.done ? `   (${LABELS.done})` : ""}${t.at ? `   ${LABELS.said} ${t.at}` : ""}`));
+      const fields: [string, string | null][] = [
+        [LABELS.who, t.owner],
+        [LABELS.when, t.due],
+        [LABELS.doneWhen, t.doneWhen],
+      ];
+      for (const [label, value] of fields) {
+        if (value) doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(s(`${label}: `), { indent: 14, continued: true }).fillColor(INK).text(s(value));
+      }
+      doc.moveDown(0.4);
+    }
+
+    doc.moveDown(2);
+    doc.font("Helvetica").fontSize(8).fillColor(MUTED).text(s(LABELS.footer));
+    doc.end();
+  });
+}

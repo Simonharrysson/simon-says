@@ -1,0 +1,76 @@
+import mammoth from "mammoth";
+import { extractText, getDocumentProxy } from "unpdf";
+import { describe, expect, it } from "vitest";
+import type { OrgMeetingPage } from "@/lib/home/meeting";
+import { meetingDocx } from "./docx";
+import { contentDisposition, exportFilename, exportModel } from "./model";
+import { meetingPdf, pdfSafe } from "./pdf";
+
+// Fictional data only.
+const page: OrgMeetingPage = {
+  org: { id: "o1", name: "Hook & Look", kind: "forening" },
+  meeting: { id: "m1", startedAt: "2026-11-25T17:05:00Z", endedAt: "2026-11-25T18:30:00Z", status: "done", title: "Styrelsemöte i Linköping", isTest: false },
+  decisions: [],
+  decisionItems: [
+    { itemId: "d1", text: "Vi köper nya flaggor till klubbhuset för 1 200 kr", saidAtMs: 2_512_000 },
+    { itemId: "d2", text: "Årsmötet hålls i februari – Öberg och Łukasz bjuder in →", saidAtMs: null },
+  ],
+  attendees: ["Åsa Öberg, Örjan Ek, Łukasz Nowak"],
+  tasks: [
+    {
+      key: "n:m1:t1", kind: "note", spaceId: "o1", spaceName: "Hook & Look", spaceKind: "forening", meetingId: "m1", itemId: "t1",
+      text: "☐ Beställa flaggor", owner: "Örjan Ek", due: "fredag", dueDate: null, doneWhen: "Flaggorna hänger på plats", contextName: null,
+      done: false, meetingAt: "2026-11-25T17:05:00Z", position: 1, mine: false, canTick: false, saidAtMs: 600_000,
+    },
+  ],
+  isAdmin: false,
+  docUrl: null,
+};
+
+describe("meeting export (0072)", () => {
+  it("builds the model from what the page shows, with the moments the viewer may follow", () => {
+    const m = exportModel(page);
+    expect(m.date).toBe("2026-11-25");
+    expect(m.when).toBe("onsdag 25 november 2026, 18.05–19.30");
+    expect(m.decisions[0]).toEqual({ text: "Vi köper nya flaggor till klubbhuset för 1 200 kr", at: "41:52" });
+    expect(m.decisions[1].at).toBeNull();
+    expect(m.tasks[0]).toMatchObject({ text: "Beställa flaggor", owner: "Örjan Ek", due: "fredag", doneWhen: "Flaggorna hänger på plats", at: "10:00" });
+  });
+
+  it("names the file after the date and the förening; the header stays ASCII with the real name in UTF-8", () => {
+    const m = exportModel(page);
+    expect(exportFilename(m, "docx")).toBe("Möte 2026-11-25 – Hook & Look.docx");
+    expect(exportFilename({ ...m, orgName: 'A/B: "C"' }, "pdf")).toBe("Möte 2026-11-25 – A B C.pdf");
+    const header = contentDisposition(exportFilename(m, "pdf"));
+    expect(header).toMatch(/^attachment; filename="Mote 2026-11-25 - Hook & Look\.pdf"; filename\*=UTF-8''/);
+    expect(/^[\x20-\x7e]*$/.test(header)).toBe(true);
+    expect(decodeURIComponent(header.split("UTF-8''")[1])).toBe("Möte 2026-11-25 – Hook & Look.pdf");
+  });
+
+  it("writes a Word file whose text keeps every Swedish character (and the rest of Unicode)", async () => {
+    const buf = await meetingDocx(exportModel(page));
+    expect(buf.subarray(0, 2).toString()).toBe("PK");
+    const { value } = await mammoth.extractRawText({ buffer: buf });
+    for (const s of ["Styrelsemöte i Linköping", "Närvarande", "Åsa Öberg, Örjan Ek, Łukasz Nowak", "Beslut", "Årsmötet hålls i februari – Öberg och Łukasz bjuder in →", "Sades 41:52", "Uppgifter", "Beställa flaggor", "Vem: Örjan Ek", "När: fredag", "Klart när: Flaggorna hänger på plats"]) {
+      expect(value).toContain(s);
+    }
+  });
+
+  it("writes a PDF whose text keeps å, ä, ö, the dash, and replaces only what the font lacks", async () => {
+    const buf = await meetingPdf(exportModel(page));
+    expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(buf)), { mergePages: true });
+    const flat = text.replace(/\s+/g, " ");
+    for (const s of ["Styrelsemöte i Linköping", "Närvarande", "Åsa Öberg, Örjan Ek, Lukasz Nowak", "Årsmötet hålls i februari – Öberg och Lukasz bjuder in ->", "Sades 41:52", "Beställa flaggor", "Klart när: Flaggorna hänger på plats"]) {
+      expect(flat).toContain(s);
+    }
+    expect(pdfSafe("åäö ÅÄÖ é ü – “x” € Ł ő 漢 🙂")).toBe("åäö ÅÄÖ é ü – “x” € L o ? ?");
+  });
+
+  it("an empty meeting still makes a file that says so", async () => {
+    const empty = exportModel({ ...page, decisionItems: [], tasks: [], attendees: [] });
+    const { value } = await mammoth.extractRawText({ buffer: await meetingDocx(empty) });
+    expect(value).toContain("Inga beslut.");
+    expect(value).toContain("Inga uppgifter.");
+  });
+});

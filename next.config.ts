@@ -6,6 +6,12 @@ import { NOINDEX_ONLY_PREFIXES, PRIVATE_PREFIXES } from "./lib/seo-paths";
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 
 const nextConfig: NextConfig = {
+  // "Ladda ner" (0072): pdfkit loads its standard fonts and helpers at runtime (package imports),
+  // so it runs from node_modules, never bundled; its files go with the export route.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: {
+    "/api/orgs/[id]/mote/[meetingId]/ladda-ner": ["./node_modules/pdfkit/js/**/*", "./node_modules/pdfkit/lib/**/*", "./node_modules/pdfkit/package.json"],
+  },
   // No page may be framed (clickjacking). A full CSP is a later step.
   async headers() {
     return [
