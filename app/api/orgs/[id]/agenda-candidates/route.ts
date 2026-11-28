@@ -84,7 +84,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // Förening only: never for a Företag (0050, lib/foretag/guard.ts).
   const foretagRefusal = await refuseForetag(id);
   if (foretagRefusal) return foretagRefusal;
-  // "Ladda upp" (0072): the förening keeps no Google Docs; an agenda Doc is never written for it.
+  // "Ladda upp" (0074): the förening keeps no Google Docs; an agenda Doc is never written for it.
   const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
   if (doclessRefusal) return doclessRefusal;
   const db = await createSupabaseServerClient();

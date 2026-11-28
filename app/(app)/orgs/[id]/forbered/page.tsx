@@ -36,7 +36,7 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   const org = await getOrg(db, id);
   if (!org || (await myRole(db, id)) === null) notFound();
   if (org.kind === "privat") redirect("/privat");
-  // "Ladda upp" (0072): Förbered möte writes an agenda Doc; this förening keeps no Google Docs.
+  // "Ladda upp" (0074): Förbered möte writes an agenda Doc; this förening keeps no Google Docs.
   if (startsDocless(org)) {
     const t = await getTranslations("prepare.docless");
     return (

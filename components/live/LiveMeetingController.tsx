@@ -123,7 +123,7 @@ export interface LiveMeetingControllerProps {
     initialGroupId: string | null;
   };
   /**
-   * "Ladda upp" (0072): the förening's documents live in Simon Says. No agenda step (no agenda
+   * "Ladda upp" (0074): the förening's documents live in Simon Says. No agenda step (no agenda
    * Doc, no learned format): the meeting runs in Enkel and its notes show on the live page.
    */
   docless?: boolean;
@@ -762,7 +762,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   // "Uppgifter" (concrete tasks) follows the server like the speaker list, more calmly.
   const [tasks, setTasks] = useState<TaskView[] | undefined>(undefined);
-  // A meeting without a Doc (0072): its running notes, read with the tasks.
+  // A meeting without a Doc (0074): its running notes, read with the tasks.
   const [notes, setNotes] = useState<LiveNotesData | undefined>(undefined);
   const tasksUrl = meeting ? `/api/meetings/${meeting.id}/tasks` : null;
   const fetchTasks = useCallback(
@@ -1206,7 +1206,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   );
 }
 
-/** The start screen of a förening without Google Drive (0072): what happens, said plainly. */
+/** The start screen of a förening without Google Drive (0074): what happens, said plainly. */
 function DoclessStartNote() {
   const t = useTranslations("live.notes");
   return (

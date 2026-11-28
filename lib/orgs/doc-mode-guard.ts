@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { startsDocless } from "./doc-mode";
 
 // Doc-only features (Förbered möte's agenda Doc, the agenda Doc picker) for a förening whose
-// documents live in Simon Says (0072): refused by the API too, not only hidden in the page, so a
+// documents live in Simon Says (0074): refused by the API too, not only hidden in the page, so a
 // stale page never writes a Doc for an org that chose not to use Google Drive.
 
 /** Does this org keep its documents in Simon Says? Read as the caller (RLS); a read failure: no. */

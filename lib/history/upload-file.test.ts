@@ -59,7 +59,7 @@ function zipWith(name: string, size: number): Uint8Array {
   return out;
 }
 
-describe("old minutes from files (0072): validation", () => {
+describe("old minutes from files (0074): validation", () => {
   it("accepts only .pdf, .docx and .txt by name, and only the org's own object paths", () => {
     expect(claimedKind("Protokoll 2025.PDF")).toBe("pdf");
     expect(claimedKind("protokoll.docx")).toBe("docx");

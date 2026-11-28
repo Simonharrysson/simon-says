@@ -9,7 +9,7 @@ import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { cn } from "@/lib/utils";
 import { PrivacyNote, type ImportResult } from "./HistoryImport";
 
-// "Läs in gamla protokoll" from files (0072): PDF, Word (.docx) or text, up to 20 files of at most
+// "Läs in gamla protokoll" from files (0074): PDF, Word (.docx) or text, up to 20 files of at most
 // 10 MB. No Google account needed. Each file goes straight to private storage (a signed upload
 // URL the server makes as the admin), is read back and split into meetings on the server, and
 // each meeting is read by Claude, one request at a time, so every row says where it is. Then the

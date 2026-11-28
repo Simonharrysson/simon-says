@@ -1,6 +1,6 @@
 import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 
-// The running notes of a meeting without a Google Doc ("Ladda upp", 0072): on the live page they
+// The running notes of a meeting without a Google Doc ("Ladda upp", 0074): on the live page they
 // take the Doc card's place, so the room can follow along. Pure: from the stored rows (note_items,
 // read as the viewer), the same rows and filters as the meeting page (lib/home/meeting.ts):
 // nothing a human deleted, no empty lines, no Må-runda and no server info rows.

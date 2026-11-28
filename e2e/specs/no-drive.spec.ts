@@ -7,7 +7,7 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { SCRIPTED } from "../fakes/scripted";
 import { expect, expectAccessible, fake, test } from "../fixtures";
 
-// "Ladda upp" (0072): a förening that keeps its documents in Simon Says, not Google Drive.
+// "Ladda upp" (0074): a förening that keeps its documents in Simon Says, not Google Drive.
 // Inställningar › Möten switches it → Starta möte (no agenda step, no Doc) → the live page shows
 // the running notes → Avsluta → the meeting page → Ladda ner as Word and as PDF (the scripted
 // decision inside, the Swedish name) → Översikt: two old minutes uploaded as files → goals.

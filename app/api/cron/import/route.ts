@@ -18,7 +18,7 @@ const DIGEST_START_MS = 10_000;
  * one step (poll Anthropic, save the results of an ended batch, or run its goals digest once:
  * only at the start of a run, so it fits the time limit), fails batch jobs whose submit never
  * finished, and removes finished imports older than 7 days (0036). Also sweeps hung invite e-mails
- * (0038) and old-minutes uploads left behind (0072). Logs only counts and step names.
+ * (0038) and old-minutes uploads left behind (0074). Logs only counts and step names.
  */
 export async function GET(request: Request) {
   if (!verifyCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
   const { data: swept, error: sweepError } = await db.rpc("sweep_stale_invite_sends");
   if (sweepError) console.error(`cron import: invite sweep: ${sweepError.message}`.slice(0, 200));
   else if (swept) steps.push(`invites:${swept}`);
-  // Old minutes an admin uploaded (0072) and the page never finished: removed after two hours.
+  // Old minutes an admin uploaded (0074) and the page never finished: removed after two hours.
   const { data: stale, error: staleError } = await db.rpc("stale_protocol_uploads");
   if (staleError) console.error(`cron import: uploads: ${staleError.code ?? staleError.message}`.slice(0, 200));
   else if ((stale as string[] | null)?.length) {

@@ -51,7 +51,7 @@ export async function saveSummaryAction(orgId: string, mode: SummaryMode, person
 }
 
 /**
- * "Var ska mötesdokumenten ligga?" (0072): Google Drive or in Simon Says ("Ladda upp"). That
+ * "Var ska mötesdokumenten ligga?" (0074): Google Drive or in Simon Says ("Ladda upp"). That
  * column only; admins only (here and in the database: the column grant and orgs_update). Takes
  * effect from the next meeting: a running meeting keeps what it started with.
  */

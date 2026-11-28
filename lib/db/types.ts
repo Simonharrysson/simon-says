@@ -94,7 +94,7 @@ export interface OrgRow {
   kind?: SpaceKind;
   /** 0054: a förening that organises its people in groups (the Företag tree and its visibility rule). Off by default. */
   groups_enabled?: boolean;
-  /** 0072: where the meeting documents live ("Ladda upp": `simon_says`, no Google Doc); absent before 0072 (= drive). */
+  /** 0074: where the meeting documents live ("Ladda upp": `simon_says`, no Google Doc); absent before 0074 (= drive). */
   doc_mode?: "drive" | "simon_says";
   created_by: string | null;
   created_at: string;

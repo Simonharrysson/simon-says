@@ -89,7 +89,7 @@ export interface NextMeetingHeroProps {
   /** A Företag: "Starta möte" goes straight to the start screen (no Förbered there). */
   foretag?: boolean;
   /**
-   * "Ladda upp" (0072): the förening's documents live in Simon Says. Förbered möte writes an agenda
+   * "Ladda upp" (0074): the förening's documents live in Simon Says. Förbered möte writes an agenda
    * Doc, so it is not offered; the card says why, once, instead of a button that would fail.
    */
   docless?: boolean;

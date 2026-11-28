@@ -36,7 +36,7 @@ export type GoalsPhase =
   | { phase: "editor"; goals: OverviewGoal[]; explanation?: string; suggestions?: GoalSuggestion[]; notice?: string }
   /** "Läs in gamla protokoll" (todo #7). `consent`: back from Google's drive.readonly consent. */
   | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number }
-  /** The same from files (PDF, Word, text; 0072): no Google account needed. */
+  /** The same from files (PDF, Word, text; 0074): no Google account needed. */
   | { phase: "upload" };
 
 export interface OverviewViewProps {
@@ -56,7 +56,7 @@ export interface OverviewViewProps {
   now?: Date;
   /** Admins: an import that is running, or finished and not yet closed (0036); shown in the goals card. */
   importJob?: JobView | null;
-  /** "Ladda upp" (0072): the förening keeps no Google Docs, so old minutes come in as files. */
+  /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
 }
 
@@ -184,7 +184,7 @@ function GoalsPanel({
                 {t("change")}
               </Button>
             )}
-            {/* Old minutes: from Drive, or as files (the only way without Drive, 0072). */}
+            {/* Old minutes: from Drive, or as files (the only way without Drive, 0074). */}
             {isAdmin && (
               <Button variant="ghost" size="sm" onClick={() => setView({ phase: docless ? "upload" : "import" })}>
                 {t("importOld")}

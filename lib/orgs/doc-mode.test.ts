@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { docModeOf, doclessStartOptions, isDocMode, startsDocless } from "./doc-mode";
 
-describe("doc mode (0072)", () => {
-  it("reads the org's mode; anything else, or a row from before 0072, is Drive", () => {
+describe("doc mode (0074)", () => {
+  it("reads the org's mode; anything else, or a row from before 0074, is Drive", () => {
     expect(docModeOf({ doc_mode: "simon_says" })).toBe("simon_says");
     expect(docModeOf({ doc_mode: "drive" })).toBe("drive");
     expect(docModeOf({})).toBe("drive");

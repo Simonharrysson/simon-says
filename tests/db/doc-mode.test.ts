@@ -4,7 +4,7 @@ import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/
 import { createOrg, joinOrg } from "@/lib/db/orgs";
 import { loadOrgMeeting } from "@/lib/home/meeting";
 
-// "Ladda upp" (0072): orgs.doc_mode (admins only) and the private protocol-uploads bucket
+// "Ladda upp" (0074): orgs.doc_mode (admins only) and the private protocol-uploads bucket
 // (admins of the org only, names checked). Fictional data.
 
 const BUCKET = "protocol-uploads";
@@ -15,7 +15,7 @@ async function inviteCode(orgId: string): Promise<string> {
   return data!.invite_code as string;
 }
 
-describe.skipIf(!hasLocalSupabase)("doc mode and protocol uploads (0072)", () => {
+describe.skipIf(!hasLocalSupabase)("doc mode and protocol uploads (0074)", () => {
   let admin: TestUser;
   let member: TestUser;
   let outsider: TestUser;

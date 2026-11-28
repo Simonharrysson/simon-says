@@ -4,7 +4,7 @@ import { accessFor } from "./send";
 const origin = "https://simonsays.example";
 const m = { id: "m1", org_id: "o1", doc_id: null, started_by: "u-start" };
 
-describe("the summary mail's button for a meeting without a Doc (0072)", () => {
+describe("the summary mail's button for a meeting without a Doc (0074)", () => {
   it("goes to the meeting page for everyone, never to a Docs link", () => {
     const member = accessFor({ userId: "u2" }, m, new Set(), origin, "Åsa");
     expect(member).toEqual({ href: `${origin}/orgs/o1/mote/m1`, note: null });

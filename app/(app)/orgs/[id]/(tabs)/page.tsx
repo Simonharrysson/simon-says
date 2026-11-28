@@ -286,7 +286,7 @@ export default async function OrgPage({
       prepared: prepared.map((p) => ({ date: p.meeting_date, time: p.meeting_time, kind: p.kind, docUrl: docUrl(p.doc_id) })),
       now,
       today: stockholmDay(now),
-      // "Ladda upp" (0072): no Förbered (it writes an agenda Doc); the card offers Starta only.
+      // "Ladda upp" (0074): no Förbered (it writes an agenda Doc); the card offers Starta only.
       canPrepare: !startsDocless(org),
     };
     const state = nextMeetingState(input);
@@ -414,7 +414,7 @@ export default async function OrgPage({
       }
       folderSettings={
         settings ? (
-          // "Var ska mötesdokumenten ligga?" (0072): the Drive folder only in Drive mode.
+          // "Var ska mötesdokumenten ligga?" (0074): the Drive folder only in Drive mode.
           <DocModeSetting orgId={org.id} mode={docModeOf(org)}>
             <MeetingFolderSetting
               orgId={org.id}

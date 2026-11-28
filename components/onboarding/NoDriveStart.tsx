@@ -8,7 +8,7 @@ import { ProtocolUpload } from "@/components/views/ProtocolUpload";
 import type { ImportResult } from "@/components/views/HistoryImport";
 
 /**
- * Kom igång's "Ladda upp" tile, chosen (0072): what it means in two lines, then two equal ways
+ * Kom igång's "Ladda upp" tile, chosen (0074): what it means in two lines, then two equal ways
  * on: "Börja från noll" or "Ladda upp gamla protokoll" (optional; PDF, Word, text, so goals and
  * the history work from the first meeting). The tile step owns the mode: it saves `simon_says`
  * with `setDocModeAction` when the tile is chosen, and renders this under it.

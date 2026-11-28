@@ -116,7 +116,7 @@ export interface LiveMeetingProps {
   /** This meeting's tasks ("Uppgifter"); undefined: not loaded yet (no panel). */
   tasks?: TaskView[];
   /**
-   * A meeting without a Google Doc ("Ladda upp", 0072, not Privat): its running notes take the Doc
+   * A meeting without a Google Doc ("Ladda upp", 0074, not Privat): its running notes take the Doc
    * card's place. Absent: the Doc card. `null` inside: not read yet.
    */
   liveNotes?: { notes: LiveNotesData | undefined };

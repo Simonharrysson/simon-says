@@ -10,7 +10,7 @@ import { DOC_MODES, type DocMode } from "@/lib/orgs/doc-mode";
 import { cn } from "@/lib/utils";
 
 /**
- * Inställningar › Möten: "Var ska mötesdokumenten ligga?" (0072, admins). Google Drive (a Doc per
+ * Inställningar › Möten: "Var ska mötesdokumenten ligga?" (0074, admins). Google Drive (a Doc per
  * meeting, the meeting folder below) or in Simon Says ("Ladda upp": no Google account needed, the
  * meeting page downloads as Word or PDF). Saves on change, the settings' one save model. In
  * Simon Says mode the folder is not shown (nothing is written to Drive); it is kept, so switching

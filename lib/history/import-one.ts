@@ -71,7 +71,7 @@ export async function importOneSection(
 
 /**
  * ONE meeting's text read with Claude and stored (shared by the Drive Doc path above and the file
- * upload, 0072): at most 60 per förening per 24 h (claim_history_import; given back only when the
+ * upload, 0074): at most 60 per förening per 24 h (claim_history_import; given back only when the
  * spend gate or Anthropic's busy answer stopped the call before it ran), one extraction call, the
  * date from the protocol, its heading, or `fallbackDate` (the file's own date), the cleaned items
  * saved under `fileId` (a Drive id, or `upload_<hash>`: importing the same file again replaces it).

@@ -41,7 +41,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       mode: taskMode(org.data as { require_task_fields?: boolean; kind?: string } | null),
       tasks: meetingTasks((rows.data ?? []) as NoteItemRow[]),
       admin: role === "admin",
-      // No Google Doc ("Ladda upp", 0072): the running notes themselves, for the live page.
+      // No Google Doc ("Ladda upp", 0074): the running notes themselves, for the live page.
       ...(meeting.doc_id ? {} : { notes: liveNotes((rows.data ?? []) as NoteItemRow[], (meeting.agenda_roles ?? null) as Record<string, ItemRole> | null) }),
     },
     { headers: noStore },

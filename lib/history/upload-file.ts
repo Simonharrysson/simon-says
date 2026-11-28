@@ -3,7 +3,7 @@ import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 import { splitProtocols, type SplitResult } from "./doc-text";
 
-// "Läs in gamla protokoll" from files (0072): an admin uploads old minutes as PDF, Word (.docx)
+// "Läs in gamla protokoll" from files (0074): an admin uploads old minutes as PDF, Word (.docx)
 // or text, up to MAX_UPLOAD_FILES at a time and MAX_UPLOAD_BYTES each. Every file is treated as
 // hostile: its type comes from its bytes (never its name or the browser's word), a .docx is a
 // zip whose directory is read first (entries, sizes, the main part) before any library inflates
@@ -11,7 +11,7 @@ import { splitProtocols, type SplitResult } from "./doc-text";
 // ever executed, rendered or served. Only the extracted text goes on (to the same split and the
 // same extraction as a Drive import); the text and the file name are never logged.
 
-/** The private bucket (0072): `<org>/<uuid>.<ext>`, the org's admins only. */
+/** The private bucket (0074): `<org>/<uuid>.<ext>`, the org's admins only. */
 export const PROTOCOL_UPLOADS = "protocol-uploads";
 export const MAX_UPLOAD_FILES = 20;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -37,7 +37,7 @@ export function claimedKind(name: string): UploadKind | null {
   return ext === "pdf" || ext === "docx" || ext === "txt" ? ext : null;
 }
 
-/** The storage object name for an upload: `<org>/<uuid>.<ext>` (0072's policy checks the same shape). */
+/** The storage object name for an upload: `<org>/<uuid>.<ext>` (0074's policy checks the same shape). */
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 export function uploadPathOk(path: unknown, orgId: string): path is string {
   return typeof path === "string" && new RegExp(`^${UUID}/${UUID}\\.(pdf|docx|txt)$`).test(path) && path.startsWith(`${orgId}/`);

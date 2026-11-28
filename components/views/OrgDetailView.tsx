@@ -408,7 +408,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                 meeting={{ id: active.id, title: null, startedAt: active.started_at, endedAt: active.ended_at, decisions: 0, tasks: 0 }}
                 continueHref={active.status === "live" && userId !== null && liveMeetingHref ? liveMeetingHref(active.id) : null}
                 liveDoc={
-                  // "Ladda upp" (0072): no Google Doc, the notes live in Simon Says (the live page shows them).
+                  // "Ladda upp" (0074): no Google Doc, the notes live in Simon Says (the live page shows them).
                   !active.doc_id ? (
                     <p>
                       {t("activeTextNoDoc")}
@@ -665,7 +665,7 @@ function MeetingRow({
               {t("resume")}
             </ButtonLink>
           )}
-          {/* No Google Doc ("Ladda upp", 0072): nothing to open here; the meeting page holds the notes. */}
+          {/* No Google Doc ("Ladda upp", 0074): nothing to open here; the meeting page holds the notes. */}
           {!meeting.doc_id ? null : access(meeting) !== "open" && !mine ? (
             <DocAccessButton
               meetingId={meeting.id}

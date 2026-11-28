@@ -6,7 +6,7 @@ import { NOINDEX_ONLY_PREFIXES, PRIVATE_PREFIXES } from "./lib/seo-paths";
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 
 const nextConfig: NextConfig = {
-  // "Ladda ner" and the file upload (0072): pdfkit loads its standard fonts at runtime (package
+  // "Ladda ner" and the file upload (0074): pdfkit loads its standard fonts at runtime (package
   // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
   // bundled; pdfkit's files go with the export route.
   serverExternalPackages: ["pdfkit", "unpdf", "mammoth"],

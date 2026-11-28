@@ -29,7 +29,7 @@ const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
 
 /**
- * "Läs in gamla protokoll" from files (0072), admins only, a förening only. The browser does,
+ * "Läs in gamla protokoll" from files (0074), admins only, a förening only. The browser does,
  * per file, one step at a time (so the admin sees progress and every request stays small):
  *
  * - `start` `{ name, size }`: the name must end in .pdf, .docx or .txt and the size be at most
