@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
 import { createOrg } from "@/lib/db/orgs";
-import { previousMeeting } from "@/lib/agenda/followup";
 
 // 0072 (Organisationer): one concept, kind = wording + default modules. Against the real schema:
 // the defaults keep today's behaviour, guests stay impossible in a Företag whatever its switch says
@@ -54,7 +53,7 @@ describe.skipIf(!hasLocalSupabase)("organisationer: modules (0072)", () => {
       expect(await org(r.id)).toEqual({ kind: "forening", groups_enabled: false, customers_enabled: false, stadgar_enabled: true });
     });
 
-    it("a Företag (deployed v1's create_foretag too): the tree on, customers off", async () => {
+    it("a new Företag (deployed v1's create_foretag too): the tree on, customers off (existing ones were backfilled on)", async () => {
       const id = must("ftg", await db().rpc("create_foretag", { p_user: u.anna.id, p_name: "Förinställt AB", p_root_name: "VD", p_person_name: "Anna" })) as string;
       expect(await org(id)).toMatchObject({ kind: "foretag", groups_enabled: true, customers_enabled: false });
       expect(must("tree", await u.anna.db.rpc("org_has_tree", { p_org_id: id }))).toBe(true);
@@ -120,6 +119,20 @@ describe.skipIf(!hasLocalSupabase)("organisationer: modules (0072)", () => {
     });
   });
 
+  describe("a förening with legacy group meetings and the tree off (0054's rule, kept)", () => {
+    it("a plain member sees a group's meeting; a Privat möte stays private", async () => {
+      const r = await createOrg(u.anna.db, `Gruppförening ${randomUUID().slice(0, 4)}`);
+      if (!r.ok) throw new Error("org");
+      must("member", await db().from("org_members").insert({ org_id: r.id, user_id: u.olle.id, role: "member" }));
+      const grp = (must("g", await db().from("groups").insert({ org_id: r.id, name: "Gamla gruppen" }).select("id").single()) as { id: string }).id;
+      const legacy = await meeting(r.id, u.anna, grp);
+      const priv = await meeting(r.id, u.anna, grp, { private: true });
+      expect((await org(r.id)).groups_enabled).toBe(false);
+      expect(await canSee("olle", legacy)).toBe(true);
+      expect(await canSee("olle", priv)).toBe(false);
+    });
+  });
+
   describe("turning the tree off in a company", () => {
     let orgId: string;
     const g = { vd: "", dev: "", sales: "" };
@@ -158,38 +171,44 @@ describe.skipIf(!hasLocalSupabase)("organisationer: modules (0072)", () => {
       expect((await org(orgId)).groups_enabled).toBe(false);
     });
 
-    it("after: a group's meeting keeps its rule, a Privat möte stays private", async () => {
-      expect(await canSee("maja", m.dev)).toBe(false);
-      expect(await canSee("olle", m.dev)).toBe(false);
-      expect(await canSee("jonas", m.vd)).toBe(false);
-      expect(await canSee("erik", m.dev)).toBe(true);
+    it("after: every member sees every non-private meeting, a group's too; an unplaced member as well", async () => {
+      for (const n of ["maja", "olle", "jonas", "erik"] as Name[]) {
+        expect(await canSee(n, m.dev), `${n} dev`).toBe(true);
+        expect(await canSee(n, m.vd), `${n} vd`).toBe(true);
+        expect(await canSee(n, m.whole), `${n} whole`).toBe(true);
+      }
+      // The rows under a meeting follow the meeting.
+      expect((await u.olle.db.from("note_items").select("meeting_id").eq("meeting_id", m.dev)).error).toBeNull();
+    });
+
+    it("after: a Privat möte stays starter + attendees + admins, an unplaced member never", async () => {
+      expect(await canSee("olle", m.priv)).toBe(false);
       expect(await canSee("maja", m.priv)).toBe(false);
       expect(await canSee("erik", m.priv)).toBe(false);
       expect(await canSee("jonas", m.priv)).toBe(true);
       expect(await canSee("anna", m.priv)).toBe(true);
-      // The rows under a meeting follow the meeting.
-      expect((await u.maja.db.from("note_items").select("meeting_id").eq("meeting_id", m.dev)).data).toEqual([]);
     });
 
-    it("after: the follow-up (service role, no scope) never draws from a group's or a Privat möte", async () => {
-      // A group's meeting and a Privat möte newer than the whole-company one: neither is a source.
-      await meeting(orgId, u.jonas, g.dev);
-      await meeting(orgId, u.jonas, null, { private: true });
-      const latest = await previousMeeting(orgId, false, new Date(Date.now() + 60_000), db(), undefined, null);
-      expect(latest?.id).toBe(m.whole);
-    });
-
-    it("after: a meeting for the whole company opens to every member, an unplaced one too (stated)", async () => {
-      expect(await canSee("olle", m.whole)).toBe(true);
-      expect(await canSee("maja", m.whole)).toBe(true);
-      const later = await meeting(orgId, u.maja, null);
-      expect(await canSee("jonas", later)).toBe(true);
+    it("after: a task from a meeting the receiver can't see (a Privat möte) is still held", async () => {
+      must("task", await db().from("note_items").insert({ meeting_id: m.priv, id: "t-priv", section: "action", kind: "task", text: "Ring kunden", position: 0 }));
+      const maja = (must("maja", await db().from("people").select("id").eq("org_id", orgId).eq("member_user_id", u.maja.id).single()) as { id: string }).id;
+      const n = must("held", await db().rpc("create_task_handoffs", { p_meeting_id: m.priv, p_owners: [{ item_id: "t-priv", person_id: maja }] }));
+      expect(n).toBe(1);
+      // One she can see (a group's meeting, tree off) is never held.
+      must("task2", await db().from("note_items").insert({ meeting_id: m.dev, id: "t-dev", section: "action", kind: "task", text: "Skriv rapporten", position: 0 }));
+      expect(must("not held", await db().rpc("create_task_handoffs", { p_meeting_id: m.dev, p_owners: [{ item_id: "t-dev", person_id: maja }] }))).toBe(0);
     });
 
     it("on again: the rule as before", async () => {
       expect((await u.anna.db.rpc("set_org_groups", { p_org_id: orgId, p_on: true, p_root_name: "VD" })).data).toBe(true);
       expect(await canSee("olle", m.whole)).toBe(false);
       expect(await canSee("maja", m.dev)).toBe(false);
+    });
+
+    it("tree on: a task from a meeting the receiver can't see (a cousin's group) is held", async () => {
+      must("task", await db().from("note_items").insert({ meeting_id: m.dev, id: "t-dev2", section: "action", kind: "task", text: "Granska koden", position: 1 }));
+      const maja = (must("maja", await db().from("people").select("id").eq("org_id", orgId).eq("member_user_id", u.maja.id).single()) as { id: string }).id;
+      expect(must("held", await db().rpc("create_task_handoffs", { p_meeting_id: m.dev, p_owners: [{ item_id: "t-dev2", person_id: maja }] }))).toBe(1);
     });
 
     it("never a Privat space", async () => {

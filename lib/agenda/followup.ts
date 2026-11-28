@@ -14,7 +14,7 @@ const cmp = (a: string, b: string) => a.localeCompare(b, "sv", { numeric: true }
 /**
  * The tree (Företag 0050, a förening with groups 0054): tasks carry only between meetings with the
  * same audience, i.e. the same group (or the whole org, `groupId` null), never from a Privat möte.
- * Null: no tree, every whole-org meeting (0072: a group's meeting from before the tree was turned off is never a source).
+ * Null: no tree, every meeting of the org (as before).
  */
 export type CarryScope = { groupId: string | null } | null;
 
@@ -24,9 +24,7 @@ function inScope<Q>(query: Q, scope: CarryScope | undefined): Q {
   // A Privat möte is never a source, with or without the tree (it outlives a förening's groups).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const q = (query as any).eq("private", false);
-  // Without a scope: a meeting recorded for a group keeps its audience after the tree is turned
-  // off (0072), so only whole-org meetings are a source (every meeting, for an org that never had groups).
-  if (!scope) return (q as any).is("group_id", null) as Q;
+  if (!scope) return q as Q;
   return (scope.groupId ? q.eq("group_id", scope.groupId) : q.is("group_id", null)) as Q;
 }
 

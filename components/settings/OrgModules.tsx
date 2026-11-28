@@ -1,10 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { setOrgModuleAction } from "@/app/(app)/orgs/settings-actions";
-import { Badge } from "@/components/ui/badge";
-import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
+import { Button } from "@/components/ui/button";
+import type { FormAction } from "@/components/ui/ConfirmAction";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Panel } from "@/components/ui/Panel";
 import { Switch } from "@/components/ui/switch";
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
@@ -12,8 +14,8 @@ import { SaveState, useSavedValue } from "./SaveState";
 
 // Inställningar › Funktioner (0072): the org's module switches, bare. Kunder and Vem ser vad for
 // every kind, Stadgar for a förening. One panel, rows split by dividers (no box in the box). Kunder
-// and Stadgar save on change (`setOrgModuleAction`); the tree changes who sees what, so it goes
-// through a confirm (`setGroupsAction`, set_org_groups) that says what happens.
+// and Stadgar save on change (`setOrgModuleAction`). The tree is the same switch; turning it OFF
+// changes who sees what, so it opens a confirm first (`setGroupsAction`, set_org_groups).
 
 export interface OrgModulesProps {
   org: { id: string; name: string; kind?: string | null };
@@ -59,6 +61,63 @@ function SavedSwitch({ orgId, module, on }: { orgId: string; module: "customers"
   );
 }
 
+/** "Vem ser vad": on at once; off only after the confirm says every non-private meeting opens. */
+function TreeSwitch({ orgId, on, placed, setTree }: { orgId: string; on: boolean; placed: number; setTree: FormAction }) {
+  const t = useTranslations("org.modules");
+  const common = useTranslations("common");
+  const [shown, setShown] = useOptimistic(on);
+  const [, startTransition] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+  const post = (value: boolean) => {
+    const form = new FormData();
+    form.set("orgId", orgId);
+    form.set("on", value ? "1" : "0");
+    form.set("from", "forening");
+    startTransition(async () => {
+      setShown(value);
+      await setTree(form);
+    });
+  };
+  return (
+    <>
+      <Switch
+        id="module-tree"
+        checked={shown}
+        onCheckedChange={(v) => (v ? post(true) : setConfirming(true))}
+        aria-labelledby="module-tree-title"
+        aria-describedby="module-tree-text"
+      />
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent>
+          <form
+            action={() => {
+              setConfirming(false);
+              post(false);
+            }}
+          >
+            <DialogBody>
+              <DialogTitle>{t("treeOffTitle")}</DialogTitle>
+              <DialogDescription asChild>
+                <div className="flex flex-col gap-2">
+                  <span className="font-medium text-ink">{t("treeOffText")}</span>
+                  <span>{t("treeOffPrivate")}</span>
+                  {placed > 0 && <span>{t("treeOffPlaced", { count: placed })}</span>}
+                </div>
+              </DialogDescription>
+            </DialogBody>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setConfirming(false)}>
+                {common("cancel")}
+              </Button>
+              <SubmitButton variant="danger">{t("treeTurnOff")}</SubmitButton>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 export function OrgModules({ org, modules, placed, setTree }: OrgModulesProps) {
   const t = useTranslations("org.modules");
   const preset = presetOfKind(org.kind);
@@ -79,31 +138,7 @@ export function OrgModules({ org, modules, placed, setTree }: OrgModulesProps) {
             title={t("tree")}
             text={t("treeText")}
             preset={hint("tree")}
-            control={
-              <>
-                <Badge tone={modules.tree ? "success" : "neutral"}>{t(modules.tree ? "treeOn" : "treeOff")}</Badge>
-                <ConfirmAction
-                  action={setTree}
-                  hidden={{ orgId: org.id, on: modules.tree ? "0" : "1", from: "forening" }}
-                  trigger={t(modules.tree ? "treeTurnOff" : "treeTurnOn")}
-                  triggerVariant={modules.tree ? "danger-quiet" : "secondary"}
-                  title={t(modules.tree ? "treeOffTitle" : "treeOnTitle")}
-                  description={
-                    modules.tree ? (
-                      <span className="flex flex-col gap-2">
-                        <span>{t("treeOffText")}</span>
-                        {placed > 0 && <span className="font-medium text-ink">{t("treeOffPlaced", { count: placed })}</span>}
-                      </span>
-                    ) : (
-                      t("treeOnText")
-                    )
-                  }
-                  confirmLabel={t(modules.tree ? "treeTurnOff" : "treeTurnOn")}
-                  confirmVariant={modules.tree ? "danger" : "primary"}
-                  pendingLabel={t("saving")}
-                />
-              </>
-            }
+            control={<TreeSwitch orgId={org.id} on={modules.tree} placed={placed} setTree={setTree} />}
           />
         )}
         {shown.includes("stadgar") && (

@@ -87,21 +87,25 @@ test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company
   await page.goto(`/orgs/${id}?flik=kunder`);
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
 
-  // The tree (on for a company): turning it off asks first and says what stays private.
+  // The tree (on for a company): the same switch; turning it off asks first and says what opens.
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
-  const tree = panel.locator('[data-module="tree"]');
-  await expect(tree.getByText("På", { exact: true })).toBeVisible();
-  await tree.getByRole("button", { name: "Stäng av" }).click();
+  const tree = panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" });
+  await expect(tree).toBeChecked();
+  await tree.click();
   const dialog = page.getByRole("dialog", { name: "Stänga av organisationsträdet?" });
-  await expect(dialog.getByText(/privata möten förblir lika begränsade som nu/)).toBeVisible();
+  await expect(dialog.getByText("Alla i organisationen kommer att se alla möten som inte är privata.")).toBeVisible();
   await snap(page, "funktioner-trad-av");
   await dialog.getByRole("button", { name: "Avbryt" }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(tree).toBeChecked();
   expect((must("org", await db.from("orgs").select("groups_enabled").eq("id", id).single()) as { groups_enabled: boolean }).groups_enabled).toBe(true);
-  await tree.getByRole("button", { name: "Stäng av" }).click();
+  await tree.click();
   await dialog.getByRole("button", { name: "Stäng av" }).click();
   await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(false);
-  await expect(tree.getByText("Av", { exact: true })).toBeVisible();
+  await expect(tree).not.toBeChecked();
+  // On again straight away (no question: nobody sees more).
+  await tree.click();
+  await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(true);
 });
 
 test("a förening: Funktioner offers stadgar, and the tree from the same switch @phone", async ({ page, seedOrg }) => {
@@ -110,7 +114,7 @@ test("a förening: Funktioner offers stadgar, and the tree from the same switch 
   const panel = page.getByRole("region", { name: "Funktioner" });
   await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).toBeChecked();
   await expect(panel.getByRole("switch", { name: "Kunder" })).not.toBeChecked();
-  await expect(panel.locator('[data-module="tree"]').getByText("Av", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).not.toBeChecked();
   await expect(panel.getByText("Förinställt för förening: på")).toBeVisible();
   // Stadgar off: the format card leaves Möten.
   await page.goto(`${org.url}?flik=installningar&del=moten`);

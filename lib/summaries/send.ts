@@ -117,7 +117,7 @@ export async function sendMeetingSummaries(
     "summary: meeting",
     await db
       .from("meetings")
-      .select("id, org_id, status, is_test, doc_id, doc_paused_at, started_at, started_by, agenda_roles, summary_state, private, group_id")
+      .select("id, org_id, status, is_test, doc_id, doc_paused_at, started_at, started_by, agenda_roles, summary_state, private")
       .eq("id", meetingId)
       .maybeSingle(),
   ) as MeetingForSummary | null;
@@ -129,9 +129,9 @@ export async function sendMeetingSummaries(
   // The tree (Företag 0050, a förening with groups 0054): tasks for owners who can't see this
   // meeting wait for approval, never mailed.
   const isForetag = space?.kind === "foretag";
-  // A meeting recorded for a group keeps the tree's rule after the tree is turned off (0072).
-  const tree = hasTree(space) || Boolean((m as { group_id?: string | null }).group_id);
-  if (tree && !m.is_test) await holdCrossingTasks(m.id);
+  const tree = hasTree(space);
+  // A Privat möte narrows who sees it with the tree off too (0072): its tasks for others are held.
+  if ((tree || m.private) && !m.is_test) await holdCrossingTasks(m.id);
 
   let state: SummaryState;
   let recipients: Recipient[] = [];

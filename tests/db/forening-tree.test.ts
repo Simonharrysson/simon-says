@@ -89,12 +89,11 @@ describe.skipIf(!hasLocalSupabase)("a förening with groups (0054)", () => {
       }
     });
 
-    it("a meeting recorded for a group keeps the rule while groups are off (0072)", async () => {
+    it("a stray group on a row narrows nothing while groups are off", async () => {
       const g = (must("g", await adminClient().from("groups").insert({ org_id: orgId, name: "Grupp" }).select("id").single()) as { id: string }).id;
       const stray = await meeting(orgId, u.anna, g);
-      // Olle is unplaced: a group's meeting is never his; the starter (and admin) still sees it.
-      expect((await u.olle.db.from("meetings").select("id").eq("id", stray)).data).toEqual([]);
-      expect((await u.anna.db.from("meetings").select("id").eq("id", stray)).data).toEqual([{ id: stray }]);
+      const { data } = await u.olle.db.from("meetings").select("id").eq("id", stray);
+      expect(data).toEqual([{ id: stray }]);
     });
 
     it("groups off: a private meeting is still hidden from a plain member (starter and admins see it)", async () => {
@@ -278,7 +277,7 @@ describe.skipIf(!hasLocalSupabase)("a förening with groups (0054)", () => {
   });
 
   describe("turning on and off", () => {
-    it("off opens the whole förening's meetings, never a group's or a Privat möte (0072); on again restores the places", async () => {
+    it("off opens every meeting to every member again; on again restores the places", async () => {
       const orgId = await forening(u, "Av och på");
       expect((await u.anna.db.rpc("set_org_groups", { p_org_id: orgId, p_on: true, p_root_name: "Styrelsen" })).data).toBe(true);
       const root = (must("root", await u.anna.db.from("groups").select("id").eq("org_id", orgId).single()) as { id: string }).id;
@@ -292,14 +291,8 @@ describe.skipIf(!hasLocalSupabase)("a förening with groups (0054)", () => {
 
       expect((await u.jonas.db.rpc("set_org_groups", { p_org_id: orgId, p_on: false, p_root_name: null })).data).toBe(false);
       expect((await u.anna.db.rpc("set_org_groups", { p_org_id: orgId, p_on: false, p_root_name: null })).data).toBe(true);
-      // Recorded for Styrelsen under the tree: still Styrelsen's (and the admins') after off.
-      expect(await canSee("jonas")).toBe(false);
-      expect(await canSee("olle")).toBe(false);
-      expect(await canSee("erik")).toBe(true);
-      // A meeting for the whole förening (no group) after off: every member.
-      const whole = await meeting(orgId, u.anna, null);
-      expect(await canSee("jonas", whole)).toBe(true);
-      expect(await canSee("olle", whole)).toBe(true);
+      expect(await canSee("jonas")).toBe(true);
+      expect(await canSee("olle")).toBe(true);
       // A Privat möte never opens: its starter and the admins only.
       expect(await canSee("sara", priv)).toBe(false);
       expect(await canSee("olle", priv)).toBe(false);

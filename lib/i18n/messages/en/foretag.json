@@ -143,7 +143,7 @@
     "onNow": "On: everyone sees their own team's meetings and every meeting of the teams below their level. At Start you choose which team the meeting is for.",
     "turnOff": "Stop using the tree",
     "turnOffTitle": "Stop using the tree?",
-    "turnOffText": "New meetings are then the whole association's and every member sees them. Meetings already recorded for a group and private meetings stay as restricted as now. The groups and places are kept if you turn it on again.",
+    "turnOffText": "Everyone in the association will see every meeting that isn't private. Private meetings stay private: only those who attended and admins see them. The groups and places are kept if you turn it on again.",
     "turningOff": "Turning off…"
   },
   "tree": {

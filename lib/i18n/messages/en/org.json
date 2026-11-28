@@ -201,20 +201,16 @@
     "customersText": "Meetings with people outside the organisation are grouped per customer, by their e-mail domain. A Customers tab lists them.",
     "tree": "Who sees what (org chart)",
     "treeText": "Draw who reports to whom. Everyone sees their team's meetings and every meeting of the teams below their level. Admins see everything.",
-    "treeOn": "On",
-    "treeOff": "Off",
-    "treeTurnOn": "Turn on",
     "treeTurnOff": "Turn off",
-    "treeOnTitle": "Turn on the org chart?",
-    "treeOnText": "Everyone an admin linked to a name goes to the top and sees everything as before. Nothing changes until you draw who reports to whom.",
     "treeOffTitle": "Turn off the org chart?",
-    "treeOffText": "New meetings are the whole organisation's and every member sees them. Meetings already recorded for a team and private meetings stay as restricted as now. The chart and places are kept if you turn it on again.",
+    "treeOffText": "Everyone in the organisation will see every meeting that isn't private.",
     "treeOffPlaced": "{count, plural, one {# person is placed in the chart.} other {# people are placed in the chart.}}",
     "treeEdit": "Draw the chart under {section}.",
     "stadgar": "Statutes and your notes format",
     "stadgarText": "The annual meeting's agenda from your statutes, and a notes format that follows your old minutes.",
     "saving": "Saving…",
-    "failed": "Couldn't save. Try again."
+    "failed": "Couldn't save. Try again.",
+    "treeOffPrivate": "Private meetings stay private: only those who attended and admins see them. The chart and places are kept if you turn it on again."
   },
   "tabCustomers": "Customers",
   "tabPeople": "People"

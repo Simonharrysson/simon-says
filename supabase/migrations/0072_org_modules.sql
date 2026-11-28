@@ -10,16 +10,18 @@
 --   are backfilled to on, so org_has_tree() answers exactly as before for every row; it now reads
 --   the flag only, and set_org_groups() takes any org but a Privat space.
 -- * customers (Kunder): orgs.customers_enabled (new), default off for every kind (presetFor).
+--   Existing companies are backfilled to on, so deployed v1 and their Kunder keep working.
 -- * stadgar: orgs.stadgar_enabled (new), default on; only a förening uses it (the app).
 -- * guestInvites: orgs.invite_attendees (0067). 0067's SQL is NOT touched: guests stay impossible
 --   for anything but a förening (no 'foretag' until a DPA exists; 'annat' is not a way around it).
 -- * statusPage: orgs.show_on_status (0002), a förening only (lib/status.ts re-checks the kind).
 --
--- Turning the tree OFF never makes a restricted meeting visible: a meeting recorded for a group
--- (meetings.group_id, set at start only under the tree) keeps the tree's rule after the tree is off,
--- and a Privat möte stays starter + attendees + admins. Only meetings for the whole org (no group)
--- open to every member, as before. This is stricter than 0054's off for a förening (its group
--- meetings used to open to everyone); the app asks to confirm before turning it off.
+-- One visibility rule for every kind (0054's, now also for a company):
+-- * tree ON (groups_enabled): the tree's rule (0050).
+-- * tree OFF: every member sees every NON-PRIVATE meeting of the org, a group's included. A Privat
+--   möte stays starter + attendees + admins. The app asks to confirm before turning it off.
+-- Held tasks, Doc-share revocations and the reconcile queue follow visibility itself in every org
+-- but a Privat space (a Privat möte narrows visibility with the tree off too).
 --
 -- Customers in an org other than a Företag: contexts (0045) get the Företag's rules (0050) in every
 -- org but a Privat space (admins, or members who see a meeting with the customer). Föreningar had no
@@ -59,9 +61,10 @@ create trigger orgs_module_defaults
   before insert on public.orgs
   for each row execute function public.orgs_module_defaults();
 
--- Existing companies: the tree they always had (0050), now as the flag. Nothing else is written:
--- every förening keeps its own groups_enabled.
+-- Existing companies: the tree they always had (0050) and their customers (0050), now as flags.
+-- Nothing else is written: every förening keeps its own groups_enabled.
 update public.orgs set groups_enabled = true where kind = 'foretag' and not groups_enabled;
+update public.orgs set customers_enabled = true where kind = 'foretag' and not customers_enabled;
 
 -- Customers / stadgar, admins only. Null leaves a module as it is. False when refused.
 create function public.set_org_modules(p_org_id uuid, p_customers boolean, p_stadgar boolean)
@@ -90,8 +93,7 @@ returns boolean
 language sql stable security definer set search_path = ''
 as $$ select exists (select 1 from public.orgs o where o.id = p_org_id and o.groups_enabled) $$;
 
--- The visibility predicate (0050, 0054). The one-join fast path is now "no tree, no group, not
--- private": a meeting recorded for a group keeps the rule after the tree is turned off.
+-- The visibility predicate (0050, 0054). The one-join fast path: no tree and not private (any kind).
 create or replace function public.foretag_can_see_parts(
   p_user uuid,
   p_org uuid,
@@ -104,7 +106,7 @@ returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select coalesce((
-    select (not o.groups_enabled and p_group is null and not coalesce(p_private, false))
+    select (not o.groups_enabled and not coalesce(p_private, false))
       or public.foretag_rule(p_user, p_org, p_group, p_private, p_started_by, p_attended, m.role = 'admin')
     from public.org_members m
     join public.orgs o on o.id = m.org_id
@@ -123,7 +125,7 @@ as $$
     join public.orgs o on o.id = mt.org_id
     where mt.id = p_meeting_id
       and (
-        (not o.groups_enabled and mt.group_id is null and not mt.private)
+        (not o.groups_enabled and not mt.private)
         or public.foretag_rule(
           p_user, mt.org_id, mt.group_id, mt.private, mt.started_by,
           exists (select 1 from public.meeting_attendees a where a.meeting_id = mt.id and a.user_id = p_user),
@@ -133,50 +135,97 @@ as $$
   );
 $$;
 
--- An unlinked person's view (0067): the same "a group's meeting keeps its rule" when the tree is
--- off. Only ever true for a förening (unchanged: no guests anywhere else).
-create or replace function public.person_may_see_meeting(p_person_id uuid, p_meeting_id uuid)
-returns boolean
-language sql stable security definer set search_path = ''
+-- Held tasks (0050/0054): any org but a Privat space. "Can't see" is the rule above, so with the
+-- tree off only a Privat möte's tasks for someone outside it are held.
+create or replace function public.create_task_handoffs(p_meeting_id uuid, p_owners jsonb)
+returns int
+language plpgsql volatile security definer set search_path = ''
 as $$
-  select coalesce((
-    select case
-      when coalesce(mt.private, false) or o.kind <> 'forening' then false
-      when not o.groups_enabled and mt.group_id is null then true
-      else exists (
-        select 1 from public.groups mine
-        where mine.id = p.group_id
-          and (
-            mt.group_id is null
-            or mine.id = mt.group_id
-            or (select theirs.depth from public.groups theirs where theirs.id = mt.group_id) > mine.depth
-          )
-      )
-    end
-    from public.meetings mt
-    join public.orgs o on o.id = mt.org_id
-    join public.people p on p.id = p_person_id and p.org_id = mt.org_id
-    where mt.id = p_meeting_id
-  ), false);
+declare
+  v_n int;
+begin
+  delete from public.task_handoffs h
+  using public.people p
+  where h.meeting_id = p_meeting_id and h.status = 'pending' and p.id = h.owner_person_id
+    and p.member_user_id is not null and public.foretag_can_see(p.member_user_id, p_meeting_id);
+
+  insert into public.task_handoffs (org_id, meeting_id, item_id, owner_person_id, text, due, due_date, from_user_id, from_name)
+  select mt.org_id, mt.id, n.id, p.id,
+    left(btrim(coalesce(nullif(btrim(w.text), ''), n.text)), 500), left(n.due, 100), n.due_date, mt.started_by,
+    (select s.name from public.people s where s.org_id = mt.org_id and s.member_user_id = mt.started_by limit 1)
+  from public.meetings mt
+  join public.orgs o on o.id = mt.org_id and o.kind <> 'privat'
+  join jsonb_to_recordset(coalesce(p_owners, '[]'::jsonb)) as w(item_id text, person_id uuid, text text) on true
+  join public.note_items n on n.meeting_id = mt.id and n.id = w.item_id
+  join public.people p on p.id = w.person_id and p.org_id = mt.org_id and p.member_user_id is not null
+  where mt.id = p_meeting_id and mt.status = 'done'
+    and n.section = 'action' and not n.deleted_by_human and not coalesce(n.done, false)
+    and length(btrim(coalesce(nullif(btrim(w.text), ''), n.text))) between 1 and 500
+    and not public.foretag_can_see(p.member_user_id, mt.id)
+  on conflict (meeting_id, item_id) do nothing;
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
 $$;
 
--- Reconcile (Doc shares, held tasks) also for an org whose tree is off but that still has meetings
--- recorded for a group: a role or membership change can still take one away from someone.
+-- Reconcile queues (0053, 0054): any org but a Privat space (a role change can take a Privat möte away).
 create or replace function public.queue_foretag_reconcile(p_org uuid)
 returns void
 language sql volatile security definer set search_path = ''
 as $$
   insert into public.foretag_reconcile_queue (org_id)
-  select o.id from public.orgs o
-  where o.id = p_org
-    and (o.kind = 'foretag' or o.groups_enabled
-      or exists (select 1 from public.meetings mt where mt.org_id = o.id and mt.group_id is not null))
+  select o.id from public.orgs o where o.id = p_org and o.kind <> 'privat'
   on conflict (org_id) do update set queued_at = now(), leased_until = null;
+$$;
+
+create or replace function public.users_email_queue_reconcile()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.email is distinct from old.email then
+    begin
+      insert into public.foretag_reconcile_queue (org_id)
+      select o.id from public.org_members m join public.orgs o on o.id = m.org_id and o.kind <> 'privat'
+      where m.user_id = new.id
+      on conflict (org_id) do update set queued_at = now(), leased_until = null;
+    exception when others then
+      raise warning 'users_email_queue_reconcile: % (%)', sqlerrm, sqlstate;
+    end;
+  end if;
+  return new;
+end;
+$$;
+
+-- An account deletion's Doc shares (0070's body): revoked through the starter in any org but Privat.
+create or replace function public.doc_share_queue_revocation()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  begin
+    if old.permission_id is not null and not exists (select 1 from auth.users u where u.id = old.user_id) then
+      insert into public.doc_share_revocations (doc_id, owner_user_id, permission_id)
+      select mt.doc_id, mt.started_by, old.permission_id
+      from public.meetings mt
+      join public.orgs o on o.id = mt.org_id and o.kind <> 'privat'
+      where mt.id = old.meeting_id and mt.doc_id is not null and mt.drive_account_sub is null
+        and mt.started_by is not null and mt.started_by <> old.user_id;
+      insert into public.doc_share_revocations (doc_id, owner_user_id, permission_id, org_id, drive_account_sub)
+      select mt.doc_id, null, old.permission_id, mt.org_id, mt.drive_account_sub
+      from public.meetings mt
+      where mt.id = old.meeting_id and mt.doc_id is not null and mt.drive_account_sub is not null;
+    end if;
+  exception when others then
+    raise warning 'doc_share_queue_revocation: % (%)', sqlerrm, sqlstate;
+  end;
+  return old;
+end;
 $$;
 
 -- Turning the tree on or off (0054), for any org but a Privat space. On: the flag, the first group
 -- when there is none, and every admin-linked person without a place put in it. Off: the flag only
--- (whole-org meetings open to every member; a group's and a Privat möte keep their rule).
+-- (every non-private meeting opens to every member; a Privat möte keeps its rule).
 create or replace function public.set_org_groups(p_org_id uuid, p_on boolean, p_root_name text)
 returns boolean
 language plpgsql volatile security definer set search_path = ''

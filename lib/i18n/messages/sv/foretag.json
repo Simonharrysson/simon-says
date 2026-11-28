@@ -143,7 +143,7 @@
     "onNow": "På: var och en ser sitt teams möten och alla möten i team under sin nivå. Vid Starta väljer man vilket team mötet är för.",
     "turnOff": "Sluta använda trädet",
     "turnOffTitle": "Sluta använda trädet?",
-    "turnOffText": "Nya möten blir då hela föreningens och syns för alla medlemmar. Möten som redan spelats in för en grupp och privata möten förblir lika begränsade som nu. Grupperna och placeringarna sparas om ni slår på det igen.",
+    "turnOffText": "Alla i föreningen kommer att se alla möten som inte är privata. Privata möten förblir privata: bara de som var med och admins ser dem. Grupperna och placeringarna sparas om ni slår på det igen.",
     "turningOff": "Stänger av…"
   },
   "tree": {
