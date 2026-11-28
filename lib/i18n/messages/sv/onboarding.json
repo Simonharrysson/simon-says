@@ -351,7 +351,7 @@
     "whyBrief": "Inför ett kundmöte får du en kort genomgång av vad ni sa förra gången och vad som är kvar att göra.",
     "whyMeetings": "Du startar möten direkt från kalendern, och mötets namn och deltagare följer med.",
     "whyForening": "Styrelsens möten syns i Simon Says, så du kan förbereda dem och starta dem med ett tryck.",
-    "connected": "Kalendern är kopplad.",
+    "connected": "Kopplad. Simon Says ser dina kommande möten.",
     "orgCalendar": "Vilken kalender föreningens möten ligger i väljer du under <link>Inställningar → Möten</link>."
   },
   "place": {

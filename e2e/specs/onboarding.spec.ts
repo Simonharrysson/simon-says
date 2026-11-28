@@ -63,8 +63,9 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expect(page.getByRole("heading", { name: "Så brukar ni ha möten" })).toBeVisible();
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 7. Protokoll: skip
-  await expect(page.getByRole("heading", { name: "Era tidigare möten" })).toBeVisible();
+  // 7. Protokoll: skip. Fortsätt on the format saves the Veckomöte first (a format row and its
+  // profile; slow under `next dev` in CI, up to ~15 s on a loaded runner), then the step.
+  await expect(page.getByRole("heading", { name: "Era tidigare möten" })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
   // 8. Röster: skip

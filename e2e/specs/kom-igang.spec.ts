@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import { auditBorders, formatOffenders } from "../border-audit";
-import { expect, expectAccessible, test } from "../fixtures";
+import { expect, expectAccessible, fake, test } from "../fixtures";
 
 // Kom igång for every org (0071): a new Företag lands in the shared guide (Vad är ni? → Namn,
 // logga och webbplats → Vilka jobbar här? → Kalender → Mötesdokument → Koppla din AI → Klart),
@@ -12,9 +12,9 @@ import { expect, expectAccessible, test } from "../fixtures";
 // Every step is screenshotted in light and dark (the test's output folder and `SHOTS_DIR` get the files) and audited
 // for double borders.
 
-/** Desktop runs at 1440 px; the phone project is already 390 px. */
+/** Desktop runs at 1440 px, the phone project at 390 px (also a second browser from `signedIn`). */
 async function sizeFor(page: Page, info: TestInfo) {
-  if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(info.project.name === "desktop" ? { width: 1440, height: 900 } : { width: 390, height: 844 });
 }
 
 /** The step in light and dark, attached to the report (and written to SHOTS_DIR), no double borders. */
@@ -57,13 +57,13 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await shoot(page, info, "1-vad-ar-ni");
   await next(page);
 
-  // 2. Namn, logga och webbplats: the name and the website field; skipped.
+  // 2. Namn, logga och webbplats: the name and the website, saved with Fortsätt.
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
   await expect(page.getByLabel("Namn", { exact: true })).toHaveValue(name);
-  await expect(page.getByLabel(/Webbplats/)).toBeVisible();
+  await page.getByLabel(/Webbplats/).fill("guidebolaget.example");
   await expectAccessible(page);
   await shoot(page, info, "2-namn");
-  await skip(page);
+  await next(page);
 
   // 3. Vilka jobbar här? A name, an e-mail and who they report to (the tree's own rules).
   await expect(page.getByRole("heading", { name: "Vilka jobbar här?" })).toBeVisible();
@@ -126,7 +126,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByText("Vem rapporterar till vem: klart", { exact: true })).toBeAttached();
   await expect(page.getByText("Kalender: hoppades över", { exact: true })).toBeAttached();
-  await expect(page.getByText("Namn, logga och webbplats: hoppades över", { exact: true })).toBeAttached();
+  await expect(page.getByText("Namn, logga och webbplats: klart", { exact: true })).toBeAttached();
   await expect(page.getByRole("link", { name: "Starta första mötet" })).toHaveAttribute("href", `/meetings/ny/${id}`);
   await expect(page.getByRole("button", { name: "Prova ett testmöte" })).toBeVisible();
   await expectAccessible(page);
@@ -135,18 +135,21 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
 
   // Every step handled: the card is gone, and the progress was saved for this org.
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  await expect
-    .poll(async () => (await db.from("org_onboarding").select("done, skipped, completed_at, preset").eq("org_id", id).single()).data, { timeout: 15_000 })
-    .toMatchObject({ done: ["typ", "personer", "mapp"], skipped: ["namn", "kalender", "ai"], preset: "foretag", completed_at: expect.any(String) });
-  await page.reload();
-  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: /Fortsätt konfigurera/ })).toHaveCount(0);
+  const { data: row } = await db.from("org_onboarding").select("done, skipped, completed_at, preset").eq("org_id", id).single();
+  expect(row).toMatchObject({ done: ["typ", "namn", "personer", "mapp"], skipped: ["kalender", "ai"], preset: "foretag" });
+  expect(row!.completed_at).not.toBeNull();
+  const { data: saved } = await db.from("orgs").select("website_url").eq("id", id).single();
+  expect(saved?.website_url).toContain("guidebolaget.example");
 });
 
-test("a förening that is 'Annat': teamet wording, the tree step, no stadgar step; Dölj hides the card @phone", async ({ page, seedOrg, db }, info) => {
+test("a förening that is 'Annat': teamet wording, the tree step, the calendar connected from the guide, no stadgar step; Dölj hides the card @phone", async ({ seedOrg, db, newEmail, signedIn }, info) => {
+  // A fresh admin: connecting the calendar stores a token for that account only.
+  const admin = newEmail("annat-admin");
+  const org = await seedOrg({ admin });
+  await fake.calendar(admin, { id: admin, summary: "Min kalender", primary: true });
+  const { page } = await signedIn(admin, `${org.url}/kom-igang`);
   await sizeFor(page, info);
-  const org = await seedOrg();
-  await page.goto(`${org.url}/kom-igang`);
   await expect(page.getByRole("heading", { name: "Vad är ni?", level: 1 })).toBeVisible();
   await expect(page.getByText("Steg 1 av 9")).toBeAttached();
   const kinds = page.getByRole("radiogroup", { name: "Vad är ni?" });
@@ -169,19 +172,27 @@ test("a förening that is 'Annat': teamet wording, the tree step, no stadgar ste
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-personer");
   await skip(page);
+  // Koppla kalender: Google's consent (faked) comes back to this very step, connected.
   await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
-  await skip(page);
+  await page.getByRole("button", { name: "Koppla kalender" }).click();
+  await expect(page).toHaveURL(/\/kom-igang\?kalender=ok/);
+  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
+  await expect(page.getByText("Kalendern är kopplad.")).toBeVisible();
+  await expect(page.getByText("Kopplad. Simon Says ser dina kommande möten.")).toBeVisible();
+  await shoot(page, info, "forening-annat-kalender");
+  await next(page);
   await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
   await expect(page.getByText(/Dela den med teamet/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
+  await shoot(page, info, "forening-dokument");
   await skip(page);
   // No stadgar / old meeting notes step: straight to the voices.
   await expect(page.getByRole("heading", { name: "Röster (valfritt)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Så brukar ni ha möten" })).toHaveCount(0);
 
-  // Saved behind each step (the guide moves on at once): wait for the last one.
-  await expect.poll(async () => (await db.from("org_onboarding").select("skipped").eq("org_id", org.id).single()).data?.skipped, { timeout: 15_000 }).toContain("mapp");
-  const { data: row } = await db.from("org_onboarding").select("preset").eq("org_id", org.id).single();
+  const { data: row } = await db.from("org_onboarding").select("preset, done").eq("org_id", org.id).single();
   expect(row?.preset).toBe("annat");
+  expect(row?.done).toContain("kalender");
   const { data: o } = await db.from("orgs").select("kind").eq("id", org.id).single();
   expect(o?.kind).toBe("forening");
 
@@ -191,4 +202,17 @@ test("a förening that is 'Annat': teamet wording, the tree step, no stadgar ste
   await expect(card.getByRole("heading", { name: "Fortsätt konfigurera (6 av 8)" })).toBeVisible();
   await card.getByRole("button", { name: "Dölj" }).click();
   await expect(page.getByRole("region", { name: /Fortsätt konfigurera/ })).toHaveCount(0);
+});
+
+test("Inställningar › Möten: the same three document tiles above the meeting folder @phone", async ({ page, seedOrg }, info) => {
+  await sizeFor(page, info);
+  const org = await seedOrg();
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
+  await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
+  await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
+  await expectAccessible(page);
+  await shoot(page, info, "installningar-moten");
 });
