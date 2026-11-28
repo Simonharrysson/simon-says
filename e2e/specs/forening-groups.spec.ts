@@ -122,6 +122,8 @@ test("Förening tree canvas in Inställningar stays inside the viewport", async 
   const { page } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar&del=styrelsen`);
   const canvas = page.locator(".tree-canvas");
   await expect(canvas).toBeVisible({ timeout: 15_000 });
+  // The canvas sits below the fold: bring it into view first (the check is about its sides).
+  await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;
   const width = page.viewportSize()!.width;
   expect(box.x).toBeGreaterThanOrEqual(0);
