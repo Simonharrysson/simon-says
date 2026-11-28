@@ -231,7 +231,11 @@
     "noArrow": "{name} doesn't report to anyone.",
     "removeFromTree": "Take out of the tree",
     "removeConfirm": "Yes, take {name} out of the tree",
-    "removeText": "{name} then sees only meetings they start or attend."
+    "removeText": "{name} then sees only meetings they start or attend.",
+    "placeAll": "Place everyone",
+    "placingAll": "Placing …",
+    "placeAllDone": "{count, plural, one {# person is on the board now.} other {# people are on the board now.}} Draw arrows for who reports to whom.",
+    "placeAllPartly": "{failed, plural, one {# person} other {# people}} couldn't be placed. Try again."
   },
   "teams": {
     "team": "{owner} team",

@@ -231,7 +231,11 @@
     "noArrow": "{name} rapporterar inte till någon.",
     "removeFromTree": "Ta ur trädet",
     "removeConfirm": "Ja, ta {name} ur trädet",
-    "removeText": "{name} ser då bara möten hen själv startar eller är med på."
+    "removeText": "{name} ser då bara möten hen själv startar eller är med på.",
+    "placeAll": "Lägg ut alla",
+    "placingAll": "Lägger ut …",
+    "placeAllDone": "{count, plural, one {# person ligger nu på kartan.} other {# personer ligger nu på kartan.}} Dra pilar för vem som rapporterar till vem.",
+    "placeAllPartly": "{failed, plural, one {# person} other {# personer}} gick inte att lägga ut. Försök igen."
   },
   "teams": {
     "team": "{owner} team",
