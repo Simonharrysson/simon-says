@@ -31,6 +31,55 @@ test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone",
   expect(data?.meeting_folder_id).toBe(folder.id);
 });
 
+test("the Picker opens inside the viewport on a scrolled page, a full-screen sheet on a phone @phone", async ({ page, seedOrg }) => {
+  const org = await seedOrg();
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  const button = page
+    .locator("section", { has: page.getByRole("heading", { name: "Mötesmapp", exact: true }) })
+    .getByRole("button", { name: "Välj mapp i Google Drive" });
+  await expect(button).toBeVisible();
+  // Scroll so the button sits at the bottom of the viewport: the page is scrolled when it opens.
+  await page.evaluate(() => {
+    document.body.style.minHeight = `${window.innerHeight * 3}px`;
+  });
+  await button.evaluate((el) => el.scrollIntoView({ block: "end" }));
+  await page.evaluate(() => window.scrollBy(0, -8));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+
+  await page.evaluate(() => {
+    (window as unknown as { __e2ePickerHold: boolean }).__e2ePickerHold = true;
+  });
+  await queuePick(page, null);
+  await button.click();
+  const dialog = page.locator(".picker-dialog");
+  await expect(dialog).toBeVisible();
+  const box = (await dialog.boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(vp.height + 0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(vp.width + 0.5);
+  if (vp.width <= 640) {
+    // A phone: the whole screen.
+    expect(Math.round(box.width)).toBe(vp.width);
+    expect(Math.round(box.height)).toBe(vp.height);
+  } else {
+    // Centred, with room around it.
+    expect(Math.abs(box.x + box.width / 2 - vp.width / 2)).toBeLessThan(2);
+    expect(Math.abs(box.y + box.height / 2 - vp.height / 2)).toBeLessThan(2);
+    expect(box.height).toBeLessThanOrEqual(vp.height - 32 + 0.5);
+  }
+  // The iframe fills the dialog's content.
+  const frame = (await page.locator(".picker-dialog iframe").boundingBox())!;
+  expect(frame.height).toBeGreaterThan(box.height * 0.9);
+  // The backdrop covers the viewport.
+  const bg = (await page.locator(".picker-dialog-bg").boundingBox())!;
+  expect(bg).toMatchObject({ x: 0, y: 0 });
+
+  await page.evaluate(() => (window as unknown as { __e2ePickerRelease: () => void }).__e2ePickerRelease());
+  await expect(dialog).toHaveCount(0);
+});
+
 test("settings: rename the förening (Spara) and stop sharing the transcript (saved on change)", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   await page.goto(`${org.url}?flik=installningar`);
