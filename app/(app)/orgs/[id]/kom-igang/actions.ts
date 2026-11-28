@@ -5,7 +5,8 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
 import { deletePerson, getOrg, listPeople, myRole, renamePerson, setPersonRole, updateOrgSettings } from "@/lib/db/orgs";
 import { validName } from "@/lib/names/validate";
-import { recordStep, setDismissed } from "@/lib/onboarding/store";
+import { loadOnboarding, recordStep, setDismissed, setPreset } from "@/lib/onboarding/store";
+import { isOrgPreset } from "@/lib/orgs/modules";
 import { isStepFor, onboardingKind } from "@/lib/onboarding/steps";
 import { parseProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
 import { cleanEmail } from "@/lib/people/board";
@@ -37,11 +38,26 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
   const t = await copy();
   const db = await adminDb(orgId);
   if (!db) return fail(t("adminOnly"));
-  // The org's own step list (a Företag's since 0071): a förening step is refused for a company and back.
-  const kind = onboardingKind((await getOrg(db, orgId))?.kind);
-  if (!isStepFor(kind, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
+  // The org's own step list (0071: its kind and the preset it chose): another list's step is refused.
+  const [org, current] = await Promise.all([getOrg(db, orgId), loadOnboarding(db, orgId)]);
+  const ctx = { kind: onboardingKind(org?.kind), preset: current?.preset ?? null };
+  if (!isStepFor(ctx, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
   // A missing row (förening from before onboarding, opened from Inställningar) is fine: nothing to save.
-  await recordStep(db, orgId, step, how, kind);
+  await recordStep(db, orgId, step, how, ctx);
+  refresh(orgId);
+  return OK;
+}
+
+/**
+ * "Vad är ni?" (0071, step 1): Förening, Företag or Annat. Only the guide's wording and which steps
+ * it suggests follow; the org's kind and who sees what never change (orgs.kind has no client grant).
+ */
+export async function presetAction(orgId: string, preset: string): Promise<ActionResult> {
+  const t = await copy();
+  const db = await adminDb(orgId);
+  if (!db) return fail(t("adminOnly"));
+  if (!isOrgPreset(preset)) return fail(t("unknownStep"));
+  await setPreset(db, orgId, preset);
   refresh(orgId);
   return OK;
 }

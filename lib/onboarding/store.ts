@@ -1,16 +1,21 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isStepId, markStep, type OnboardingKind, type OnboardingState, type StepId } from "./steps";
+import { isOrgPreset, type OrgPreset } from "@/lib/orgs/modules";
+import { isStepId, markStep, type GuideContext, type OnboardingState, type StepId } from "./steps";
 
 // The org's onboarding row (0035; a Företag's steps since 0071), read and written as the signed-in
 // user: members read, admins write (RLS). No row (a förening from before onboarding) → null: no card.
 
 export async function loadOnboarding(db: SupabaseClient, orgId: string): Promise<OnboardingState | null> {
-  const { data, error } = await db
+  let { data, error } = await db
     .from("org_onboarding")
-    .select("done, skipped, completed_at, dismissed_at")
+    .select("done, skipped, completed_at, dismissed_at, preset")
     .eq("org_id", orgId)
     .maybeSingle();
+  // Before 0071 is applied: the row without its preset (no "Vad är ni?" answer yet).
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    ({ data, error } = (await db.from("org_onboarding").select("done, skipped, completed_at, dismissed_at").eq("org_id", orgId).maybeSingle()) as unknown as { data: typeof data; error: typeof error });
+  }
   if (error) {
     // Before 0035 is applied the table is missing: no onboarding, never a broken page.
     console.error(`onboarding: load: ${error.message}`.slice(0, 200));
@@ -22,6 +27,7 @@ export async function loadOnboarding(db: SupabaseClient, orgId: string): Promise
     skipped: ((data.skipped as string[]) ?? []).filter(isStepId),
     completedAt: (data.completed_at as string | null) ?? null,
     dismissedAt: (data.dismissed_at as string | null) ?? null,
+    preset: isOrgPreset((data as { preset?: unknown }).preset) ? ((data as { preset: OrgPreset }).preset) : null,
   };
 }
 
@@ -36,10 +42,10 @@ async function save(db: SupabaseClient, orgId: string, s: OnboardingState): Prom
 }
 
 /** Marks a step done or skipped (admins). Null when there is no row or the user may not. */
-export async function recordStep(db: SupabaseClient, orgId: string, step: StepId, how: "done" | "skipped", kind: OnboardingKind = "forening"): Promise<OnboardingState | null> {
+export async function recordStep(db: SupabaseClient, orgId: string, step: StepId, how: "done" | "skipped", ctx: GuideContext = {}): Promise<OnboardingState | null> {
   const current = await loadOnboarding(db, orgId);
   if (!current) return null;
-  const next = markStep(current, step, how, new Date().toISOString(), kind);
+  const next = markStep(current, step, how, new Date().toISOString(), { ...ctx, preset: ctx.preset ?? current.preset });
   return (await save(db, orgId, next)) ? next : null;
 }
 
@@ -48,4 +54,18 @@ export async function setDismissed(db: SupabaseClient, orgId: string, dismissed:
   const current = await loadOnboarding(db, orgId);
   if (!current) return false;
   return save(db, orgId, { ...current, dismissedAt: dismissed ? new Date().toISOString() : null });
+}
+
+/**
+ * "Vad är ni?" (0071): what the org said it is. Only the guide's wording and defaults follow it;
+ * the org's kind and who sees what never change. False when there is no row or the user may not.
+ */
+export async function setPreset(db: SupabaseClient, orgId: string, preset: OrgPreset): Promise<boolean> {
+  const { data, error } = await db
+    .from("org_onboarding")
+    .update({ preset, updated_at: new Date().toISOString() })
+    .eq("org_id", orgId)
+    .select("org_id");
+  if (error) throw new Error(`onboarding: preset: ${error.message}`);
+  return (data ?? []).length > 0;
 }

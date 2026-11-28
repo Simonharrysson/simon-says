@@ -15,6 +15,10 @@ import { nextMeetingState } from "@/lib/meetings/next-meeting";
 import { loadSummaryStatus } from "@/lib/meetings/recap";
 import { addTreePersonAction, renameForetagAction, setManagerAction } from "../../foretag-actions";
 import { deleteOrgAction, leaveOrgAction, rotateInviteAction, setMemberRoleAction } from "../../actions";
+import { dismissAction } from "../kom-igang/actions";
+import { KomIgangCard } from "@/components/onboarding/KomIgangCard";
+import { loadOnboarding } from "@/lib/onboarding/store";
+import { showCard } from "@/lib/onboarding/steps";
 
 const TABS: ForetagTab[] = ["moten", "kunder", "personer", "installningar"];
 /** Codes of the Personer & grupper forms open that tab; the name form's opens Inställningar. */
@@ -37,7 +41,11 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
   const notice = orgNotice(fel, klart, locale);
   const isAdmin = role === "admin";
   const tab = foretagTab(flik, isAdmin, notice?.code);
-  const data = await loadForetagPage(db, org.id, userId, t("titleAnd"));
+  const [data, onboarding] = await Promise.all([
+    loadForetagPage(db, org.id, userId, t("titleAnd")),
+    // Kom igång (0071): admins see "Fortsätt konfigurera" on Möten until it's done or hidden.
+    isAdmin && tab === "moten" ? loadOnboarding(db, org.id) : Promise.resolve(null),
+  ]);
   // The Möten tab's Nästa möte card: the viewer's own running or just-ended meeting (a company runs
   // several at once), else Starta. From the meetings read above as the viewer (RLS).
   const now = new Date();
@@ -67,6 +75,7 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
       notice={notice}
       data={data}
       hero={hero}
+      komIgang={showCard(onboarding) ? <KomIgangCard orgId={org.id} kind="foretag" state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} /> : undefined}
       memorySettings={
         isAdmin && tab === "installningar" ? (
           <Suspense fallback={<Skeleton className="h-64 rounded-md" />}>

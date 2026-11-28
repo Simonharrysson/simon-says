@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { myCalendars } from "@/lib/calendar/load";
 import { cleanFilter, orgCalendarChoices } from "@/lib/calendar/events";
 import { isUuid } from "@/lib/db/ids";
+import { calendarBackPath as backPath } from "@/lib/calendar/back-path";
 import { myRole } from "@/lib/db/orgs";
 import { deleteCalendarToken } from "@/lib/google/client";
 import { CALENDAR_SCOPES } from "@/lib/google/scopes";
@@ -14,13 +15,6 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { getOrg } from "@/lib/db/orgs";
 
-/** Where "Koppla kalender" may return: Inställningar, a förening page or its Inställningar tab (never a query string). */
-function backPath(raw: unknown): string {
-  const v = typeof raw === "string" ? raw : "";
-  if (v === "/installningar") return v;
-  const m = v.match(/^\/orgs\/([0-9a-f-]{36})(\/installningar)?$/);
-  return m && isUuid(m[1]) ? v : "/installningar";
-}
 
 /**
  * "Koppla kalender" (todo #14): Google consent for calendar.readonly, asked only here, never at

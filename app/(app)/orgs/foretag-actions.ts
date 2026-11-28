@@ -20,9 +20,21 @@ function orgIdFrom(form: FormData): string {
   return id;
 }
 
-/** Where a refusal comes back: a Företag's Personer & grupper, or a förening's Inställningar (`from=forening`, 0054). */
-const back = (orgId: string, code?: string, form?: FormData) =>
-  `/orgs/${orgId}?flik=${form && field(form, "from") === "forening" ? "installningar&del=styrelsen" : "personer"}${code ? `&fel=${code}` : ""}`;
+/**
+ * Where a refusal comes back: a Företag's Personer & grupper, a förening's Inställningar
+ * (`from=forening`, 0054), or Kom igång's people step (`from=kom-igang`, 0071).
+ */
+function back(orgId: string, code?: string, form?: FormData): string {
+  const from = form ? field(form, "from") : "";
+  if (from === "kom-igang") return `/orgs/${orgId}/kom-igang?steg=personer${code ? `&fel=${code}` : ""}`;
+  return `/orgs/${orgId}?flik=${from === "forening" ? "installningar&del=styrelsen" : "personer"}${code ? `&fel=${code}` : ""}`;
+}
+
+/** The org page and its Kom igång guide (whose people step shows the same tree). */
+function refresh(orgId: string) {
+  revalidatePath(`/orgs/${orgId}`);
+  revalidatePath(`/orgs/${orgId}/kom-igang`);
+}
 
 /** The signed-in user's first name for their person row ("Simon"), else their address before @. */
 function personName(user: { email?: string | null; user_metadata?: Record<string, unknown> }): string {
@@ -42,7 +54,8 @@ export async function createForetagAction(form: FormData): Promise<void> {
   if (!result.ok) redirect("/foretag?fel=invalid");
   // The top rail shows Företag (and marks it) from the layout: re-render it with the new company.
   revalidatePath("/", "layout");
-  redirect(back(result.id));
+  // Straight into Kom igång (0071), like a new förening.
+  redirect(`/orgs/${result.id}/kom-igang`);
 }
 
 /** Ny grupp, or rename / move one (hidden `groupId`). `parentId` "" = at the top. */
@@ -59,7 +72,7 @@ export async function saveGroupAction(form: FormData): Promise<void> {
   if (!ok) redirect(back(orgId, "grupp", form));
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
   reconcileAfter(orgId);
-  revalidatePath(`/orgs/${orgId}`);
+  refresh(orgId);
 }
 
 export async function archiveGroupAction(form: FormData): Promise<void> {
@@ -69,7 +82,7 @@ export async function archiveGroupAction(form: FormData): Promise<void> {
   if (!isUuid(groupId) || !(await archiveGroup(db, groupId))) redirect(back(orgId, "grupp-arkiv", form));
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
   reconcileAfter(orgId);
-  revalidatePath(`/orgs/${orgId}`);
+  refresh(orgId);
 }
 
 /** "Flytta till": a person row (`personId`) or a member account without one (`userId` + `name`). `groupId` "" = no place. */
@@ -88,7 +101,7 @@ export async function placeAction(form: FormData): Promise<void> {
   if (!ok) redirect(back(orgId, "placering", form));
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
   reconcileAfter(orgId);
-  revalidatePath(`/orgs/${orgId}`);
+  refresh(orgId);
 }
 
 /** The list's "Rapporterar till" value: a person id, "top" or "none" (0062). */
@@ -119,7 +132,7 @@ export async function setManagerAction(form: FormData): Promise<void> {
         : "invalid";
   if (result !== "ok") redirect(back(orgId, result === "not_placed" ? "chef-utan-plats" : "rapporterar", form));
   reconcileAfter(orgId);
-  revalidatePath(`/orgs/${orgId}`);
+  refresh(orgId);
 }
 
 /** "Lägg till person" (0062): name, e-mail and role optional, "Rapporterar till". */
@@ -134,7 +147,7 @@ export async function addTreePersonAction(form: FormData): Promise<void> {
     if (result !== "ok") redirect(back(orgId, result === "not_placed" ? "chef-utan-plats" : "rapporterar", form));
   }
   reconcileAfter(orgId);
-  revalidatePath(`/orgs/${orgId}`);
+  refresh(orgId);
 }
 
 /** Rename a customer (contexts, 0045/0050; Företag admins only, the database checks it). */
@@ -177,5 +190,5 @@ export async function setGroupsAction(form: FormData): Promise<void> {
   if (error || data !== true) redirect(`/orgs/${orgId}?flik=installningar&del=styrelsen&fel=grupper`);
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
   reconcileAfter(orgId);
-  revalidatePath(`/orgs/${orgId}`);
+  refresh(orgId);
 }

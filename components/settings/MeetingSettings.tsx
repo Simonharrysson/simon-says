@@ -31,6 +31,7 @@ export function MeetingFolderSetting({
   stuckShares = 0,
   uploadEnabled = false,
   uploadPanel,
+  team = false,
 }: {
   orgId: string;
   folderName: string | null;
@@ -44,6 +45,8 @@ export function MeetingFolderSetting({
   /** The Ladda upp tile works (the upload PR); `uploadPanel` is what it shows when chosen. */
   uploadEnabled?: boolean;
   uploadPanel?: ReactNode;
+  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0071). */
+  team?: boolean;
 }) {
   const t = useTranslations("onboarding.place");
   const folder = useMeetingFolderPicker(orgId);
@@ -61,6 +64,7 @@ export function MeetingFolderSetting({
       {place === "drive" && (
         <div key="drive" className={enter}>
           <FolderStep
+            team={team}
             folderName={folderName}
             folderSet={folderSet}
             pickerEnabled={pickerEnabled}

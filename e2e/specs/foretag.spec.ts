@@ -57,8 +57,11 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   const create = page.getByRole("region", { name: "Skapa ett företag" });
   await create.getByLabel("Företagets namn").fill(name);
   await create.getByRole("button", { name: "Skapa företag" }).click();
-  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\?flik=personer$/, { timeout: 30_000 });
+  // A new company starts in Kom igång (0071), like a new förening (kom-igang.spec.ts walks it).
+  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Vad är ni?", level: 1 })).toBeVisible();
   const id = new URL(page.url()).pathname.split("/")[2];
+  await page.goto(`/orgs/${id}`);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   // The company's pages keep /orgs/<id> but sit under Företag: the rail marks it, the back link leads there.
   await expect(nav.getByRole("link", { name: "Företag", exact: true })).toHaveAttribute("aria-current", "page");

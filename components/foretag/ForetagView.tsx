@@ -56,6 +56,8 @@ export interface ForetagViewProps {
   detailsSettings?: ReactNode;
   /** Admins, Inställningar: "Vad Claude ska veta" (`OrgMemory`, 0065). */
   memorySettings?: ReactNode;
+  /** Möten, admins: the Kom igång card ("Fortsätt konfigurera", 0071) until it's done or hidden. */
+  komIgang?: ReactNode;
   /** Möten: the Nästa möte card (the viewer's own running or just-ended meeting, else Starta). */
   hero?: { state: HeroState; meeting?: HeroMeetingInfo | null; summary?: SummaryStatus | null };
 }
@@ -104,7 +106,7 @@ export function ForetagView(props: ForetagViewProps) {
 
 const groupName = (groups: GroupRow[], id: string | null) => (id ? (groups.find((g) => g.id === id)?.name ?? null) : null);
 
-function MeetingsTab({ org, isAdmin, data, hero }: ForetagViewProps) {
+function MeetingsTab({ org, isAdmin, data, hero, komIgang }: ForetagViewProps) {
   const t = useTranslations("foretag");
   const locale = useLocale() as Locale;
   const mine = groupName(data.groups, data.myGroupId);
@@ -112,6 +114,7 @@ function MeetingsTab({ org, isAdmin, data, hero }: ForetagViewProps) {
   const customers = new Map(data.customers.map((c) => [c.id, c.name]));
   return (
     <>
+      {komIgang}
       <p className="flex items-start gap-2 text-sm text-ink-2">
         <IconUsers size={16} className="mt-[0.15rem] flex-none text-ink-3" />
         <span>{isAdmin ? t("visibility.admin") : mine ? t("visibility.placed", { group: mine }) : t("visibility.unplaced")}</span>

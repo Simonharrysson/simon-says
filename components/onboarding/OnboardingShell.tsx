@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { IconArrowLeft, IconArrowRight, IconCheck } from "@/components/ui/icons";
-import { stepCopyKey, stepIdsFor, type OnboardingKind, type StepId } from "@/lib/onboarding/steps";
+import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
 import { cn } from "@/lib/utils";
 import { OrgLogo } from "./OrgLogo";
 
@@ -17,8 +17,8 @@ import { OrgLogo } from "./OrgLogo";
 export type ShellStep = StepId | "klart";
 
 export interface OnboardingShellProps {
-  /** Which step list (a förening's six, a Företag's five); the förening's by default. */
-  kind?: OnboardingKind;
+  /** Whose steps (the org's kind and chosen preset, 0071); a förening's by default. */
+  ctx?: GuideContext;
   orgName: string;
   orgHref: string;
   logoUrl?: string | null;
@@ -50,7 +50,7 @@ export function OnboardingShell(p: OnboardingShellProps) {
     }
     headingRef.current?.focus();
   }, [p.step]);
-  const ids = stepIdsFor(p.kind);
+  const ids = stepIdsFor(p.ctx);
   const index = p.step === "klart" ? ids.length : ids.indexOf(p.step);
 
   return (
@@ -65,7 +65,7 @@ export function OnboardingShell(p: OnboardingShellProps) {
             {t("shell.later")}
           </AppLink>
         </div>
-        <Progress kind={p.kind} step={p.step} done={p.done} skipped={p.skipped} onGo={p.onGo} />
+        <Progress ctx={p.ctx} step={p.step} done={p.done} skipped={p.skipped} onGo={p.onGo} />
       </header>
 
       <div key={p.step} className={cn("flex flex-col gap-8", p.direction === "back" ? "animate-step-back" : "animate-step-in")}>
@@ -93,14 +93,14 @@ export function OnboardingShell(p: OnboardingShellProps) {
   );
 }
 
-function Progress({ kind, step, done, skipped, onGo }: { kind?: OnboardingKind; step: ShellStep; done: StepId[]; skipped: StepId[]; onGo?: (s: StepId) => void }) {
+function Progress({ ctx, step, done, skipped, onGo }: { ctx?: GuideContext; step: ShellStep; done: StepId[]; skipped: StepId[]; onGo?: (s: StepId) => void }) {
   const t = useTranslations("onboarding");
-  const ids = stepIdsFor(kind);
+  const ids = stepIdsFor(ctx);
   return (
     <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${ids.length}, minmax(0, 1fr))` }} aria-label={t("shell.label")}>
       {ids.map((id, i) => {
         const s = { id };
-        const copy = stepCopyKey(id, kind);
+        const copy = stepCopy(id, ctx);
         const here = s.id === step;
         const isDone = done.includes(s.id);
         const isSkipped = !isDone && skipped.includes(s.id);
@@ -115,10 +115,10 @@ function Progress({ kind, step, done, skipped, onGo }: { kind?: OnboardingKind; 
               )}
             />
             <span className={cn("mt-2 block truncate text-left text-2xs max-[30rem]:sr-only", here ? "font-medium text-ink" : "text-ink-3")}>
-              {t(`${copy}.short`)}
+              {t(`steps.${copy}.short`)}
             </span>
             <span className="sr-only">
-              {t("shell.stepState", { n: i + 1, title: t(`${copy}.title`), state })}
+              {t("shell.stepState", { n: i + 1, title: t(`steps.${copy}.title`), state })}
             </span>
           </>
         );
