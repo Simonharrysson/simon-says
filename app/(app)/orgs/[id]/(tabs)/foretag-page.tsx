@@ -1,6 +1,9 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { OrgMemorySlot } from "@/components/settings/OrgMemorySlot";
+import { DocModeSetting } from "@/components/settings/DocModeSetting";
+import { OldMinutesUpload } from "@/components/settings/OldMinutesUpload";
+import { docModeOf } from "@/lib/orgs/doc-mode";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ForetagView, type ForetagTab } from "@/components/foretag/ForetagView";
 import type { OrgRow } from "@/lib/db/types";
@@ -74,6 +77,8 @@ export async function ForetagPage({ org, role, userId, flik, fel, klart }: { org
           </Suspense>
         ) : undefined
       }
+      docModeSettings={isAdmin && tab === "installningar" ? <DocModeSetting orgId={org.id} mode={docModeOf(org)} /> : undefined}
+      uploadSettings={isAdmin && tab === "installningar" ? <OldMinutesUpload orgId={org.id} /> : undefined}
       detailsSettings={
         isAdmin ? (
           <CompanyDetailsForm

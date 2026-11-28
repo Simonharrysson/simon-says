@@ -93,6 +93,21 @@ describe.skipIf(!hasLocalSupabase)("doc mode and protocol uploads (0074)", () =>
     await admin.db.storage.from(BUCKET).remove([path]);
   });
 
+  it("uploads are rate-limited per org and hour; only an admin may claim", async () => {
+    const { error } = await member.db.rpc("claim_protocol_upload", { p_org_id: orgId, p_kind: "start" });
+    expect(error?.code).toBe("42501");
+    const { error: bad } = await admin.db.rpc("claim_protocol_upload", { p_org_id: orgId, p_kind: "other" });
+    expect(bad?.code).toBe("22023");
+    const results: boolean[] = [];
+    for (let i = 0; i < 31; i++) results.push((await admin.db.rpc("claim_protocol_upload", { p_org_id: orgId, p_kind: "start" })).data as boolean);
+    expect(results.slice(0, 30).every(Boolean)).toBe(true);
+    expect(results[30]).toBe(false);
+    // Parsing has its own budget.
+    expect((await admin.db.rpc("claim_protocol_upload", { p_org_id: orgId, p_kind: "parse" })).data).toBe(true);
+    const { data: rows } = await admin.db.from("protocol_upload_claims").select("id").eq("org_id", orgId);
+    expect(rows ?? []).toHaveLength(0);
+  });
+
   it("the stale-upload sweep is the service role's only", async () => {
     const { error } = await admin.db.rpc("stale_protocol_uploads");
     expect(error).not.toBeNull();

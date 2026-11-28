@@ -1,7 +1,8 @@
+import { deflateRawSync } from "node:zlib";
 import { Document, Packer, Paragraph } from "docx";
 import PDFDocument from "pdfkit";
 import { describe, expect, it } from "vitest";
-import { claimedKind, decodeText, docxDirectoryOk, extractUploadText, sniff, splitUpload, uploadPathOk, uploadTitle } from "./upload-file";
+import { claimedKind, decodeText, docxDirectoryOk, extractUploadText, sniff, splitUpload, uploadPathOk, uploadTitle, withTimeout } from "./upload-file";
 
 // Fictional minutes only.
 const MINUTES = [
@@ -31,19 +32,29 @@ function pdfOf(lines: string[]): Promise<Uint8Array> {
 }
 const enc = (s: string) => new TextEncoder().encode(s);
 
-/** A minimal zip with one stored entry of `name`, claiming `size` uncompressed bytes. */
-function zipWith(name: string, size: number): Uint8Array {
+/**
+ * A minimal zip with one entry `name` holding `data` (stored, or deflated when `deflate`), its
+ * declared uncompressed size `declared` (a forged size when it differs from the real one).
+ */
+function zipWith(name: string, data: Uint8Array, opts: { deflate?: boolean; declared?: number } = {}): Uint8Array {
   const n = enc(name);
+  const body = opts.deflate ? new Uint8Array(deflateRawSync(data)) : data;
   const local = new Uint8Array(30 + n.length);
   const lv = new DataView(local.buffer);
   lv.setUint32(0, 0x04034b50, true);
-  local.set(n, 30);
+  lv.setUint16(8, opts.deflate ? 8 : 0, true);
+  lv.setUint32(18, body.length, true);
+  lv.setUint32(22, opts.declared ?? data.length, true);
   lv.setUint16(26, n.length, true);
+  local.set(n, 30);
   const central = new Uint8Array(46 + n.length);
   const cv = new DataView(central.buffer);
   cv.setUint32(0, 0x02014b50, true);
-  cv.setUint32(24, size, true);
+  cv.setUint16(10, opts.deflate ? 8 : 0, true);
+  cv.setUint32(20, body.length, true);
+  cv.setUint32(24, opts.declared ?? data.length, true);
   cv.setUint16(28, n.length, true);
+  cv.setUint32(42, 0, true);
   central.set(n, 46);
   const end = new Uint8Array(22);
   const ev = new DataView(end.buffer);
@@ -51,11 +62,12 @@ function zipWith(name: string, size: number): Uint8Array {
   ev.setUint16(8, 1, true);
   ev.setUint16(10, 1, true);
   ev.setUint32(12, central.length, true);
-  ev.setUint32(16, local.length, true);
-  const out = new Uint8Array(local.length + central.length + end.length);
+  ev.setUint32(16, local.length + body.length, true);
+  const out = new Uint8Array(local.length + body.length + central.length + end.length);
   out.set(local, 0);
-  out.set(central, local.length);
-  out.set(end, local.length + central.length);
+  out.set(body, local.length);
+  out.set(central, local.length + body.length);
+  out.set(end, local.length + body.length + central.length);
   return out;
 }
 
@@ -90,12 +102,18 @@ describe("old minutes from files (0074): validation", () => {
     expect(sniff(new Uint8Array(10 * 1024 * 1024 + 1).fill(0x41), "txt")).toEqual({ ok: false, reason: "size" });
   });
 
-  it("reads a .docx's zip directory first: no main part, or a zip bomb, is not a .docx", () => {
-    expect(docxDirectoryOk(zipWith("word/document.xml", 1000))).toBe(true);
-    expect(docxDirectoryOk(zipWith("xl/workbook.xml", 1000))).toBe(false);
-    expect(docxDirectoryOk(zipWith("word/document.xml", 200 * 1024 * 1024))).toBe(false);
+  it("inflates a .docx itself with a hard cap: no main part, a zip bomb or a forged size is not a .docx", () => {
+    const xml = enc("<w:document/>");
+    expect(docxDirectoryOk(zipWith("word/document.xml", xml))).toBe(true);
+    expect(docxDirectoryOk(zipWith("word/document.xml", xml, { deflate: true }))).toBe(true);
+    expect(docxDirectoryOk(zipWith("xl/workbook.xml", xml))).toBe(false);
+    // 30 MB of zeros deflate to ~30 KB; the zip claims 1 000 bytes. Inflating it shows the truth.
+    const bomb = new Uint8Array(30 * 1024 * 1024);
+    expect(docxDirectoryOk(zipWith("word/document.xml", bomb, { deflate: true, declared: 1000 }))).toBe(false);
+    expect(docxDirectoryOk(zipWith("word/document.xml", bomb, { deflate: true }))).toBe(false);
     expect(docxDirectoryOk(enc("PK\u0003\u0004 not really a zip"))).toBe(false);
-    expect(sniff(zipWith("xl/workbook.xml", 10), "docx")).toEqual({ ok: false, reason: "type" });
+    expect(sniff(zipWith("word/document.xml", bomb, { deflate: true, declared: 1000 }), "docx")).toEqual({ ok: false, reason: "type" });
+    expect(sniff(zipWith("xl/workbook.xml", xml), "docx")).toEqual({ ok: false, reason: "type" });
   });
 
   it("decodes UTF-8, and old Windows-1252 text, with Swedish letters intact", () => {
@@ -127,5 +145,12 @@ describe("old minutes from files (0074): validation", () => {
   it("tidies the file name used as the title", () => {
     expect(uploadTitle("Styrelsen_2025-09.docx")).toBe("Styrelsen 2025-09");
     expect(uploadTitle(".pdf")).toBe("Protokoll");
+  });
+});
+
+describe("the PDF read's time limit", () => {
+  it("rejects work that takes longer than the limit, passes work that doesn't", async () => {
+    await expect(withTimeout(new Promise((r) => setTimeout(() => r("late"), 200)), 20)).rejects.toThrow("timed out");
+    await expect(withTimeout(Promise.resolve("ok"), 1000)).resolves.toBe("ok");
   });
 });

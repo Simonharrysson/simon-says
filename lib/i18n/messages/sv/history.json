@@ -91,6 +91,11 @@
     "skipMany": "Högst {max} filer åt gången.",
     "start": "{count, plural, =0 {Läs in} one {Läs in # fil} other {Läs in # filer}}",
     "running": "Läser in …",
-    "cancel": "Avbryt"
+    "cancel": "Avbryt",
+    "title": "Gamla protokoll",
+    "settingsText": "Har ni gamla mötesanteckningar som PDF, Word eller text kan Simon Says läsa dem, så att besluten och uppgifterna finns med från början.",
+    "open": "Läs in gamla protokoll",
+    "resultImported": "{count, plural, one {# möte inläst.} other {# möten inlästa.}}",
+    "resultNone": "Inga möten lästes in."
   }
 }

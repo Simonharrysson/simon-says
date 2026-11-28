@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { refuseForetag } from "@/lib/foretag/guard";
 import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { importProtocolPart } from "@/lib/history/import-one";
@@ -29,7 +28,7 @@ const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
 
 /**
- * "Läs in gamla protokoll" from files (0074), admins only, a förening only. The browser does,
+ * "Läs in gamla protokoll" from files (0074), admins only, any kind of org. The browser does,
  * per file, one step at a time (so the admin sees progress and every request stays small):
  *
  * - `start` `{ name, size }`: the name must end in .pdf, .docx or .txt and the size be at most
@@ -66,6 +65,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const size = body?.size;
     if (typeof size !== "number" || !Number.isInteger(size) || size <= 0) return fail("bad_request", 400, t("api.uploadBadType"));
     if (size > MAX_UPLOAD_BYTES) return fail("too_large", 413, t("api.uploadTooLarge"));
+    const limited = await claim(db, id, "start", t);
+    if (limited) return limited;
     const path = `${id}/${randomUUID()}.${kind}`;
     const { data, error } = await db.storage.from(PROTOCOL_UPLOADS).createSignedUploadUrl(path);
     if (error || !data) {
@@ -81,6 +82,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const name = typeof body?.name === "string" ? body.name : "";
   const modified = typeof body?.modified === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.modified) ? body.modified : undefined;
 
+  // Every read-back parses a file (the read step, and each meeting's import): at most 200 an hour.
+  const limited = await claim(db, id, "parse", t);
+  if (limited) return limited;
   const read = await readUpload(db, path, name, modified);
   if (!read.ok) {
     await remove(db, path);
@@ -140,9 +144,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
 async function adminGuard(request: NextRequest, id: string): Promise<{ db: SupabaseClient } | { response: NextResponse }> {
   const t = apiT(request);
-  // Förening only: never for a Företag (0050, lib/foretag/guard.ts), as every history route.
-  const foretagRefusal = await refuseForetag(id);
-  if (foretagRefusal) return { response: foretagRefusal };
   const db = await createSupabaseServerClient();
   const {
     data: { user },
@@ -179,6 +180,17 @@ async function readUpload(db: SupabaseClient, path: string, name: string, modifi
   const split = splitUpload(uploadTitle(name), text, modified);
   if (!split.ok) return { ok: false, reason: split.reason === "empty" ? "empty" : "many" };
   return { ok: true, kind, fileId: `upload_${createHash("sha256").update(bytes).digest("hex").slice(0, 40)}`, sections: split.sections };
+}
+
+/** The org's hourly upload limit (0074): null to go on, else the refusal. */
+async function claim(db: SupabaseClient, orgId: string, kind: "start" | "parse", t: ReturnType<typeof apiT>): Promise<NextResponse | null> {
+  const { data, error } = await db.rpc("claim_protocol_upload", { p_org_id: orgId, p_kind: kind });
+  if (error) {
+    if (error.code === "42501") return fail("forbidden", 403, t("api.uploadAdminsOnly"));
+    console.error(`history/upload: claim: ${error.code ?? error.message}`.slice(0, 200));
+    return fail("error", 500, t("api.generic"));
+  }
+  return data === true ? null : fail("rate_limited", 429, t("api.uploadRateLimited"));
 }
 
 async function remove(db: SupabaseClient, path: string): Promise<void> {

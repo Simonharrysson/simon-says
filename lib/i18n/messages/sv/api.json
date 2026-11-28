@@ -147,5 +147,6 @@
   "uploadUnreadable": "Vi kunde inte läsa filen. Spara den på nytt (som PDF, Word eller text) och försök igen.",
   "uploadGone": "Filen finns inte längre. Ladda upp den igen.",
   "uploadChanged": "Filen har ändrats sedan den lästes. Ladda upp den igen.",
-  "exportFailed": "Vi kunde inte skapa filen. Försök igen om en liten stund."
+  "exportFailed": "Vi kunde inte skapa filen. Försök igen om en liten stund.",
+  "uploadRateLimited": "Ni har laddat upp många filer den senaste timmen. Vänta en stund och försök igen."
 }

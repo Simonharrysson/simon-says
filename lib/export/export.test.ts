@@ -45,6 +45,9 @@ describe("meeting export (0074)", () => {
     expect(header).toMatch(/^attachment; filename="Mote 2026-11-25 - Hook & Look\.pdf"; filename\*=UTF-8''/);
     expect(/^[\x20-\x7e]*$/.test(header)).toBe(true);
     expect(decodeURIComponent(header.split("UTF-8''")[1])).toBe("Möte 2026-11-25 – Hook & Look.pdf");
+    const odd = contentDisposition("Möte 2026-11-25 – Kör (Alt*) 'B'!.pdf");
+    expect(odd.split("UTF-8''")[1]).not.toMatch(/['()*!]/);
+    expect(decodeURIComponent(odd.split("UTF-8''")[1])).toBe("Möte 2026-11-25 – Kör (Alt*) 'B'!.pdf");
   });
 
   it("writes a Word file whose text keeps every Swedish character (and the rest of Unicode)", async () => {

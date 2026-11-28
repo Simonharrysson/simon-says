@@ -56,6 +56,10 @@ export interface ForetagViewProps {
   detailsSettings?: ReactNode;
   /** Admins, Inställningar: "Vad Claude ska veta" (`OrgMemory`, 0065). */
   memorySettings?: ReactNode;
+  /** Admins, Inställningar: "Var ska mötesdokumenten ligga?" (`DocModeSetting`, 0074). */
+  docModeSettings?: ReactNode;
+  /** Admins, Inställningar: old minutes as files (`OldMinutesUpload`, 0074). */
+  uploadSettings?: ReactNode;
   /** Möten: the Nästa möte card (the viewer's own running or just-ended meeting, else Starta). */
   hero?: { state: HeroState; meeting?: HeroMeetingInfo | null; summary?: SummaryStatus | null };
 }
@@ -233,7 +237,7 @@ function PeopleTab({ org, isAdmin, userId, data, actions }: ForetagViewProps) {
   );
 }
 
-function SettingsTab({ org, userId, inviteUrl, data, actions, detailsSettings, memorySettings }: ForetagViewProps) {
+function SettingsTab({ org, userId, inviteUrl, data, actions, detailsSettings, memorySettings, docModeSettings, uploadSettings }: ForetagViewProps) {
   const t = useTranslations("foretag.settings");
   const tp = useTranslations("foretag.people");
   const names = new Map(data.people.flatMap((p) => (p.member_user_id ? [[p.member_user_id, p.name] as const] : [])));
@@ -252,6 +256,18 @@ function SettingsTab({ org, userId, inviteUrl, data, actions, detailsSettings, m
       {detailsSettings && (
         <Panel title={t("detailsTitle")} titleId="details-title">
           {detailsSettings}
+        </Panel>
+      )}
+
+      {docModeSettings && (
+        <Panel title={t("docsTitle")} titleId="docs-title">
+          {docModeSettings}
+        </Panel>
+      )}
+
+      {uploadSettings && (
+        <Panel title={t("oldMinutesTitle")} titleId="old-minutes-title">
+          {uploadSettings}
         </Panel>
       )}
 

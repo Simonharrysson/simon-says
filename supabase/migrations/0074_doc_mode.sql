@@ -60,3 +60,43 @@ as $$
 $$;
 revoke all on function public.stale_protocol_uploads() from public, anon, authenticated;
 grant execute on function public.stale_protocol_uploads() to service_role;
+
+-- Rate limits on the upload route (per org, per hour): `start` (a signed upload URL) 30, `parse`
+-- (a file read back and its text extracted: the read step and each meeting's import) 200. The
+-- import's Claude calls keep their own 60 per 24 h (0032). Rows are the claims; nobody reads them
+-- directly (RLS on, no policies). Admins claim through the function, which checks them.
+create table public.protocol_upload_claims (
+  id bigint generated always as identity primary key,
+  org_id uuid not null references public.orgs on delete cascade,
+  kind text not null check (kind in ('start', 'parse')),
+  claimed_at timestamptz not null default now()
+);
+create index protocol_upload_claims_recent on public.protocol_upload_claims (org_id, kind, claimed_at);
+alter table public.protocol_upload_claims enable row level security;
+
+create function public.claim_protocol_upload(p_org_id uuid, p_kind text)
+returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_limit int := case p_kind when 'start' then 30 when 'parse' then 200 end;
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can upload minutes' using errcode = '42501';
+  end if;
+  if v_limit is null then
+    raise exception 'unknown upload step' using errcode = '22023';
+  end if;
+  -- One claim at a time per org: two requests never both take the last one.
+  perform pg_advisory_xact_lock(hashtext('protocol_upload:' || p_org_id::text));
+  if (select count(*) from public.protocol_upload_claims c
+      where c.org_id = p_org_id and c.kind = p_kind and c.claimed_at > now() - interval '1 hour') >= v_limit then
+    return false;
+  end if;
+  insert into public.protocol_upload_claims (org_id, kind) values (p_org_id, p_kind);
+  delete from public.protocol_upload_claims c where c.org_id = p_org_id and c.claimed_at < now() - interval '1 day';
+  return true;
+end;
+$$;
+revoke all on function public.claim_protocol_upload(uuid, text) from public, anon;
+grant execute on function public.claim_protocol_upload(uuid, text) to authenticated;

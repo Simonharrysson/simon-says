@@ -91,6 +91,11 @@
     "skipMany": "At most {max} files at a time.",
     "start": "{count, plural, =0 {Read in} one {Read in # file} other {Read in # files}}",
     "running": "Reading in …",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "title": "Old minutes",
+    "settingsText": "If you have old meeting notes as PDF, Word or text, Simon Says can read them, so the decisions and tasks are there from the start.",
+    "open": "Read in old minutes",
+    "resultImported": "{count, plural, one {# meeting read.} other {# meetings read.}}",
+    "resultNone": "No meetings were read."
   }
 }

@@ -33,6 +33,11 @@ export interface FormatCardProps {
   changeFormat?: FormAction;
   /** The Google Picker is configured: admins can learn a format or read the stadgar from Drive. */
   pickerEnabled?: boolean;
+  /**
+   * "Ladda upp" (0074): the org keeps no Google Docs, so its meetings run in Enkel and a format
+   * can't be changed, learned or read from the stadgar: no "Ändra", one line that says why.
+   */
+  needsDrive?: boolean;
 }
 
 const STANDARD_KINDS = ["veckomote", "styrelseprotokoll", "enkel"] as const;
@@ -45,7 +50,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * switch format, adjust it, learn one (B2), the årsmöte from the stadgar (todo #15). The switcher and
  * the flows' progress, errors and editor show in the card. (The meeting folder has its own editor.)
  */
-export function FormatCard({ orgId, current, isAdmin, formats, changeFormat, pickerEnabled = false }: FormatCardProps) {
+export function FormatCard({ orgId, current, isAdmin, formats, changeFormat, pickerEnabled = false, needsDrive = false }: FormatCardProps) {
   // Custom versions (a learned format, a Styrelseprotokoll with the stadgar's items, an adjusted
   // standard) are offered by id: choosing the bare standard would drop what makes them theirs (R3-I2).
   const t = useTranslations("formatEditor");
@@ -94,7 +99,7 @@ export function FormatCard({ orgId, current, isAdmin, formats, changeFormat, pic
   const showChange = isAdmin && !!changeFormat;
   const showCustomize = isAdmin && !!current.profile;
 
-  const menu = isAdmin && (
+  const menu = isAdmin && !needsDrive && (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button ref={triggerRef} variant="secondary" size="sm" data-format-menu="">
@@ -173,6 +178,7 @@ export function FormatCard({ orgId, current, isAdmin, formats, changeFormat, pic
         <div className="flex flex-col gap-1">
           <p className="text-base font-medium text-ink">{name}</p>
           {meta && <p className="text-sm text-ink-3">{meta}</p>}
+          {needsDrive && <p className="text-sm text-ink-3">{t("card.needsDrive")}</p>}
         </div>
 
         {required.length> 0 && (

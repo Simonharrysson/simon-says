@@ -457,7 +457,9 @@ export default async function OrgPage({
       formatCard={
         <FormatCard
           orgId={org.id}
-          current={{ kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
+          // "Ladda upp" (0074): what runs is Enkel, and the format can't change without Drive.
+          current={startsDocless(org) ? { kind: "enkel", name: formatName("enkel", locale) } : { kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
+          needsDrive={startsDocless(org)}
           isAdmin={role === "admin"}
           formats={formats}
           changeFormat={changeFormatAction}
