@@ -2,13 +2,15 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { pickerViews, type DocsView, type PickerMode } from "@/lib/google/picker-views";
 
 // The Google Picker (drive.file): the user picks a Doc or a folder in Google's own dialog, which
 // grants our app access to exactly that file. The access token comes from
 // POST /api/google/picker-token (the user's own grant, or the förening's Drive account for the
-// admin who connected it; never the refresh token). Shared drives ("Delade enheter") are shown.
+// admin who connected it; never the refresh token). The tabs (Min enhet, Delade med mig, Delade
+// enheter) come from lib/google/picker-views.ts.
 
-export type PickerMode = "doc" | "folder" | "docs-multi" | "doc-or-pdf";
+export type { PickerMode };
 
 export interface PickedFile {
   id: string;
@@ -36,8 +38,6 @@ export class PickerError extends Error {
 }
 
 const GAPI_SRC = "https://apis.google.com/js/api.js";
-const DOC_MIME = "application/vnd.google-apps.document";
-const PDF_MIME = "application/pdf";
 
 /* Minimal typings for the parts of google.picker we use. */
 interface PickerDoc {
@@ -49,14 +49,6 @@ interface PickerDoc {
 interface PickerResponse {
   action: string;
   docs?: PickerDoc[];
-}
-interface DocsView {
-  setMimeTypes(m: string): DocsView;
-  setParent(id: string): DocsView;
-  setSelectFolderEnabled(on: boolean): DocsView;
-  setIncludeFolders(on: boolean): DocsView;
-  setMode(mode: unknown): DocsView;
-  setEnableDrives(on: boolean): DocsView;
 }
 interface PickerBuilder {
   addView(v: DocsView): PickerBuilder;
@@ -168,15 +160,7 @@ export function usePicker(scope: { orgId?: string } = {}): {
     ]);
     setReady(true);
 
-    const views: DocsView[] = [];
-    if (opts.mode === "folder") {
-      views.push(new picker.DocsView(picker.ViewId.FOLDERS).setSelectFolderEnabled(true).setIncludeFolders(true).setEnableDrives(true));
-    } else {
-      const mimes = opts.mode === "doc-or-pdf" ? `${DOC_MIME},${PDF_MIME}` : DOC_MIME;
-      // The folder first (when given), then all Docs: a Doc kept elsewhere can still be picked.
-      if (opts.parentId) views.push(new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(mimes).setParent(opts.parentId));
-      views.push(new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(mimes).setEnableDrives(true));
-    }
+    const views: DocsView[] = pickerViews(picker, opts);
 
     return new Promise<PickedFile[] | null>((resolve) => {
       let builder = new picker.PickerBuilder();
@@ -187,7 +171,8 @@ export function usePicker(scope: { orgId?: string } = {}): {
         .setAppId(token.appId)
         .setLocale(locale)
         .setTitle(opts.title)
-        // "Delade enheter": shared drives next to My Drive.
+        // Shared-drive items in results (deprecated in the reference, kept as a belt; the
+        // "Delade enheter" tab itself comes from setEnableDrives).
         .enableFeature(picker.Feature.SUPPORT_DRIVES);
       if (opts.mode === "docs-multi") builder = builder.enableFeature(picker.Feature.MULTISELECT_ENABLED);
       const dialog = builder
