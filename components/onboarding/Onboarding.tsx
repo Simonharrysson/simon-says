@@ -98,6 +98,7 @@ export function Onboarding(p: OnboardingProps) {
   const [busy, setBusy] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
   const [typeError, setTypeError] = useState<string | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
   const [preset, setPreset] = useState<OrgPreset>(p.state.preset ?? presetOfKind(kind));
   const [place, setPlace] = useState<DocPlace>("drive");
   const [testing, setTesting] = useState(false);
@@ -109,6 +110,7 @@ export function Onboarding(p: OnboardingProps) {
   const team = peopleWord(ctx) === "teamet";
 
   const go = (to: ShellStep, dir: "forward" | "back" = "forward", within: GuideContext = ctx) => {
+    setStepError(null);
     setDirection(dir);
     setStep(to);
     try {
@@ -128,9 +130,12 @@ export function Onboarding(p: OnboardingProps) {
 
   const finish = async (s: StepId, how: "done" | "skipped", within: GuideContext = ctx) => {
     setBusy(true);
-    setState((cur) => markStep({ ...cur, preset: within.preset ?? cur.preset }, s, how, new Date().toISOString(), within));
-    await stepAction(orgId, s, how).catch(() => null);
+    setStepError(null);
+    const r = await stepAction(orgId, s, how).catch(() => null);
     setBusy(false);
+    // Not saved: say so and stay on the step (its progress would otherwise be lost).
+    if (!r?.ok) return setStepError(r?.message ?? t("offline"));
+    setState((cur) => markStep({ ...cur, preset: within.preset ?? cur.preset }, s, how, new Date().toISOString(), within));
     go(nextOf(s, stepIdsFor(within)), "forward", within);
   };
 
@@ -174,13 +179,20 @@ export function Onboarding(p: OnboardingProps) {
   };
   const back = step !== "klart" && prevOf(step) ? () => go(prevOf(step as StepId)!, "back") : undefined;
   const footer = (s: StepId, next: () => unknown, extra: { skippable?: boolean } = {}) => (
-    <StepFooter
+    <div className="flex flex-col gap-4">
+      {stepError && (
+        <Banner tone="danger" live>
+          {stepError}
+        </Banner>
+      )}
+      <StepFooter
       busy={busy}
       onBack={back}
       onSkip={extra.skippable === false ? undefined : () => finish(s, "skipped")}
       onNext={next}
       nextLabel={nextOf(s) === "klart" ? t("shell.finish") : undefined}
-    />
+      />
+    </div>
   );
 
   const startTest = async () => {

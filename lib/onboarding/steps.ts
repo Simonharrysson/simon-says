@@ -22,7 +22,8 @@ export interface GuideContext {
   kind?: OnboardingKind;
 }
 
-export const onboardingKind = (orgKind: string | null | undefined): OnboardingKind => (orgKind === "foretag" ? "foretag" : "forening");
+/** A Företag and an "annat" org (0072) take the team path (teamet, no board, stadgar or old notes); the rest a förening's. */
+export const onboardingKind = (orgKind: string | null | undefined): OnboardingKind => (orgKind === "foretag" || orgKind === "annat" ? "foretag" : "forening");
 
 /** The preset in effect: the chosen one, else the kind's. */
 export const presetOf = (ctx: GuideContext = {}): OrgPreset => ctx.preset ?? presetOfKind(ctx.kind);

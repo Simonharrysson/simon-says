@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOrgPreset, type OrgPreset } from "@/lib/orgs/modules";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isStepId, markStep, type GuideContext, type OnboardingState, type StepId } from "./steps";
 
 // The org's onboarding row (0035; a Företag's steps since 0073), read and written as the signed-in
@@ -58,14 +59,27 @@ export async function setDismissed(db: SupabaseClient, orgId: string, dismissed:
 
 /**
  * "Vad är ni?" (0073): what the org said it is. Only the guide's wording and defaults follow it;
- * the org's kind and who sees what never change. False when there is no row or the user may not.
+ * the org's kind and who sees what never change. An org without a row (from before onboarding,
+ * 0035) gets one first (service role: authenticated may not insert; the caller is its admin, as
+ * the update's RLS checks again). False when the user may not.
  */
 export async function setPreset(db: SupabaseClient, orgId: string, preset: OrgPreset): Promise<boolean> {
-  const { data, error } = await db
-    .from("org_onboarding")
-    .update({ preset, updated_at: new Date().toISOString() })
-    .eq("org_id", orgId)
-    .select("org_id");
-  if (error) throw new Error(`onboarding: preset: ${error.message}`);
-  return (data ?? []).length > 0;
+  const update = async () => {
+    const { data, error } = await db
+      .from("org_onboarding")
+      .update({ preset, updated_at: new Date().toISOString() })
+      .eq("org_id", orgId)
+      .select("org_id");
+    if (error) throw new Error(`onboarding: preset: ${error.message}`);
+    return (data ?? []).length > 0;
+  };
+  if (await update()) return true;
+  await ensureOnboardingRow(orgId);
+  return update();
+}
+
+/** The org's onboarding row, made when missing (service role; only after an admin check). */
+export async function ensureOnboardingRow(orgId: string): Promise<void> {
+  const { error } = await supabaseAdmin().from("org_onboarding").upsert({ org_id: orgId }, { onConflict: "org_id", ignoreDuplicates: true });
+  if (error) throw new Error(`onboarding: row: ${error.message}`);
 }

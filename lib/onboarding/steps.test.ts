@@ -25,6 +25,10 @@ describe("onboarding steps", () => {
     expect(isStepId("okand")).toBe(false);
     expect(onboardingKind("foretag")).toBe("foretag");
     expect(onboardingKind("forening")).toBe("forening");
+    // An "annat" org (0072) takes the team path: teamet, no board, stadgar or old meeting notes.
+    expect(onboardingKind("annat")).toBe("foretag");
+    expect(stepIdsFor({ kind: onboardingKind("annat"), preset: "annat" })).toEqual(["typ", "namn", "personer", "kalender", "mapp", "ai"]);
+    expect(peopleWord({ kind: onboardingKind("annat"), preset: "annat" })).toBe("teamet");
   });
 
   it("wording follows the preset: styrelsen for a förening, teamet otherwise", () => {

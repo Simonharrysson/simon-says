@@ -320,7 +320,8 @@
     "checkFields": "Check the name, role and e-mail and try again.",
     "gone": "The person no longer exists. Reload the page.",
     "roleFailed": "The role couldn't be saved. Try again.",
-    "orgName": "Enter a name of at most 100 characters."
+    "orgName": "Enter a name of at most 100 characters.",
+    "presetFailed": "Your choice wasn't saved. Try again."
   },
   "places": {
     "personer": "People",

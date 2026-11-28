@@ -57,7 +57,15 @@ export async function presetAction(orgId: string, preset: string): Promise<Actio
   const db = await adminDb(orgId);
   if (!db) return fail(t("adminOnly"));
   if (!isOrgPreset(preset)) return fail(t("unknownStep"));
-  await setPreset(db, orgId, preset);
+  // A Privat space has no guide.
+  if ((await getOrg(db, orgId))?.kind === "privat") return fail(t("unknownStep"));
+  // Only an admin's org gets here (adminDb); a row is made when it is missing (an org from before
+  // onboarding), and nothing saved is never reported as saved.
+  const saved = await setPreset(db, orgId, preset).catch((err: Error) => {
+    console.error(err.message.slice(0, 200));
+    return false;
+  });
+  if (!saved) return fail(t("presetFailed"));
   refresh(orgId);
   return OK;
 }

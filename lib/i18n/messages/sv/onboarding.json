@@ -320,7 +320,8 @@
     "checkFields": "Kontrollera namn, roll och e-post och försök igen.",
     "gone": "Personen finns inte längre. Ladda om sidan.",
     "roleFailed": "Rollen kunde inte sparas. Försök igen.",
-    "orgName": "Ange ett namn på högst 100 tecken."
+    "orgName": "Ange ett namn på högst 100 tecken.",
+    "presetFailed": "Valet sparades inte. Försök igen."
   },
   "places": {
     "personer": "Personer",
