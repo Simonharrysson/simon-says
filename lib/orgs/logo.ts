@@ -1,5 +1,5 @@
-// The förening's logo (onboarding step 1, migration 0035): a square image the browser crops and
-// resizes before upload, stored privately at `org-logos/<org id>/logo` and shown only on the
+// The förening's logo (onboarding step 1, migration 0035): the whole image, never cropped, which the
+// browser shrinks (longest side at most LOGO_SIZE, aspect kept, transparency kept) before upload, stored privately at `org-logos/<org id>/logo` and shown only on the
 // förening page and in lists (never in the Docs). Pure helpers shared by the browser and the route.
 
 export const LOGO_BUCKET = "org-logos";
@@ -14,10 +14,13 @@ export type LogoType = (typeof LOGO_TYPES)[number];
 export const logoPath = (orgId: string) => `${orgId}/logo`;
 export const isLogoType = (t: unknown): t is LogoType => typeof t === "string" && (LOGO_TYPES as readonly string[]).includes(t);
 
-/** The centred square of a w×h image: the source rectangle to draw. */
-export function squareCrop(w: number, h: number): { sx: number; sy: number; size: number } {
-  const size = Math.max(1, Math.min(w, h));
-  return { sx: Math.floor((w - size) / 2), sy: Math.floor((h - size) / 2), size };
+/**
+ * The size to store a w×h image at: the whole image, aspect ratio kept, longest side at most `max`
+ * (never enlarged). A wide wordmark stays wide; `OrgLogo` fits it into its square tile.
+ */
+export function fitWithin(w: number, h: number, max: number = LOGO_SIZE): { width: number; height: number } {
+  const scale = Math.min(1, max / Math.max(w, h, 1));
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
 /** The logo's URL (same origin, member-checked), versioned so a new logo is never a cached old one. */

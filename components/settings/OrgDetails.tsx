@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LogoStep } from "@/components/onboarding/steps";
-import { squareLogo } from "@/components/onboarding/logo-image";
+import { fitLogo } from "@/components/onboarding/logo-image";
 import { renameOrgAction, saveProfileAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { logoUrl as versionedLogoUrl } from "@/lib/orgs/logo";
 import { parseProfile, profileInput, sameProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
@@ -40,7 +40,7 @@ export function useOrgDetails(org: OrgDetailsInitial) {
   const uploadLogo = async (file: File) => {
     setLogoBusy(true);
     setLogoMsg(null);
-    const sq = await squareLogo(file, locale);
+    const sq = await fitLogo(file, locale);
     if (!sq.ok) {
       setLogoMsg({ text: sq.message, tone: "danger" });
       setLogoBusy(false);

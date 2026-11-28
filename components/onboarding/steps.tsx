@@ -104,12 +104,13 @@ export function LogoStep(p: LogoStepProps) {
             aria-describedby={`${id}-hint`}
             className={cn(
               "group relative grid size-32 flex-none cursor-pointer place-items-center rounded-lg transition-[box-shadow,transform] duration-200 ease-out",
-              p.logoUrl ? "shadow-panel" : "border border-dashed border-rail bg-surface hover:border-control",
+              // No ring around a logo: the tile's own tint is the edge (no double borders in a card).
+              !p.logoUrl && "border border-dashed border-rail bg-surface hover:border-control",
               over && "scale-[1.02] border-blue shadow-[0_0_0_3px_var(--blue-wash)]",
             )}
           >
             {p.logoUrl ? (
-              <OrgLogo name={p.orgName} src={p.logoUrl} size="lg" className="size-32 rounded-lg" />
+              <OrgLogo name={p.orgName} src={p.logoUrl} size="lg" className="size-32 rounded-lg p-4" />
             ) : (
               <span className="flex flex-col items-center gap-2 px-3 text-center text-xs text-ink-3">
                 <OrgLogo name={p.orgName} size="md" className="opacity-90" />

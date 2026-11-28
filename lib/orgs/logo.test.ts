@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { logoUrl, sniffImage, squareCrop } from "./logo";
+import { fitWithin, logoUrl, sniffImage } from "./logo";
 
 describe("logo helpers", () => {
-  it("crops the centred square", () => {
-    expect(squareCrop(400, 200)).toEqual({ sx: 100, sy: 0, size: 200 });
-    expect(squareCrop(300, 501)).toEqual({ sx: 0, sy: 100, size: 300 });
-    expect(squareCrop(64, 64)).toEqual({ sx: 0, sy: 0, size: 64 });
+  it("keeps the whole image: longest side at most 256, aspect kept, never enlarged", () => {
+    // A wide wordmark stays wide (it used to be centre-cropped to a square).
+    expect(fitWithin(1200, 300)).toEqual({ width: 256, height: 64 });
+    expect(fitWithin(300, 600)).toEqual({ width: 128, height: 256 });
+    expect(fitWithin(1024, 1024)).toEqual({ width: 256, height: 256 });
+    expect(fitWithin(64, 32)).toEqual({ width: 64, height: 32 });
+    expect(fitWithin(5000, 1)).toEqual({ width: 256, height: 1 });
+    expect(fitWithin(100, 50, 40)).toEqual({ width: 40, height: 20 });
   });
 
   it("versions the URL and has none without a logo", () => {
