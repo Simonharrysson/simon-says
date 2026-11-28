@@ -76,7 +76,7 @@ test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company
   await expect(tabs.getByRole("link", { name: "Kunder" })).toBeVisible();
   await tabs.getByRole("link", { name: "Kunder" }).click();
   await expect(page).toHaveURL(new RegExp(`/orgs/${id}\\?flik=kunder$`));
-  await expect(page.getByRole("heading", { name: "Inga kunder än" }).or(page.getByRole("region", { name: "Kunder" }))).toBeVisible();
+  await expect(page.getByText("Inga kunder än")).toBeVisible();
 
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
   await panel.getByRole("switch", { name: "Kunder" }).click();
