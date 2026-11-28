@@ -38,12 +38,15 @@ test("the Picker opens inside the viewport on a scrolled page, a full-screen she
     .locator("section", { has: page.getByRole("heading", { name: "Mötesmapp", exact: true }) })
     .getByRole("button", { name: "Välj mapp i Google Drive" });
   await expect(button).toBeVisible();
-  // Scroll so the button sits at the bottom of the viewport: the page is scrolled when it opens.
+  // Push the page down by a screen and a half and scroll to the button: the page is well scrolled
+  // when the Picker opens, whatever the viewport.
   await page.evaluate(() => {
-    document.body.style.minHeight = `${window.innerHeight * 3}px`;
+    const spacer = document.createElement("div");
+    spacer.style.height = `${Math.round(window.innerHeight * 1.5)}px`;
+    document.body.prepend(spacer);
+    document.body.style.minHeight = `${window.innerHeight * 4}px`;
   });
-  await button.evaluate((el) => el.scrollIntoView({ block: "end" }));
-  await page.evaluate(() => window.scrollBy(0, -8));
+  await button.evaluate((el) => el.scrollIntoView({ block: "center" }));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
 
   await page.evaluate(() => {
