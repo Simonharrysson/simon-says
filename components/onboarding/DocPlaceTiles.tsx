@@ -101,7 +101,7 @@ export function ChoiceTiles<T extends string>({ tiles, value, onChange, label, c
             data-tile={tile.id}
             onClick={() => works && onChange(tile.id)}
             className={cn(
-              "relative flex aspect-square min-h-24 flex-col items-center justify-center gap-2 rounded-lg p-2 text-center text-sm font-medium",
+              "relative flex h-32 flex-col items-center justify-center gap-2 rounded-lg p-2 text-center text-sm font-medium",
               "transition-[box-shadow,background-color,scale] duration-200 ease-out motion-reduce:transition-none",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue",
               works ? "press cursor-pointer" : "cursor-not-allowed text-ink-3",
@@ -137,7 +137,6 @@ export function DocPlaceTiles({ value, onChange, uploadEnabled = false, label }:
       label={label}
       value={value}
       onChange={onChange}
-      className="max-w-[32rem]"
       tiles={[
         { id: "drive", label: t("drive"), mark: <DriveMark /> },
         { id: "onedrive", label: t("onedrive"), mark: <OneDriveMark />, enabled: false },
