@@ -12,6 +12,7 @@ const fixture = (name: string) => fileURLToPath(new URL(`../../fixtures/logos/${
 
 /** The tile's look: background luminance (0–1), padding, and whether it draws any line. */
 async function tile(logo: Locator) {
+  await logo.scrollIntoViewIfNeeded(); // list tiles load lazily
   await expect(logo).toBeVisible();
   // The image has loaded (a broken one would also be "visible").
   await expect.poll(() => logo.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
@@ -36,7 +37,11 @@ async function tile(logo: Locator) {
 async function upload(page: Page, orgUrl: string, file: string) {
   await page.goto(`${orgUrl}?flik=installningar&del=foreningen`);
   const section = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) });
-  await section.locator('input[type="file"]').setInputFiles(fixture(file));
+  const input = section.locator('input[type="file"]');
+  // A file picked before React hydrates the input is lost (no onChange): wait for its props.
+  await page.waitForLoadState("networkidle");
+  await expect.poll(() => input.evaluate((el) => Object.keys(el).some((k) => k.startsWith("__reactProps")))).toBe(true);
+  await input.setInputFiles(fixture(file));
   const preview = section.locator("img[data-org-logo]");
   await expect(preview).toHaveAttribute("src", /\/api\/orgs\/.+\/logo\?v=/);
   return preview;
