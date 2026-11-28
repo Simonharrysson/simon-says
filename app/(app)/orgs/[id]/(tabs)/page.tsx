@@ -360,6 +360,7 @@ export default async function OrgPage({
                 meetingFolder: org.meeting_folder_id ? { id: org.meeting_folder_id, name: org.meeting_folder_name ?? t("meetingFolderFallback") } : null,
               }}
               importJob={importJob}
+              docless={startsDocless(org)}
               initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
             />
           ) : undefined,

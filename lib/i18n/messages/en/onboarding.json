@@ -253,5 +253,12 @@
     "gone": "The person no longer exists. Reload the page.",
     "roleFailed": "The role couldn't be saved. Try again.",
     "orgName": "Enter a name of at most 100 characters."
+  },
+  "noDrive": {
+    "text": "No Google account needed. The notes are written in Simon Says during the meeting, and afterwards you download it as Word or PDF.",
+    "limits": "Your own format needs Google Drive for now. If you have old minutes, Simon Says can read them, so goals and history are there from the first meeting.",
+    "fresh": "Start from scratch",
+    "upload": "Upload old minutes",
+    "back": "Back"
   }
 }

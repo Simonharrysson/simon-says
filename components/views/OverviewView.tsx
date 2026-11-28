@@ -16,6 +16,7 @@ import type { Overview } from "@/lib/dashboard/overview";
 import type { GoalSuggestion } from "@/lib/history/digest-input";
 import type { JobView } from "@/lib/history/progress";
 import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult } from "./HistoryImport";
+import { ProtocolUpload } from "./ProtocolUpload";
 
 // The förening's "Översikt" tab (org dashboard, todo #2): the goals (Mål) and the old-protocol
 // import. The basis line is computed on the server (lib/dashboard); this view runs the goals proposal.
@@ -34,7 +35,9 @@ export type GoalsPhase =
   | { phase: "error"; message: string; tone?: "warning" }
   | { phase: "editor"; goals: OverviewGoal[]; explanation?: string; suggestions?: GoalSuggestion[]; notice?: string }
   /** "Läs in gamla protokoll" (todo #7). `consent`: back from Google's drive.readonly consent. */
-  | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number };
+  | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number }
+  /** The same from files (PDF, Word, text; 0072): no Google account needed. */
+  | { phase: "upload" };
 
 export interface OverviewViewProps {
   orgId: string;
@@ -53,11 +56,13 @@ export interface OverviewViewProps {
   now?: Date;
   /** Admins: an import that is running, or finished and not yet closed (0036); shown in the goals card. */
   importJob?: JobView | null;
+  /** "Ladda upp" (0072): the förening keeps no Google Docs, so old minutes come in as files. */
+  docless?: boolean;
 }
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   const locale = useLocale();
   if (loadError) {
@@ -71,7 +76,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-ink-3 max-w-[68ch]">{basisLine(o, now, locale)}</p>
-      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} />
+      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} />
     </div>
   );
 }
@@ -87,6 +92,7 @@ function GoalsPanel({
   historyCount,
   initial,
   importAccess = { driveReadonly: false, email: null, meetingFolder: null },
+  docless = false,
 }: {
   orgId: string;
   isAdmin: boolean;
@@ -96,6 +102,7 @@ function GoalsPanel({
   historyCount: number;
   initial?: GoalsPhase;
   importAccess?: ImportAccess;
+  docless?: boolean;
 }) {
   const t = useTranslations("overview");
   const common = useTranslations("common");
@@ -164,7 +171,7 @@ function GoalsPanel({
     }
   };
 
-  const editing = view.phase === "editor" || view.phase === "import";
+  const editing = view.phase === "editor" || view.phase === "import" || view.phase === "upload";
   return (
     <Panel
       title={t("goalsTitle")}
@@ -177,9 +184,15 @@ function GoalsPanel({
                 {t("change")}
               </Button>
             )}
+            {/* Old minutes: from Drive, or as files (the only way without Drive, 0072). */}
             {isAdmin && (
-              <Button variant="ghost" size="sm" onClick={() => setView({ phase: "import" })}>
+              <Button variant="ghost" size="sm" onClick={() => setView({ phase: docless ? "upload" : "import" })}>
                 {t("importOld")}
+              </Button>
+            )}
+            {isAdmin && !docless && (
+              <Button variant="ghost" size="sm" onClick={() => setView({ phase: "upload" })}>
+                {t("uploadFiles")}
               </Button>
             )}
             <Button ref={proposeRef} variant="secondary" size="sm" onClick={() => propose()}>
@@ -189,7 +202,16 @@ function GoalsPanel({
         ) : undefined
       }
     >
-      {view.phase === "import" ? (
+      {view.phase === "upload" ? (
+        <ProtocolUpload
+          orgId={orgId}
+          onDone={imported}
+          onCancel={() => {
+            router.refresh();
+            setView({ phase: "idle" });
+          }}
+        />
+      ) : view.phase === "import" ? (
         <HistoryImport
           orgId={orgId}
           access={importAccess}

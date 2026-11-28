@@ -253,5 +253,12 @@
     "gone": "Personen finns inte längre. Ladda om sidan.",
     "roleFailed": "Rollen kunde inte sparas. Försök igen.",
     "orgName": "Ange ett namn på högst 100 tecken."
+  },
+  "noDrive": {
+    "text": "Inget Google-konto behövs. Anteckningarna skrivs i Simon Says under mötet, och efteråt laddar ni ner mötet som Word eller PDF.",
+    "limits": "Ert eget format kräver Google Drive just nu. Har ni gamla protokoll kan Simon Says läsa dem, så att mål och historik finns från första mötet.",
+    "fresh": "Börja från noll",
+    "upload": "Ladda upp gamla protokoll",
+    "back": "Tillbaka"
   }
 }

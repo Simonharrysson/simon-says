@@ -46,3 +46,17 @@ create policy protocol_uploads_insert on storage.objects for insert to authentic
   with check (bucket_id = 'protocol-uploads' and public.is_org_admin(public.protocol_upload_org(name)));
 create policy protocol_uploads_delete on storage.objects for delete to authenticated
   using (bucket_id = 'protocol-uploads' and public.is_org_admin(public.protocol_upload_org(name)));
+
+-- Uploads the browser left behind (a closed tab mid-import): the cron removes them through the
+-- storage API once they are two hours old. Service role only; names only, never the content.
+create function public.stale_protocol_uploads()
+returns setof text
+language sql stable security definer set search_path = ''
+as $$
+  select o.name from storage.objects o
+  where o.bucket_id = 'protocol-uploads' and o.created_at < now() - interval '2 hours'
+  order by o.created_at
+  limit 500;
+$$;
+revoke all on function public.stale_protocol_uploads() from public, anon, authenticated;
+grant execute on function public.stale_protocol_uploads() to service_role;

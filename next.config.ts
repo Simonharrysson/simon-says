@@ -6,9 +6,10 @@ import { NOINDEX_ONLY_PREFIXES, PRIVATE_PREFIXES } from "./lib/seo-paths";
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 
 const nextConfig: NextConfig = {
-  // "Ladda ner" (0072): pdfkit loads its standard fonts and helpers at runtime (package imports),
-  // so it runs from node_modules, never bundled; its files go with the export route.
-  serverExternalPackages: ["pdfkit"],
+  // "Ladda ner" and the file upload (0072): pdfkit loads its standard fonts at runtime (package
+  // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
+  // bundled; pdfkit's files go with the export route.
+  serverExternalPackages: ["pdfkit", "unpdf", "mammoth"],
   outputFileTracingIncludes: {
     "/api/orgs/[id]/mote/[meetingId]/ladda-ner": ["./node_modules/pdfkit/js/**/*", "./node_modules/pdfkit/lib/**/*", "./node_modules/pdfkit/package.json"],
   },

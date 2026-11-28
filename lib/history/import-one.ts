@@ -9,6 +9,7 @@ import { extractProtocol } from "./extract";
 import { MAX_DOC_CHARS, protocolDate } from "./extract-prompt";
 import { fileCreatedDate, googleStatus, readProtocolDoc } from "./read-doc";
 import { ownDocIds, saveImportedProtocol, transcriptTabIds } from "./store";
+import type { ProtocolSection } from "./doc-text";
 
 // ONE meeting of a picked Doc read with Claude and stored (the direct path): read the Doc with
 // the admin's grant, claim one of the förening's 60 per 24 h (0032), one extraction call, save
@@ -60,6 +61,30 @@ export async function importOneSection(
   // The split is deterministic: a different count means the Doc changed since the estimate.
   if (doc.split.sections.length !== input.sections) return fail("doc_changed", 409, t("api.docChanged"));
   const part = doc.split.sections[input.section];
+  return importProtocolPart(
+    db,
+    { orgId: id, fileId: docId, section: input.section, sections: input.sections, part, people: names },
+    async () => fileCreatedDate(auth, docId),
+    opts,
+  );
+}
+
+/**
+ * ONE meeting's text read with Claude and stored (shared by the Drive Doc path above and the file
+ * upload, 0072): at most 60 per förening per 24 h (claim_history_import; given back only when the
+ * spend gate or Anthropic's busy answer stopped the call before it ran), one extraction call, the
+ * date from the protocol, its heading, or `fallbackDate` (the file's own date), the cleaned items
+ * saved under `fileId` (a Drive id, or `upload_<hash>`: importing the same file again replaces it).
+ */
+export async function importProtocolPart(
+  db: SupabaseClient,
+  input: { orgId: string; fileId: string; section: number; sections: number; part: ProtocolSection; people: string[] },
+  fallbackDate: () => Promise<string | null>,
+  opts: { client?: NotesClient; locale?: Locale } = {},
+): Promise<ImportOneResult> {
+  const t = translator(opts.locale ?? defaultLocale);
+  const id = input.orgId;
+  const part = input.part;
   if (part.text.length > MAX_DOC_CHARS) return fail("too_long", 422, t("api.meetingTooLong"));
 
   // At most 60 per förening per 24 h: the daily Claude cap is shared by every förening's live notes.
@@ -71,7 +96,7 @@ export async function importOneSection(
   }
   if (claimId === null || claimId === undefined) return fail("rate_limited", 429, t("api.importRateLimited"));
 
-  const res = await extractProtocol({ orgId: id, title: part.title, text: part.text, people: names }, { client: opts.client });
+  const res = await extractProtocol({ orgId: id, title: part.title, text: part.text, people: input.people }, { client: opts.client });
   if (!res.ok) {
     // The spend gate, and Anthropic's 429/529, stop BEFORE the request ran: give that claim back
     // (service role, the server decides). A failed or timed-out request may have run: it stays.
@@ -87,7 +112,7 @@ export async function importOneSection(
   let when = protocolDate(res.protocol.date, part.date, part.dateInferred);
   if (!when) {
     try {
-      when = protocolDate(null, null, false, await fileCreatedDate(auth, docId));
+      when = protocolDate(null, null, false, await fallbackDate());
     } catch (err) {
       console.error(`history/import: created: ${(err as Error).message}`.slice(0, 200));
     }
@@ -96,7 +121,7 @@ export async function importOneSection(
 
   const saved = await saveImportedProtocol(db, {
     orgId: id,
-    driveFileId: docId,
+    driveFileId: input.fileId,
     section: input.section,
     sections: input.sections,
     date: when.date,
