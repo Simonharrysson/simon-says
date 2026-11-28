@@ -1,12 +1,15 @@
 // The tree of a Företag, or of a förening with groups turned on (0050, 0054), for the UI
 // (Personer & grupper, Grupper, Möte för). Pure.
 
+import { orgModules } from "@/lib/orgs/modules";
+
 /**
- * Does this org follow the tree (meetings per group, the visibility rule, held tasks)? A Företag
- * always; a förening once an admin turned groups on (0054). Read from a whole orgs row (`*`).
+ * Does this org follow the tree (meetings per group, the visibility rule, held tasks)? The tree
+ * module (0072): orgs.groups_enabled, on by default for a Företag and "annat", opt-in for a
+ * förening (0054). Read from a whole orgs row (`*`); a row without the column gets its kind's preset.
  */
 export function hasTree(org: { kind?: string | null; groups_enabled?: boolean | null } | null | undefined): boolean {
-  return org?.kind === "foretag" || org?.groups_enabled === true;
+  return orgModules(org).tree;
 }
 
 export interface GroupRow {

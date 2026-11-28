@@ -39,6 +39,8 @@ describe.skipIf(!hasLocalSupabase)("Företag visibility (0050)", () => {
     const users = await Promise.all(NAMES.map((n) => createTestUser(`ftg-${n}`)));
     NAMES.forEach((n, i) => (u[n] = users[i]));
     orgId = must("create", await admin.rpc("create_foretag", { p_user: u.anna.id, p_name: "Testbolag", p_root_name: "VD", p_person_name: "Anna" })) as string;
+    // Kunder is a module (0072), off by default: this company turned it on.
+    must("customers on", await admin.from("orgs").update({ customers_enabled: true }).eq("id", orgId));
     g.vd = (must("root", await admin.from("groups").select("id").eq("org_id", orgId).single()) as { id: string }).id;
     const group = async (name: string, parent: string) =>
       (must(name, await admin.from("groups").insert({ org_id: orgId, name, parent_group_id: parent }).select("id").single()) as { id: string }).id;

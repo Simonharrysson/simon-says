@@ -35,8 +35,13 @@ describe("seenByGroups", () => {
 });
 
 describe("hasTree", () => {
-  it("a Företag always; a förening only with groups turned on; never Privat", () => {
+  it("the tree module (0072): groups_enabled, else the kind's preset; never Privat", () => {
     expect(hasTree({ kind: "foretag" })).toBe(true);
+    expect(hasTree({ kind: "foretag", groups_enabled: true })).toBe(true);
+    // A company may switch it off now (0072); its group meetings keep their rule in SQL.
+    expect(hasTree({ kind: "foretag", groups_enabled: false })).toBe(false);
+    expect(hasTree({ kind: "annat" })).toBe(true);
+    expect(hasTree({ kind: "privat", groups_enabled: true })).toBe(false);
     expect(hasTree({ kind: "forening", groups_enabled: true })).toBe(true);
     expect(hasTree({ kind: "forening", groups_enabled: false })).toBe(false);
     // A row read before 0054 (no column) or before 0045 (no kind): a plain förening.
