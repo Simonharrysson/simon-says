@@ -11,7 +11,10 @@
   "visibility": {
     "admin": "You're an admin and see every meeting in the company.",
     "placed": "You see the meetings of {group}, every team below it and the whole company.",
-    "unplaced": "You don't have a place in the company yet. You only see meetings you start or attend. An admin places you under People."
+    "unplaced": "You don't have a place in the company yet. You only see meetings you start or attend. An admin places you under People.",
+    "adminForening": "You're an admin and see every meeting of the association.",
+    "placedForening": "You see meetings for {group}, every group below it and the whole association.",
+    "unplacedForening": "You don't have a place in the association yet. You only see meetings you start or attend. An admin places you under Settings."
   },
   "start": {
     "title": "Start a meeting",

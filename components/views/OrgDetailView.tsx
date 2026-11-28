@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { CopyField } from "@/components/ui/CopyField";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconArrowRight, IconChevronDown, IconExternal, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconTrash } from "@/components/ui/icons";
+import { IconArrowRight, IconChevronDown, IconExternal, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconTrash, IconUsers } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -98,6 +98,8 @@ export interface OrgDetailViewProps {
   groupSettings?: ReactNode;
   /** Admins: "Vad Claude ska veta" (`OrgMemory`, 0065), Inställningar → its own section. */
   memorySettings?: ReactNode;
+  /** An org with the tree (0050, 0072): who the viewer's meetings are, above Möten. */
+  visibilityNote?: string;
   /** Admins: Funktioner (`OrgModules`, 0072), Inställningar → its own section. */
   modulesSettings?: ReactNode;
   /** The org's words (0072): a förening's board, or a team (företag, annat). Default: förening. */
@@ -416,6 +418,12 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
   const meetingsHere = !tabs || tab === "moten";
   return (
     <>
+      {meetingsHere && props.visibilityNote && (
+        <p className="flex items-start gap-2 text-sm text-ink-2" data-visibility-note>
+          <IconUsers size={16} className="mt-[0.15rem] flex-none text-ink-3" />
+          <span>{props.visibilityNote}</span>
+        </p>
+      )}
       {meetingsHere && (
         <div className={isAdmin ? "flex flex-col gap-6" : "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-start gap-6 max-[56rem]:grid-cols-[minmax(0,1fr)]"}>
           <div className="flex flex-col gap-6">

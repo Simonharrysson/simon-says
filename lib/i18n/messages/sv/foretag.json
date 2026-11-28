@@ -11,7 +11,10 @@
   "visibility": {
     "admin": "Du är admin och ser alla möten i företaget.",
     "placed": "Du ser möten för {group}, alla team under det och hela företaget.",
-    "unplaced": "Du har ingen plats i företaget än. Du ser bara möten du själv startar eller är med på. En admin placerar dig under Personer."
+    "unplaced": "Du har ingen plats i företaget än. Du ser bara möten du själv startar eller är med på. En admin placerar dig under Personer.",
+    "adminForening": "Du är admin och ser alla möten i föreningen.",
+    "placedForening": "Du ser möten för {group}, alla grupper under den och hela föreningen.",
+    "unplacedForening": "Du har ingen plats i föreningen än. Du ser bara möten du själv startar eller är med på. En admin placerar dig under Inställningar."
   },
   "start": {
     "title": "Starta ett möte",

@@ -285,6 +285,14 @@ export default async function OrgPage({
   // People placed in the tree: the Funktioner off confirm says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   const tp = await getTranslations("foretag.picker.forening");
+  // Who the viewer's meetings are (0050), for an org with the tree, on Möten.
+  const tv = await getTranslations("foretag.visibility");
+  const myGroup = groupNames ? ((people as { member_user_id?: string | null; group_id?: string | null }[]).find((p) => p.member_user_id === me && p.group_id)?.group_id ?? null) : null;
+  const visibilityNote = !groupNames
+    ? undefined
+    : wording === "team"
+      ? isAdmin ? tv("admin") : myGroup && groupNames.get(myGroup) ? tv("placed", { group: groupNames.get(myGroup)! }) : tv("unplaced")
+      : isAdmin ? tv("adminForening") : myGroup && groupNames.get(myGroup) ? tv("placedForening", { group: groupNames.get(myGroup)! }) : tv("unplacedForening");
   const listed = groupNames
     ? meetings.map((m) => ({ ...m, forGroup: m.group_id ? (groupNames.get(m.group_id) ?? null) : tp("whole") }))
     : meetings.map((m) => ({ ...m, private: false }));
@@ -360,6 +368,7 @@ export default async function OrgPage({
       viewerEmail={userResult.data.user?.email ?? null}
       notice={notice}
       wording={wording}
+      visibilityNote={visibilityNote}
       statusFlag={org.kind === "forening"}
       inviteFlag={org.kind === "forening"}
       modulesSettings={settings ? <OrgModules org={org} modules={modules} placed={placed} setTree={setGroupsAction} /> : undefined}

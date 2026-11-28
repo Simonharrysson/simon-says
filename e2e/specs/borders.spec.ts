@@ -29,14 +29,14 @@ async function openAllAccountSections(page: Page) {
   await expect(closed).toHaveCount(0);
 }
 
-test("no double borders: Hem, Föreningar, a förening's tabs, a meeting's page, every settings section, Konto, the start screen @phone", async ({ page, seedOrg, db }, info) => {
+test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's page, every settings section, Konto, the start screen @phone", async ({ page, seedOrg, db }, info) => {
   await sizeFor(page, info);
   const org = await seedOrg({ people: [{ name: "Emma Bertmar", email: "emma.bertmar@e2e.test" }, "Erik Lund"] });
   const meeting = await seedMeeting(db, org, { items: [{ section: "action", text: "Boka lokal till årsmötet", owner: "Erik Lund" }, { section: "decision", text: "Årsmötet hålls i mars" }] });
   const offenders: string[] = [];
 
   await visit(page, "/hem", offenders, (p) => p.getByRole("heading", { name: "Hem", level: 1 }));
-  await visit(page, "/orgs", offenders, (p) => p.getByRole("heading", { name: "Föreningar", level: 1 }));
+  await visit(page, "/orgs", offenders, (p) => p.getByRole("heading", { name: "Organisationer", level: 1 }));
   // The tab (or section) marked current: that view's content is the one on screen.
   const tab = (name: string) => (p: Page) => p.getByRole("navigation", { name: "Föreningens vyer" }).getByRole("link", { name, exact: true }).and(p.locator('[aria-current="page"]'));
   await visit(page, org.url, offenders, tab("Möten"));
@@ -48,6 +48,7 @@ test("no double borders: Hem, Föreningar, a förening's tabs, a meeting's page,
     styrelsen: (p) => p.getByRole("list", { name: "Styrelsen" }),
     moten: (p) => p.getByRole("heading", { name: "Röster", exact: true }),
     "efter-motet": (p) => p.getByRole("group", { name: "Sammanfattning efter mötet" }),
+    funktioner: (p) => p.getByRole("heading", { name: "Funktioner", exact: true }),
     claude: (p) => p.getByRole("heading", { name: "Vad Claude ska veta", exact: true }),
     radera: (p) => p.getByRole("heading", { name: "Radera föreningen" }),
   };
@@ -63,26 +64,29 @@ test("no double borders: Hem, Föreningar, a förening's tabs, a meeting's page,
   expect(offenders, "double borders (box in a box, or lines that touch)").toEqual([]);
 });
 
-test("no double borders: Företag, a company's tabs and its start screen @phone", async ({ db, signedIn, newEmail }, info) => {
-  // A company of its own (create_foretag, as "Skapa företag" does), owned by a fresh account.
+test("no double borders: a company in Organisationer, its tabs, Funktioner and its start screen @phone", async ({ db, signedIn, newEmail }, info) => {
+  // A company of its own (create_foretag, as "Skapa en organisation" › Företag does), owned by a fresh account.
   const email = newEmail("vd");
   const userId = await ensureUser(db, email);
   const name = `Ramlösa Bygg ${Date.now().toString(36)}`;
   const { data: id, error } = await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Vera Dahl" });
   if (error) throw new Error(`create_foretag: ${error.message}`);
-  const { page } = await signedIn(email, "/foretag");
+  // Kunder is a module (0072): on, so its tab is audited too.
+  const on = await db.from("orgs").update({ customers_enabled: true }).eq("id", id);
+  if (on.error) throw new Error(`customers on: ${on.error.message}`);
+  const { page } = await signedIn(email, "/orgs");
   await sizeFor(page, info);
   const offenders: string[] = [];
 
-  await visit(page, "/foretag", offenders, (p) => p.getByRole("region", { name: "Dina företag" }).getByRole("link", { name }));
-  const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Företagets flikar" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
+  await visit(page, "/orgs", offenders, (p) => p.getByRole("region", { name: "Dina organisationer" }).getByRole("link", { name }));
+  const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
   await visit(page, `/orgs/${id}`, offenders, tab("Möten"));
   await visit(page, `/orgs/${id}?flik=kunder`, offenders, tab("Kunder"));
-  // People first (0062): the canvas card on a desktop, the list row on a phone; never a group name.
+  // The tree (0062), now under Inställningar › Teamet och medlemmar: the canvas card on a desktop, the list row on a phone.
   await visit(page, `/orgs/${id}?flik=personer`, offenders, (p) =>
     p.locator('[data-person-card="Vera Dahl"], [data-person-row="Vera Dahl"]').filter({ visible: true }).first(),
   );
-  await visit(page, `/orgs/${id}?flik=installningar`, offenders, tab("Inställningar"));
+  await visit(page, `/orgs/${id}?flik=installningar&del=funktioner`, offenders, (p) => p.getByRole("heading", { name: "Funktioner", exact: true }));
   await visit(page, `/meetings/ny/${id}`, offenders, (p) => p.getByRole("heading", { name: "Innan ni börjar" }));
 
   expect(offenders, "double borders (box in a box, or lines that touch)").toEqual([]);
