@@ -134,7 +134,7 @@
   "training": {
     "us": "<strong>We train no AI models</strong> on your meetings.",
     "anthropic": "<strong>Anthropic</strong> may not, under its <link>commercial terms</link>, train models on what we send.",
-    "elevenlabs": "<strong>ElevenLabs</strong> promises no training for its Enterprise customers. For other accounts a setting decides. We have not confirmed it here yet, so we promise nothing about ElevenLabs.",
+    "elevenlabs": "<strong>ElevenLabs</strong> promises no training for its Enterprise customers. For other accounts a setting decides, and it has been off for our account since 29 November 2026 (it applies to data from then on). ElevenLabs does not say clearly whether the setting also covers speech-to-text through its API, so we promise no more than that.",
     "pilot": "<strong>In a pilot</strong> the association can approve, in the pilot agreement, that we use transcripts and notes to measure and improve Simon Says. Only with the association's written approval."
   },
   "agreement": {

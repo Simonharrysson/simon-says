@@ -134,7 +134,7 @@
   "training": {
     "us": "<strong>Vi tränar inga AI-modeller</strong> på era möten.",
     "anthropic": "<strong>Anthropic</strong> får enligt sina <link>kommersiella villkor</link> inte träna modeller på det vi skickar.",
-    "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning. Vi har inte bekräftat den här ännu, så vi lovar inget om ElevenLabs.",
+    "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning, och den är avstängd för vårt konto sedan 29 november 2026 (gäller data från och med då). ElevenLabs säger inte tydligt om inställningen också gäller tal till text via deras API, så mer än så lovar vi inte.",
     "pilot": "<strong>I en pilot</strong> kan föreningen i pilotavtalet godkänna att vi använder transkription och anteckningar för att mäta och förbättra Simon Says. Bara med föreningens skriftliga godkännande."
   },
   "agreement": {
