@@ -38,6 +38,7 @@ export function MeetingFolderSetting({
   docMode = "drive",
   docPlace,
   orgName,
+  stuckOwners = [],
 }: {
   orgId: string;
   folderName: string | null;
@@ -59,6 +60,8 @@ export function MeetingFolderSetting({
   docPlace?: ReturnType<typeof useDocPlace>;
   /** The org's name (the automatic documents' folder is named after it). */
   orgName?: string;
+  /** 0077: Doc access that could not be removed yet (the owner's Google grant lapsed), per owner. */
+  stuckOwners?: { email: string; count: number }[];
 }) {
   const t = useTranslations("onboarding.place");
   const folder = useMeetingFolderPicker(orgId);
@@ -84,7 +87,7 @@ export function MeetingFolderSetting({
             message={folder.message}
             onPick={folder.pick}
             pickReady={folder.ready}
-            drive={{ view: driveAccount, result: driveResult, stuckShares, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
+            drive={{ view: driveAccount, result: driveResult, stuckShares, stuckOwners, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
           />
         </div>
       )}

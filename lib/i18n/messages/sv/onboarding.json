@@ -286,11 +286,13 @@
     },
     "pickShort": "Välj mapp",
     "autoTitle": "Automatiskt i Google Drive",
-    "autoText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och delas med föreningens medlemmar som får se mötet. De kan redigera men inte dela vidare. Ni behöver inte välja någon mapp.",
-    "autoTextTeam": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och delas med dem som får se mötet. De kan redigera men inte dela vidare. Ni behöver inte välja någon mapp.",
+    "autoText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och ligger kvar där även om hen lämnar föreningen. Det delas med föreningens medlemmar som får se mötet; de kan redigera men inte dela vidare. Ni behöver inte välja någon mapp.",
+    "autoTextTeam": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och ligger kvar där även om hen lämnar. Det delas med dem som får se mötet; de kan redigera men inte dela vidare. Ni behöver inte välja någon mapp.",
     "sharedTitle": "Har styrelsen redan en delad mapp?",
     "sharedTitleTeam": "Har ni redan en delad mapp?",
-    "sharedText": "Välj den, så hamnar dokumenten där i stället."
+    "sharedText": "Välj den, så hamnar dokumenten där i stället. Vill ni samla allt i föreningens eget Google-konto, som finns kvar när styrelsen byts, välj Använd ett annat Google-konto.",
+    "sharedTextTeam": "Välj den, så hamnar dokumenten där i stället. Vill ni samla allt i ett gemensamt Google-konto, välj Använd ett annat Google-konto.",
+    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} kunde inte tas bort, eftersom {email}s Google-koppling har gått ut. De tas bort när {email} loggar in igen, eller ta bort dem under Dela i Google Drive."
   },
   "format": {
     "preview": [
@@ -391,7 +393,7 @@
     "upload": "Ladda upp",
     "soon": "Kommer snart",
     "soonTooltip": "Vi bygger det",
-    "ownText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och delas bara med dem som får se mötet. Ni behöver inte välja någon mapp."
+    "ownText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och ligger kvar där även om hen lämnar företaget. Det delas bara med dem som får se mötet. Ni behöver inte välja någon mapp."
   },
   "finish": {
     "start": "Starta första mötet",

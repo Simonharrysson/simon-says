@@ -8,7 +8,7 @@
   "saving": "Sparar…",
   "leave": "Lämna",
   "leaveTitle": "Lämna {org}?",
-  "leaveText": "Du ser inte längre föreningens möten och får inte nya mötesdokument. Dokument som redan delats med dig ligger kvar i din Drive. Du kan gå med igen via en inbjudningslänk.",
+  "leaveText": "Du ser inte längre föreningens möten, och åtkomsten till mötesdokumenten som Simon Says delade med dig tas bort. Du kan gå med igen via en inbjudningslänk.",
   "leaveConfirm": "Lämna föreningen",
   "leaving": "Lämnar…",
   "makeAdmin": "Gör till admin",
@@ -19,7 +19,7 @@
   "removeAdminText": "Hen blir vanlig medlem och kan fortfarande starta möten.",
   "remove": "Ta bort",
   "removeTitle": "Ta bort {name}?",
-  "removeText": "Hen ser inte längre föreningens möten och får inte nya mötesdokument. Mötesdokument som redan delats med hen förblir delade – ta bort delningen i Google Drive om det behövs. Inbjudningslänken fungerar fortfarande, så skapa en ny länk om hen inte ska kunna gå med igen.",
+  "removeText": "Hen ser inte längre föreningens möten, och åtkomsten till mötesdokumenten som Simon Says delade med hen tas bort. Inbjudningslänken fungerar fortfarande, så skapa en ny länk om hen inte ska kunna gå med igen.",
   "removeConfirm": "Ta bort medlemmen",
   "removing": "Tar bort…",
   "roleAdmin": "admin",
@@ -204,9 +204,9 @@
       "styrelsen": "Teamet och medlemmar"
     },
     "onlineLabel": "Organisationen på nätet",
-    "leaveText": "Du ser inte längre organisationens möten och får inte nya mötesdokument. Dokument som redan delats med dig ligger kvar i din Drive. Du kan gå med igen via en inbjudningslänk.",
+    "leaveText": "Du ser inte längre organisationens möten, och åtkomsten till mötesdokumenten som Simon Says delade med dig tas bort. Du kan gå med igen via en inbjudningslänk.",
     "makeAdminText": "Hen kan då ändra organisationens inställningar, ta bort medlemmar, radera möten och organisationen, och göra andra till admin. Du är fortfarande admin.",
-    "removeText": "Hen ser inte längre organisationens möten och får inte nya mötesdokument. Mötesdokument som redan delats med hen förblir delade – ta bort delningen i Google Drive om det behövs. Inbjudningslänken fungerar fortfarande, så skapa en ny länk om hen inte ska kunna gå med igen.",
+    "removeText": "Hen ser inte längre organisationens möten, och åtkomsten till mötesdokumenten som Simon Says delade med hen tas bort. Inbjudningslänken fungerar fortfarande, så skapa en ny länk om hen inte ska kunna gå med igen.",
     "leaveHint": "Vill du inte längre vara med i organisationen?"
   },
   "modules": {
@@ -244,9 +244,9 @@
       "foreningen": "Företaget"
     },
     "onlineLabel": "Företaget på nätet",
-    "leaveText": "Du ser inte längre företagets möten och får inte nya mötesdokument. Dokument som redan delats med dig ligger kvar i din Drive. Du kan gå med igen via en inbjudningslänk.",
+    "leaveText": "Du ser inte längre företagets möten, och åtkomsten till mötesdokumenten som Simon Says delade med dig tas bort. Du kan gå med igen via en inbjudningslänk.",
     "makeAdminText": "Hen kan då ändra företagets inställningar, ta bort medlemmar, radera möten och företaget, och göra andra till admin. Du är fortfarande admin.",
-    "removeText": "Hen ser inte längre företagets möten och får inte nya mötesdokument. Mötesdokument som redan delats med hen förblir delade – ta bort delningen i Google Drive om det behövs. Inbjudningslänken fungerar fortfarande, så skapa en ny länk om hen inte ska kunna gå med igen.",
+    "removeText": "Hen ser inte längre företagets möten, och åtkomsten till mötesdokumenten som Simon Says delade med hen tas bort. Inbjudningslänken fungerar fortfarande, så skapa en ny länk om hen inte ska kunna gå med igen.",
     "leaveHint": "Vill du inte längre vara med i företaget?"
   },
   "noMeetingsTextUpload": "Tryck Starta möte när ni ses, så hamnar anteckningarna här."

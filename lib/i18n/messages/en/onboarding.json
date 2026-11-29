@@ -286,11 +286,13 @@
     },
     "pickShort": "Choose folder",
     "autoTitle": "Automatically in Google Drive",
-    "autoText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and shared with the association’s members who may see the meeting. They can edit but not share it further. You don’t need to choose a folder.",
-    "autoTextTeam": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and shared with the people who may see the meeting. They can edit but not share it further. You don’t need to choose a folder.",
+    "autoText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and stays there even if they leave the association. It is shared with the association’s members who may see the meeting; they can edit but not share it further. You don’t need to choose a folder.",
+    "autoTextTeam": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and stays there even if they leave. It is shared with the people who may see the meeting; they can edit but not share it further. You don’t need to choose a folder.",
     "sharedTitle": "Does the board already have a shared folder?",
     "sharedTitleTeam": "Do you already have a shared folder?",
-    "sharedText": "Choose it, and the documents go there instead."
+    "sharedText": "Choose it, and the documents go there instead. To keep everything in the association’s own Google account, which stays when the board changes, choose Use another Google account.",
+    "sharedTextTeam": "Choose it, and the documents go there instead. To keep everything in one shared Google account, choose Use another Google account.",
+    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} couldn't be removed because {email}'s Google connection has lapsed. They are removed when {email} signs in again, or remove them under Share in Google Drive."
   },
   "format": {
     "preview": [
@@ -391,7 +393,7 @@
     "upload": "Upload",
     "soon": "Coming soon",
     "soonTooltip": "We're building it",
-    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and shared only with the people who may see the meeting. You don’t need to choose a folder."
+    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and stays there even if they leave the company. It is shared only with the people who may see the meeting. You don’t need to choose a folder."
   },
   "finish": {
     "start": "Start the first meeting",

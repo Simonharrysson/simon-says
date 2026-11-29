@@ -246,8 +246,9 @@ export async function listMeetings(
 export type RemoveMemberResult = "removed" | "not_member" | "last_admin" | "not_found" | "forbidden";
 
 /**
- * An admin removes a member (migration 0018). Their link in the people list is cleared; Google
- * Docs already shared with them stay shared.
+ * An admin removes a member (migration 0018). Their link in the people list is cleared; the
+ * meeting Doc access Simon Says gave them is removed by the reconcile pass (queued durably by the
+ * membership trigger, 0077). A share someone added by hand in Drive is never touched.
  */
 export async function removeMember(db: Db, orgId: string, userId: string): Promise<RemoveMemberResult> {
   const { data, error } = await db.rpc("remove_member", { p_org_id: orgId, p_user_id: userId });

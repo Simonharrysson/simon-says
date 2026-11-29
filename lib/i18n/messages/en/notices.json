@@ -110,7 +110,7 @@
       "text": "The meeting is deleted. The Doc could not be moved to the trash – remove it in Drive."
     },
     "medlem": {
-      "text": "The member is removed. Meeting documents already shared with them stay shared."
+      "text": "The member is removed. The access to the meeting documents Simon Says shared with them is removed."
     },
     "medlem-last_admin": {
       "text": "The association must have at least one admin. Make someone else an admin first – or delete the association if it won't be used any more."

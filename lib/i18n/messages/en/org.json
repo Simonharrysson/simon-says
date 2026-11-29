@@ -8,7 +8,7 @@
   "saving": "Saving…",
   "leave": "Leave",
   "leaveTitle": "Leave {org}?",
-  "leaveText": "You will no longer see the association's meetings or get new meeting documents. Documents already shared with you stay in your Drive. You can join again through an invite link.",
+  "leaveText": "You will no longer see the association's meetings, and the access to the meeting documents Simon Says shared with you is removed. You can join again through an invite link.",
   "leaveConfirm": "Leave the association",
   "leaving": "Leaving…",
   "makeAdmin": "Make admin",
@@ -19,7 +19,7 @@
   "removeAdminText": "They become a regular member and can still start meetings.",
   "remove": "Remove",
   "removeTitle": "Remove {name}?",
-  "removeText": "They will no longer see the association's meetings or get new meeting documents. Meeting documents already shared with them stay shared – remove the sharing in Google Drive if needed. The invite link still works, so create a new link if they shouldn't be able to join again.",
+  "removeText": "They will no longer see the association's meetings, and the access to the meeting documents Simon Says shared with them is removed. The invite link still works, so create a new link if they shouldn't be able to join again.",
   "removeConfirm": "Remove the member",
   "removing": "Removing…",
   "roleAdmin": "admin",
@@ -204,9 +204,9 @@
       "styrelsen": "Team and members"
     },
     "onlineLabel": "The organisation online",
-    "leaveText": "You will no longer see the organisation's meetings or get new meeting documents. Documents already shared with you stay in your Drive. You can join again through an invite link.",
+    "leaveText": "You will no longer see the organisation's meetings, and the access to the meeting documents Simon Says shared with you is removed. You can join again through an invite link.",
     "makeAdminText": "They can then change the organisation's settings, remove members, delete meetings and the organisation, and make others admin. You stay an admin.",
-    "removeText": "They will no longer see the organisation's meetings or get new meeting documents. Meeting documents already shared with them stay shared – remove the sharing in Google Drive if needed. The invite link still works, so create a new link if they shouldn't be able to join again.",
+    "removeText": "They will no longer see the organisation's meetings, and the access to the meeting documents Simon Says shared with them is removed. The invite link still works, so create a new link if they shouldn't be able to join again.",
     "leaveHint": "No longer want to be part of the organisation?"
   },
   "modules": {
@@ -244,9 +244,9 @@
       "foreningen": "The company"
     },
     "onlineLabel": "The company online",
-    "leaveText": "You will no longer see the company's meetings or get new meeting documents. Documents already shared with you stay in your Drive. You can join again through an invite link.",
+    "leaveText": "You will no longer see the company's meetings, and the access to the meeting documents Simon Says shared with you is removed. You can join again through an invite link.",
     "makeAdminText": "They can then change the company's settings, remove members, delete meetings and the company, and make others admin. You stay an admin.",
-    "removeText": "They will no longer see the company's meetings or get new meeting documents. Meeting documents already shared with them stay shared – remove the sharing in Google Drive if needed. The invite link still works, so create a new link if they shouldn't be able to join again.",
+    "removeText": "They will no longer see the company's meetings, and the access to the meeting documents Simon Says shared with them is removed. The invite link still works, so create a new link if they shouldn't be able to join again.",
     "leaveHint": "No longer want to be part of the company?"
   },
   "noMeetingsTextUpload": "Press Start meeting when you get together, and the notes land here."

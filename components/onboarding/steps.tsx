@@ -665,6 +665,8 @@ export interface FolderDriveAccount {
   result?: DriveAccountResult | null;
   /** Shares of deleted accounts on the förening account's Docs still waiting for that account (0070). */
   stuckShares?: number;
+  /** Doc access that could not be removed because its owner's Google grant lapsed (0077), per owner. */
+  stuckOwners?: { email: string; count: number }[];
 }
 
 export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
@@ -739,6 +741,11 @@ export function FolderStep(p: FolderStepProps) {
           {t("account.stuckText", { count: stuck })}
         </Banner>
       )}
+      {(p.drive?.stuckOwners ?? []).map((o) => (
+        <Banner key={o.email} tone="neutral" live={false}>
+          {t("stuckOwner", { count: o.count, email: o.email })}
+        </Banner>
+      ))}
       {result && (
         <Banner tone={result === "ok" || result === "bort" ? "success" : result === "fel" ? "danger" : "warning"}>{t(`account.result.${result}`)}</Banner>
       )}
@@ -775,7 +782,7 @@ export function FolderStep(p: FolderStepProps) {
             <div className="flex flex-col items-start gap-3">
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-medium">{t(p.team ? "sharedTitleTeam" : "sharedTitle")}</p>
-                <p className="max-w-[34rem] text-sm text-ink-3">{account && !account.mine ? t("account.otherAdmin") : t("sharedText")}</p>
+                <p className="max-w-[34rem] text-sm text-ink-3">{account && !account.mine ? t("account.otherAdmin") : t(p.team ? "sharedTextTeam" : "sharedText")}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {canPick && (

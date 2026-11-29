@@ -467,8 +467,8 @@ stack full width, the menu under them. While a meeting is live/ending the panel 
 banner with the Doc link. `/design`: `org-start`, `org-prepared`.
 
 Members panel (final fix wave A2): each member's email with "admin" / "du". Admins get a ghost "Ta bort" per other
-member, everyone a ghost "Lämna" on their own row; both open a `ConfirmAction` dialog whose copy says that Docs
-already shared stay shared (and, for Ta bort, that the invite link still works until a new one is made).
+member, everyone a ghost "Lämna" on their own row; both open a `ConfirmAction` dialog whose copy says that the Doc access
+Simon Says gave is removed (the reconcile pass, queued durably by 0077) (and, for Ta bort, that the invite link still works until a new one is made).
 Admin handover (todo #8, migration 0031): admins also get "Gör till admin" on members and "Ta bort som admin" on
 other admins, and "Sluta vara admin" on their own row while another admin exists; each opens a `ConfirmAction`
 with a primary (not red) confirm. The last admin's own row shows "Gör någon annan till admin först för att kunna

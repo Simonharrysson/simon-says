@@ -191,8 +191,9 @@ export async function addPersonAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const db = await createSupabaseServerClient();
   if (!(await addPerson(db, orgId, field(form, "name")))) redirect(`/orgs/${orgId}?fel=personnamn`);
-  // A Företag: a new person may be linked to an account on the way (by e-mail).
-  reconcileAfter(orgId);
+  // A Företag: a new person may be linked to an account on the way (by e-mail). Only after an
+  // admin's change: a member can never start a pass over the whole org.
+  if ((await myRole(db, orgId)) === "admin") reconcileAfter(orgId);
   revalidatePath(`/orgs/${orgId}`);
 }
 
@@ -230,8 +231,9 @@ export async function deletePersonAction(form: FormData): Promise<void> {
   const personId = field(form, "personId");
   const db = await createSupabaseServerClient();
   if (isUuid(personId)) await deletePerson(db, personId);
-  // A Företag: their account loses what the person row gave it (Doc access, tasks).
-  reconcileAfter(orgId);
+  // A Företag: their account loses what the person row gave it (Doc access, tasks). Only after an
+  // admin's change (RLS lets only admins delete); the people trigger also queues it (0053).
+  if ((await myRole(db, orgId)) === "admin") reconcileAfter(orgId);
   revalidatePath(`/orgs/${orgId}`);
 }
 
@@ -291,20 +293,22 @@ export async function removeMemberAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const userId = field(form, "userId");
   const db = await createSupabaseServerClient();
-  // A Företag (0050): whoever can no longer see a meeting loses its Doc (no-op for a förening).
-  reconcileAfter(orgId);
   const result = isUuid(userId) ? await removeMember(db, orgId, userId) : "not_member";
+  // Whoever can no longer see a meeting loses the Doc access Simon Says gave them: now, and
+  // durably through the queue the membership trigger fills (0077). Only after the removal passed
+  // the database's admin check, so nobody else can start a pass over the whole org.
+  if (result === "removed") reconcileAfter(orgId);
   redirect(`/orgs/${orgId}?${result === "removed" ? "klart=medlem" : `fel=medlem-${result}`}`);
 }
 
 export async function leaveOrgAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const db = await createSupabaseServerClient();
-  // A Företag (0050): whoever can no longer see a meeting loses its Doc (no-op for a förening).
-  reconcileAfter(orgId);
   const company = await isCompany(db, orgId);
   const result = await leaveOrg(db, orgId);
   if (result === "removed") {
+    // They lose the Doc access Simon Says gave them (also queued by the trigger, 0077).
+    reconcileAfter(orgId);
     revalidatePath("/", "layout");
     redirect(company ? "/orgs?klart=foretag-lamnat" : "/orgs?klart=lamnat");
   }
@@ -319,10 +323,11 @@ export async function setMemberRoleAction(form: FormData): Promise<void> {
   const userId = field(form, "userId");
   const role = field(form, "role");
   const db = await createSupabaseServerClient();
-  // A Företag (0050): whoever can no longer see a meeting loses its Doc (no-op for a förening).
-  reconcileAfter(orgId);
   const result =
     isUuid(userId) && (role === "admin" || role === "member") ? await setMemberRole(db, orgId, userId, role) : "invalid";
+  // A role can change who sees a Privat möte or a group's meeting: only after the database's admin
+  // check passed (also queued by the trigger, 0077).
+  if (result === "ok") reconcileAfter(orgId);
   if (result === "ok" || result === "unchanged") redirect(`/orgs/${orgId}?klart=${role === "admin" ? "admin-ny" : "admin-bort"}`);
   redirect(`/orgs/${orgId}?fel=admin-${result}`);
 }
