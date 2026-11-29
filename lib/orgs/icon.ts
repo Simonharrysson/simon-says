@@ -5,7 +5,7 @@
 // The crop is resolution-free, so it re-applies to the stored original whatever its size:
 //   cx, cy  the point of the image (0–1 of its width / height) at the square's centre;
 //   zoom    1 = the whole image fits inside the square (a wide wordmark with room above and
-//           below); `coverZoom` = the image fills the square (nothing empty); up to `maxZoom`.
+//           below); `coverZoom` = the image fills the square (the default); up to `maxZoom`.
 
 export const ICON_SIZE = 512;
 /** The original kept for re-editing: longest side at most this (the route's body limit is ~4.5 MB). */
@@ -33,19 +33,29 @@ export function coverZoom(w: number, h: number): number {
   return longest(w, h) / Math.max(1, Math.min(w, h));
 }
 
-/** The furthest in: four times "fills the square", at most 40×. */
+/** The furthest in: four times "fills the square", at least 8× (a small mark in a big margin), at most 40×. */
 export function maxZoom(w: number, h: number): number {
-  return Math.min(40, Math.max(4, coverZoom(w, h) * 4));
+  return Math.min(40, Math.max(8, coverZoom(w, h) * 4));
+}
+
+/** The part of the image that has content (0–1 of its width / height). */
+export interface ContentBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /**
- * The first crop for a new upload: a roughly square image (up to 3:2) fills the square, centred,
- * like Slack; a wide wordmark or a tall one is shown whole, so nothing is cut off before the
- * admin decides.
+ * The first crop, like Slack: the artwork FILLS the square, centred, and the admin zooms out for
+ * more (down to zoom 1, the whole image). With a content box (the artwork without its
+ * transparent or flat-colour margin) it is the box that fills the square, so a logo drawn with
+ * room around it doesn't open as a small mark in a fat border.
  */
-export function defaultCrop(w: number, h: number): IconCrop {
-  const cover = coverZoom(w, h);
-  return { cx: 0.5, cy: 0.5, zoom: cover <= 1.5 ? cover : 1 };
+export function defaultCrop(w: number, h: number, box?: ContentBox | null): IconCrop {
+  const b = box && box.w > 0 && box.h > 0 ? box : { x: 0, y: 0, w: 1, h: 1 };
+  const side = Math.max(1, Math.min(b.w * w, b.h * h));
+  return clampCrop({ cx: b.x + b.w / 2, cy: b.y + b.h / 2, zoom: longest(w, h) / side }, w, h);
 }
 
 /** How much of the square's side the image spans along each axis at a zoom. */
@@ -247,4 +257,32 @@ export function suggestBg(rgba: ArrayLike<number>, w: number, h: number): IconBg
   const mean = [0, 1, 2].map((c) => edge.reduce((a, p) => a + p[c], 0) / edge.length) as [number, number, number];
   const flat = edge.every((p) => p.every((v, c) => Math.abs(v - mean[c]) <= 24));
   return flat ? toHex(...mean) : "transparent";
+}
+
+/**
+ * The artwork's box in a small RGBA sample `w`×`h`: the pixels that aren't see-through (when any
+ * are) or that differ from a flat edge colour (when the edge is one colour); null when the whole
+ * image is content (a photo) or nothing is.
+ */
+export function contentBox(rgba: ArrayLike<number>, w: number, h: number): ContentBox | null {
+  const { transparent } = inkStats(rgba);
+  const edge = transparent ? null : suggestBg(rgba, w, h);
+  const ref = edge && edge !== "transparent" ? hexToRgb(edge) : null;
+  if (!transparent && !ref) return null;
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const content = ref ? Math.max(Math.abs(rgba[i] - ref[0]), Math.abs(rgba[i + 1] - ref[1]), Math.abs(rgba[i + 2] - ref[2])) > 32 : rgba[i + 3] > 16;
+      if (!content) continue;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  if (x1 < 0) return null;
+  return { x: x0 / w, y: y0 / h, w: (x1 - x0 + 1) / w, h: (y1 - y0 + 1) / h };
 }

@@ -5,7 +5,6 @@ import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { ORIGINAL_BUCKET, cropJson, originalPath, parseBg, parseCrop } from "@/lib/orgs/icon";
 import { normalizeIcon, normalizeOriginal, type Normalized } from "@/lib/orgs/icon-server";
-import { upgradeLegacyIcon } from "@/lib/orgs/icon-upgrade";
 import { LOGO_BUCKET, logoPath, sniffImage } from "@/lib/orgs/logo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -41,22 +40,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const db = await createSupabaseServerClient();
   const { data, error } = await db.storage.from(LOGO_BUCKET).download(logoPath(id));
   if (error || !data) return new NextResponse(null, { status: 404, headers: noStore });
-  let bytes = new Uint8Array(await data.arrayBuffer());
-  let type = sniffImage(bytes);
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  const type = sniffImage(bytes);
   if (!type) return new NextResponse(null, { status: 404, headers: noStore });
-  // A logo from before 0076 (no background chosen yet): upgraded once, here, to a square icon
-  // with a background from its own pixels, so dark artwork on transparency shows in dark mode.
-  // (Pages upgrade it before they render, lib/orgs/icon-upgrade.ts; this is the backstop.)
-  const { data: org } = await db.from("orgs").select("logo_updated_at, icon_bg").eq("id", id).maybeSingle();
-  let legacy = false;
-  if (org?.logo_updated_at && org.icon_bg == null) {
-    const upgraded = await upgradeLegacyIcon(id, bytes, org.logo_updated_at as string).catch(() => null);
-    if (upgraded) {
-      bytes = new Uint8Array(upgraded.icon);
-      type = "image/webp";
-    } else legacy = true;
-  }
-  if (legacy) return new NextResponse(bytes, { headers: { "content-type": type, "x-content-type-options": "nosniff", ...noStore } });
   return new NextResponse(bytes, {
     headers: {
       "content-type": type,

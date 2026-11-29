@@ -3,8 +3,8 @@
 -- "Redigera ikon" needs to re-open the editor on the ORIGINAL upload with the last crop:
 --
 -- * a private bucket `org-icon-originals`, one object per org at `<org id>/original` (PNG/JPEG/
---   WebP, at most 3 MB, re-encoded by the route), with the same policies as `org-logos`: members
---   read their org's, admins write it;
+--   WebP, at most 3 MB, re-encoded by the route): admins of the org read and write it (members
+--   only ever see the rendered icon);
 -- * orgs.icon_original_at (there is an original; versions its URL), orgs.icon_crop (the crop:
 --   {cx, cy, zoom}, see lib/orgs/icon.ts) and orgs.icon_bg ('transparent' or '#rrggbb').
 --
@@ -38,8 +38,9 @@ $$;
 revoke all on function public.org_icon_original_org(text) from public, anon;
 grant execute on function public.org_icon_original_org(text) to authenticated, service_role;
 
+-- Read: admins only (only "Redigera ikon" needs the original; members see the rendered icon).
 create policy org_icon_originals_select on storage.objects for select to authenticated
-  using (bucket_id = 'org-icon-originals' and public.is_org_member(public.org_icon_original_org(name)));
+  using (bucket_id = 'org-icon-originals' and public.is_org_admin(public.org_icon_original_org(name)));
 create policy org_icon_originals_insert on storage.objects for insert to authenticated
   with check (bucket_id = 'org-icon-originals' and public.is_org_admin(public.org_icon_original_org(name)));
 create policy org_icon_originals_update on storage.objects for update to authenticated

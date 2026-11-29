@@ -23,7 +23,7 @@ import {
   type IconCrop,
 } from "@/lib/orgs/icon";
 import { cn } from "@/lib/utils";
-import { drawIcon, exportIcon, openImage, prepareOriginal, sampleBg, sampleInk, type IconSource, type OpenError } from "./icon-image";
+import { drawIcon, exportIcon, openImage, prepareOriginal, sampleBg, sampleBox, sampleInk, type IconSource, type OpenError } from "./icon-image";
 
 // "Redigera ikon" (Slack-style, 0076): the picked image in a square crop frame with a rounded
 // mask. Drag to pan, pinch / wheel / slider / + − to zoom, arrows to nudge, Återställ. A
@@ -101,6 +101,7 @@ function EditorBody(p: IconEditorProps & { source: IconEditorSource }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const usedFallback = useRef(false);
+  const [first, setFirst] = useState<IconCrop | null>(null);
 
   // Open the image: the picked file, or the stored original (or a pre-0076 logo).
   const { source } = p;
@@ -134,7 +135,10 @@ function EditorBody(p: IconEditorProps & { source: IconEditorSource }) {
           setHexText(start);
         }
       }
-      setCrop(clampCrop(p.crop ?? defaultCrop(r.source.width, r.source.height), r.source.width, r.source.height));
+      // The first framing, like Slack: the artwork fills the square (zoom out for more).
+      const first = defaultCrop(r.source.width, r.source.height, sampleBox(r.source));
+      setFirst(first);
+      setCrop(clampCrop(p.crop ?? first, r.source.width, r.source.height));
     })();
     return () => {
       live = false;
@@ -216,7 +220,7 @@ function EditorBody(p: IconEditorProps & { source: IconEditorSource }) {
           <Button variant="ghost" iconOnly size="sm" icon={<IconPlus size={16} />} disabled={!src || !crop} onClick={() => src && crop && setCrop(zoomAt(crop, crop.zoom * ZOOM_STEP, src.width, src.height))}>
             {t("zoomIn")}
           </Button>
-          <Button variant="ghost" size="sm" disabled={!src} onClick={() => src && setCrop(defaultCrop(src.width, src.height))}>
+          <Button variant="ghost" size="sm" disabled={!src} onClick={() => first && setCrop(first)}>
             {t("reset")}
           </Button>
         </div>

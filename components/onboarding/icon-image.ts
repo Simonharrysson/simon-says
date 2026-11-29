@@ -1,6 +1,6 @@
 "use client";
 
-import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, drawRect, inkStats, suggestBg, type IconBg, type IconCrop } from "@/lib/orgs/icon";
+import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, contentBox, drawRect, inkStats, suggestBg, type ContentBox, type IconBg, type IconCrop } from "@/lib/orgs/icon";
 import { LOGO_MAX_BYTES, LOGO_MAX_INPUT_BYTES, isLogoType } from "@/lib/orgs/logo";
 
 // The browser side of "Redigera ikon": open the picked file, render the square from the crop
@@ -89,6 +89,12 @@ function sample(src: IconSource) {
 export function sampleInk(src: IconSource): { transparent: boolean; ink: number | null } {
   const px = sample(src);
   return px ? inkStats(px.data) : { transparent: false, ink: null };
+}
+
+/** The artwork's box without its margin (the first crop fills the square with it). */
+export function sampleBox(src: IconSource): ContentBox | null {
+  const px = sample(src);
+  return px ? contentBox(px.data, px.w, px.h) : null;
 }
 
 /** The background a new upload starts with (`suggestBg`: white behind dark artwork on transparency, …). */

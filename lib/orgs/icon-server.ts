@@ -1,7 +1,7 @@
-import "server-only";
+// Server code (sharp). No `server-only` marker: the backfill script and its e2e run it in plain Node.
 import sharp from "sharp";
 import { LOGO_MAX_BYTES, sniffImage, type LogoType } from "./logo";
-import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, defaultCrop, hexToRgb, inkStats, suggestBg, type IconBg, type IconCrop } from "./icon";
+import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, contentBox, defaultCrop, drawRect, hexToRgb, suggestBg, type IconBg, type IconCrop } from "./icon";
 
 // The route's checks on what the browser sends (0076). Nothing is stored as it came: the bytes
 // must sniff as PNG/JPEG/WebP, decode within a pixel limit, and are re-encoded here (metadata and
@@ -53,34 +53,46 @@ export async function normalizeOriginal(input: Uint8Array): Promise<Normalized> 
   }
 }
 
+/** The square icon from an image, a crop and a background: the same placement as the editor's (drawRect). */
+export async function renderSquare(input: Uint8Array, crop: IconCrop, bg: IconBg): Promise<Uint8Array> {
+  const base = sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, animated: false }).rotate();
+  const { data: upright, info } = await base.png().toBuffer({ resolveWithObject: true });
+  const r = drawRect(crop, info.width, info.height, ICON_SIZE);
+  const dw = Math.max(1, Math.round(r.width));
+  const dh = Math.max(1, Math.round(r.height));
+  const x = Math.round(r.x);
+  const y = Math.round(r.y);
+  // The visible part of the scaled image, and where it lands in the square.
+  const left = Math.max(0, -x);
+  const top = Math.max(0, -y);
+  const width = Math.min(dw, ICON_SIZE - x) - left;
+  const height = Math.min(dh, ICON_SIZE - y) - top;
+  const [rr, gg, bb] = bg === "transparent" ? [0, 0, 0] : hexToRgb(bg);
+  const canvas = sharp({ create: { width: ICON_SIZE, height: ICON_SIZE, channels: 4, background: { r: rr, g: gg, b: bb, alpha: bg === "transparent" ? 0 : 1 } } });
+  const layers = [];
+  if (width > 0 && height > 0) {
+    const piece = await sharp(upright).resize(dw, dh, { fit: "fill" }).extract({ left, top, width, height }).png().toBuffer();
+    layers.push({ input: piece, left: Math.max(0, x), top: Math.max(0, y) });
+  }
+  return new Uint8Array(await canvas.composite(layers).webp({ quality: 90, alphaQuality: 100 }).toBuffer());
+}
+
 /**
- * A stored logo from before 0076 (no background chosen): the square icon it becomes, with the
- * background picked from its own pixels (`suggestBg`: white behind dark artwork on transparency,
- * near-black behind light, a flat edge colour or none for opaque images) and the first crop
- * (whole, never cut: only an opaque square-ish photo with no flat edge fills the square by cover).
+ * A stored logo from before 0076 (no background chosen) as the square icon "Redigera ikon" would
+ * open it on: the background from its own pixels (`suggestBg`: white behind dark artwork on
+ * transparency, near-black behind light, a flat edge colour or none for opaque images) and the
+ * first crop (`defaultCrop`: the artwork without its margin fills the square, like Slack).
  */
 export async function legacyIcon(input: Uint8Array): Promise<{ icon: Uint8Array; original: Normalized; crop: IconCrop; bg: IconBg } | null> {
   try {
-    const img = sharp(input, { limitInputPixels: MAX_INPUT_PIXELS, animated: false }).rotate();
-    const meta = await img.metadata();
+    const meta = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
     const w = meta.autoOrient?.width ?? meta.width;
     const h = meta.autoOrient?.height ?? meta.height;
     if (!w || !h) return null;
     const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize(64, 64, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const bg = suggestBg(data, info.width, info.height);
-    // Shown as it is (whole, on its own background): nobody chose a crop. Only an opaque,
-    // roughly square image with no flat edge to extend (a photo) fills the square by cover.
-    const opaque = !inkStats(data).transparent;
-    const cover = defaultCrop(w, h);
-    const crop = opaque && bg === "transparent" && cover.zoom > 1 ? cover : { cx: 0.5, cy: 0.5, zoom: 1 };
-    const fill = bg === "transparent" ? { r: 0, g: 0, b: 0, alpha: 0 } : { r: hexToRgb(bg)[0], g: hexToRgb(bg)[1], b: hexToRgb(bg)[2], alpha: 1 };
-    const out = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
-      .rotate()
-      .resize(ICON_SIZE, ICON_SIZE, { fit: crop.zoom > 1 ? "cover" : "contain", background: fill })
-      .flatten(bg === "transparent" ? false : { background: fill })
-      .webp({ quality: 90, alphaQuality: 100 })
-      .toBuffer();
-    return { icon: new Uint8Array(out), original: await normalizeOriginal(input), crop, bg };
+    const crop = defaultCrop(w, h, contentBox(data, info.width, info.height));
+    return { icon: await renderSquare(input, crop, bg), original: await normalizeOriginal(input), crop, bg };
   } catch {
     return null;
   }

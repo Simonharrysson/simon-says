@@ -7,7 +7,6 @@ import { presetOfKind, type OrgPreset } from "@/lib/orgs/modules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { orgsNotice } from "@/lib/ui/messages";
 import { logoUrl } from "@/lib/orgs/logo";
-import { upgradeLegacyIcons } from "@/lib/orgs/icon-upgrade";
 import { createOrgAction } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -19,9 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OrgsPage({ searchParams }: { searchParams: Promise<{ fel?: string; klart?: string }> }) {
   const { fel, klart } = await searchParams;
   const db = await createSupabaseServerClient();
-  const [listed, { data: me }] = await Promise.all([listMyOrgs(db), db.auth.getUser()]);
-  // Logos from before 0076 become square icons once, before the HTML carries their URL.
-  const orgs = await upgradeLegacyIcons(listed);
+  const [orgs, { data: me }] = await Promise.all([listMyOrgs(db), db.auth.getUser()]);
   const notice = orgsNotice(fel, klart, await getLocale());
   // A Företag only for the allow-list until a DPA exists (lib/foretag/gate.ts; the action checks again).
   const kinds: OrgPreset[] = canCreateForetag(me.user?.email) ? ["forening", "foretag", "annat"] : ["forening", "annat"];

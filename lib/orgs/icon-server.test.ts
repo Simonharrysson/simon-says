@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { legacyIcon, normalizeIcon, normalizeOriginal } from "./icon-server";
+import { legacyIcon, normalizeIcon, normalizeOriginal, renderSquare } from "./icon-server";
 
 const png = async (width: number, height: number, alpha = 1) =>
   new Uint8Array(await sharp({ create: { width, height, channels: 4, background: { r: 20, g: 30, b: 40, alpha } } }).png().toBuffer());
@@ -46,33 +46,39 @@ describe("icon: server checks and re-encodes", () => {
   });
 });
 
-describe("icon: a stored logo from before 0076 becomes a square icon with its own background", () => {
-  it("an opaque square-ish photo (no flat edge) fills the square by cover", async () => {
-    const raw = Buffer.alloc(300 * 240 * 3);
-    for (let y = 0; y < 240; y++) for (let x = 0; x < 300; x++) raw.set([Math.round((x / 300) * 255), Math.round((y / 240) * 255), 90], (y * 300 + x) * 3);
-    const photo = new Uint8Array(await sharp(raw, { raw: { width: 300, height: 240, channels: 3 } }).png().toBuffer());
-    const r = await legacyIcon(photo);
-    expect(r?.bg).toBe("transparent");
-    expect(r?.crop.zoom).toBeCloseTo(1.25);
-  });
-  const corner = async (bytes: Uint8Array) => Array.from((await sharp(bytes).ensureAlpha().raw().toBuffer()).subarray(0, 4));
-  it("dark artwork on transparency → filled white, so it shows in dark mode", async () => {
+describe("icon: a stored logo from before 0076 becomes a square icon that fills its square", () => {
+  const px = async (bytes: Uint8Array, x: number, y: number) => {
+    const { data } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const i = (y * 512 + x) * 4;
+    return Array.from(data.subarray(i, i + 4));
+  };
+  const near = (a: number[], b: number[], tol = 10) => a.slice(0, 3).every((v, i) => Math.abs(v - b[i]) <= tol);
+
+  it("dark artwork on transparency → white behind it, the artwork (not its margin) filling the square", async () => {
     const r = await legacyIcon(new Uint8Array(readFileSync(new URL("../../fixtures/logos/dark-transparent.png", import.meta.url))));
     expect(r?.bg).toBe("#ffffff");
+    expect(r!.crop.zoom).toBeGreaterThan(1); // the transparent margin is cut away
     const m = await sharp(r!.icon).metadata();
     expect([m.width, m.height]).toEqual([512, 512]);
-    const c = await corner(r!.icon);
-    expect(Math.min(...c.slice(0, 3))).toBeGreaterThanOrEqual(248);
+    const c = await px(r!.icon, 2, 2);
     expect(c[3]).toBe(255);
   });
-  it("an opaque logo with a flat edge is kept whole and fills its square in its own colour (no padding, nothing cut)", async () => {
-    const opaque = new Uint8Array(await sharp({ create: { width: 300, height: 280, channels: 3, background: "#1d4d2b" } }).png().toBuffer());
-    const r = await legacyIcon(opaque);
-    expect(r?.crop.zoom).toBe(1);
+
+  it("an opaque logo with a flat edge: its artwork fills the square, on its own colour", async () => {
+    const badge = new Uint8Array(
+      await sharp({ create: { width: 400, height: 400, channels: 3, background: "#1d4d2b" } })
+        .composite([{ input: { create: { width: 200, height: 200, channels: 3, background: "#f4efe6" } }, left: 100, top: 100 }])
+        .png()
+        .toBuffer(),
+    );
+    const r = await legacyIcon(badge);
     expect(r?.bg).toBe("#1d4d2b");
-    expect((await corner(r!.icon)).slice(0, 3).every((v, i) => Math.abs(v - [0x1d, 0x4d, 0x2b][i]) < 8)).toBe(true);
+    expect(r!.crop.zoom).toBeCloseTo(2, 1);
+    // The cream square now fills the icon edge to edge.
+    expect(near(await px(r!.icon, 10, 10), [0xf4, 0xef, 0xe6])).toBe(true);
   });
-  it("a wide wordmark on a flat band sits whole on that colour", async () => {
+
+  it("a wide wordmark: cover, like Slack (the admin zooms out in the editor for the whole word)", async () => {
     const band = new Uint8Array(
       await sharp({ create: { width: 800, height: 200, channels: 3, background: "#f4efe6" } })
         .composite([{ input: { create: { width: 500, height: 80, channels: 3, background: "#222222" } }, left: 150, top: 60 }])
@@ -80,8 +86,17 @@ describe("icon: a stored logo from before 0076 becomes a square icon with its ow
         .toBuffer(),
     );
     const r = await legacyIcon(band);
-    expect(r?.crop.zoom).toBe(1);
     expect(r?.bg).toBe("#f4efe6");
-    expect((await corner(r!.icon)).slice(0, 3).every((v, i) => Math.abs(v - [0xf4, 0xef, 0xe6][i]) < 8)).toBe(true);
+    expect(r!.crop.zoom).toBeGreaterThan(1);
+    expect(near(await px(r!.icon, 256, 256), [0x22, 0x22, 0x22])).toBe(true);
+  });
+
+  it("renderSquare matches the editor's placement (drawRect): zoom 1 on a 4:1 image leaves the bands to the background", async () => {
+    const wide = new Uint8Array(await sharp({ create: { width: 400, height: 100, channels: 3, background: "#ff0000" } }).png().toBuffer());
+    const out = await renderSquare(wide, { cx: 0.5, cy: 0.5, zoom: 1 }, "#0000ff");
+    expect(near(await px(out, 256, 10), [0, 0, 255])).toBe(true);
+    expect(near(await px(out, 256, 256), [255, 0, 0])).toBe(true);
+    const cover = await renderSquare(wide, { cx: 0.5, cy: 0.5, zoom: 4 }, "#0000ff");
+    expect(near(await px(cover, 256, 10), [255, 0, 0])).toBe(true);
   });
 });

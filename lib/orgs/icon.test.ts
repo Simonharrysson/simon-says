@@ -8,6 +8,7 @@ import {
   contrastHint,
   coverZoom,
   cropJson,
+  contentBox,
   defaultCrop,
   drawRect,
   inkStats,
@@ -46,11 +47,31 @@ describe("icon crop", () => {
     close(small.width, (big.width * 48) / 512);
   });
 
-  it("a new upload: square-ish images fill the square, wide and tall ones are shown whole", () => {
+  it("a new upload opens like Slack: the artwork fills the square (cover), centred; zoom out for more", () => {
     expect(defaultCrop(800, 800)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
     expect(defaultCrop(1200, 900).zoom).toBeCloseTo(4 / 3);
-    expect(defaultCrop(1200, 300)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
-    expect(defaultCrop(300, 1200)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+    expect(defaultCrop(1200, 300)).toEqual({ cx: 0.5, cy: 0.5, zoom: 4 });
+    expect(defaultCrop(300, 1200)).toEqual({ cx: 0.5, cy: 0.5, zoom: 4 });
+    // A mark drawn with a margin: its box (the middle half) fills the square, not the whole canvas.
+    expect(defaultCrop(800, 800, { x: 0.25, y: 0.25, w: 0.5, h: 0.5 })).toEqual({ cx: 0.5, cy: 0.5, zoom: 2 });
+    // An off-centre box is centred on.
+    const c = defaultCrop(800, 800, { x: 0.1, y: 0.2, w: 0.4, h: 0.4 });
+    expect(c.zoom).toBeCloseTo(2.5);
+    expect(c.cx).toBeCloseTo(0.3);
+    expect(c.cy).toBeCloseTo(0.4);
+  });
+
+  it("finds the artwork's box: inside transparency, or inside a flat edge colour; none for a photo", () => {
+    const img = (w: number, h: number, px: (x: number, y: number) => [number, number, number, number]) => {
+      const out: number[] = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out.push(...px(x, y));
+      return out;
+    };
+    const inner = (x: number, y: number) => x >= 2 && x < 6 && y >= 3 && y < 5;
+    expect(contentBox(img(8, 8, (x, y) => (inner(x, y) ? [0, 0, 0, 255] : [0, 0, 0, 0])), 8, 8)).toEqual({ x: 0.25, y: 0.375, w: 0.5, h: 0.25 });
+    expect(contentBox(img(8, 8, (x, y) => (inner(x, y) ? [0, 0, 0, 255] : [250, 240, 230, 255])), 8, 8)).toEqual({ x: 0.25, y: 0.375, w: 0.5, h: 0.25 });
+    expect(contentBox(img(8, 8, (x, y) => [x * 30, y * 30, 90, 255]), 8, 8)).toBeNull();
+    expect(contentBox(img(4, 4, () => [0, 0, 0, 0]), 4, 4)).toBeNull();
   });
 
   it("clamps zoom to [1, max] and never lets a sliver hang off an edge", () => {
@@ -95,8 +116,9 @@ describe("icon crop", () => {
   it("the slider is logarithmic and round-trips", () => {
     expect(zoomToSlider(1, 800, 800)).toBe(0);
     expect(zoomToSlider(maxZoom(800, 800), 800, 800)).toBe(1000);
-    expect(zoomToSlider(2, 800, 800)).toBe(500); // max 4: 2 is half-way on a log scale
-    close(sliderToZoom(500, 800, 800), 2);
+    expect(maxZoom(800, 800)).toBe(8);
+    expect(zoomToSlider(Math.sqrt(8), 800, 800)).toBe(500); // half-way on a log scale
+    close(sliderToZoom(500, 800, 800), Math.sqrt(8));
     for (const z of [1, 1.7, 3.2, 9]) close(sliderToZoom(zoomToSlider(z, 1200, 300), 1200, 300), z, 0.02);
   });
 

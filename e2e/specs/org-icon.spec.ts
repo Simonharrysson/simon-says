@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import sharp from "sharp";
 import { auditBorders, formatOffenders } from "../border-audit";
+import { backfillOrgIcons } from "../../lib/orgs/icon-backfill";
 import { expect, expectAccessible, test } from "../fixtures";
 
 // The org icon (Slack-style, 0076): upload → "Redigera ikon" (crop, zoom, background, live
@@ -80,8 +81,9 @@ test("org icon: a dark transparent logo → editor → keyboard crop, white back
 
   const { dialog, stage } = await pick(page, org.url, "dark-transparent.png");
   await expect(stage).toHaveAttribute("data-source-size", "512x512");
-  // A square image fills the square, centred.
-  expect(await crop(stage)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+  // Like Slack: the artwork (without its transparent margin) fills the square; zoom out for more.
+  const first = await crop(stage);
+  expect(first.zoom).toBeGreaterThan(1.1);
   // Dark artwork on transparency starts on white (it would vanish on the dark surface).
   await expect(dialog.getByRole("radio", { name: "Vit" })).toBeChecked();
   await expect(dialog.locator("[data-contrast-hint]")).toHaveAttribute("data-contrast-hint", "");
@@ -103,12 +105,12 @@ test("org icon: a dark transparent logo → editor → keyboard crop, white back
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowUp");
   const cut = await crop(stage);
-  expect(cut.zoom).toBeCloseTo(1.21, 2);
-  expect(cut.cx).toBeLessThan(0.5); // the image moved right: the square sees more of its left
-  expect(cut.cy).toBeGreaterThan(0.5);
+  expect(cut.zoom).toBeCloseTo(first.zoom * 1.21, 2);
+  expect(cut.cx).toBeLessThan(first.cx); // the image moved right: the square sees more of its left
+  expect(cut.cy).toBeGreaterThan(first.cy);
   // Återställ puts it back; redo the cut.
   await dialog.getByRole("button", { name: "Återställ" }).click();
-  expect(await crop(stage)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+  expect(await crop(stage)).toEqual(first);
   await stage.focus();
   await page.keyboard.press("+");
   await page.keyboard.press("+");
@@ -203,13 +205,17 @@ test("org icon: a wide wordmark opens whole; zoom with the slider, black backgro
   const org = await seedOrg();
   const { dialog, stage } = await pick(page, org.url, "wide-wordmark.png");
   await expect(stage).toHaveAttribute("data-source-size", "1200x300");
-  // Shown whole first (zoom 1): nothing is cut off before the admin decides.
-  expect(await crop(stage)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+  // Like Slack: the wordmark fills the square first (cover); the admin zooms out for the whole word.
+  const first = await crop(stage);
+  expect(first.zoom).toBeGreaterThan(1.5);
   const slider = dialog.getByRole("slider", { name: "Zoom" });
   await slider.focus();
+  await page.keyboard.press("Home"); // all the way out: the whole image
+  expect((await crop(stage)).zoom).toBe(1);
   for (let i = 0; i < 100; i++) await page.keyboard.press("ArrowRight");
   const zoomed = await crop(stage);
   expect(zoomed.zoom).toBeGreaterThan(1.2);
+  expect(zoomed.zoom).toBeLessThan(first.zoom);
   await dialog.getByText("Svart", { exact: true }).click();
   await dialog.getByRole("button", { name: "Spara" }).click();
   await expect(dialog).toBeHidden();
@@ -255,8 +261,8 @@ const opaqueBadge = () =>
     .png()
     .toBuffer();
 
-test("org icon: logos from before 0076 become square icons on their own background, once — opaque badge, dark on transparent, wide wordmark — in light and dark", async ({ page, seedOrg, db }, info) => {
-  test.setTimeout(150_000);
+test("org icon: the backfill turns logos from before 0076 into square icons that fill their square — opaque badge, dark on transparent, wide wordmark — before and after, light and dark", async ({ page, seedOrg, db }, info) => {
+  test.setTimeout(180_000);
   await sizeFor(page, info);
   const cases = [
     { key: "opaque", file: await opaqueBadge(), bg: "#1d4d2b" },
@@ -269,46 +275,54 @@ test("org icon: logos from before 0076 become square icons on their own backgrou
     const { size, oldV } = await seedLegacy(db, org.id, c.file);
     orgs.push({ ...c, org, size, oldV });
   }
+  const headerOf = (page: Page) => page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
+  // Before the backfill: shown as they are (square, never a wide slot).
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const { key, org } of orgs) {
+      await page.goto(org.url);
+      expect((await icon(headerIcon(page))).box).toEqual([48, 48]);
+      await shoot(page, info, `legacy-before-${key}-header-${scheme}`, headerOf(page));
+    }
+  }
+
+  // The one-off backfill (scripts/backfill-org-icons.ts), as the coordinator runs it against prod.
+  const sum = await backfillOrgIcons(db);
+  expect(sum.done).toBeGreaterThanOrEqual(3);
+
   const offenders: string[] = [];
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const { key, org, oldV } of orgs) {
       await page.goto(org.url);
-      // Upgraded before the page rendered: the very first HTML already points at the new icon.
-      await expect(headerIcon(page)).toHaveAttribute("src", /\/logo\?v=/);
+      // A new version: the page points at the new icon.
       expect(await headerIcon(page).getAttribute("src"), key).not.toContain(`v=${oldV}`);
       const h = await icon(headerIcon(page));
-      expect(h.box).toEqual([48, 48]); // square, never the old 144×48 slot
+      expect(h.box).toEqual([48, 48]);
+      expect(h.natural).toEqual([512, 512]);
       expect([h.padding, h.border, h.background]).toEqual([0, 0, "rgba(0, 0, 0, 0)"]); // no tile around it
-      await shoot(page, info, `legacy-${key}-header-${scheme}`, page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) }));
+      await shoot(page, info, `legacy-after-${key}-header-${scheme}`, headerOf(page));
     }
     await page.goto("/orgs");
     for (const { org } of orgs) expect((await icon(page.getByRole("link", { name: org.name }).locator("img[data-org-icon]"))).box).toEqual([36, 36]);
     offenders.push(...formatOffenders(`/orgs (${scheme})`, await auditBorders(page)));
-    await shoot(page, info, `legacy-list-${scheme}`);
+    await shoot(page, info, `legacy-after-list-${scheme}`);
   }
   for (const { key, org, bg, size } of orgs) {
-    // Upgraded once, on the first read: a 512 square on the background its pixels call for, the old logo kept as the original.
-    const { data: row } = await db.from("orgs").select("icon_bg, icon_crop, icon_original_at").eq("id", org.id).single();
+    const { data: row } = await db.from("orgs").select("icon_bg, icon_original_at").eq("id", org.id).single();
     if (bg) expect(row?.icon_bg, key).toBe(bg);
     else expect(row?.icon_bg, key).toBeTruthy();
     expect(row?.icon_original_at, key).toBeTruthy();
-    const stored = await db.storage.from("org-logos").download(`${org.id}/logo`);
-    const m = await sharp(Buffer.from(await stored.data!.arrayBuffer())).metadata();
-    expect([m.width, m.height], key).toEqual([512, 512]);
     const original = await db.storage.from("org-icon-originals").download(`${org.id}/original`);
     const om = await sharp(Buffer.from(await original.data!.arrayBuffer())).metadata();
     expect([om.width, om.height], key).toEqual(size);
   }
-  // The opaque badge fills its square edge to edge (its own green at the corner).
+  // Filled edge to edge: the corner pixel is the artwork or its own background, opaque, in dark mode.
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto(orgs[0].org.url);
-  const badge = await icon(headerIcon(page));
-  expect(badge.corner.slice(0, 3).every((v, i) => Math.abs(v - [0x1d, 0x4d, 0x2b][i]) < 10)).toBe(true);
-  // The dark-on-transparent one is white at the corner in dark mode: it shows.
-  await page.goto(orgs[1].org.url);
-  const dark = await icon(headerIcon(page));
-  expect(Math.min(...dark.corner.slice(0, 3))).toBeGreaterThanOrEqual(248);
+  for (const { key, org } of orgs.slice(0, 2)) {
+    await page.goto(org.url);
+    expect((await icon(headerIcon(page))).corner[3], key).toBe(255);
+  }
 
   // Redigera ikon opens on the old logo (now the original) with the crop and background it got.
   await page.emulateMedia({ colorScheme: "light" });
@@ -317,7 +331,8 @@ test("org icon: logos from before 0076 become square icons on their own backgrou
   await details(page).getByRole("button", { name: "Redigera ikon" }).click();
   const stage = page.getByRole("dialog", { name: "Redigera ikon" }).getByRole("group", { name: "Utsnitt" });
   await expect(stage).toHaveAttribute("data-source-size", `${orgs[2].size[0]}x${orgs[2].size[1]}`);
-  expect(await crop(stage)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+  const { data: saved } = await db.from("orgs").select("icon_crop").eq("id", orgs[2].org.id).single();
+  expect(await crop(stage)).toEqual(saved!.icon_crop);
   expect(offenders, "double borders").toEqual([]);
 });
 

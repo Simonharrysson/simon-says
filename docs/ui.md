@@ -728,8 +728,11 @@ has hidden the card, `/kom-igang` redirects to Inställningar.
    `POST /api/orgs/<id>/logo`, which re-encodes both (sharp: PNG/JPEG/WebP, size and pixel limits,
    metadata dropped) into `org-logos/<id>/logo` and `org-icon-originals/<id>/original` (members
    read, admins write) and `orgs.icon_crop` / `icon_bg` / `icon_original_at`; "Redigera ikon"
-   re-opens the original with that crop. Logos from before 0076 are upgraded once, on their first
-   read, to a square on the background their pixels call for (the old file kept as the original).
+   re-opens the original with that crop. The editor opens like Slack's: the artwork (without its
+   transparent or flat-colour margin) fills the square, and the admin zooms out for more. Logos
+   from before 0076 are turned into the same square once, by hand, with
+   `scripts/backfill-org-icons.ts` (idempotent; a logo that can't be read is marked and shown as
+   it is). The original is readable by the org's admins only.
    `OrgIcon` draws it everywhere at a fixed square size (24 / 36 / 48 / 112 px, ~22% radius), the
    name as text beside it: no tile, padding or ring (the icon's own background decides in light
    and dark); without one, the first letter on a tint. Never in the Docs. Behind a quiet disclosure, "Om

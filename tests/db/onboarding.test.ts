@@ -171,14 +171,15 @@ describe.skipIf(!hasLocalSupabase)("onboarding (0035)", () => {
     expect(rm).toBeNull();
   });
 
-  it("org-icon-originals (0076): the same rules: admins write, members read, nobody else; only <org>/original", async () => {
+  it("org-icon-originals (0076): admins only, read and write; only <org>/original", async () => {
     const path = `${orgId}/original`;
     expect((await member.db.storage.from("org-icon-originals").upload(path, png(), { contentType: "image/png", upsert: true })).error).not.toBeNull();
     expect((await admin.db.storage.from("org-icon-originals").upload(path, png(), { contentType: "image/png", upsert: true })).error).toBeNull();
     expect((await admin.db.storage.from("org-icon-originals").upload(`${orgId}/logo`, png(), { contentType: "image/png", upsert: true })).error).not.toBeNull();
     const svg = await admin.db.storage.from("org-icon-originals").upload(path, new Blob(["<svg/>"], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
     expect(svg.error).not.toBeNull();
-    expect((await member.db.storage.from("org-icon-originals").download(path)).error).toBeNull();
+    expect((await admin.db.storage.from("org-icon-originals").download(path)).error).toBeNull();
+    expect((await member.db.storage.from("org-icon-originals").download(path)).error).not.toBeNull();
     expect((await outsider.db.storage.from("org-icon-originals").download(path)).error).not.toBeNull();
     const other = await newOrg(outsider, "Tredje föreningen");
     expect((await admin.db.storage.from("org-icon-originals").upload(`${other}/original`, png(), { contentType: "image/png", upsert: true })).error).not.toBeNull();
