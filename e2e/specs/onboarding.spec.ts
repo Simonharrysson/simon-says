@@ -32,7 +32,7 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 2. Namn och logga
+  // 2. Namn och ikon
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
   await expect(page.getByLabel("Föreningens namn")).toHaveValue(orgName);
   await expectAccessible(page);

@@ -29,7 +29,7 @@ export function SkeletonHeader({ back, meta = 0, action, logo, titleWidth = "w-[
       <div className="flex min-w-0 flex-1 flex-col">
         {back && <Skeleton className="mb-3 h-5 w-24" />}
         <div className="flex items-center gap-4">
-          {logo && <Skeleton className="size-12 flex-none rounded-lg" />}
+          {logo && <Skeleton className="size-12 flex-none rounded-[11px]" />}
           <Skeleton className={cn("h-[2.3rem]", titleWidth)} />
         </div>
         {meta > 0 && (

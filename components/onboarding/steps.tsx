@@ -14,12 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
-import { LOGO_TYPES, logoTileWidth } from "@/lib/orgs/logo";
+import { LOGO_TYPES } from "@/lib/orgs/logo";
 import { formatDateTime } from "@/lib/format";
 import type { InviteRow } from "@/lib/invites/rules";
 import type { BoardRow } from "@/lib/people/board";
 import { cn } from "@/lib/utils";
-import { OrgLogo } from "./OrgLogo";
+import { IconEditor, type IconEditorProps } from "./IconEditor";
+import { OrgIcon } from "./OrgIcon";
 import { OrgProfileFields } from "@/components/views/OrgProfileForm";
 import type { ProfileErrors, ProfileField, ProfileInput } from "@/lib/orgs/profile";
 
@@ -42,12 +43,15 @@ function Note({ children, tone = "neutral" }: { children?: ReactNode; tone?: "ne
 export interface LogoStepProps {
   orgName: string;
   logoUrl: string | null;
-  /** The logo's width / height (0071): the preview is as wide as the logo's shape, up to 3:1. */
-  logoAspect?: number | null;
   busy?: boolean;
   message?: { text: string; tone: "neutral" | "danger" | "success" } | null;
+  /** A picked or dropped file: opens "Redigera ikon" on it (nothing is saved before Spara). */
   onFile: (file: File) => void;
+  /** "Redigera ikon": re-opens the editor on the original with the last crop. */
+  onEdit?: () => void;
   onRemove: () => void;
+  /** The editor dialog (the container owns its state). */
+  editor?: IconEditorProps;
   name: string;
   onName: (name: string) => void;
   nameError?: string;
@@ -106,24 +110,23 @@ export function LogoStep(p: LogoStepProps) {
             onDrop={drop}
             disabled={p.busy}
             aria-describedby={`${id}-hint`}
-            style={{ width: p.logoUrl ? logoTileWidth(128, p.logoAspect) : 128 }}
             className={cn(
-              "group relative grid h-32 max-w-full flex-none cursor-pointer place-items-center rounded-lg transition-[box-shadow,transform] duration-200 ease-out",
-              // No ring around a logo: the tile's own tint is the edge (no double borders in a card).
-              !p.logoUrl && "border border-dashed border-rail bg-surface hover:border-control",
-              over && "scale-[1.02] border-blue shadow-[0_0_0_3px_var(--blue-wash)]",
+              // A fixed square (no layout shift); no frame: a quiet tint until there is an icon.
+              "group relative grid size-28 flex-none cursor-pointer place-items-center rounded-[24px] transition-[background-color,transform] duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none",
+              !p.logoUrl && "bg-sunk hover:bg-[color-mix(in_srgb,var(--surface-sunk),var(--ink)_6%)]",
+              over && "scale-[1.04] bg-blue-wash",
             )}
           >
             {p.logoUrl ? (
-              <OrgLogo name={p.orgName} src={p.logoUrl} size="lg" className="size-full rounded-lg p-4" />
+              <OrgIcon name={p.orgName} src={p.logoUrl} size="lg" />
             ) : (
               <span className="flex flex-col items-center gap-2 px-3 text-center text-xs text-ink-3">
-                <OrgLogo name={p.orgName} size="md" className="opacity-90" />
+                <OrgIcon name={p.orgName} size="md" className="bg-surface" />
                 {t("drop")}
               </span>
             )}
             {p.busy && (
-              <span className="absolute inset-0 grid place-items-center rounded-lg bg-surface/80">
+              <span className="absolute inset-0 grid place-items-center rounded-[24px] bg-surface/80">
                 <Spinner className="text-xl text-ink-2" />
               </span>
             )}
@@ -134,6 +137,11 @@ export function LogoStep(p: LogoStepProps) {
               <Button variant="secondary" onClick={() => input.current?.click()} loading={p.busy}>
                 {p.logoUrl ? t("changeImage") : t("upload")}
               </Button>
+              {p.logoUrl && p.onEdit && !p.busy && (
+                <Button variant="secondary" onClick={p.onEdit} icon={<IconPencil size={16} />}>
+                  {t("edit")}
+                </Button>
+              )}
               {p.logoUrl && !p.busy && (
                 <Button variant="ghost" onClick={p.onRemove}>
                   {t("remove")}
@@ -159,6 +167,7 @@ export function LogoStep(p: LogoStepProps) {
           }}
         />
         <Note tone={p.message?.tone}>{p.message?.text}</Note>
+        {p.editor && <IconEditor {...p.editor} />}
       </div>
       {p.profile && p.onProfile && (
         <ProfileSection

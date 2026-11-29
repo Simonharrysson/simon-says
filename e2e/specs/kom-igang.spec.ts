@@ -61,7 +61,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await shoot(page, info, "1-vad-ar-ni");
   await next(page);
 
-  // 2. Namn, logga och webbplats: the name and the website, saved with Fortsätt.
+  // 2. Namn, ikon och webbplats: the name and the website, saved with Fortsätt.
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
   await expect(page.getByLabel("Namn", { exact: true })).toHaveValue(name);
   await page.getByLabel(/Webbplats/).fill("guidebolaget.example");
@@ -130,7 +130,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByText("Vem rapporterar till vem: klart", { exact: true })).toBeAttached();
   await expect(page.getByText("Kalender: hoppades över", { exact: true })).toBeAttached();
-  await expect(page.getByText("Namn, logga och webbplats: klart", { exact: true })).toBeAttached();
+  await expect(page.getByText("Namn, ikon och webbplats: klart", { exact: true })).toBeAttached();
   await expect(page.getByRole("link", { name: "Starta första mötet" })).toHaveAttribute("href", `/meetings/ny/${id}`);
   await expect(page.getByRole("button", { name: "Prova ett testmöte" })).toBeVisible();
   await expectAccessible(page);

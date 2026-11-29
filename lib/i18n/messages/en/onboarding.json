@@ -1,8 +1,8 @@
 {
   "steps": {
     "namn": {
-      "title": "Name and logo",
-      "short": "Logo"
+      "title": "Name and icon",
+      "short": "Icon"
     },
     "styrelsen": {
       "title": "The board",
@@ -49,14 +49,14 @@
       "short": "AI"
     },
     "namnTeam": {
-      "title": "Name, logo and website",
-      "short": "Logo"
+      "title": "Name, icon and website",
+      "short": "Icon"
     }
   },
   "titles": {
     "namn": {
       "title": "Welcome! What do you look like?",
-      "lead": "Check the name and feel free to add your logo, so everyone recognises the association."
+      "lead": "Check the name and feel free to add an icon, so everyone recognises the association."
     },
     "styrelsen": {
       "title": "Who is on the board?",
@@ -112,19 +112,19 @@
     },
     "namnTeam": {
       "title": "Welcome! What do you look like?",
-      "lead": "Check the name and feel free to add your logo and website, so everyone recognises you."
+      "lead": "Check the name and feel free to add your icon and website, so everyone recognises you."
     }
   },
   "card": {
     "title": "Get started",
     "next": "Next: {title}",
     "progress": "{n} of {total} steps",
-    "text": "Logo, the board, meeting folder, how you usually meet, your old meeting notes and voices. Everything is optional and is quick.",
+    "text": "Icon, the board, meeting folder, how you usually meet, your old meeting notes and voices. Everything is optional and is quick.",
     "start": "Start",
     "continue": "Continue",
     "hide": "Hide",
     "continueTitle": "Continue setting up ({n} of {total})",
-    "textTeam": "Name and logo, the team, your calendar, where the documents go and your AI. Everything is optional and quick."
+    "textTeam": "Name and icon, the team, your calendar, where the documents go and your AI. Everything is optional and quick."
   },
   "shell": {
     "later": "Continue later",
@@ -144,25 +144,57 @@
     "doneNoteAt": "Done. You can change this at any time under <link>{place}</link>."
   },
   "logo": {
-    "saveFailed": "The logo couldn't be saved. Try again.",
-    "saved": "Logo saved.",
+    "saveFailed": "The icon couldn't be saved. Try again.",
+    "saved": "Icon saved.",
     "offline": "We couldn't reach the server. Check the network and try again.",
-    "removed": "Logo removed.",
-    "removeFailed": "The logo couldn't be removed. Try again.",
+    "removed": "Icon removed.",
+    "removeFailed": "The icon couldn't be removed. Try again.",
     "wrongType": "Choose a PNG, JPEG or WebP image.",
     "tooBigInput": "The image is too large (max 15 MB).",
     "cantOpen": "The image couldn't be opened. Try another one.",
-    "cantShrink": "The image couldn't be scaled down in this browser.",
-    "tooBig": "The image is too large (max 1 MB).",
     "orgName": "The association's name",
-    "label": "Logo (optional)",
+    "label": "Icon (optional)",
     "drop": "Drop an image here",
-    "change": "Change logo",
-    "upload": "Upload logo",
-    "changeImage": "Change image",
+    "change": "Change icon",
+    "upload": "Upload icon",
+    "changeImage": "Change icon",
     "remove": "Remove",
-    "hint": "PNG, JPEG or WebP. The whole logo shows, nothing is cropped. It only shows here in Simon Says – on the association page and in the list – never in the meeting documents.",
-    "orgNameTeam": "Name"
+    "hint": "A square image works best.",
+    "orgNameTeam": "Name",
+    "edit": "Edit icon",
+    "editor": {
+      "title": "Edit icon",
+      "lead": "Drag the image to move it and zoom until it sits the way you want.",
+      "keys": "Arrow keys move the image (further with Shift), plus and minus zoom.",
+      "frame": "Crop",
+      "frameRole": "crop frame",
+      "loading": "Opening the image …",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "reset": "Reset",
+      "bg": "Background",
+      "bgTransparent": "Transparent",
+      "bgWhite": "White",
+      "bgBlack": "Black",
+      "bgCustom": "Custom colour",
+      "customHex": "Colour code",
+      "hexInvalid": "Type a colour code like #1a2b3c.",
+      "hint": {
+        "darkMode": "The logo is dark and hard to see in dark mode.",
+        "lightMode": "The logo is light and hard to see in light mode.",
+        "low": "The logo is hard to see on this colour."
+      },
+      "useWhite": "Use white",
+      "useBlack": "Use black",
+      "preview": "How it looks",
+      "light": "Light mode",
+      "dark": "Dark mode",
+      "save": "Save",
+      "cancel": "Cancel",
+      "cantRender": "The icon couldn't be created in this browser.",
+      "originalTooBig": "The image is too large to save. Try a smaller one."
+    }
   },
   "pickerFailed": "The Google picker couldn't be opened. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",

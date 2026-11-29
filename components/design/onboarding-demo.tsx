@@ -66,7 +66,7 @@ function LogoDemo({ withLogo, withProfile = false }: { withLogo: boolean; withPr
         onRemove={noop}
         name={name}
         onName={setName}
-        message={withLogo ? { text: "Loggan är sparad.", tone: "success" } : null}
+        message={withLogo ? { text: "Ikonen är sparad.", tone: "success" } : null}
         profile={profile}
         onProfile={(field, text) => setProfile((v) => ({ ...v, [field]: text }))}
         profileErrors={withProfile ? { instagram: profileErrors().instagram } : undefined}

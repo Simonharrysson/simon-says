@@ -30,7 +30,7 @@ test("tabs: a member sees Möten and Översikt, an admin also Inställningar @ph
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
   await expect(sections.getByRole("link")).toHaveText(["Föreningen", "Styrelsen och medlemmar", "Möten", "Efter mötet", "Funktioner", "Vad Claude ska veta", "Radera"]);
   await expect(sections.getByRole("link", { name: "Föreningen" })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("heading", { name: "Namn, logga och om oss", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Namn, ikon och om oss", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
   await expectNoOverflow(page);
 

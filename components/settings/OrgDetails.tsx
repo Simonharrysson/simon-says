@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LogoStep } from "@/components/onboarding/steps";
-import { fitLogo } from "@/components/onboarding/logo-image";
+import type { IconEditorSource, IconSaveInput } from "@/components/onboarding/IconEditor";
 import { renameOrgAction, saveProfileAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
-import { logoUrl as versionedLogoUrl } from "@/lib/orgs/logo";
+import { originalUrl, parseBg, parseCrop, type IconBg, type IconCrop } from "@/lib/orgs/icon";
+import { LOGO_MAX_INPUT_BYTES, isLogoType, logoUrl as versionedLogoUrl } from "@/lib/orgs/logo";
 import { parseProfile, profileInput, sameProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
 import { BoardFromWebsite } from "./BoardFromWebsite";
 import { SaveState, useSaveState } from "./SaveState";
@@ -19,8 +20,10 @@ export interface OrgDetailsInitial {
   id: string;
   name: string;
   logoUpdatedAt: string | null;
-  /** The logo's width / height (0071): the preview tile follows it. */
-  logoAspect?: number | null;
+  /** The icon's original and the crop and background it was cut with (0076); null for a logo from before. */
+  iconOriginalAt?: string | null;
+  iconCrop?: unknown;
+  iconBg?: string | null;
   profile?: Partial<OrgProfile>;
 }
 
@@ -33,38 +36,53 @@ export function useOrgDetails(org: OrgDetailsInitial) {
   const [name, setName] = useState(org.name);
   const [nameError, setNameError] = useState<string | undefined>();
   const [logoAt, setLogoAt] = useState(org.logoUpdatedAt);
-  const [logoAspect, setLogoAspect] = useState(org.logoAspect ?? null);
+  const [icon, setIcon] = useState<{ originalAt: string | null; crop: IconCrop | null; bg: IconBg | null }>(() => ({
+    originalAt: org.iconOriginalAt ?? null,
+    crop: parseCrop(org.iconCrop),
+    bg: parseBg(org.iconBg),
+  }));
+  const [editor, setEditor] = useState<{ open: boolean; source: IconEditorSource | null; fresh: boolean }>({ open: false, source: null, fresh: false });
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoMsg, setLogoMsg] = useState<{ text: string; tone: "neutral" | "danger" | "success" } | null>(null);
   const [savedProfile, setSavedProfile] = useState<Partial<OrgProfile>>(org.profile ?? {});
   const [profile, setProfile] = useState<ProfileInput>(() => profileInput(org.profile ?? {}));
   const [profileErrors, setProfileErrors] = useState<ProfileErrors | undefined>();
 
-  const uploadLogo = async (file: File) => {
-    setLogoBusy(true);
+  /** A picked or dropped file: checked, then "Redigera ikon" opens on it. Nothing is saved yet. */
+  const pickFile = (file: File) => {
     setLogoMsg(null);
-    const sq = await fitLogo(file, locale);
-    if (!sq.ok) {
-      setLogoMsg({ text: sq.message, tone: "danger" });
-      setLogoBusy(false);
-      return;
-    }
+    if (!isLogoType(file.type)) return setLogoMsg({ text: t("logo.wrongType"), tone: "danger" });
+    if (file.size > LOGO_MAX_INPUT_BYTES) return setLogoMsg({ text: t("logo.tooBigInput"), tone: "danger" });
+    setEditor({ open: true, source: { kind: "file", file }, fresh: true });
+  };
+
+  /** "Redigera ikon": the original with the last crop, or (a logo from before 0076) the stored icon. */
+  const editIcon = () => {
+    const original = originalUrl(org.id, icon.originalAt);
+    const stored = original ?? versionedLogoUrl(org.id, logoAt);
+    if (!stored) return;
+    setLogoMsg(null);
+    setEditor({ open: true, source: { kind: "stored", url: stored, original: Boolean(original), fallback: original ? versionedLogoUrl(org.id, logoAt) : null }, fresh: false });
+  };
+
+  const saveIcon = async (input: IconSaveInput): Promise<string | null> => {
     const form = new FormData();
-    form.set("logo", sq.blob, "logo");
+    form.set("icon", input.icon, "icon");
+    if (input.original) form.set("original", input.original, "original");
+    form.set("crop", JSON.stringify(input.crop));
+    form.set("bg", input.bg);
     try {
       const res = await fetch(`/api/orgs/${org.id}/logo`, { method: "POST", body: form });
-      const json = (await res.json().catch(() => null)) as { updatedAt?: string; logoAspect?: number | null; message?: string } | null;
-      if (!res.ok || !json?.updatedAt) setLogoMsg({ text: json?.message ?? t("logo.saveFailed"), tone: "danger" });
-      else {
-        setLogoAt(json.updatedAt);
-        setLogoAspect(json.logoAspect ?? null);
-        setLogoMsg({ text: t("logo.saved"), tone: "success" });
-        router.refresh();
-      }
+      const json = (await res.json().catch(() => null)) as { updatedAt?: string; originalAt?: string | null; crop?: unknown; bg?: string | null; message?: string } | null;
+      if (!res.ok || !json?.updatedAt) return json?.message ?? t("logo.saveFailed");
+      setLogoAt(json.updatedAt);
+      setIcon({ originalAt: json.originalAt ?? null, crop: parseCrop(json.crop), bg: parseBg(json.bg) });
+      setLogoMsg({ text: t("logo.saved"), tone: "success" });
+      router.refresh();
+      return null;
     } catch {
-      setLogoMsg({ text: t("logo.offline"), tone: "danger" });
+      return t("logo.offline");
     }
-    setLogoBusy(false);
   };
 
   const removeLogo = async () => {
@@ -72,7 +90,7 @@ export function useOrgDetails(org: OrgDetailsInitial) {
     const res = await fetch(`/api/orgs/${org.id}/logo`, { method: "DELETE" }).catch(() => null);
     if (res?.ok) {
       setLogoAt(null);
-      setLogoAspect(null);
+      setIcon({ originalAt: null, crop: null, bg: null });
       setLogoMsg({ text: t("logo.removed"), tone: "neutral" });
       router.refresh();
     } else setLogoMsg({ text: t("logo.removeFailed"), tone: "danger" });
@@ -120,11 +138,21 @@ export function useOrgDetails(org: OrgDetailsInitial) {
     fields: {
       orgName: name.trim() || savedName,
       logoUrl: versionedLogoUrl(org.id, logoAt),
-      logoAspect,
       busy: logoBusy,
       message: logoMsg,
-      onFile: uploadLogo,
+      onFile: pickFile,
+      onEdit: editIcon,
       onRemove: removeLogo,
+      editor: {
+        open: editor.open,
+        onOpenChange: (open: boolean) => setEditor((e) => ({ ...e, open })),
+        orgName: name.trim() || savedName,
+        source: editor.source,
+        // A new upload starts from its own default crop; re-editing from the last one.
+        crop: editor.fresh ? null : icon.crop,
+        bg: editor.fresh ? null : icon.bg,
+        onSave: saveIcon,
+      },
       name,
       onName: (v: string) => {
         setName(v);

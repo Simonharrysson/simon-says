@@ -111,7 +111,7 @@ test("the Picker opens inside the viewport on a scrolled page, a full-screen she
 test("settings: rename the förening (Spara) and stop sharing the transcript (saved on change)", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   await page.goto(`${org.url}?flik=installningar`);
-  const details = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) });
+  const details = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) });
   const newName = `${org.name} (ny)`;
   await details.getByRole("textbox", { name: "Föreningens namn" }).fill(newName);
   await details.getByRole("button", { name: "Spara", exact: true }).click();

@@ -1,8 +1,8 @@
 {
   "steps": {
     "namn": {
-      "title": "Namn och logga",
-      "short": "Logga"
+      "title": "Namn och ikon",
+      "short": "Ikon"
     },
     "styrelsen": {
       "title": "Styrelsen",
@@ -49,14 +49,14 @@
       "short": "AI"
     },
     "namnTeam": {
-      "title": "Namn, logga och webbplats",
-      "short": "Logga"
+      "title": "Namn, ikon och webbplats",
+      "short": "Ikon"
     }
   },
   "titles": {
     "namn": {
       "title": "Välkommen! Hur ser ni ut?",
-      "lead": "Kontrollera namnet och lägg gärna till er logga, så känner alla igen föreningen."
+      "lead": "Kontrollera namnet och lägg gärna till en ikon, så känner alla igen föreningen."
     },
     "styrelsen": {
       "title": "Vilka sitter i styrelsen?",
@@ -112,19 +112,19 @@
     },
     "namnTeam": {
       "title": "Välkommen! Hur ser ni ut?",
-      "lead": "Kontrollera namnet och lägg gärna till logga och webbplats, så känner alla igen er."
+      "lead": "Kontrollera namnet och lägg gärna till ikon och webbplats, så känner alla igen er."
     }
   },
   "card": {
     "title": "Kom igång",
     "next": "Nästa: {title}",
     "progress": "{n} av {total} steg",
-    "text": "Logga, styrelsen, mötesmapp, hur ni brukar ha möten, era gamla protokoll och röster. Allt är valfritt och tar några minuter.",
+    "text": "Ikon, styrelsen, mötesmapp, hur ni brukar ha möten, era gamla protokoll och röster. Allt är valfritt och tar några minuter.",
     "start": "Börja",
     "continue": "Fortsätt",
     "hide": "Dölj",
     "continueTitle": "Fortsätt konfigurera ({n} av {total})",
-    "textTeam": "Namn och logga, teamet, kalendern, var dokumenten ska ligga och din AI. Allt är valfritt och går fort."
+    "textTeam": "Namn och ikon, teamet, kalendern, var dokumenten ska ligga och din AI. Allt är valfritt och går fort."
   },
   "shell": {
     "later": "Fortsätt senare",
@@ -144,25 +144,57 @@
     "doneNoteAt": "Klart. Det här ändrar du när som helst under <link>{place}</link>."
   },
   "logo": {
-    "saveFailed": "Loggan kunde inte sparas. Försök igen.",
-    "saved": "Loggan är sparad.",
+    "saveFailed": "Ikonen kunde inte sparas. Försök igen.",
+    "saved": "Ikonen är sparad.",
     "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
-    "removed": "Loggan är borttagen.",
-    "removeFailed": "Loggan kunde inte tas bort. Försök igen.",
+    "removed": "Ikonen är borttagen.",
+    "removeFailed": "Ikonen kunde inte tas bort. Försök igen.",
     "wrongType": "Välj en PNG-, JPEG- eller WebP-bild.",
     "tooBigInput": "Bilden är för stor (max 15 MB).",
     "cantOpen": "Bilden gick inte att öppna. Prova en annan.",
-    "cantShrink": "Bilden gick inte att förminska i den här webbläsaren.",
-    "tooBig": "Bilden är för stor (max 1 MB).",
     "orgName": "Föreningens namn",
-    "label": "Logga (valfritt)",
+    "label": "Ikon (valfritt)",
     "drop": "Släpp en bild här",
-    "change": "Byt logga",
-    "upload": "Ladda upp logga",
-    "changeImage": "Byt bild",
+    "change": "Byt ikon",
+    "upload": "Ladda upp ikon",
+    "changeImage": "Byt ikon",
     "remove": "Ta bort",
-    "hint": "PNG, JPEG eller WebP. Hela loggan syns, inget beskärs. Den syns bara här i Simon Says – på föreningssidan och i listan – aldrig i mötesdokumenten.",
-    "orgNameTeam": "Namn"
+    "hint": "Kvadratisk bild funkar bäst.",
+    "orgNameTeam": "Namn",
+    "edit": "Redigera ikon",
+    "editor": {
+      "title": "Redigera ikon",
+      "lead": "Dra bilden för att flytta den och zooma tills den sitter som du vill.",
+      "keys": "Piltangenterna flyttar bilden (med Shift längre), plus och minus zoomar.",
+      "frame": "Utsnitt",
+      "frameRole": "beskärningsram",
+      "loading": "Öppnar bilden …",
+      "zoom": "Zoom",
+      "zoomIn": "Zooma in",
+      "zoomOut": "Zooma ut",
+      "reset": "Återställ",
+      "bg": "Bakgrund",
+      "bgTransparent": "Transparent",
+      "bgWhite": "Vit",
+      "bgBlack": "Svart",
+      "bgCustom": "Egen färg",
+      "customHex": "Färgkod",
+      "hexInvalid": "Skriv en färgkod som #1a2b3c.",
+      "hint": {
+        "darkMode": "Loggan är mörk och syns dåligt i mörkt läge.",
+        "lightMode": "Loggan är ljus och syns dåligt i ljust läge.",
+        "low": "Loggan syns dåligt mot den här färgen."
+      },
+      "useWhite": "Använd vit",
+      "useBlack": "Använd svart",
+      "preview": "Så här ser den ut",
+      "light": "Ljust läge",
+      "dark": "Mörkt läge",
+      "save": "Spara",
+      "cancel": "Avbryt",
+      "cantRender": "Ikonen gick inte att skapa i den här webbläsaren.",
+      "originalTooBig": "Bilden är för stor för att sparas. Prova en mindre."
+    }
   },
   "pickerFailed": "Google-väljaren kunde inte öppnas. Försök igen.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
