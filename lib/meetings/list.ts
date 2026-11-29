@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemRole } from "@/lib/db/types";
+import { transcriptEndMs } from "./duration";
 import { isDecision, isTask, type ChainItem } from "./summary";
 import { meetingTitle } from "./title";
 
@@ -13,6 +14,8 @@ export interface MeetingListInfo {
   isTest: boolean;
   decisions: number;
   tasks: number;
+  /** A Testmöte only (played back faster than real time): where its transcript ends, for its length. */
+  transcriptEndMs?: number | null;
 }
 
 const PAGE = 1000;
@@ -85,10 +88,13 @@ export async function loadMeetingList(db: SupabaseClient, orgId: string, and: st
       console.error("org page: meeting counts unavailable", err?.message);
       return new Map<string, { decisions: number; tasks: number }>();
     });
+    // A Testmöte's length comes from its transcript (lib/meetings/duration.ts); real ones from the clock.
+    const tests = rows.filter((r) => r.is_test).slice(0, 20);
+    const ends = new Map(await Promise.all(tests.map(async (r) => [r.id, await transcriptEndMs(r.id)] as const)));
     return Object.fromEntries(
       rows.map((r) => [
         r.id,
-        { title: meetingTitle(r, and), isTest: Boolean(r.is_test), decisions: counts.get(r.id)?.decisions ?? 0, tasks: counts.get(r.id)?.tasks ?? 0 },
+        { title: meetingTitle(r, and), isTest: Boolean(r.is_test), decisions: counts.get(r.id)?.decisions ?? 0, tasks: counts.get(r.id)?.tasks ?? 0, ...(ends.has(r.id) ? { transcriptEndMs: ends.get(r.id) } : {}) },
       ]),
     );
   } catch (err) {

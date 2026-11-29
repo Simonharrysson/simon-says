@@ -3,8 +3,8 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { IconPlay, IconStop } from "@/components/ui/icons";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { IconExternal, IconPlay, IconStop } from "@/components/ui/icons";
 import { formatClock } from "@/lib/format";
 import { StartErrorBanner, type StartError } from "./ConsentStep";
 import { LiveDialog, type LiveDialogHandle } from "./LiveDialog";
@@ -24,6 +24,8 @@ export function ResumeMeeting({
   error,
   errorText,
   callHint,
+  testPlayback,
+  docUrl,
 }: {
   startedAt: string;
   orgName: string;
@@ -38,10 +40,38 @@ export function ResumeMeeting({
   errorText?: string | null;
   /** The meeting is a video call: Fortsätt opens the share picker again (say so first). */
   callHint?: boolean;
+  /** A Testmöte the server is playing back: nothing to take over, it ends by itself. */
+  testPlayback?: boolean;
+  docUrl?: string | null;
 }) {
   const t = useTranslations("live");
   const locale = useLocale();
   const dialog = useRef<LiveDialogHandle>(null);
+  if (testPlayback) {
+    return (
+      <section data-card className="flex flex-col gap-6 rounded-lg bg-surface p-[clamp(1.5rem,4vw,2.5rem)] shadow-panel" aria-labelledby="resume-title">
+        <div className="flex flex-col gap-2">
+          <p className="inline-flex items-center gap-2 text-sm font-semibold text-ink-2" role="status">
+            <span className="size-2 rounded-full bg-blue motion-safe:animate-pulse" aria-hidden="true" />
+            {t("resume.testLabel")}
+          </p>
+          <h1 id="resume-title" className="text-2xl">
+            {t("resume.testTitle")}
+          </h1>
+          <p className="text-ink-2">{t("resume.testText", { org: orgName, time: formatClock(startedAt, locale) })}</p>
+        </div>
+        {docUrl && (
+          <div className="flex flex-wrap items-center gap-3">
+            <a className={buttonVariants({ variant: "primary", size: "lg" })} href={docUrl} target="_blank" rel="noopener noreferrer">
+              {t("resume.openDoc")}
+              <IconExternal size={18} aria-hidden="true" />
+              <span className="sr-only">{t("doc.newTab")}</span>
+            </a>
+          </div>
+        )}
+      </section>
+    );
+  }
   return (
     <section data-card className="flex flex-col gap-6 rounded-lg bg-surface p-[clamp(1.5rem,4vw,2.5rem)] shadow-panel" aria-labelledby="resume-title">
       <div className="flex flex-col gap-2">

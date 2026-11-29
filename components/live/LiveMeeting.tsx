@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRef, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
-import { IconArrowLeft, IconPause } from "@/components/ui/icons";
+import { IconArrowLeft, IconInfo, IconPause } from "@/components/ui/icons";
 import { liveStatus, type LiveStatus } from "@/lib/ui/live-status";
 import { cn } from "@/lib/utils";
 import type { CaptureSource } from "@/lib/audio/call";
@@ -131,6 +131,8 @@ export interface LiveMeetingProps {
   onResumeMeeting: () => void;
   /** Resume screen: another tab is recording the meeting right now ("Ta över här"). */
   connectedElsewhere?: boolean;
+  /** Resume screen: a Testmöte the server is playing back (no "Ta över här"). */
+  testPlayback?: boolean;
   /** Resume screen: the meeting is still live (not abandoned). */
   resumeLive?: boolean;
   onEndUnfinished?: () => void;
@@ -142,7 +144,8 @@ export interface LiveMeetingProps {
 }
 
 export interface LiveNotice {
-  tone: "warning" | "danger";
+  /** `info`: good to know, nothing is wrong (a quiet line, never a warning). */
+  tone: "info" | "warning" | "danger";
   title: string;
   text: string;
   action?: { label: string; onClick: () => void };
@@ -206,6 +209,8 @@ export function LiveMeeting(p: LiveMeetingProps) {
           error={p.startError}
           errorText={p.startErrorText}
           callHint={p.resumeCall}
+          testPlayback={p.testPlayback}
+          docUrl={p.docUrl}
         />
       </div>
     );
@@ -232,117 +237,181 @@ export function LiveMeeting(p: LiveMeetingProps) {
   const status = liveStatus(p, locale);
   const ending = status.kind === "ending";
   const nameRound = p.phase === "name-round";
+  // Real problems only (recording stopped, mic or connection lost, signed out, the time cap) get
+  // a tinted alert, inside the surface: no ring there (no box in a box). Information (where the
+  // Doc is, no audio is stored) is a quiet line under it, never a warning.
+  const alert = p.notice && !ending && p.notice.tone !== "info" ? p.notice : null;
+  const info = p.notice && !ending && p.notice.tone === "info" ? p.notice : null;
+  const alerts = status.banners.length > 0 || alert;
 
   return (
-    <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter pt-6 pb-12" data-status={status.kind}>
+    <div className="mx-auto flex w-full max-w-page flex-col gap-4 px-gutter pt-6 pb-12" data-status={status.kind}>
       <BackLink href={p.orgHref} label={p.orgName} confirm={!ending} onLeave={leave} listening={status.kind === "live" || status.kind === "reconnecting"} privat={Boolean(p.privat)} />
-      <header
+      {/* One calm surface: status and controls on top, the notes and tasks as the content. */}
+      <section
+        data-card
+        aria-label={p.title}
         className={cn(
-          "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-6 rounded-lg bg-surface px-6 py-4 shadow-panel transition-colors duration-200 ease-out max-[52rem]:grid-cols-[minmax(0,1fr)_auto] max-[52rem]:gap-4",
-          // Paused (and stopped): the whole bar goes flat grey, visible even in peripheral vision.
-          status.kind === "paused" && "bg-sunk shadow-[inset_0_0_0_1px_var(--rail)]",
-          status.kind === "error" && "bg-sunk shadow-[inset_0_0_0_1px_var(--red)]",
+          "flex flex-col rounded-lg bg-surface shadow-panel transition-[background-color,box-shadow] duration-200 ease-out",
+          // Paused (and stopped): the whole surface goes flat, visible even in peripheral vision.
+          status.kind === "paused" && "shadow-[0_0_0_1px_var(--rail)]",
+          status.kind === "error" && "shadow-[0_0_0_1px_var(--red)]",
         )}
       >
-        <div className="flex min-w-0 flex-col items-start gap-2">
-          <StatusHeadline status={status} />
-          <div className="flex max-w-full min-w-0 flex-col">
-            <h1 className="truncate text-base">{p.title}</h1>
-            <span className="text-sm text-ink-3">{p.orgName}</span>
-          </div>
-        </div>
-        <MeetingTimer elapsedMs={p.elapsedMs} paused={status.kind !== "live"} size="md" />
-        <MeetingControls
-          status={ending ? "ending" : p.phase === "paused" ? "paused" : "live"}
-          canPause={status.canPause}
-          onPause={p.onPause}
-          onResume={p.onResume}
-          onStop={p.onStop}
-          askTasks={p.askTasks}
-          busy={p.busy}
-          className="max-[52rem]:col-span-full"
-        />
-      </header>
-
-      <LiveBanners
-        banners={status.banners}
-        connection={p.connection}
-        minutesLeft={p.minutesLeft}
-        limitReason={p.limitReason}
-        retryInSeconds={p.retryInSeconds}
-        streamError={p.streamError}
-        refusal={p.refusal}
-        onReLogin={p.docPausedForening ? undefined : p.onReLogin}
-        onRetry={p.onRetry}
-        docPausedForening={p.docPausedForening}
-      />
-      {p.notice && !ending && (
-        <Banner
-          tone={p.notice.tone}
-          title={p.notice.title}
-          action={
-            p.notice.action && (
-              <Button variant="primary" onClick={p.notice.action.onClick}>
-                {p.notice.action.label}
-              </Button>
-            )
-          }
-        >
-          {p.notice.text}
-        </Banner>
-      )}
-
-      {ending ? (
-        <MeetingEnded
-          answersLost={p.answersLost}
-          docUrl={p.docUrl}
-          durationSeconds={p.elapsedMs / 1000}
-          orgHref={p.orgHref}
-          finalizing
-          autoStopped={p.autoStopped}
-          stopReason={p.limitReason}
-          shareFailed={p.privat ? null : p.shareFailed}
-          privat={p.privat}
-          pendingRuns={p.pendingRuns}
-          endFailed={p.endFailed}
-          onRetryEnd={p.onRetryEnd}
-          signedOutUnsent={p.signedOutUnsent}
-          onReLogin={p.onReLogin}
-          onEndWithoutUnsent={p.onEndWithoutUnsent}
-          focusOnMount
-        />
-      ) : (
-        <div
+        <header
           className={cn(
-            "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-start gap-6 max-[52rem]:grid-cols-[minmax(0,1fr)]",
-            nameRound && "grid-cols-[minmax(0,1fr)]",
+            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-6 rounded-t-lg px-6 py-4 transition-colors duration-200 ease-out max-[52rem]:grid-cols-[minmax(0,1fr)_auto] max-[52rem]:gap-4",
+            (status.kind === "paused" || status.kind === "error") && "bg-sunk",
           )}
         >
-          <div className="flex min-w-0 flex-col gap-4">
-            {nameRound && <NameRound entries={p.nameRound} onDone={p.onNameRoundDone} onSkip={p.onNameRoundSkip} busy={p.nameRoundBusy} />}
-            {p.liveNotes ? (
-              <LiveNotes title={p.title} notes={p.liveNotes.notes} lastUpdatedAt={p.lastUpdatedAt} updatedMinutesAgo={p.updatedMinutesAgo} health={status.doc} />
-            ) : (
-              <DocLink
-                url={p.docUrl}
-                title={p.title}
-                lastUpdatedAt={p.lastUpdatedAt}
-                updatedMinutesAgo={p.updatedMinutesAgo}
-                health={status.doc}
-                pausedForening={p.docPausedForening}
-              />
-            )}
-            <PartialStrip text={p.partialText} speaker={p.partialSpeaker} mode={status.partial} level={p.micLevel} />
+          <div className="flex min-w-0 flex-col items-start gap-2">
+            <StatusHeadline status={status} />
+            <div className="flex max-w-full min-w-0 flex-col">
+              <h1 className="truncate text-base">{p.title}</h1>
+              <span className="text-sm text-ink-3">{p.orgName}</span>
+            </div>
           </div>
-          {!nameRound && (
-            <aside className="flex flex-col gap-6">
-              <SpeakerList speakers={p.speakers} people={p.people} onAssign={p.onAssignSpeaker} />
-              {p.tasks && <TasksPanel tasks={p.tasks} />}
-            </aside>
+          <MeetingTimer elapsedMs={p.elapsedMs} paused={status.kind !== "live"} size="md" />
+          <MeetingControls
+            status={ending ? "ending" : p.phase === "paused" ? "paused" : "live"}
+            canPause={status.canPause}
+            onPause={p.onPause}
+            onResume={p.onResume}
+            onStop={p.onStop}
+            askTasks={p.askTasks}
+            busy={p.busy}
+            className="max-[52rem]:col-span-full"
+          />
+        </header>
+
+        {alerts && (
+          <div className="flex flex-col gap-2 border-t border-line px-6 py-4">
+            <LiveBanners
+              banners={status.banners}
+              connection={p.connection}
+              minutesLeft={p.minutesLeft}
+              limitReason={p.limitReason}
+              retryInSeconds={p.retryInSeconds}
+              streamError={p.streamError}
+              refusal={p.refusal}
+              onReLogin={p.docPausedForening ? undefined : p.onReLogin}
+              onRetry={p.onRetry}
+              docPausedForening={p.docPausedForening}
+            />
+            {alert && (
+              <Banner
+                tone={alert.tone === "danger" ? "danger" : "warning"}
+                title={alert.title}
+                action={
+                  alert.action && (
+                    <Button variant="primary" onClick={alert.action.onClick}>
+                      {alert.action.label}
+                    </Button>
+                  )
+                }
+              >
+                {alert.text}
+              </Banner>
+            )}
+          </div>
+        )}
+
+        {ending ? (
+          <MeetingEnded
+            embedded
+            answersLost={p.answersLost}
+            docUrl={p.docUrl}
+            durationSeconds={p.elapsedMs / 1000}
+            orgHref={p.orgHref}
+            finalizing
+            autoStopped={p.autoStopped}
+            stopReason={p.limitReason}
+            shareFailed={p.privat ? null : p.shareFailed}
+            privat={p.privat}
+            pendingRuns={p.pendingRuns}
+            endFailed={p.endFailed}
+            onRetryEnd={p.onRetryEnd}
+            signedOutUnsent={p.signedOutUnsent}
+            onReLogin={p.onReLogin}
+            onEndWithoutUnsent={p.onEndWithoutUnsent}
+            focusOnMount
+          />
+        ) : (
+          <>
+            <PartialStrip bare text={p.partialText} speaker={p.partialSpeaker} mode={status.partial} level={p.micLevel} />
+            <div
+              className={cn(
+                "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-stretch border-t border-line max-[52rem]:grid-cols-[minmax(0,1fr)]",
+                nameRound && "grid-cols-[minmax(0,1fr)]",
+              )}
+            >
+              <div className="flex min-w-0 flex-col">
+                {nameRound && <NameRound bare entries={p.nameRound} onDone={p.onNameRoundDone} onSkip={p.onNameRoundSkip} busy={p.nameRoundBusy} />}
+                {p.liveNotes ? (
+                  <LiveNotes
+                    bare
+                    notes={p.liveNotes.notes}
+                    docUrl={p.docUrl}
+                    lastUpdatedAt={p.lastUpdatedAt}
+                    updatedMinutesAgo={p.updatedMinutesAgo}
+                    health={status.doc}
+                    pausedForening={p.docPausedForening}
+                  />
+                ) : (
+                  <DocLink
+                    bare
+                    url={p.docUrl}
+                    title={p.title}
+                    lastUpdatedAt={p.lastUpdatedAt}
+                    updatedMinutesAgo={p.updatedMinutesAgo}
+                    health={status.doc}
+                    pausedForening={p.docPausedForening}
+                  />
+                )}
+              </div>
+              {!nameRound && (
+                <aside className="flex min-w-0 flex-col border-l border-line max-[52rem]:border-t max-[52rem]:border-l-0">
+                  {p.tasks && <TasksPanel bare tasks={p.tasks} />}
+                  <SpeakerList bare divided={Boolean(p.tasks)} speakers={p.speakers} people={p.people} onAssign={p.onAssignSpeaker} />
+                </aside>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+      <InfoLine notice={info} />
+    </div>
+  );
+}
+
+/**
+ * The quiet line under the surface: what is good to know, never a warning. Where the notes are
+ * written, that no audio is stored, and an informational notice (the Doc landed in your Drive,
+ * members to share with by hand), each small and muted, dismissable where it asks nothing.
+ */
+function InfoLine({ notice }: { notice: LiveNotice | null }) {
+  const t = useTranslations("live.meeting");
+  return (
+    <div className="flex flex-col items-center gap-2 px-2 text-center text-sm text-ink-3">
+      {notice && (
+        <p role="status" className="max-w-[44rem] text-pretty">
+          <IconInfo size={14} aria-hidden="true" className="mr-1.5 inline-block align-[-0.15em]" />
+          <span className="font-medium text-ink-2">{notice.title}.</span> {notice.text}
+          {notice.action && (
+            <>
+              {" "}
+              <button
+                type="button"
+                onClick={notice.action.onClick}
+                className="-my-3 inline-flex min-h-11 items-center rounded-md px-2 align-middle font-semibold text-ink-2 underline-offset-2 transition-colors duration-120 hover:bg-sunk hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100"
+              >
+                {notice.action.label}
+              </button>
+            </>
           )}
-        </div>
+        </p>
       )}
-      <PrivacyNote />
+      <p>{t.rich("privacy", { link: (chunks) => <a href="/integritet">{chunks}</a> })}</p>
     </div>
   );
 }

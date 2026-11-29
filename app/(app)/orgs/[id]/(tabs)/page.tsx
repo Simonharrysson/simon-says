@@ -72,6 +72,7 @@ import { boardRows } from "@/lib/people/board";
 import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import type { PersonRow } from "@/lib/groups/people";
 import { listTeams } from "@/lib/foretag/teams";
+import { readMeetingSeconds } from "@/lib/meetings/duration";
 import type { GroupRow } from "@/lib/foretag/tree";
 import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import {
@@ -330,6 +331,7 @@ export default async function OrgPage({
             title: meetingInfo[about.id]?.title ?? null,
             startedAt: about.started_at,
             endedAt: about.ended_at,
+            durationSeconds: await readMeetingSeconds(about),
             decisions: meetingInfo[about.id]?.decisions ?? 0,
             tasks: meetingInfo[about.id]?.tasks ?? 0,
           }

@@ -22,13 +22,13 @@ export const taskText = (t: Pick<TaskView, "text">) => t.text.replace(/^☐\s*/,
  * när. A task that lacks something shows one calm question; "Fråga nu" makes it big, for the
  * chair to read out, until "Klar". No status dots: the words carry it.
  */
-export function TasksPanel({ tasks }: { tasks: TaskView[] }) {
+export function TasksPanel({ tasks, bare }: { tasks: TaskView[]; /** Inside the live surface: no frame of its own. */ bare?: boolean }) {
   const t = useTranslations("tasks.panel");
   const [asking, setAsking] = useState<string | null>(null);
   const open = tasks.filter((x) => x.missing.length > 0).length;
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-lg bg-surface shadow-panel" aria-labelledby="tasks-title">
+    <section className={cn("flex flex-col", !bare && "overflow-hidden rounded-lg bg-surface shadow-panel")} aria-labelledby="tasks-title">
       <div className="flex items-center justify-between gap-3 px-6 py-4">
         <h2 id="tasks-title" className="text-lg tracking-[-0.02em]">
           {t("title")}
