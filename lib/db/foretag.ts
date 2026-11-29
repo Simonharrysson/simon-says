@@ -12,6 +12,18 @@ function fail(what: string, error: { message: string }): never {
   throw new Error(`foretag: ${what}: ${error.message}`);
 }
 
+/**
+ * People-tree writes take one lock per org (lock_people_tree). An unlink racing a box move on the
+ * same head can still deadlock (40P01): Postgres rolls one side back and nothing is half-written,
+ * so the loser is simply run once more after a short random pause.
+ */
+async function treeRpc(db: Db, fn: string, args: Record<string, unknown>) {
+  const first = await db.rpc(fn, args);
+  if ((first.error as { code?: string } | null)?.code !== "40P01") return first;
+  await new Promise((r) => setTimeout(r, 40 + Math.random() * 120));
+  return db.rpc(fn, args);
+}
+
 export async function listGroups(db: Db, orgId: string): Promise<GroupRow[]> {
   const [groups, heads] = await Promise.all([
     db.from("groups").select("id, name, parent_group_id, depth, position, archived_at, head_person_id").eq("org_id", orgId).order("depth").order("position"),
@@ -50,7 +62,7 @@ function managerResult(what: string, data: unknown, error: { code?: string; mess
 
 /** 0062: "Rapporterar till" for a person row. `manager`: a person id; "top": no manager; "none": out of the tree. */
 export async function setManager(db: Db, personId: string, to: ManagerTo): Promise<ManagerResult> {
-  const { data, error } = await db.rpc("set_manager", { p_person_id: personId, ...managerArgs(to) });
+  const { data, error } = await treeRpc(db, "set_manager", { p_person_id: personId, ...managerArgs(to) });
   return managerResult("set_manager", data, error);
 }
 
@@ -75,19 +87,19 @@ export async function isCoHead(db: Db, personId: string): Promise<boolean> {
 
 /** 0075 "Leder tillsammans med": `personId` co-leads with `withId` (one box, one team). */
 export async function setCoHead(db: Db, personId: string, withId: string): Promise<CoHeadResult> {
-  const { data, error } = await db.rpc("set_co_head", { p_person_id: personId, p_with_id: withId });
+  const { data, error } = await treeRpc(db, "set_co_head", { p_person_id: personId, p_with_id: withId });
   return coHeadResult("set_co_head", data, error);
 }
 
 /** 0075 "Lämna": stop co-leading (the others keep the box). The last head can't. */
 export async function leaveCoHead(db: Db, personId: string): Promise<CoHeadResult> {
-  const { data, error } = await db.rpc("leave_co_head", { p_person_id: personId });
+  const { data, error } = await treeRpc(db, "leave_co_head", { p_person_id: personId });
   return coHeadResult("leave_co_head", data, error);
 }
 
 /** 0062: the same for a member account without a person row: its row and the line in one transaction. */
 export async function setAccountManager(db: Db, orgId: string, userId: string, name: string, to: ManagerTo): Promise<ManagerResult> {
-  const { data, error } = await db.rpc("set_account_manager", { p_org_id: orgId, p_user_id: userId, p_name: name, ...managerArgs(to) });
+  const { data, error } = await treeRpc(db, "set_account_manager", { p_org_id: orgId, p_user_id: userId, p_name: name, ...managerArgs(to) });
   return managerResult("set_account_manager", data, error);
 }
 
@@ -112,20 +124,20 @@ export async function addPerson(db: Db, orgId: string, input: { name: string; ro
 }
 
 export async function archiveGroup(db: Db, groupId: string): Promise<boolean> {
-  const { data, error } = await db.rpc("archive_group", { p_id: groupId });
+  const { data, error } = await treeRpc(db, "archive_group", { p_id: groupId });
   if (error) fail("archive_group", error);
   return data === true;
 }
 
 export async function placePerson(db: Db, personId: string, groupId: string | null): Promise<boolean> {
-  const { data, error } = await db.rpc("set_person_group", { p_person_id: personId, p_group_id: groupId });
+  const { data, error } = await treeRpc(db, "set_person_group", { p_person_id: personId, p_group_id: groupId });
   if (error) fail("set_person_group", error);
   return data === true;
 }
 
 /** Place a member account (its person row made when missing, named `name`). */
 export async function placeMember(db: Db, orgId: string, userId: string, groupId: string | null, name: string): Promise<boolean> {
-  const { data, error } = await db.rpc("place_member", { p_org_id: orgId, p_user_id: userId, p_group_id: groupId, p_name: name });
+  const { data, error } = await treeRpc(db, "place_member", { p_org_id: orgId, p_user_id: userId, p_group_id: groupId, p_name: name });
   if (error) {
     if (error.code === "23505") return false;
     fail("place_member", error);
