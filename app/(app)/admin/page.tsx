@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { AdminView } from "@/components/admin/AdminView";
+import { loadAudioMeetings } from "@/lib/admin/audio";
 import { mayOpenAdmin } from "@/lib/admin/gate";
 import { loadAdminDashboard } from "@/lib/admin/load";
 import { getEnv } from "@/lib/env";
@@ -16,7 +17,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Insikter: the internal dashboard for the Simon Says team (ADMIN_EMAILS). Linked from nowhere;
  * everyone else gets a 404 (the proxy answers it with the status; this page and its loader check
- * again). Counts and org names only, read with the service role (migration 0064).
+ * again). Counts and org names, read with the service role (migration 0064), and the latest
+ * meetings with saved audio (0079), each opening its player beside the transcript (/admin/ljud).
  */
 export default async function AdminPage() {
   const db = await createSupabaseServerClient();
@@ -24,6 +26,6 @@ export default async function AdminPage() {
     data: { user },
   } = await db.auth.getUser();
   if (!user || !mayOpenAdmin(user.email, getEnv())) notFound();
-  const { overview, orgs } = await loadAdminDashboard(user.email);
-  return <AdminView overview={overview} orgs={orgs} updatedAt={new Date().toISOString()} />;
+  const [{ overview, orgs }, audio] = await Promise.all([loadAdminDashboard(user.email), loadAudioMeetings(user.email)]);
+  return <AdminView overview={overview} orgs={orgs} audio={audio} updatedAt={new Date().toISOString()} />;
 }

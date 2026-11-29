@@ -88,6 +88,7 @@ export default async function PrivacyPage() {
             <li>{t("stored.orgBasics")}</li>
             <li>{t("stored.invites")}</li>
             <li>{t("stored.meetings")}</li>
+            <li>{t("stored.audio")}</li>
             <li>{t("stored.usage")}</li>
             <li>{t("stored.createdLog")}</li>
             <li>{t("stored.summary")}</li>
@@ -101,7 +102,6 @@ export default async function PrivacyPage() {
           <p>{t.rich("stored.kept", { strong })}</p>
           <h3>{t("stored.notTitle")}</h3>
           <ul>
-            <li>{t("stored.notAudio")}</li>
             <li>{t("stored.notDrive")}</li>
             <li>{t("stored.notCalendar")}</li>
             <li>{t("stored.notVoice")}</li>

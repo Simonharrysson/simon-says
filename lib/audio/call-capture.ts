@@ -2,7 +2,7 @@
 // AudioContext, a two-input worklet (public/call-worklet.js) → per-source levels for the
 // "Du" / "Samtalet" meters → mixBlocks → 16 kHz PCM16 blocks of 1600 samples, exactly what
 // MicCapture gives the stream. Browser only. The room path (capture.ts) is untouched.
-import { CALL_MIC_CONSTRAINTS, classifyDisplayStream, DISPLAY_OPTIONS, floatLevel, mixBlocks, type DisplayCheck } from "./call";
+import { CALL_MIC_CONSTRAINTS, classifyDisplayStream, DISPLAY_OPTIONS, floatLevel, MIX_GAIN, mixBlocks, softLimit, type DisplayCheck } from "./call";
 import { resumeWithin } from "./capture";
 import { resampleTo16kPcm16 } from "./resample";
 import type { AudioSource } from "./stream";
@@ -40,6 +40,15 @@ export class CallCapture implements AudioSource {
   onProblem: ((why: string) => void) | null = null;
   /** The call tab stopped being shared (closed, "Sluta dela"): the page pauses and asks to share again. */
   onCallEnded: (() => void) | null = null;
+  /** The recorder's tap: the mic and the tab mixed as mixBlocks does (gain, sum, soft limit). */
+  private record: { mic: GainNode; call: GainNode; out: MediaStreamAudioDestinationNode } | null = null;
+  /** Called when recordStream changes (set by the page for the audio recorder). */
+  onRecordStream: ((stream: MediaStream | null) => void) | null = null;
+
+  /** The mixed sound for the recorder: what the transcription hears. */
+  get recordStream(): MediaStream | null {
+    return this.record?.out.stream ?? null;
+  }
 
   /** A tab is shared right now and its audio track is live. */
   get sharing(): boolean {
@@ -139,8 +148,10 @@ export class CallCapture implements AudioSource {
       mute.gain.value = 0;
       node.connect(mute).connect(ctx.destination);
       this.node = node;
+      this.record = recordMix(ctx);
       await this.openMic(ctx);
       if (this.display && this.sharing) this.attachCall(this.display, this.display.getAudioTracks()[0]);
+      if (this.record) this.onRecordStream?.(this.record.out.stream);
       if (ctx.state === "suspended") await resumeWithin(ctx);
     })().catch((e) => {
       this.closeGraph();
@@ -164,6 +175,7 @@ export class CallCapture implements AudioSource {
     }
     const source = ctx.createMediaStreamSource(media);
     source.connect(this.node, 0, 0);
+    if (this.record) source.connect(this.record.mic);
     this.micNode = source;
   }
 
@@ -194,6 +206,7 @@ export class CallCapture implements AudioSource {
     if (!this.ctx || !this.node) return; // open() attaches it once the graph is up
     const source = this.ctx.createMediaStreamSource(new MediaStream([audio]));
     source.connect(this.node, 0, 1);
+    if (this.record) source.connect(this.record.call);
     this.callNode = source;
   }
 
@@ -236,6 +249,9 @@ export class CallCapture implements AudioSource {
     this.callNode?.disconnect();
     this.mic?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => {});
+    const hadRecord = this.record !== null;
+    this.record = null;
+    if (hadRecord) this.onRecordStream?.(null);
     this.node = null;
     this.micNode = null;
     this.callNode = null;
@@ -251,4 +267,35 @@ export class CallCapture implements AudioSource {
     this.display?.getTracks().forEach((t) => t.stop());
     this.display = null;
   }
+}
+
+/** Samples in the limiter's curve (odd, so 0 maps to 0 exactly). */
+const CURVE_POINTS = 2049;
+/** The shaper's input range is ±1: the sum is halved before it and the curve doubles it back. */
+const CURVE_RANGE = 2;
+
+/**
+ * The recorder's mix in the audio graph: mic and tab each at MIX_GAIN, summed, through the same
+ * soft limiter as mixBlocks, into a MediaStream. Null where the browser has no such nodes.
+ */
+function recordMix(ctx: AudioContext): { mic: GainNode; call: GainNode; out: MediaStreamAudioDestinationNode } | null {
+  if (typeof ctx.createMediaStreamDestination !== "function" || typeof ctx.createWaveShaper !== "function") return null;
+  const mic = ctx.createGain();
+  const call = ctx.createGain();
+  mic.gain.value = MIX_GAIN / CURVE_RANGE;
+  call.gain.value = MIX_GAIN / CURVE_RANGE;
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = limiterCurve();
+  const out = ctx.createMediaStreamDestination();
+  mic.connect(shaper);
+  call.connect(shaper);
+  shaper.connect(out);
+  return { mic, call, out };
+}
+
+/** softLimit over the shaper's ±1 input, which stands for ±CURVE_RANGE of the real sum. */
+export function limiterCurve(points = CURVE_POINTS): Float32Array<ArrayBuffer> {
+  const curve = new Float32Array(points);
+  for (let i = 0; i < points; i++) curve[i] = softLimit(((i / (points - 1)) * 2 - 1) * CURVE_RANGE);
+  return curve;
 }

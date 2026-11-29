@@ -227,7 +227,7 @@
     "leave": "Leave the page",
     "leaveLiveText": "If you leave the page, the laptop stops listening, but the meeting doesn't end. You can continue it from the association's page.",
     "leaveText": "The meeting doesn't end when you leave the page. You can continue it, or end it, from the association's page.",
-    "privacy": "No audio recording is stored. Read more in the <link>privacy information</link>."
+    "privacy": "The audio is kept for 90 days to improve the service. Read more in the <link>privacy information</link>."
   },
   "agenda": {
     "missing": "The agenda lacks: {items}. Simon Says doesn't add items to your document.",

@@ -1,7 +1,7 @@
 {
   "metaTitle": "Integritet",
-  "metaDescription": "Hur Simon Says hanterar ljud, text och konton: inget ljud sparas, vad som sparas och hur länge, och dina rättigheter enligt GDPR.",
-  "updated": "27 november 2026",
+  "metaDescription": "Hur Simon Says hanterar ljud, text och konton: vad som sparas och hur länge, och dina rättigheter enligt GDPR.",
+  "updated": "29 november 2026",
   "draft": "Utkast · uppdaterad {date} · juridisk granskning återstår",
   "title": "Integritet",
   "lead": "Simon Says lyssnar på era möten. Här står vad det betyder: vad som skickas vart, vad som sparas, och hur ni tar bort det.",
@@ -19,14 +19,14 @@
     "kontakt": "Kontakt"
   },
   "short": {
-    "audio": "Vi sparar ingen ljudinspelning. Ljudet går direkt från laptopen till transkriberingen och blir text medan ni pratar.",
+    "audio": "Ljudet går från laptopen till transkriberingen och blir text medan ni pratar. Vi sparar också ljudet i upp till 90 dagar för att förbättra tjänsten. Bara Simon Says-teamet kan lyssna på det.",
     "doc": "Anteckningarna hamnar i ett Google-dokument i föreningens mötesmapp (annars i Drive hos den som startade mötet). Alla föreningens medlemmar får redigeringsåtkomst till dokumentet (men kan inte dela det vidare).",
     "kept": "Transkriptionen och anteckningarna finns också hos oss tills ni raderar mötet eller föreningen.",
     "accounts": "Föreningens medlemmar som loggar in har ett konto. Alla andra som deltar i mötet finns bara som ett namn i föreningens personlista.",
     "controller": "Personuppgiftsansvarig är <strong>Harrysson & Company AB</strong>."
   },
   "room": {
-    "consent": "Innan ett möte kan starta bekräftar den som håller i det att alla i rummet vet att mötet transkriberas och kan be om paus. Bekräftelsen sparas med mötet. Paus-knappen stoppar ljudet direkt; inget skickas förrän någon trycker Fortsätt.",
+    "consent": "Innan ett möte kan starta bekräftar den som håller i det att alla i rummet vet att mötet transkriberas och kan be om paus. Bekräftelsen sparas med mötet. Paus-knappen stoppar ljudet direkt; inget skickas eller sparas förrän någon trycker Fortsätt.",
     "transcript": "Föreningens admin väljer om hela transkriptionen ska delas i dokumentet (en egen flik) eller bara anteckningarna."
   },
   "stored": {
@@ -47,11 +47,11 @@
     "calendar": "Frivilligt, för den som kopplar sin Google-kalender: Simon Says läser kalendern bara (aldrig skriver), och bara den kalender föreningens admin har valt för föreningens möten. Vi läser händelsernas namn, tid och deltagarnas namn och e-postadresser, aldrig beskrivning eller plats. Inget av det sparas, utom det som används för ett möte: när ett möte startas sparas den matchade händelsens namn (i dokumentets namn och statusrad) och vilka i föreningens personlista som var bjudna eller tackat nej (som id:n, aldrig e-postadresser). För föreningen sparas vilken kalender som valts (id, namn och ett eventuellt filterord). Nyckeln för läsrättigheten sparas krypterad och separat från inloggningens; ”Koppla från” i Inställningar raderar den direkt.",
     "kept": "<strong>Användningsposterna och loggen över skapade föreningar finns kvar även när föreningen raderas.</strong> De innehåller inga mötesinnehåll, bara siffror och id:n. Användningsposterna sparas så länge tjänsten drivs, för att förhindra missbruk av den gratis tjänsten och för att kunna följa kostnaden över tid. När en förening raderas finns bara dess id kvar i posterna, inte namnet. Loggen över skapade föreningar sparas för att kunna hålla gränsen på två föreningar per person.",
     "notTitle": "Det som inte sparas",
-    "notAudio": "Ljudet från mötet.",
     "notDrive": "Något annat i din Google Drive, inte heller namnen på mappar och dokument som visas när admin läser in gamla protokoll.",
     "notCalendar": "Något annat ur din kalender: andra kalendrar, händelser som inte blir möten, beskrivningar och platser.",
     "notVoice": "Röstavtryck. Det finns inte i den här versionen. Skulle det komma, frågar vi om uttryckligt samtycke först.",
-    "foretag": "Företag (under test, bara för inbjudna): ett företags möten ser bara de som får enligt företagets träd av grupper (den egna gruppen, grupperna längre ner och admins). När ett möte startas läses den pågående händelsen i startarens egen kalender: kollegerna som är bjudna sparas som deltagare (som id:n), och för gäster från andra företag sparas bara e-postdomänen (till exempel acme.se) som kund, aldrig adresser eller namn. En uppgift till någon som inte får se mötet skickas först när den som startade mötet eller en admin har godkänt texten."
+    "foretag": "Företag (under test, bara för inbjudna): ett företags möten ser bara de som får enligt företagets träd av grupper (den egna gruppen, grupperna längre ner och admins). När ett möte startas läses den pågående händelsen i startarens egen kalender: kollegerna som är bjudna sparas som deltagare (som id:n), och för gäster från andra företag sparas bara e-postdomänen (till exempel acme.se) som kund, aldrig adresser eller namn. En uppgift till någon som inte får se mötet skickas först när den som startade mötet eller en admin har godkänt texten.",
+    "audio": "Mötesljud: ljudet från varje möte, precis det som går till transkriberingen (i ett videosamtal fliken med samtalet och mikrofonen), i filer på ungefär 30 sekunder. Syfte: att jämföra ljudet med transkriptionen och anteckningarna så att vi kan förbättra kvaliteten. Bara Simon Says-teamet kan lyssna på det, inte föreningens medlemmar eller admins. Det lagras i Supabase inom EU och raderas automatiskt 90 dagar efter att mötet avslutats, direkt när mötet raderas och när föreningen raderas. Under paus spelas inget in. Testmöten spelar aldrig in."
   },
   "mail": "Du bestämmer vilka mejl Simon Says skickar till dig. Under Konto kan du stänga av varje sorts mejl för sig, eller välja Inga mejl alls. Längst ner i varje mejl finns en länk till samma val som fungerar utan inloggning, även om du inte har något konto. Vi sparar bara dina val (och, om du saknar konto, adressen de gäller) så länge tjänsten drivs, så att ett nej fortsätter att gälla. Mejla oss om du vill att vi raderar dem.",
   "processors": {
@@ -71,7 +71,7 @@
       "note": "Vi får bara röra filer Simon Says själv skapat eller som du har valt. Undantag: en admin som läser in gamla protokoll kan ge läsrättighet till sin Drive, och den som kopplar sin kalender ger läsrättighet till sin kalender (se Vad som sparas). Behandlingen kan ske utanför EU."
     },
     "supabase": {
-      "what": "Databasen: konton, föreningar, personlistor, transkriptioner och anteckningar.",
+      "what": "Databasen och lagringen: konton, föreningar, personlistor, transkriptioner, anteckningar och mötesljudet (i 90 dagar).",
       "note": "Lagras inom EU."
     },
     "vercel": {
@@ -92,8 +92,8 @@
   "transferTitle": "Överföring utanför EU",
   "transfer": "När data behandlas utanför EU bygger det, där det är aktuellt, på leverantörernas standardavtalsklausuler eller EU–USA-ramverket för dataskydd (Data Privacy Framework).",
   "delete": {
-    "meeting": "<strong>Ett möte:</strong> den som startade det, eller en admin, raderar det under föreningen. Transkription, anteckningar och logg försvinner hos oss.",
-    "privat": "<strong>En inspelning eller ett sammanhang i Privat:</strong> du raderar dem på sidan för inspelningen eller sammanhanget. Transkription, anteckningar, sammanfattning och uppgifter försvinner hos oss.",
+    "meeting": "<strong>Ett möte:</strong> den som startade det, eller en admin, raderar det under föreningen. Transkription, anteckningar, logg och ljud försvinner hos oss.",
+    "privat": "<strong>En inspelning eller ett sammanhang i Privat:</strong> du raderar dem på sidan för inspelningen eller sammanhanget. Transkription, anteckningar, sammanfattning, uppgifter och ljud försvinner hos oss.",
     "org": "<strong>En förening:</strong> en admin raderar den längst ner på föreningens sida. Allt under den försvinner, utom användningsposterna som beskrivs ovan.",
     "account": "<strong>Ditt konto, namn, e-postadress och den krypterade Google-nyckeln:</strong> det finns ingen funktion för det i tjänsten ännu. Mejla <mail>simon@harrysson.co</mail> så raderar vi dem.",
     "google": "<strong>Koppla bort Simon Says i Google:</strong> ta bort åtkomsten på <link>myaccount.google.com/connections</link>. Då slutar nyckeln fungera.",
@@ -103,7 +103,7 @@
   "status": "Den offentliga statussidan visar antal möten som pågår, antal möten och minuter transkriberade den senaste veckan, och om tjänsten fungerar. En förening syns med namn bara om en admin kryssat i det i inställningarna.",
   "contact": "Frågor, eller vill du veta vad vi har sparat om dig? Skriv till Harrysson & Company AB på <mail>simon@harrysson.co</mail>.",
   "call": {
-    "what": "Ett möte i ett videosamtal (t.ex. Google Meet) spelas in från webbläsaren hos den som startar det: ljudet från fliken med samtalet och den personens mikrofon. Ingen bot ansluter till samtalet. Bilden från fliken används aldrig och sparas inte, och precis som i rummet sparas ingen ljudinspelning: ljudet blir text medan ni pratar.",
+    "what": "Ett möte i ett videosamtal (t.ex. Google Meet) spelas in från webbläsaren hos den som startar det: ljudet från fliken med samtalet och den personens mikrofon. Ingen bot ansluter till samtalet. Bilden från fliken används aldrig och sparas inte. Ljudet blir text medan ni pratar och sparas i upp till 90 dagar, precis som i rummet (se Vad som sparas).",
     "processing": "Det som alla i samtalet säger transkriberas och behandlas på samma sätt som vid ett möte i rummet: samma tjänster, samma anteckningar och samma lagring och radering.",
     "responsibility": "Den som spelar in ansvarar för att ha rätt att spela in samtalet. I en förening bekräftar den som startar att alla i samtalet vet att mötet transkriberas; i Företag och Privat bekräftar den som startar att hen själv deltar i samtalet. Bekräftelsen och att mötet hölls i ett videosamtal sparas med mötet."
   }

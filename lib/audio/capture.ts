@@ -36,6 +36,14 @@ export class MicCapture implements AudioSource {
   private onLevel: ((level: number) => void) | null = null;
   /** Called when the mic track ends or is muted (set by LiveStream). */
   onProblem: ((why: string) => void) | null = null;
+  private record: MediaStreamAudioDestinationNode | null = null;
+  /** Called when recordStream changes (set by the page for the audio recorder). */
+  onRecordStream: ((stream: MediaStream | null) => void) | null = null;
+
+  /** The mic's sound for the recorder: exactly what the blocks are made from. */
+  get recordStream(): MediaStream | null {
+    return this.record?.stream ?? null;
+  }
 
   /**
    * Ask for the mic. Call it straight from a click handler: the AudioContext is created and
@@ -82,6 +90,13 @@ export class MicCapture implements AudioSource {
       source.connect(node);
       node.connect(mute).connect(ctx.destination);
       this.node = node;
+      // The recorder's tap (lib/audio/recorder.ts): the same source, nothing played out loud.
+      if (typeof ctx.createMediaStreamDestination === "function") {
+        const record = ctx.createMediaStreamDestination();
+        source.connect(record);
+        this.record = record;
+        this.onRecordStream?.(record.stream);
+      }
       if (ctx.state === "suspended") await resumeWithin(ctx);
     })().catch((e) => {
       this.stop();
@@ -130,6 +145,9 @@ export class MicCapture implements AudioSource {
     this.node?.disconnect();
     this.media?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => {});
+    const hadRecord = this.record !== null;
+    this.record = null;
+    if (hadRecord) this.onRecordStream?.(null);
     this.node = null;
     this.media = null;
     this.ctx = null;

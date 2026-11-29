@@ -227,7 +227,7 @@
     "leave": "Lämna sidan",
     "leaveLiveText": "Lämnar du sidan slutar laptopen lyssna, men mötet avslutas inte. Du kan fortsätta det från föreningens sida.",
     "leaveText": "Mötet avslutas inte när du lämnar sidan. Du kan fortsätta det, eller avsluta det, från föreningens sida.",
-    "privacy": "Ingen ljudinspelning sparas. Läs mer i <link>integritetsinformationen</link>."
+    "privacy": "Ljudet sparas i 90 dagar för att förbättra tjänsten. Läs mer i <link>integritetsinformationen</link>."
   },
   "agenda": {
     "missing": "Dagordningen saknar: {items}. Simon Says lägger inte till punkter i ert dokument.",

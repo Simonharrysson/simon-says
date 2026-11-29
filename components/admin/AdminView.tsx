@@ -1,15 +1,27 @@
 import { useLocale, useTranslations } from "next-intl";
 import { AdminWeeks } from "@/components/admin/AdminWeeks";
+import { AudioList } from "@/components/admin/AudioList";
 import { OrgTable } from "@/components/admin/OrgTable";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
+import type { AudioMeetingRow } from "@/lib/admin/audio";
 import type { AdminOrgRow, AdminOverview } from "@/lib/admin/stats";
 import { formatClock } from "@/lib/format";
 import { intlTag, toLocale } from "@/lib/i18n/config";
 
-/** Insikter (/admin): key figures, a health line, 12 weeks of meetings and sign-ups, every org. */
-export function AdminView({ overview: o, orgs, updatedAt }: { overview: AdminOverview; orgs: AdminOrgRow[]; updatedAt: string }) {
+/** Insikter (/admin): key figures, a health line, 12 weeks of meetings and sign-ups, every org, meeting audio. */
+export function AdminView({
+  overview: o,
+  orgs,
+  audio = [],
+  updatedAt,
+}: {
+  overview: AdminOverview;
+  orgs: AdminOrgRow[];
+  audio?: AudioMeetingRow[];
+  updatedAt: string;
+}) {
   const t = useTranslations("admin");
   const locale = toLocale(useLocale());
   const num = new Intl.NumberFormat(intlTag(locale));
@@ -68,6 +80,8 @@ export function AdminView({ overview: o, orgs, updatedAt }: { overview: AdminOve
       <Panel title={t("orgsTitle")} titleId="admin-orgs" flush>
         <OrgTable rows={orgs} />
       </Panel>
+
+      <AudioList rows={audio} />
 
       <details className="group text-sm text-ink-3">
         <summary className="w-fit cursor-pointer text-ink-2 hover:text-ink">{t("definitions")}</summary>

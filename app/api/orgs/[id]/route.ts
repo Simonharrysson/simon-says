@@ -1,3 +1,4 @@
+import { removeOrgAudio } from "@/lib/audio/storage";
 import { NextResponse, type NextRequest } from "next/server";
 import { deleteOrg } from "@/lib/db/orgs";
 import { isUuid } from "@/lib/db/ids";
@@ -24,6 +25,10 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const confirmName = typeof body?.confirmName === "string" ? body.confirmName : "";
 
   const result = await deleteOrg(supabase, id, confirmName);
-  if (result === "deleted") return NextResponse.json({ deleted: true });
+  if (result === "deleted") {
+    // Its meetings' saved audio (0079); best effort, the daily cron sweeps what's left.
+    await removeOrgAudio(id);
+    return NextResponse.json({ deleted: true });
+  }
   return NextResponse.json({ error: result }, { status: status[result] });
 }

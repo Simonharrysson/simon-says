@@ -57,7 +57,7 @@ test("▶ on a decision opens the transcript at that line, highlighted; hidden t
   await decisionLink.click();
   const sheet = page.getByRole("dialog", { name: "Sagt vid 42:22" });
   await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText("Ingen ljudinspelning sparas");
+  await expect(sheet).toContainText("Det här är transkriptionen.");
   const highlighted = sheet.locator("[data-source]");
   await expect(highlighted).toHaveCount(1);
   await expect(highlighted).toContainText("Låter bra, vi kör på det");

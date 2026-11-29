@@ -307,9 +307,17 @@ by default; owned named range + keep-human-edits rule; ~45 s tick; usage caps;
   item a human edited is kept verbatim and flagged locked. Claude may add items
   around it, never reword or drop it — including in the end-of-meeting pass.
 - **v1 = one new Doc per meeting.** "Pick an existing Doc" moves to a later version.
-- **No full-audio upload in v1.** Only the short enrolment / recognition clips
-  are stored (for voiceprints). Full audio returns with the Nano project.
-  (Supersedes the "records audio locally, uploads at the end" line above.)
+- **Full audio is saved for 90 days (2026-11-29, Simon: "all meetings, for now").**
+  The browser records exactly what goes to transcription (MediaRecorder, Opus in
+  WebM, 24 kbit/s, about 11 MB an hour), as standalone ~30 s files uploaded while
+  the meeting runs (`lib/audio/recorder.ts`). Pausa stops the recording. Upload:
+  `POST /api/meetings/[id]/audio`, the starter only, while live (plus a 10 min
+  grace for the last file), never Testmöte; the server puts it with the service
+  role into the private bucket `meeting-audio` (`<org>/<meeting>/<seq>.webm`,
+  no storage policies at all). Only ADMIN_EMAILS can listen (/admin/ljud). Deleted
+  90 days after the meeting ends (cron `/api/cron/audio`), at once on "Radera
+  mötet" and on deleting the org. Migration 0079. (Supersedes "No full-audio
+  upload in v1" and the "records audio locally, uploads at the end" line above.)
 - **Doc ownership:** whoever pressed Start owns the Doc (in the meeting folder
   or their own Drive); the service shares it (writer) with all org members'
   Google accounts, and with members who join later (through the starter's grant,

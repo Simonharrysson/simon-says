@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 // "▶ 41:52" on a decision or task (0069) and the transcript sheet it opens: the lines around the
 // moment, the source line(s) on a tint, scrolled into view. A side sheet from the right on wide
-// screens, a bottom sheet on a phone. Text only: no audio is stored. The lines are read on click
+// screens, a bottom sheet on a phone. Text only (the saved audio is for the Simon Says team only, 0079). The lines are read on click
 // (the server re-checks who may read them) and kept for the visit, so a second open is instant.
 
 type Load = { state: "loading" } | { state: "error" } | { state: "ok"; lines: MomentLine[] };

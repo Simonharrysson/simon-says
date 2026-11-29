@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { removeMeetingAudio } from "@/lib/audio/storage";
 import { deleteMeeting, type DeleteResult } from "@/lib/db/orgs";
 import { appCreatedDoc } from "@/lib/docs/access-state";
 import { trashDoc } from "@/lib/docs/create";
@@ -17,6 +18,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 // - With the credential that made it: the förening's Drive account (0070 drive_account_sub) and
 //   only that one, else the starter's grant, then the deleting user's.
 // - A prepared agenda (0033) whose Doc this was: its row goes too (it would point at a trashed Doc).
+// - The meeting's saved audio (0079) is removed from storage at once, with or without a Doc.
 
 /** What happened to the meeting's Doc: none (no Doc, or not deleted), trashed, kept (not ours / shared), failed. */
 export type DocOutcome = "none" | "trashed" | "kept" | "failed";
@@ -38,6 +40,8 @@ export async function deleteMeetingWithDoc(db: SupabaseClient, userId: string, m
   const facts = (data ?? null) as DocFacts | null;
 
   const result = await deleteMeeting(db, meetingId);
+  // Its saved audio (0079) goes now, Doc or not; best effort, the daily cron sweeps what's left.
+  if (result === "deleted" && facts?.org_id) await removeMeetingAudio(facts.org_id, meetingId);
   if (result !== "deleted" || !facts?.doc_id) return { result, doc: "none" };
   try {
     return { result, doc: await trashMeetingDoc(meetingId, facts as DocFacts & { doc_id: string }, userId) };

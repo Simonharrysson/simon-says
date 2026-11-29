@@ -84,7 +84,7 @@
     "guestRestoreLabel": "Ge {name} åtkomst till mötet igen",
     "momentLink": "Visa var det sades i transkriptionen, {time}",
     "momentTitle": "Sagt vid {time}",
-    "momentNoAudio": "Ingen ljudinspelning sparas. Det här är transkriptionen.",
+    "momentNoAudio": "Det här är transkriptionen.",
     "momentLoading": "Hämtar transkriptionen…",
     "momentError": "Transkriptionen gick inte att hämta just nu.",
     "momentRetry": "Försök igen",

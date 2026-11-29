@@ -1,5 +1,6 @@
 "use server";
 
+import { removeOrgAudio } from "@/lib/audio/storage";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -283,6 +284,8 @@ export async function deleteOrgAction(form: FormData): Promise<void> {
   if (result === "deleted") {
     // The logo is not under the org's cascade (storage): remove it as the service role.
     await supabaseAdmin().storage.from(LOGO_BUCKET).remove([logoPath(orgId)]).catch(() => null);
+    // Its meetings' saved audio (0079) too; best effort, the daily cron sweeps what's left.
+    await removeOrgAudio(orgId);
     revalidatePath("/", "layout");
     redirect(company ? "/orgs?klart=foretag-raderat" : "/orgs?klart=raderad");
   }

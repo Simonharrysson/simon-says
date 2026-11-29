@@ -1,6 +1,6 @@
 {
   "metaTitle": "Simon Says — meeting notes that write themselves",
-  "metaDescription": "Simon Says listens to your meeting, in the room or in Google Meet, and writes decisions and tasks live into your own Google Doc. No audio is stored. Free during the beta.",
+  "metaDescription": "Simon Says listens to your meeting, in the room or in Google Meet, and writes decisions and tasks live into your own Google Doc. Free during the beta.",
   "nav": {
     "label": "Main menu",
     "features": "Features",
@@ -19,7 +19,7 @@
   "start": "Get started free",
   "toApp": "Go to the app",
   "seeHow": "See how it works",
-  "freeLine": "Free during the beta. Sign in with Google. No audio is stored.",
+  "freeLine": "Free during the beta. Sign in with Google. Pause stops everything at once.",
   "signedInAs": "Signed in as {email}.",
   "demo": {
     "label": "Example: a meeting whose notes are written while people talk",
@@ -199,8 +199,8 @@
   },
   "trust": {
     "title": "Your meeting, your words",
-    "audioTitle": "No audio is stored",
-    "audioText": "The audio becomes text while you talk. No recording is kept, and Pause stops everything at once.",
+    "audioTitle": "Audio is kept for 90 days",
+    "audioText": "We keep the audio for up to 90 days to improve quality. Only the Simon Says team can listen. Pause stops the recording at once, and deleting the meeting deletes the audio too.",
     "docTitle": "The Doc is yours",
     "docText": "It lives in your own Google Drive or in the association's meeting folder. Simon Says only opens documents it created itself or that you picked.",
     "aiTitle": "You see what the AI sees",
@@ -244,7 +244,7 @@
     "q1": "What does it cost?",
     "a1": "Nothing right now. Simon Says is free while it's in beta. The notes live in your own Google Drive, so they're yours whatever happens.",
     "q2": "What happens to the audio and what we say?",
-    "a2": "The audio goes straight to transcription and becomes text while you talk. No audio recording is stored. The text and the notes are kept until you delete the meeting. Who processes what is in the <link>privacy information</link>.",
+    "a2": "The audio becomes text while you talk. We also keep the audio for up to 90 days to improve the quality of the notes. Only the Simon Says team can listen to it, not the association. Pause stops the recording, and deleting the meeting deletes the audio at once. The text and the notes are kept until you delete the meeting. Who processes what is in the <link>privacy information</link>.",
     "q3": "Which languages work?",
     "a3": "Swedish and English, even when you switch language in the middle of a sentence. The app itself is in Swedish and English.",
     "q4": "Does everyone need an account?",
@@ -254,7 +254,7 @@
     "q6": "Does it work with Teams and Zoom?",
     "a6": "Yes, when the call runs in the browser. Simon Says records the tab with the call in Chrome or Edge on a computer. Google Meet works straight away. Open Teams and Zoom in the browser instead of their apps. No bot joins the call.",
     "q7": "How do I stop it?",
-    "a7": "Press Pause, and no audio is sent until you press Resume. Press End when you're done. A meeting also stops by itself after four hours. You can delete a meeting and disconnect your AI whenever you like.",
+    "a7": "Press Pause, and no audio is sent or kept until you press Resume. Press End when you're done. A meeting also stops by itself after four hours. You can delete a meeting and disconnect your AI whenever you like.",
     "q8": "Does Simon Says see the rest of my Google Drive?",
     "a8": "No. Simon Says only opens documents it created itself or that you picked. We don't see the rest of your Drive."
   },
