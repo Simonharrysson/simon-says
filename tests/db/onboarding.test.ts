@@ -170,6 +170,26 @@ describe.skipIf(!hasLocalSupabase)("onboarding (0035)", () => {
     const { error: rm } = await admin.db.storage.from("org-logos").remove([path]);
     expect(rm).toBeNull();
   });
+
+  it("org-icon-originals (0076): admins only, read and write; only <org>/original", async () => {
+    const path = `${orgId}/original`;
+    expect((await member.db.storage.from("org-icon-originals").upload(path, png(), { contentType: "image/png", upsert: true })).error).not.toBeNull();
+    expect((await admin.db.storage.from("org-icon-originals").upload(path, png(), { contentType: "image/png", upsert: true })).error).toBeNull();
+    expect((await admin.db.storage.from("org-icon-originals").upload(`${orgId}/logo`, png(), { contentType: "image/png", upsert: true })).error).not.toBeNull();
+    const svg = await admin.db.storage.from("org-icon-originals").upload(path, new Blob(["<svg/>"], { type: "image/svg+xml" }), { contentType: "image/svg+xml", upsert: true });
+    expect(svg.error).not.toBeNull();
+    expect((await admin.db.storage.from("org-icon-originals").download(path)).error).toBeNull();
+    expect((await member.db.storage.from("org-icon-originals").download(path)).error).not.toBeNull();
+    expect((await outsider.db.storage.from("org-icon-originals").download(path)).error).not.toBeNull();
+    const other = await newOrg(outsider, "Tredje föreningen");
+    expect((await admin.db.storage.from("org-icon-originals").upload(`${other}/original`, png(), { contentType: "image/png", upsert: true })).error).not.toBeNull();
+    // The columns: admins write them (the route runs as the admin), the checks hold.
+    expect((await admin.db.from("orgs").update({ icon_bg: "#ABCDEF" }).eq("id", orgId)).error).not.toBeNull();
+    expect((await admin.db.from("orgs").update({ icon_bg: "#abcdef", icon_crop: { cx: 0.5, cy: 0.5, zoom: 1 } }).eq("id", orgId)).error).toBeNull();
+    const { data: asMember } = await member.db.from("orgs").update({ icon_bg: "#000000" }).eq("id", orgId).select("id");
+    expect(asMember ?? []).toEqual([]);
+    expect((await admin.db.storage.from("org-icon-originals").remove([path])).error).toBeNull();
+  });
 });
 
 describe.skipIf(!hasLocalSupabase)("onboarding (0035): review fixes", () => {

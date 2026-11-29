@@ -29,7 +29,6 @@
   --rail: #c7c7c7; /* decorative strong lines: timer track, dashed empty states */
   --line: #ebebeb; /* hairlines: card borders, row dividers */
   --control-border: #8a8a8a; /* edges of inputs, selects, checkboxes, bordered buttons: >= 3:1 (WCAG 1.4.11) */
-  --logo-tile: var(--surface-sunk); /* behind an uploaded logo (OrgLogo): a quiet tint, never a frame */
 
   /* Text: neutral greys */
   --ink: #171717;
@@ -86,9 +85,6 @@
     --rail: #454545;
     --line: #2e2e2e;
     --control-border: #6e6e6e;
-    /* Logos are mostly drawn for white paper: dark artwork on a transparent PNG vanishes on black,
-       so in dark mode the tile stays light (a fixed near-white, not a flipped token). */
-    --logo-tile: #f5f5f5;
 
     --ink: #ededed;
     --ink-2: #bdbdbd;
@@ -146,7 +142,6 @@
   --color-rail: var(--rail);
   --color-line: var(--line);
   --color-control: var(--control-border);
-  --color-logo-tile: var(--logo-tile);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);

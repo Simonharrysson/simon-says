@@ -12,7 +12,7 @@ test("Om oss: the admin adds text and links, a member sees them @phone", async (
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
   await expect(header.getByRole("list", { name: "Föreningen på nätet" })).toHaveCount(0);
 
-  const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) }).locator("form");
+  const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) }).locator("form");
   await form.getByLabel("Om oss").fill("Vi spelar golf varje tisdag.\nAlla är välkomna.");
   await form.getByLabel("Webbplats").fill("exempel.se");
   await form.getByLabel("Facebook").fill("https://www.facebook.com/exempel");
@@ -55,6 +55,6 @@ test("Om oss: the admin adds text and links, a member sees them @phone", async (
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
   // Members get no settings.
-  await expect(other.page.getByRole("heading", { name: "Namn, logga och om oss" })).toHaveCount(0);
+  await expect(other.page.getByRole("heading", { name: "Namn, ikon och om oss" })).toHaveCount(0);
   await expectAccessible(other.page);
 });

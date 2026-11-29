@@ -13,7 +13,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 /**
  * The live page's "Uppgifter" (concrete tasks): this meeting's own tasks with what each lacks,
- * (a meeting without a Doc: also its running notes, `notes`), and the förening's mode (`require`: the page asks, Avsluta asks to complete or dismiss).
+ * its running notes (`notes`), and the förening's mode (`require`: the page asks, Avsluta asks to complete or dismiss).
  * `admin`: the user may turn the question off from the Avsluta dialog.
  * Any member; RLS (note_items_select, orgs) hides other föreningar's meetings.
  */
@@ -41,8 +41,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       mode: taskMode(org.data as { require_task_fields?: boolean; kind?: string } | null),
       tasks: meetingTasks((rows.data ?? []) as NoteItemRow[]),
       admin: role === "admin",
-      // No Google Doc ("Ladda upp", 0074): the running notes themselves, for the live page.
-      ...(meeting.doc_id ? {} : { notes: liveNotes((rows.data ?? []) as NoteItemRow[], (meeting.agenda_roles ?? null) as Record<string, ItemRole> | null) }),
+      // The running notes themselves, the live page's main content (with or without a Google Doc).
+      notes: liveNotes((rows.data ?? []) as NoteItemRow[], (meeting.agenda_roles ?? null) as Record<string, ItemRole> | null),
     },
     { headers: noStore },
   );

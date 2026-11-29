@@ -27,11 +27,12 @@ import { OrgSettings } from "@/components/settings/OrgSettings";
 import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
 import { OrgTabsShell } from "./OrgTabsShell";
 import { PersonRow } from "./PersonRow";
-import { OrgLogo } from "@/components/onboarding/OrgLogo";
+import { OrgIcon } from "@/components/onboarding/OrgIcon";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";
 import type { MeetingListInfo } from "@/lib/meetings/list";
+import { meetingSeconds } from "@/lib/meetings/seconds";
 import type { OrgWording } from "@/lib/orgs/modules";
 
 export interface OrgDetailMeeting {
@@ -68,8 +69,6 @@ export interface OrgDetailViewProps {
   settingsSection?: SettingsSectionId;
   /** The förening's logo (0035), shown next to its name; null: the first letter. */
   logoUrl?: string | null;
-  /** The logo's width / height (0071): the header tile's width follows it. */
-  logoAspect?: number | null;
   /** The "Kom igång" card (admins, onboarding not done), above everything else. */
   komIgang?: ReactNode;
   /** The viewer's sign-in address: meeting Docs are shared to it. */
@@ -109,6 +108,10 @@ export interface OrgDetailViewProps {
   modulesSettings?: ReactNode;
   /** The org's words (0072): a förening's board, or a team (företag, annat). Default: förening. */
   wording?: OrgWording;
+  /** "Ladda upp" (0074): the org's meetings start without a Google Doc. */
+  docless?: boolean;
+  /** A Företag: where it has its own word ("Företagets vyer", `org.company.*`), that one. */
+  company?: boolean;
   /** Inställningar: the status page switch (a förening only, 0072). Default: shown. */
   statusFlag?: boolean;
   /** Inställningar: the guest invites switch (a förening only, 0067/0072). Default: shown. */
@@ -159,6 +162,7 @@ function MemberControls({
   adminCount,
   memberCount,
   actions,
+  words,
 }: {
   member: { userId: string; email: string; role: "admin" | "member" };
   me: boolean;
@@ -167,6 +171,8 @@ function MemberControls({
   adminCount: number;
   memberCount: number;
   actions: OrgDetailViewProps["actions"];
+  /** The org's words (`useOrgWords`): "föreningens", "företagets" or "organisationens". */
+  words: (key: string) => string;
 }) {
   const t = useTranslations("org");
   const label = m.email || t("unknownMember");
@@ -199,8 +205,8 @@ function MemberControls({
             trigger={t("leave")}
             triggerVariant="ghost"
             title={t("leaveTitle", { org: org.name })}
-            description={t("leaveText")}
-            confirmLabel={t("leaveConfirm")}
+            description={words("leaveText")}
+            confirmLabel={words("leaveConfirm")}
             pendingLabel={t("leaving")}
           />
         )}
@@ -217,7 +223,7 @@ function MemberControls({
               trigger={t("makeAdmin")}
               triggerVariant="ghost"
               title={t("makeAdminTitle", { name: label })}
-              description={t("makeAdminText")}
+              description={words("makeAdminText")}
               confirmLabel={t("makeAdmin")}
               pendingLabel={t("saving")}
               confirmVariant="primary"
@@ -242,7 +248,7 @@ function MemberControls({
             trigger={t("remove")}
             triggerVariant="ghost"
             title={t("removeTitle", { name: label })}
-            description={t("removeText")}
+            description={words("removeText")}
             confirmLabel={t("removeConfirm")}
             pendingLabel={t("removing")}
           />
@@ -264,10 +270,14 @@ const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabCustomers" 
   { id: "installningar", label: "tabSettings", adminOnly: true },
 ];
 
-/** A label in the org's words (0072): `org.team.<key>` for a team when there is one, else `org.<key>`. */
-export function useOrgWords(wording: OrgWording | undefined) {
+/**
+ * A label in the org's words (0072): `org.company.<key>` for a Företag when there is one, then
+ * `org.team.<key>` for a team (företag, annat), else `org.<key>` (a förening).
+ */
+export function useOrgWords(wording: OrgWording | undefined, company = false) {
   const t = useTranslations("org") as unknown as { (key: string): string; has: (key: string) => boolean };
-  return (key: string): string => (wording === "team" && t.has(`team.${key}`) ? t(`team.${key}`) : t(key));
+  return (key: string): string =>
+    company && t.has(`company.${key}`) ? t(`company.${key}`) : wording === "team" && t.has(`team.${key}`) ? t(`team.${key}`) : t(key);
 }
 
 /** Everyone in the list plus members nobody has named yet, the same count as Personer shows. */
@@ -283,9 +293,9 @@ const statusTone: Record<MeetingStatus, BadgeTone> = {
 };
 
 export function OrgDetailView(props: OrgDetailViewProps) {
-  const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, logoAspect, komIgang, inviteByEmail } = props;
+  const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, komIgang, inviteByEmail } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording);
+  const w = useOrgWords(props.wording, props.company);
   const tc = useTranslations("common");
   // A live meeting wins over one whose notes are still being finished.
   const active = meetings.find((m) => m.status === "live") ?? meetings.find((m) => m.status === "ending");
@@ -342,6 +352,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
         adminCount={(members ?? []).filter((x) => x.role === "admin").length}
         memberCount={(members ?? []).length}
         actions={actions}
+        words={w}
       />
     );
   }
@@ -355,7 +366,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
         back={{ href: "/orgs", label: t("back") }}
         title={
           <span className="flex items-center gap-4">
-            <OrgLogo name={org.name} src={logoUrl} aspect={logoAspect} size="md" />
+            <OrgIcon name={org.name} src={logoUrl} size="md" />
             <span className="min-w-0">{org.name}</span>
           </span>
         }
@@ -416,7 +427,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
 function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: ReactNode; memberControls: Record<string, ReactNode> }) {
   const { org, isAdmin, userId, members, people, meetings, meetingInfo, viewerEmail, startMeeting, liveMeetingHref, tabs, actions, tab, invitePanel, memberControls } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording);
+  const w = useOrgWords(props.wording, props.company);
   const access = (m: OrgDetailMeeting): DocAccess => props.docAccess?.[m.id] ?? "open";
   const starter = (m: OrgDetailMeeting) => members?.find((x) => x.userId === m.started_by)?.email || t("starterFallback");
   // A live meeting wins over one whose notes are still being finished.
@@ -491,6 +502,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               deleteMeeting={actions.deleteMeeting}
               endMeeting={actions.endMeeting}
               liveMeetingHref={liveMeetingHref}
+              docless={props.docless}
             />
           </div>
 
@@ -502,14 +514,14 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               {invitePanel}
               {actions.leaveOrg && (
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-                  <p className="text-sm text-ink-3">{t("leaveHint")}</p>
+                  <p className="text-sm text-ink-3">{w("leaveHint")}</p>
                   <ConfirmAction
                     action={actions.leaveOrg}
                     hidden={{ orgId: org.id }}
                     trigger={w("leaveConfirm")}
                     triggerVariant="ghost"
                     title={t("leaveTitle", { org: org.name })}
-                    description={t("leaveText")}
+                    description={w("leaveText")}
                     confirmLabel={w("leaveConfirm")}
                     pendingLabel={t("leaving")}
                   />
@@ -571,6 +583,8 @@ type MeetingsPanelProps = {
   deleteMeeting: FormAction;
   endMeeting?: FormAction;
   liveMeetingHref?: (meetingId: string) => string;
+  /** "Ladda upp" (0074): meetings get no Google Doc, so the empty state never promises one. */
+  docless?: boolean;
 };
 
 function MeetingsPanel(props: MeetingsPanelProps) {
@@ -586,7 +600,7 @@ function MeetingsPanel(props: MeetingsPanelProps) {
       {meetings.length === 0 ? (
         <div className="px-6 pb-6">
           <EmptyState title={t("noMeetingsTitle")}>
-            <p>{t("noMeetingsText")}</p>
+            <p>{t(props.docless ? "noMeetingsTextUpload" : "noMeetingsText")}</p>
           </EmptyState>
         </div>
       ) : (
@@ -643,7 +657,7 @@ function MeetingRow({
   const about = info?.[meeting.id];
   const date = formatMeetingDate(meeting.started_at, undefined, locale);
   const duration =
-    meeting.ended_at && formatDuration((new Date(meeting.ended_at).getTime() - new Date(meeting.started_at).getTime()) / 1000, locale);
+    meeting.ended_at && formatDuration(meetingSeconds(meeting.started_at, meeting.ended_at, about?.transcriptEndMs) ?? 0, locale);
   const counts =
     about && (about.decisions > 0 || about.tasks > 0) ? t("itemCounts", { decisions: about.decisions, tasks: about.tasks }) : null;
   return (

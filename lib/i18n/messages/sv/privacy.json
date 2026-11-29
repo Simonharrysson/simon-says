@@ -1,7 +1,7 @@
 {
   "metaTitle": "Integritet",
   "metaDescription": "Hur Simon Says hanterar ljud, text och konton: inget ljud sparas, vad som sparas och hur länge, och dina rättigheter enligt GDPR.",
-  "updated": "29 november 2026",
+  "updated": "27 november 2026",
   "draft": "Utkast · uppdaterad {date} · juridisk granskning återstår",
   "title": "Integritet",
   "lead": "Simon Says lyssnar på era möten. Här står vad det betyder: vad som skickas vart, vad som sparas, och hur ni tar bort det.",
@@ -92,12 +92,12 @@
   "transferTitle": "Överföring utanför EU",
   "transfer": "När data behandlas utanför EU bygger det, där det är aktuellt, på leverantörernas standardavtalsklausuler eller EU–USA-ramverket för dataskydd (Data Privacy Framework).",
   "delete": {
-    "meeting": "<strong>Ett möte:</strong> den som startade det, eller en admin, raderar det under föreningen. Transkription, anteckningar och logg försvinner hos oss, och mötets Google-dokument flyttas till papperskorgen i Drive om Simon Says skapade det och inget annat möte använder det.",
+    "meeting": "<strong>Ett möte:</strong> den som startade det, eller en admin, raderar det under föreningen. Transkription, anteckningar och logg försvinner hos oss.",
     "privat": "<strong>En inspelning eller ett sammanhang i Privat:</strong> du raderar dem på sidan för inspelningen eller sammanhanget. Transkription, anteckningar, sammanfattning och uppgifter försvinner hos oss.",
     "org": "<strong>En förening:</strong> en admin raderar den längst ner på föreningens sida. Allt under den försvinner, utom användningsposterna som beskrivs ovan.",
     "account": "<strong>Ditt konto, namn, e-postadress och den krypterade Google-nyckeln:</strong> det finns ingen funktion för det i tjänsten ännu. Mejla <mail>simon@harrysson.co</mail> så raderar vi dem.",
     "google": "<strong>Koppla bort Simon Says i Google:</strong> ta bort åtkomsten på <link>myaccount.google.com/connections</link>. Då slutar nyckeln fungera.",
-    "docs": "<strong>Övriga Google-dokument</strong> (till exempel när en hel förening raderas) ligger kvar i Drive. De är era, och ni tar bort dem i Drive som vanligt. Varje medlem får redigeringsåtkomst till dokumenten för möten som startas medan hen är medlem. Tas en medlem bort ur föreningen, eller lämnar den, är dokument som redan delats fortfarande delade med hen tills ägaren tar bort delningen i Drive."
+    "docs": "<strong>Google-dokumenten</strong> ligger kvar i Drive. De är era, och ni tar bort dem i Drive som vanligt. Varje medlem får redigeringsåtkomst till dokumenten för möten som startas medan hen är medlem. Tas en medlem bort ur föreningen, eller lämnar den, tar Simon Says bort den åtkomst till dokumenten som Simon Says gav hen. En delning som någon lagt till själv i Drive tas bort av dokumentets ägare."
   },
   "statusTitle": "Statussidan",
   "status": "Den offentliga statussidan visar antal möten som pågår, antal möten och minuter transkriberade den senaste veckan, och om tjänsten fungerar. En förening syns med namn bara om en admin kryssat i det i inställningarna.",

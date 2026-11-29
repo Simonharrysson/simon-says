@@ -26,11 +26,23 @@ const SectionNav = createContext<(id: SettingsSectionId) => void>(() => {});
 /** Show another section (e.g. Röster's "Lägg till styrelsen" → Styrelsen och medlemmar). */
 export const useSettingsSection = () => useContext(SectionNav);
 
-export function SettingsSections({ notice = null, sections, wording }: { notice?: SettingsSectionId | null; sections: Record<SettingsSectionId, ReactNode>; wording?: OrgWording }) {
+export function SettingsSections({
+  notice = null,
+  sections,
+  wording,
+  company = false,
+}: {
+  notice?: SettingsSectionId | null;
+  sections: Record<SettingsSectionId, ReactNode>;
+  wording?: OrgWording;
+  /** A Företag: its own words where it has them ("Företaget"). */
+  company?: boolean;
+}) {
   const t = useTranslations("org.settings");
   const team = useTranslations("org.team.sections") as unknown as { (key: string): string; has: (key: string) => boolean };
-  // The org's words (0072): Organisationen, Teamet och medlemmar for a team.
-  const label = (id: SettingsSectionId) => (wording === "team" && team.has(id) ? team(id) : t(`sections.${id}`));
+  const own = useTranslations("org.company.sections") as unknown as { (key: string): string; has: (key: string) => boolean };
+  // The org's words (0072): Företaget for a Företag, Organisationen, Teamet och medlemmar for a team.
+  const label = (id: SettingsSectionId) => (company && own.has(id) ? own(id) : wording === "team" && team.has(id) ? team(id) : t(`sections.${id}`));
   // A section without content (Funktioner for a page that passes none) is not offered.
   const offered = SETTINGS_SECTIONS.filter((id) => id !== "funktioner" || sections[id] != null);
   const params = useSearchParams();

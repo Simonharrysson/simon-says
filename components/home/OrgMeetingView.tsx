@@ -50,7 +50,8 @@ export function OrgMeetingView({
   const decisionItems = page.decisionItems ?? decisions.map((text, i) => ({ itemId: `d${i}`, text, saidAtMs: null }));
   const done = tasks.filter((x) => x.done).length;
   const anyTick = tasks.some((x) => x.canTick);
-  const seconds = meeting.endedAt ? (Date.parse(meeting.endedAt) - Date.parse(meeting.startedAt)) / 1000 : null;
+  // Never shorter than the transcript (a Testmöte plays back faster than real time): see lib/meetings/duration.ts.
+  const seconds = meeting.durationSeconds ?? (meeting.endedAt ? (Date.parse(meeting.endedAt) - Date.parse(meeting.startedAt)) / 1000 : null);
   const attendees = page.attendees ?? [];
   // "De som missade mötet" only in a förening (a Företag mails the meeting's people, neutrally);
   // "mejlas strax" only right after the end (an old meeting left unsent says nothing).

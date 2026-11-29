@@ -22,7 +22,7 @@ import { isUuid } from "@/lib/db/ids";
 import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
-import { getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
+import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
 import { formatName } from "@/lib/formats/standard";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
@@ -57,7 +57,7 @@ import { DoclessPanel } from "@/components/settings/DoclessPanel";
 import { DriveAccountLostBanner } from "@/components/settings/DriveAccountLostBanner";
 import { orgDriveAccount } from "@/lib/google/drive-account";
 import { driveAccountView, driveResultOf, memberNames } from "@/lib/google/drive-account-rules";
-import { blockedRevocationCount } from "@/lib/foretag/reconcile";
+import { blockedOwnerShares, blockedRevocationCount } from "@/lib/foretag/reconcile";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
@@ -72,6 +72,7 @@ import { boardRows } from "@/lib/people/board";
 import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import type { PersonRow } from "@/lib/groups/people";
 import { listTeams } from "@/lib/foretag/teams";
+import { readMeetingSeconds } from "@/lib/meetings/duration";
 import type { GroupRow } from "@/lib/foretag/tree";
 import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import {
@@ -99,8 +100,23 @@ const EMPTY_OVERVIEW: Overview = {
   firstMeeting: null,
   imported: { count: 0, first: null, last: null },
 };
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("org"))("metaTitle") };
+/** The tab's title in the org's own word: Förening, Företag or Organisation (an unknown org: Förening). */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const t = await getTranslations("org");
+  const { id } = await params;
+  const kind = isUuid(id) ? await orgKind(id) : null;
+  return { title: t(kind === "foretag" ? "company.metaTitle" : orgWording(kind) === "team" ? "team.metaTitle" : "metaTitle") };
+}
+
+/** The org's kind as the viewer may read it (RLS: members only), or null. */
+async function orgKind(id: string): Promise<string | null> {
+  try {
+    const db = await createSupabaseServerClient();
+    const { data } = await db.from("orgs").select("kind").eq("id", id).maybeSingle();
+    return (data?.kind as string | undefined) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** The Översikt tab's data, read with the user's client (RLS: members of this org only). */
@@ -275,7 +291,7 @@ export default async function OrgPage({
   // 0070: the förening's own Drive account, for admins only (service role, never its token).
   const driveAccount = isAdmin ? await orgDriveAccount(id).catch(() => null) : null;
   const driveView = driveAccountView(driveAccount, me ?? "", org.meeting_folder_id ?? null, memberNames(people, members ?? []));
-  const stuckShares = settings ? await blockedRevocationCount(id) : 0;
+  const [stuckShares, stuckOwners] = settings ? await Promise.all([blockedRevocationCount(id), blockedOwnerShares(id)]) : [0, []];
   const board = boardRows(people, members ?? []);
   // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
   const tree = settings || tab === "personer" ? await loadGroupSettings(db, id) : null;
@@ -330,6 +346,7 @@ export default async function OrgPage({
             title: meetingInfo[about.id]?.title ?? null,
             startedAt: about.started_at,
             endedAt: about.ended_at,
+            durationSeconds: await readMeetingSeconds(about),
             decisions: meetingInfo[about.id]?.decisions ?? 0,
             tasks: meetingInfo[about.id]?.tasks ?? 0,
           }
@@ -359,13 +376,12 @@ export default async function OrgPage({
       meetings={listed}
       meetingInfo={meetingInfo}
       logoUrl={logoUrl(org.id, org.logo_updated_at)}
-      logoAspect={org.logo_aspect ?? null}
       komIgang={
         <>
           {welcome}
           {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
           {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only. */}
-          {role === "admin" && showCard(onboarding) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
+          {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
             <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
@@ -376,6 +392,8 @@ export default async function OrgPage({
       viewerEmail={userResult.data.user?.email ?? null}
       notice={notice}
       wording={wording}
+      company={company}
+      docless={startsDocless(org)}
       visibilityNote={visibilityNote}
       membersEditPeople={!company}
       statusFlag={org.kind === "forening"}
@@ -421,6 +439,8 @@ export default async function OrgPage({
                 inviterName={inviterNameFor(people.find((p) => p.member_user_id === me)?.name, userResult.data.user?.user_metadata)}
                 memberControls={memberControls}
                 linkActions={linkActions}
+                team={wording === "team"}
+                myName={userResult.data.user ? accountPersonName(userResult.data.user) || null : null}
               />
             )
           : undefined
@@ -441,18 +461,21 @@ export default async function OrgPage({
         settings ? (
           <OrgDetailsForm
             boardFetch={org.kind === "forening"}
+            kind={org.kind}
             org={{
               id: org.id,
               name: org.name,
               logoUpdatedAt: org.logo_updated_at ?? null,
-              logoAspect: org.logo_aspect ?? null,
+              iconOriginalAt: org.icon_original_at ?? null,
+              iconCrop: org.icon_crop ?? null,
+              iconBg: org.icon_bg ?? null,
               profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null },
             }}
           />
         ) : undefined
       }
       reopenKomIgang={
-        settings && onboarding && (onboarding.dismissedAt || onboarding.completedAt) ? (
+        settings && onboarding && !showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding.preset ?? null }) ? (
           <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
         ) : undefined
       }
@@ -462,12 +485,15 @@ export default async function OrgPage({
           // means and the old-minutes upload, Google Drive the folder.
           <MeetingFolderSetting
             orgId={org.id}
+            orgName={org.name}
+            team={wording === "team"}
             folderName={org.meeting_folder_name ?? null}
             folderSet={Boolean(org.meeting_folder_id)}
             pickerEnabled={pickerEnabled(getEnv())}
             driveAccount={driveView}
             driveResult={driveResultOf(drivekonto)}
             stuckShares={stuckShares}
+            stuckOwners={stuckOwners}
             docMode={docModeOf(org)}
             uploadPanel={<DoclessPanel orgId={org.id} />}
           />

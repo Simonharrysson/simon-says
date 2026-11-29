@@ -2,8 +2,10 @@ import { expect, expectAccessible, test } from "../fixtures";
 
 // Landing → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
 // → the förening page. A brand-new user each time (a user may create at most two föreningar).
-// The shared guide (0073) for a förening: Vad är ni? (Förening chosen), the förening's own steps
-// as before, plus the calendar and the AI; no tree step (kom-igang.spec.ts: företag and annat).
+// The short guide (walkthrough 2026-11-29): Namn och ikon → Styrelsen → Kalender → Mötesdokument
+// → Era tidigare möten → Nu är ni redo. The creator is on the board by name from the start, the
+// documents need no folder, and Klar ends the guide for good (kom-igang.spec.ts: företag, annat,
+// Ladda upp).
 
 // The whole guide, step by step, each saved on the server: longer than one page's default.
 test.describe.configure({ timeout: 180_000 });
@@ -12,6 +14,8 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 test("a new user signs in, creates a förening and goes through Kom igång @phone", async ({ page, nextLogin, newEmail }) => {
   nextLogin.email = newEmail("ny");
+  // The e2e sign-in has no Google name: the creator's board name is their address before @.
+  const me = nextLogin.email.split("@")[0];
   const orgName = `Testföreningen ${Date.now().toString(36)}`;
 
   await page.goto("/");
@@ -25,80 +29,80 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await page.getByRole("button", { name: "Skapa" }).click();
   await expect(page).toHaveURL(/\/kom-igang/);
 
-  // 1. Vad är ni? A new förening starts as Förening.
-  await expect(page.getByRole("heading", { name: "Vad är ni?" })).toBeVisible();
-  await expect(page.getByText("Steg 1 av 9")).toBeAttached();
-  await expect(page.getByRole("radio", { name: /Förening/ })).toHaveAttribute("aria-checked", "true");
-  await expectAccessible(page);
-  await page.getByRole("button", { name: "Fortsätt" }).click();
-
-  // 2. Namn och logga
+  // 1. Namn och ikon ("Vad är ni?" was the create form's question; never asked again).
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
+  await expect(page.getByText("Steg 1 av 5")).toBeAttached();
+  await expect(page.getByRole("heading", { name: "Vad är ni?" })).toHaveCount(0);
   await expect(page.getByLabel("Föreningens namn")).toHaveValue(orgName);
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 2. Styrelsen: add one person
+  // 2. Styrelsen: the creator is there by name, linked (bug 1: never "Namn saknas"); add one person.
   await expect(page.getByRole("heading", { name: "Vilka sitter i styrelsen?" })).toBeVisible();
+  const board = page.getByRole("list", { name: "Styrelsen" });
+  await expect(board).toContainText(me);
+  await expect(board).not.toContainText("Namn saknas");
   await page.getByLabel("Namn", { exact: true }).fill("Anna Berg");
   await page.getByLabel("Roll").fill("Ordförande");
   await page.getByRole("button", { name: "Lägg till", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Styrelsen" })).toContainText("Anna Berg");
+  await expect(board).toContainText("Anna Berg");
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 4. Kalender: skip
+  // 3. Kalender: skip
   await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Koppla kalender" })).toBeVisible();
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // 5. Mötesmapp: three tiles (Google Drive chosen; Ladda upp works, OneDrive coming), skip
+  // 4. Mötesdokument: three tiles (Google Drive chosen; Ladda upp works, OneDrive coming). Nothing
+  // to set up outside the app: automatic documents, a shared folder only if the board has one.
   await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
   await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
+  await expect(page.getByText("Automatiskt i Google Drive")).toBeVisible();
+  await expect(page.getByText(/delas med föreningens medlemmar som får se mötet/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
+  await expect(page.getByText(/skapa en ny i Drive först/)).toHaveCount(0);
   await expectAccessible(page);
-  await page.getByRole("button", { name: "Hoppa över" }).click();
-
-  // 6. Format: keep Veckomöte
-  await expect(page.getByRole("heading", { name: "Så brukar ni ha möten" })).toBeVisible();
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 7. Protokoll: skip. Fortsätt on the format saves the Veckomöte first (a format row and its
-  // profile; slow under `next dev` in CI, up to ~15 s on a loaded runner), then the step.
-  await expect(page.getByRole("heading", { name: "Era tidigare möten" })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: "Hoppa över" }).click();
+  // 5. Era tidigare möten (valfritt): no cost while the beta is free; Klar ends the guide.
+  await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toBeVisible();
+  await expect(page.getByText("Se hur många möten det blir")).toBeVisible();
+  await expect(page.getByText(/Se vad det kostar/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Välj gamla protokoll" })).toBeVisible();
+  await page.getByRole("button", { name: "Klar", exact: true }).click();
 
-  // 8. Röster: skip
-  await expect(page.getByRole("heading", { name: "Röster (valfritt)" })).toBeVisible();
-  await page.getByRole("button", { name: "Hoppa över" }).click();
-
-  // 9. Koppla din AI: skip
-  await expect(page.getByRole("heading", { name: "Koppla din AI (valfritt)" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Koppla din AI" })).toHaveAttribute("href", "/installningar#ai");
-  await page.getByRole("button", { name: "Hoppa över" }).click();
-
-  // Klart
+  // Klart: what's set up; the format and the AI as quiet lines, not steps.
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByText("Styrelsen: klart", { exact: true })).toBeAttached();
-  await expect(page.getByText("Mötesmapp: hoppades över", { exact: true })).toBeAttached();
-  await expect(page.getByText("Vad är ni?: klart", { exact: true })).toBeAttached();
+  await expect(page.getByText("Mötesdokument: klart", { exact: true })).toBeAttached();
+  await expect(page.getByText("Kalender: hoppades över", { exact: true })).toBeAttached();
+  await expect(page.getByText("Era tidigare möten: hoppades över", { exact: true })).toBeAttached();
+  await expect(page.getByText(/Protokollen skrivs som Veckomöte/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Koppla din AI" })).toHaveAttribute("href", "/installningar#ai");
   await expectAccessible(page);
   await page.getByRole("link", { name: "Till föreningen" }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(orgName);
   await expect(page.getByText("Du är admin")).toBeVisible();
+  // Klar finished the guide: no "Fortsätt konfigurera" right after "Nu är ni redo" (bug 3).
+  await expect(page.getByRole("region", { name: /Fortsätt konfigurera|Kom igång/ })).toHaveCount(0);
+  await expect(page).toHaveTitle("Förening · Simon Says");
   // The board person is on the förening's board list (Inställningar → Styrelsen och medlemmar).
   await page.getByRole("navigation", { name: "Föreningens vyer" }).getByRole("link", { name: "Inställningar" }).click();
   await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Styrelsen och medlemmar" }).click();
   await expect(page.getByRole("list", { name: "Styrelsen" })).toContainText("Anna Berg");
   await expectAccessible(page);
 
+  // Möten: Veckomöte, set when the guide was finished (the old "Så brukar ni ha möten" step).
+  await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Möten" }).click();
+  await expect(page.getByText("Veckomöte").first()).toBeVisible();
+
   // Kom igång is done, so its card is gone; Föreningen offers it again as a checklist.
   await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Föreningen" }).click();
   await page.getByRole("button", { name: "Visa Kom igång igen" }).click();
   await expect(page).toHaveURL(/\/kom-igang/);
-  await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
 });

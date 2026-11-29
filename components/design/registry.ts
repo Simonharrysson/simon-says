@@ -134,6 +134,9 @@ export const designViews: DesignView[] = [
   { id: "live-starting", title: "Startar", group: "Mötet live" },
   { id: "live-nameround", title: "Namnrunda", group: "Mötet live" },
   { id: "live", title: "Pågår", group: "Mötet live" },
+  { id: "live-folder-notice", title: "Pågår · dokumentet hamnade i din Drive", group: "Mötet live" },
+  { id: "live-docless", title: "Pågår · utan Google Drive (anteckningarna här)", group: "Mötet live" },
+  { id: "live-mic-lost", title: "Pågår · inget ljud från mikrofonen", group: "Mötet live" },
   { id: "live-reconnecting", title: "Ansluter igen + anteckningarna efter", group: "Mötet live" },
   { id: "live-doc-paused", title: "Dokumentet pausat", group: "Mötet live" },
   { id: "live-doc-paused-forening", title: "Dokumentet pausat · föreningens Drive-koppling behöver förnyas", group: "Mötet live" },
@@ -144,6 +147,8 @@ export const designViews: DesignView[] = [
   { id: "live-ending", title: "Avslutar", group: "Mötet live" },
   { id: "live-ended", title: "Avslutat", group: "Mötet live" },
   { id: "live-resume", title: "Fortsätt mötet", group: "Mötet live" },
+  { id: "live-resume-elsewhere", title: "Spelas in på en annan dator · Ta över här", group: "Mötet live" },
+  { id: "live-test-playback", title: "Testmöte spelas upp", group: "Mötet live" },
 ];
 
 export const lookupView = (id: string) => designViews.find((v) => v.id === id) ?? null;

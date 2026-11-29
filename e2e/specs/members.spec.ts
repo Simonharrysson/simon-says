@@ -94,7 +94,7 @@ test("admin handover: make a member admin, then step down", async ({ page, seedO
   // The new admin sees it from their own account (Inställningar, a plain path for the sign-in).
   const other = await signedIn(member, `${org.url}/installningar`);
   await expect(other.page.getByText("Du är admin")).toBeVisible();
-  await expect(other.page.getByRole("heading", { name: "Namn, logga och om oss" })).toBeVisible();
+  await expect(other.page.getByRole("heading", { name: "Namn, ikon och om oss" })).toBeVisible();
 });
 
 test("person roles: the admin sets a role on a person in the board list", async ({ page, seedOrg }) => {

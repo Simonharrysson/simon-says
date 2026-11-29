@@ -7,7 +7,12 @@ import { deletePerson, getOrg, listPeople, myRole, renamePerson, setPersonRole, 
 import { validName } from "@/lib/names/validate";
 import { loadOnboarding, recordStep, setDismissed, setPreset } from "@/lib/onboarding/store";
 import { isOrgPreset } from "@/lib/orgs/modules";
-import { isStepFor, onboardingKind } from "@/lib/onboarding/steps";
+import { isStepFor, onboardingKind, stepOutcome, type StepFacts, type StepId } from "@/lib/onboarding/steps";
+import { safeCalendarConnected } from "@/lib/calendar/load";
+import { historySummary } from "@/lib/history/store";
+import { chooseStandardFormat, orgDefaultFormat } from "@/lib/formats/store";
+import { orgModules } from "@/lib/orgs/modules";
+import { docModeOf } from "@/lib/orgs/doc-mode";
 import { parseProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
 import { cleanEmail } from "@/lib/people/board";
 import { validRole } from "@/lib/people/roles";
@@ -34,20 +39,57 @@ const refresh = (orgId: string) => {
   revalidatePath(`/orgs/${orgId}/kom-igang`);
 };
 
-export async function stepAction(orgId: string, step: string, how: "done" | "skipped"): Promise<ActionResult> {
+export type StepResult = { ok: true; how: "done" | "skipped" } | { ok: false; message: string };
+type Db = Awaited<ReturnType<typeof createSupabaseServerClient>>;
+
+/** What the server can check for a step's "done" (never the browser's word for it). */
+async function factsFor(db: Db, orgId: string, step: StepId): Promise<StepFacts> {
+  const { data } = await db.auth.getUser();
+  const userId = data.user?.id ?? "";
+  switch (step) {
+    case "kalender":
+      return { calendarConnected: userId ? await safeCalendarConnected(userId) : false };
+    case "styrelsen":
+    case "personer":
+      // Someone besides the admin's own name (which a new org already has).
+      return { people: (await listPeople(db, orgId)).filter((p) => p.member_user_id !== userId).length };
+    case "protokoll":
+      return { history: (await historySummary(db, orgId).catch(() => ({ count: 0 }))).count };
+    default:
+      return {};
+  }
+}
+
+/**
+ * Fortsätt / Hoppa över on a step. "done" is checked here: a step is klart only when its thing is
+ * (a connected calendar, people on the list, old notes read in); otherwise it is recorded as
+ * skipped, and the result says which. `finish`: the guide's last step ("Klar"), so the guide is
+ * finished and the org page's card goes away; a förening that writes Google Docs then gets the
+ * Veckomöte format the old "Så brukar ni ha möten" step set (a format already chosen is kept).
+ */
+export async function stepAction(orgId: string, step: string, how: "done" | "skipped", opts: { finish?: boolean } = {}): Promise<StepResult> {
   const t = await copy();
   const db = await adminDb(orgId);
-  if (!db) return fail(t("adminOnly"));
+  if (!db) return { ok: false, message: t("adminOnly") };
   // The org's own step list (0073: its kind and the preset it chose): another list's step is refused.
   const [org, current] = await Promise.all([getOrg(db, orgId), loadOnboarding(db, orgId)]);
   const ctx = { kind: onboardingKind(org?.kind), preset: current?.preset ?? null };
-  if (!isStepFor(ctx, step) || (how !== "done" && how !== "skipped")) return fail(t("unknownStep"));
+  if (!isStepFor(ctx, step) || (how !== "done" && how !== "skipped")) return { ok: false, message: t("unknownStep") };
+  const outcome = how === "done" ? stepOutcome(step, await factsFor(db, orgId, step)) : "skipped";
   // A missing row (förening from before onboarding, opened from Inställningar) is fine: nothing to save.
-  await recordStep(db, orgId, step, how, ctx);
+  await recordStep(db, orgId, step, outcome, ctx, { finish: opts.finish === true });
+  if (opts.finish === true && org && orgModules(org).stadgar && docModeOf(org) === "drive") {
+    try {
+      if (!(await orgDefaultFormat(db, orgId)).id) await chooseStandardFormat(db, orgId, "veckomote");
+    } catch (err) {
+      // The guide is finished either way; the förening keeps Enkel until someone picks a format.
+      console.error(`onboarding: weekly format: ${(err as Error).message}`.slice(0, 200));
+    }
+  }
   // The org page's card only: the guide keeps its own state, so re-rendering it here would only
   // slow every Fortsätt down.
   revalidatePath(`/orgs/${orgId}`);
-  return OK;
+  return { ok: true, how: outcome };
 }
 
 /**

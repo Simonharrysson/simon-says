@@ -69,6 +69,8 @@ export interface LiveMeetingInfo {
   durationSeconds?: number;
   /** Held in a video call (0058): resuming shares the call tab again. */
   captureSource?: CaptureSource;
+  /** A Testmöte: the server plays a fictional meeting back; nobody records it from a tab. */
+  isTest?: boolean;
 }
 
 export interface LiveMeetingControllerProps {
@@ -138,6 +140,9 @@ function initialPhase(m: LiveMeetingInfo | null): LivePhase {
 
 /** Stable: AgendaStep reports its choice in an effect that depends on `formats`. */
 const NO_FORMATS: AgendaFormatOption[] = [];
+
+/** How often a Testmöte's page re-reads the meeting while the server plays it back. */
+const TEST_POLL_MS = 15_000;
 
 const RUNNING: LivePhase[] = ["starting", "live", "paused", "name-round", "error"];
 
@@ -262,8 +267,10 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   useEffect(() => {
     const m = props.meeting;
     if (!m) return;
-    setMeeting((cur) => (cur && cur.id === m.id ? { ...cur, status: m.status, durationSeconds: m.durationSeconds } : cur));
-    if (m.status !== "ending") setPhase((p) => (p === "ending" ? initialPhase(m) : p));
+    setMeeting((cur) => (cur && cur.id === m.id ? { ...cur, status: m.status, resumable: m.resumable, durationSeconds: m.durationSeconds } : cur));
+    // Ending, or a resume screen whose meeting finished meanwhile (a Testmöte's playback ended):
+    // move on to what the meeting is now, never offer to continue a finished one.
+    if (m.status !== "ending") setPhase((p) => (p === "ending" || (p === "resume" && !m.resumable) ? initialPhase(m) : p));
   }, [props.meeting]);
 
   // Signed in again in the other tab (/inloggad): send what waits now (U8).
@@ -290,6 +297,15 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       document.title = before === stopped ? t("tabMeeting") : before;
     };
   }, [phase, t]);
+
+  // A Testmöte playing back on the server: re-read the meeting now and then, so the page moves on
+  // to the meeting's page by itself once the playback (and its final pass) is done.
+  const testPlayback = phase === "resume" && meeting?.isTest === true && meeting.status === "live";
+  useEffect(() => {
+    if (!testPlayback) return;
+    const t = setInterval(() => router.refresh(), TEST_POLL_MS);
+    return () => clearInterval(t);
+  }, [testPlayback, router]);
 
   // While the final pass runs on the server, re-read the meeting until it is done.
   useEffect(() => {
@@ -788,6 +804,12 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const t = setInterval(() => void fetchTasks(), TASKS_POLL_MS);
     return () => clearInterval(t);
   }, [tasksPolling, tasksUrl, fetchTasks]);
+  // A notes write just landed (the heartbeat says so): read the notes and tasks now, so they show
+  // on the live page as soon as they are written, not at the next calm poll.
+  useEffect(() => {
+    if (!tasksPolling || !lastTickOkAt) return;
+    void fetchTasks();
+  }, [lastTickOkAt, tasksPolling, fetchTasks]);
   /** Avsluta: the incomplete tasks to ask about, fresh; none when the förening doesn't require them or the read fails. */
   const meetingId = meeting?.id;
   const orgId = props.orgId;
@@ -976,20 +998,23 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
               }
             : shareFailed && shareFailed > 0
               ? {
-                  tone: "warning",
+                  // Nothing is wrong with the recording: share the Doc by hand when it suits.
+                  tone: "info",
                   title: t("shareTitle", { count: shareFailed }),
                   text: t("shareText"),
                 }
               : missedFolder
                 ? {
-                    tone: "warning",
+                    // Where the Doc is saved: good to know, not a warning.
+                    tone: "info",
                     title: t("folderTitle"),
                     text: t("folderText", { org: props.orgName }),
                     action: { label: t("ok"), onClick: () => setMissedFolder(false) },
                   }
                 : missingItems
                 ? {
-                    tone: "warning",
+                    // The agenda lacks items the stadgar ask for: a note for later, not a problem now.
+                    tone: "info",
                     title: t("missingTitle"),
                     text: missingItems,
                     action: { label: t("ok"), onClick: () => setMissingItems(null) },
@@ -1189,7 +1214,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onStop={onStop}
       answersLost={props.answersLost}
       tasks={tasks}
-      liveNotes={meeting && !meeting.docUrl && !props.privat ? { notes } : undefined}
+      liveNotes={meeting && !props.privat ? { notes } : undefined}
       askTasks={askTasks}
       onReLogin={reLogin}
       onAssignSpeaker={onAssignSpeaker}
@@ -1197,6 +1222,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onNameRoundSkip={closeNameRound}
       onResumeMeeting={onResumeMeeting}
       connectedElsewhere={meeting?.connectedElsewhere ?? false}
+      testPlayback={testPlayback}
       resumeLive={meeting?.status === "live"}
       // An abandoned meeting is already ended (its notes are final); only a live one can be ended here.
       onEndUnfinished={meeting?.status === "live" ? onEndUnfinished : undefined}

@@ -46,7 +46,7 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   await expect(page.getByText("Sparat")).toBeVisible();
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
   await expect(page.getByText(/Ert eget format och dagordningar \(Förbered möte\) kräver Google Drive just nu/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
   await expectAccessible(page);
   await shot(page, info, "settings", offenders);
 
@@ -77,9 +77,10 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
 
-  // The running notes on the live page, in the Doc card's place.
-  const notes = page.getByRole("region", { name: /Mötesprotokoll/ });
+  // The running notes, the live surface's main content (no Doc to link to).
+  const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   await expect(notes.getByText(/^Skrivs i Simon Says/)).toBeVisible();
+  await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toHaveCount(0);
   await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 90_000 });
   await expectAccessible(page);
   await shot(page, info, "live", offenders);

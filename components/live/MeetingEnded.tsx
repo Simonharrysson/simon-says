@@ -28,6 +28,7 @@ export function MeetingEnded({
   focusOnMount,
   privat,
   answersLost,
+  embedded,
 }: {
   docUrl: string | null;
   durationSeconds: number;
@@ -56,6 +57,8 @@ export function MeetingEnded({
   privat?: { summaryHref: string | null; backLabel: string } | null;
   /** The Avsluta dialog's answers came after the meeting had already ended: say so, never drop them silently. */
   answersLost?: boolean;
+  /** Inside the live surface (while ending): no frame of its own, a hairline above. */
+  embedded?: boolean;
 }) {
   const tt = useTranslations("tasks.end");
   const t = useTranslations("live.ended");
@@ -73,7 +76,16 @@ export function MeetingEnded({
         ? t("sharedWith")
         : "";
   return (
-    <section data-card className="flex flex-col gap-6 rounded-lg bg-surface p-[clamp(1.5rem,4vw,2.5rem)] shadow-panel" aria-labelledby="ended-title" aria-live="polite">
+    <section
+      {...(embedded ? {} : { "data-card": true })}
+      className={
+        embedded
+          ? "flex flex-col gap-6 border-t border-line p-[clamp(1.5rem,4vw,2.5rem)]"
+          : "flex flex-col gap-6 rounded-lg bg-surface p-[clamp(1.5rem,4vw,2.5rem)] shadow-panel"
+      }
+      aria-labelledby="ended-title"
+      aria-live="polite"
+    >
       <h1 id="ended-title" className="text-2xl" ref={heading} tabIndex={-1}>
         {finalizing ? t("finalizing") : t("ended")}
       </h1>

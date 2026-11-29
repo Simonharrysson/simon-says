@@ -89,13 +89,13 @@
     "admins": "<strong>Admins</strong> see every meeting in the association, private ones too.",
     "privat": "<strong>Personal</strong>, your own space, is seen only by you.",
     "ai": "<strong>An AI you connect</strong> to your account can reach only what you may see yourself.",
-    "removed": "<strong>When someone is removed</strong> from an association they no longer see its meetings in Simon Says. Documents already shared in Drive stay shared with them until the owner removes the sharing.",
+    "removed": "<strong>When someone is removed</strong> from an association they no longer see its meetings in Simon Says. Simon Says also removes the document access Simon Says gave them; a share someone added themselves in Drive is removed by the document's owner.",
     "us": "<strong>Harrysson & Company AB</strong>, as the operator, has technical access to the database."
   },
   "delete": {
     "meeting": "<strong>Delete meeting:</strong> transcript, notes and log are deleted on our side. The document is moved to the Drive trash, if Simon Says created it and no other meeting uses it. If that fails we tell you, and you remove it in Drive.",
     "kept": "The association's own documents, such as an agenda you picked, stay.",
-    "org": "<strong>Delete the association:</strong> everything under it is deleted on our side, including the logo. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
+    "org": "<strong>Delete the association:</strong> meetings, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
     "account": "<strong>Your account:</strong> there is no button for it yet. E-mail us and we will delete it.",
     "google": "<strong>The Google access</strong> can be removed at any time at <link>myaccount.google.com/connections</link>."
   },

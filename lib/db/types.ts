@@ -72,8 +72,14 @@ export interface OrgRow {
   meeting_folder_name?: string | null;
   /** 0035: when the logo (storage org-logos/<id>/logo) was last set; null = no logo. */
   logo_updated_at?: string | null;
-  /** 0071: the logo's width / height, read from the stored image; null = unknown (drawn square). */
+  /** 0071: the logo's width / height (PR #67's wide tiles). Unused since 0076: every icon is square. */
   logo_aspect?: number | null;
+  /** 0076: when the icon's original (storage org-icon-originals/<id>/original) was stored; null = none. */
+  icon_original_at?: string | null;
+  /** 0076: the crop the icon was cut with ({cx, cy, zoom}, lib/orgs/icon.ts). */
+  icon_crop?: unknown;
+  /** 0076: the icon's background: 'transparent' or '#rrggbb'. */
+  icon_bg?: string | null;
   /** 0035: the förening's own Styrelsemöte / Årsmöte formats (from the stadgar), used by Förbered möte. */
   styrelse_format_id?: string | null;
   arsmote_format_id?: string | null;

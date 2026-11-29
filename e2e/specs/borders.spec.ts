@@ -46,7 +46,7 @@ test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's pa
   // A meeting's page: the recap, decisions and tasks.
   await visit(page, `${org.url}/mote/${meeting.id}`, offenders, (p) => p.getByRole("heading", { name: "Uppgifter", exact: true }));
   const sections: Record<string, (p: Page) => Locator> = {
-    foreningen: (p) => p.getByRole("heading", { name: "Namn, logga och om oss", exact: true }),
+    foreningen: (p) => p.getByRole("heading", { name: "Namn, ikon och om oss", exact: true }),
     styrelsen: (p) => p.getByRole("list", { name: "Styrelsen" }),
     moten: (p) => p.getByRole("heading", { name: "Röster", exact: true }),
     "efter-motet": (p) => p.getByRole("group", { name: "Sammanfattning efter mötet" }),
@@ -81,7 +81,7 @@ test("no double borders: a company in Organisationer, its tabs, Funktioner and i
   const offenders: string[] = [];
 
   await visit(page, "/orgs", offenders, (p) => p.getByRole("region", { name: "Dina organisationer" }).getByRole("link", { name }));
-  const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
+  const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
   await visit(page, `/orgs/${id}`, offenders, tab("Möten"));
   await visit(page, `/orgs/${id}?flik=kunder`, offenders, tab("Kunder"));
   // The tree (0062), now under Inställningar › Teamet och medlemmar: the canvas card on a desktop, the list row on a phone.

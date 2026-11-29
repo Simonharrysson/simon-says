@@ -148,5 +148,11 @@
   "uploadGone": "The file is no longer there. Upload it again.",
   "uploadChanged": "The file changed since it was read. Upload it again.",
   "exportFailed": "We couldn't create the file. Try again in a moment.",
-  "uploadRateLimited": "You've uploaded many files in the last hour. Wait a while and try again."
+  "uploadRateLimited": "You've uploaded many files in the last hour. Wait a while and try again.",
+  "iconAdminsOnly": "Only admins can change the icon.",
+  "iconSaveFailed": "The icon couldn't be saved. Try again.",
+  "iconRemoveFailed": "The icon couldn't be removed. Try again.",
+  "iconBadImage": "The image couldn't be read. Try another one.",
+  "iconBadCrop": "The crop couldn't be saved. Try again.",
+  "originalTooLarge": "The original image is too large (max 3 MB)."
 }

@@ -23,17 +23,23 @@ export function NameRound({
   onDone,
   onSkip,
   busy,
+  bare,
 }: {
   entries: NameRoundEntry[];
   onDone: () => void;
   onSkip?: () => void;
   /** "Klar" was pressed: the names are being read. */
   busy?: boolean;
+  /** Inside the live surface: a blue tint, no frame of its own. */
+  bare?: boolean;
 }) {
   const t = useTranslations("live.nameRound");
   const heard = entries;
   return (
-    <section className="flex flex-col gap-4 rounded-lg bg-surface p-6 shadow-[inset_0_0_0_1px_var(--blue)]" aria-labelledby="nameround-title">
+    <section
+      className={cn("flex flex-col gap-4 p-6", bare ? "bg-blue-wash" : "rounded-lg bg-surface shadow-[inset_0_0_0_1px_var(--blue)]")}
+      aria-labelledby="nameround-title"
+    >
       <div className="flex flex-col gap-1">
         <h2 id="nameround-title" className="text-xl">
           {t("title")}

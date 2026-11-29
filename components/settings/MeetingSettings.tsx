@@ -36,6 +36,9 @@ export function MeetingFolderSetting({
   uploadPanel,
   team = false,
   docMode = "drive",
+  docPlace,
+  orgName,
+  stuckOwners = [],
 }: {
   orgId: string;
   folderName: string | null;
@@ -53,10 +56,17 @@ export function MeetingFolderSetting({
   team?: boolean;
   /** The org's saved mode (0074): Ladda upp is chosen when it is `simon_says`; a tile saves on change. */
   docMode?: DocMode;
+  /** The tiles' state, when the caller owns it (Kom igång: its heading and Fortsätt follow the tile). */
+  docPlace?: ReturnType<typeof useDocPlace>;
+  /** The org's name (the automatic documents' folder is named after it). */
+  orgName?: string;
+  /** 0077: Doc access that could not be removed yet (the owner's Google grant lapsed), per owner. */
+  stuckOwners?: { email: string; count: number }[];
 }) {
   const t = useTranslations("onboarding.place");
   const folder = useMeetingFolderPicker(orgId);
-  const { place, choose, status, moved } = useDocPlace(orgId, docMode);
+  const own = useDocPlace(orgId, docMode);
+  const { place, choose, status, moved } = docPlace ?? own;
   // The panel rises in only after a tile was changed: never on first load.
   const enter = moved ? "animate-step-in" : undefined;
   return (
@@ -69,6 +79,7 @@ export function MeetingFolderSetting({
         <div key="drive" className={enter}>
           <FolderStep
             team={team}
+            orgName={orgName}
             folderName={folderName}
             folderSet={folderSet}
             pickerEnabled={pickerEnabled}
@@ -76,7 +87,7 @@ export function MeetingFolderSetting({
             message={folder.message}
             onPick={folder.pick}
             pickReady={folder.ready}
-            drive={{ view: driveAccount, result: driveResult, stuckShares, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
+            drive={{ view: driveAccount, result: driveResult, stuckShares, stuckOwners, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
           />
         </div>
       )}

@@ -24,11 +24,13 @@ export interface ReconcileResult {
   revoked: number;
   failed: number;
   checkedMeetings: number;
+  /** Shares that could not be removed (the Doc owner's grant unavailable), queued and flagged. */
+  blocked: number;
 }
 
 export async function reconcileForetag(orgId: string): Promise<ReconcileResult> {
   const db = supabaseAdmin();
-  const result: ReconcileResult = { revoked: 0, failed: 0, checkedMeetings: 0 };
+  const result: ReconcileResult = { revoked: 0, failed: 0, checkedMeetings: 0, blocked: 0 };
   const { data: org, error: oe } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
   if (oe) throw new Error(`reconcile: org: ${oe.message}`);
   if (!hasTree(org as { kind?: string; groups_enabled?: boolean } | null)) {
@@ -94,6 +96,9 @@ export async function reconcileForetag(orgId: string): Promise<ReconcileResult> 
       auth = m.drive_account_sub ? await orgDriveClient(orgId, m.drive_account_sub) : await getGoogleAuth(m.started_by);
     } catch (err) {
       console.error(`reconcile ${m.id}: the Doc owner's Google grant unavailable${err instanceof GoogleAuthLostError ? " (lost)" : ""}`);
+      // Access that must go is never dropped silently: queued by permission id, flagged for the
+      // admins ("could not be removed yet"), retried by the cron once the grant works again.
+      result.blocked += await queueBlockedRevocations(db, orgId, m, work.filter((w) => !w.reshare).map((w) => w.share));
       result.failed += work.length;
       continue;
     }
@@ -119,6 +124,42 @@ export async function reconcileForetag(orgId: string): Promise<ReconcileResult> 
   for (const m of rows) if (m.status === "done" && Date.parse(m.started_at) >= since) await holdCrossingTasks(m.id);
   console.info(`reconcile ${orgId}: revoked ${result.revoked}, failed ${result.failed}, meetings ${result.checkedMeetings}`);
   return result;
+}
+
+/**
+ * Shares Simon Says made that must go but can't now (the Doc owner's grant lapsed or the förening's
+ * account is lost): one doc_share_revocations row each (by permission id, 0053/0070), blocked_at
+ * set so admins see them, and the share row removed so the next pass doesn't queue it twice (the
+ * revocation row owns it from here). A share without a permission id (before 0053) or one the
+ * address had before stays as it was. Returns how many were queued.
+ */
+async function queueBlockedRevocations(
+  db: ReturnType<typeof supabaseAdmin>,
+  orgId: string,
+  m: { id: string; doc_id: string | null; started_by: string | null; drive_account_sub?: string | null },
+  shares: ShareRow[],
+): Promise<number> {
+  const due = shares.filter((s) => s.permission_id && !s.preexisting);
+  if (!due.length || !m.doc_id) return 0;
+  const now = new Date().toISOString();
+  const { error } = await db.from("doc_share_revocations").insert(
+    due.map((s) => ({
+      doc_id: m.doc_id,
+      owner_user_id: m.drive_account_sub ? null : m.started_by,
+      permission_id: s.permission_id,
+      org_id: orgId,
+      drive_account_sub: m.drive_account_sub ?? null,
+      blocked_at: now,
+    })),
+  );
+  if (error) {
+    // Not queued: the share rows stay, so the next pass tries again.
+    console.error(`reconcile ${m.id}: queue blocked revocations: ${error.message}`);
+    return 0;
+  }
+  const { error: de } = await db.from("meeting_doc_shares").delete().eq("meeting_id", m.id).in("user_id", due.map((s) => s.user_id));
+  if (de) console.error(`reconcile ${m.id}: drop queued shares: ${de.message}`);
+  return due.length;
 }
 
 interface ShareRow {
@@ -198,7 +239,13 @@ export async function drainForetagQueues(): Promise<{ orgs: number; revocations:
       }
       const lost = err instanceof GoogleAuthLostError;
       console.error(`revocation ${r.id}: ${lost ? "starter's Google grant lost" : (err as Error).message}`);
-      if (lost || r.attempts + 1 >= MAX_ATTEMPTS) await db.from("doc_share_revocations").delete().eq("id", r.id);
+      if (lost) {
+        // The Doc owner's grant lapsed: kept and flagged (never dropped), so admins see it and a
+        // later run removes it once the owner signs in again.
+        if (!r.blocked_at) await db.from("doc_share_revocations").update({ blocked_at: new Date().toISOString() }).eq("id", r.id);
+        continue;
+      }
+      if (r.attempts + 1 >= MAX_ATTEMPTS) await db.from("doc_share_revocations").delete().eq("id", r.id);
       else await db.from("doc_share_revocations").update({ attempts: r.attempts + 1 }).eq("id", r.id);
     }
   }
@@ -246,12 +293,42 @@ export async function blockedRevocationCount(orgId: string): Promise<number> {
     .from("doc_share_revocations")
     .select("id", { count: "exact", head: true })
     .eq("org_id", orgId)
+    .not("drive_account_sub", "is", null)
     .not("blocked_at", "is", null);
   if (error) {
     if (error.code !== "42703" && error.code !== "PGRST204") console.error(`revocation queue: count: ${error.message}`);
     return 0;
   }
   return count ?? 0;
+}
+
+/**
+ * Admins: Doc access Simon Says gave that could not be removed yet because the Doc owner's own
+ * Google grant lapsed (queueBlockedRevocations), per owner: their address and how many. The owner
+ * signing in again lets the cron remove them; until then anyone can remove the sharing in Drive.
+ * Service role; [] on a failure.
+ */
+export async function blockedOwnerShares(orgId: string): Promise<{ email: string; count: number }[]> {
+  const db = supabaseAdmin();
+  const { data, error } = await db
+    .from("doc_share_revocations")
+    .select("owner_user_id")
+    .eq("org_id", orgId)
+    .not("owner_user_id", "is", null)
+    .not("blocked_at", "is", null)
+    .limit(1000);
+  if (error) {
+    if (error.code !== "42703" && error.code !== "PGRST204") console.error(`revocation queue: owners: ${error.message}`);
+    return [];
+  }
+  const counts = new Map<string, number>();
+  for (const r of (data ?? []) as { owner_user_id: string }[]) counts.set(r.owner_user_id, (counts.get(r.owner_user_id) ?? 0) + 1);
+  const out: { email: string; count: number }[] = [];
+  for (const [id, count] of counts) {
+    const { data: u } = await db.auth.admin.getUserById(id);
+    if (u.user?.email) out.push({ email: u.user.email, count });
+  }
+  return out.sort((a, b) => b.count - a.count);
 }
 
 /** For server actions: run after the response, never failing the action. */

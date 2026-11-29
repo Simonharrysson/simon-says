@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { IconArrowRight, IconCheck, IconExternal, IconMic, IconUsers } from "@/components/ui/icons";
-import { MeetingFolderSetting, VoicesSetting } from "@/components/settings/MeetingSettings";
+import { IconArrowRight, IconCheck, IconMic } from "@/components/ui/icons";
+import { MeetingFolderSetting } from "@/components/settings/MeetingSettings";
 import type { DriveAccountResult } from "@/components/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
 import { useOrgDetails } from "@/components/settings/OrgDetails";
@@ -14,33 +14,34 @@ import { OrgBoard } from "@/components/views/OrgBoard";
 import { CalendarResultBanner, ConnectCalendarButton } from "@/components/calendar/CalendarConnect";
 import { requestCalendarAccess } from "@/app/(app)/calendar-actions";
 import type { CalendarResult } from "@/lib/calendar/events";
-import { markStep, peopleWord, stepIdsFor, stepNumber, titleCopy, type GuideContext, type OnboardingKind, type OnboardingState, type StepId } from "@/lib/onboarding/steps";
-import { presetOfKind, type OrgPreset } from "@/lib/orgs/modules";
+import { finishGuide, markStep, peopleWord, stepIdsFor, stepNumber, titleCopy, type GuideContext, type OnboardingKind, type OnboardingState, type StepId } from "@/lib/onboarding/steps";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
 import type { BoardRow } from "@/lib/people/board";
 import type { InviteRow } from "@/lib/invites/rules";
-import { presetAction, stepAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
+import { stepAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { OnboardingShell, StepFooter, type ShellStep } from "./OnboardingShell";
-import { ChoiceTiles, DocPlaceTiles, DriveMark } from "./DocPlaceTiles";
+import { DocPlaceTiles } from "./DocPlaceTiles";
 import { NoDriveStart } from "./NoDriveStart";
 import { SaveState } from "@/components/settings/SaveState";
 import { useDocPlace } from "@/components/settings/useDocPlace";
 import type { DocMode } from "@/lib/orgs/doc-mode";
-import { cn } from "@/lib/utils";
+import { ProtocolUpload } from "@/components/views/ProtocolUpload";
 
-import { DoneStep, HistoryStep, LogoStep } from "./steps";
+import { AutoDocs, DoneStep, HistoryStep, LogoStep } from "./steps";
 
 // Kom igång (todo #5; one guide for every org since 0073), the container: one step at a time, each
 // skippable, progress saved on every Fortsätt / Hoppa över (org_onboarding) and kept in the URL
-// (?steg=n), so it can be left and resumed from the org page's card.
+// (?steg=n), so it can be left and resumed from the org page's card. Klar on the last step finishes
+// the guide (the card goes away; what was skipped stays in Inställningar).
 //
-// Step 1, "Vad är ni?", sets the preset (lib/orgs/modules.ts): which of the förening's steps show
-// and the words ("styrelsen" or "teamet"). It never changes the org's kind or who sees what.
+// What the org is (förening, företag, annat) is asked once, on the create form; the guide follows
+// the org's kind and any preset it chose before (lib/orgs/modules.ts).
 //
 // A checklist, not a second editor: each step renders the very component its setting lives in
-// (Föreningen's editor, the board list, the people tree, the meeting folder, the format card, the
-// voices, Konto's calendar), and a done step says where that setting lives from now on.
+// (Föreningen's editor, the board list, the people tree, the meeting folder, Konto's calendar),
+// and a done step says where that setting lives from now on. A step is klart only when its thing
+// is done (the server checks, stepOutcome); otherwise it is "hoppades över".
 
 /** Where a förening's steps live in Inställningar (Era tidigare möten: the import page). */
 export const STEP_SECTION: Partial<Record<StepId, SettingsSectionId>> = {
@@ -59,7 +60,9 @@ export interface OnboardingProps {
     /** orgs.kind: a Företag (0050) or a förening. */
     kind?: OnboardingKind;
     logoUpdatedAt: string | null;
-    logoAspect?: number | null;
+    iconOriginalAt?: string | null;
+    iconCrop?: unknown;
+    iconBg?: string | null;
     folderSet: boolean;
     folderName: string | null;
     profile?: Partial<OrgProfile>;
@@ -71,6 +74,8 @@ export interface OnboardingProps {
   board: BoardRow[];
   inviteUrl: string;
   myEmail: string | null;
+  /** The admin's Google name: prefills their own unnamed board row. */
+  myName?: string | null;
   /** Invites sent by e-mail (0038) and the name the e-mail says invites. */
   invites: InviteRow[];
   inviterName: string;
@@ -79,8 +84,8 @@ export interface OnboardingProps {
   driveAccount?: DriveAccountView | null;
   driveResult?: DriveAccountResult | null;
   stuckShares?: number;
-  /** The format card (`FormatCard`), as on Inställningar → Möten (a förening). */
-  formatCard: ReactNode;
+  /** The förening's saved default format's name (null: none yet; finishing the guide sets Veckomöte). */
+  formatName?: string | null;
   historyCount: number;
   /** "Vem rapporterar till vem": the people tree's list (a Företag) or Grupper (a förening, 0054). */
   peopleTree?: ReactNode;
@@ -104,19 +109,16 @@ export function Onboarding(p: OnboardingProps) {
   const [direction, setDirection] = useState<"forward" | "back">("forward");
   const [state, setState] = useState(p.state);
   const [busy, setBusy] = useState(false);
-  const [formatError, setFormatError] = useState<string | null>(null);
-  const [typeError, setTypeError] = useState<string | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
-  const [preset, setPreset] = useState<OrgPreset>(p.state.preset ?? presetOfKind(kind));
-  // The documents' place (0074): a tile saves the mode at once; Ladda upp needs no Drive at all.
+  // The documents' place (0074), one state for the tiles, the heading and the later steps: a tile
+  // saves the mode at once; Ladda upp needs no Drive at all.
   const docPlace = useDocPlace(p.org.id, p.org.docMode ?? "drive");
-  const noDrive = (
-    <NoDriveStart orgId={p.org.id} onContinue={() => void finish("mapp", "done")} />
-  );
+  const upload = docPlace.place === "upload";
+  const [history, setHistory] = useState(p.historyCount);
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
   const details = useOrgDetails(p.org);
-  // The saved preset decides the list; on step 1 the tile being chosen already changes the words.
+  // The org's kind and the preset it chose before (asked on the create form since 2026-11-29).
   const ctx: GuideContext = { kind, preset: state.preset ?? null };
   const ids = stepIdsFor(ctx);
   const team = peopleWord(ctx) === "teamet";
@@ -140,21 +142,26 @@ export function Onboarding(p: OnboardingProps) {
   const nextOf = (s: StepId, list: StepId[] = ids): ShellStep => list[list.indexOf(s) + 1] ?? "klart";
   const prevOf = (s: StepId): StepId | null => ids[ids.indexOf(s) - 1] ?? null;
 
-  const finish = async (s: StepId, how: "done" | "skipped", within: GuideContext = ctx) => {
+  const finish = async (s: StepId, how: "done" | "skipped") => {
     setBusy(true);
     setStepError(null);
-    const r = await stepAction(orgId, s, how).catch(() => null);
+    // The last step's Klar finishes the guide (the org page's card goes away).
+    const last = nextOf(s) === "klart";
+    const r = await stepAction(orgId, s, how, { finish: last }).catch(() => null);
     setBusy(false);
     // Not saved: say so and stay on the step (its progress would otherwise be lost).
     if (!r?.ok) return setStepError(r?.message ?? t("offline"));
-    setState((cur) => markStep({ ...cur, preset: within.preset ?? cur.preset }, s, how, new Date().toISOString(), within));
-    go(nextOf(s, stepIdsFor(within)), "forward", within);
+    // The server's word: "done" only when the step's thing is (else it was recorded as skipped).
+    setState((cur) => {
+      const marked = markStep(cur, s, r.how, new Date().toISOString(), ctx);
+      return last ? finishGuide(marked, new Date().toISOString()) : marked;
+    });
+    go(nextOf(s));
   };
 
   const onGo = (s: StepId) => go(s, step === "klart" || ids.indexOf(s) < ids.indexOf(step) ? "back" : "forward");
 
   const editHref = (s: StepId): string | null => {
-    if (s === "typ") return `/orgs/${orgId}/kom-igang?steg=1`;
     if (s === "protokoll") return `/orgs/${orgId}/protokoll`;
     if (s === "kalender") return "/installningar#kalender";
     if (s === "ai") return "/installningar#ai";
@@ -164,7 +171,7 @@ export function Onboarding(p: OnboardingProps) {
   };
   // A step done before says where its setting lives now: the same editor, elsewhere.
   const doneNote = (() => {
-    if (step === "klart" || step === "typ" || !state.done.includes(step)) return undefined;
+    if (step === "klart" || !state.done.includes(step)) return undefined;
     const href = editHref(step);
     if (!href) return undefined;
     const link = (chunks: ReactNode) => <a href={href}>{chunks}</a>;
@@ -174,7 +181,8 @@ export function Onboarding(p: OnboardingProps) {
     return t.rich("shell.doneNote", { section: sections(STEP_SECTION[step] ?? "foreningen"), link });
   })();
 
-  const titleId = titleCopy(step === "klart" ? "klart" : step, step === "typ" ? { kind, preset } : ctx);
+  // Without Google Docs the first meeting is started, not prepared (Förbered möte needs Drive).
+  const titleId = step === "klart" && upload ? "klartForetag" : titleCopy(step === "klart" ? "klart" : step, ctx);
   const shell = {
     ctx,
     orgName: details.fields.orgName,
@@ -222,40 +230,6 @@ export function Onboarding(p: OnboardingProps) {
   };
 
   switch (step) {
-    case "typ":
-      return (
-        <OnboardingShell
-          {...shell}
-          footer={footer("typ", async () => {
-            setBusy(true);
-            setTypeError(null);
-            const r = await presetAction(orgId, preset).catch(() => null);
-            setBusy(false);
-            if (!r?.ok) return setTypeError(r?.message ?? t("typ.saveFailed"));
-            await finish("typ", "done", { kind, preset });
-          })}
-        >
-          <div className="flex flex-col gap-4">
-            <ChoiceTiles<OrgPreset>
-              label={t("typ.label")}
-              value={preset}
-              onChange={setPreset}
-              className="max-w-[36rem]"
-              tiles={[
-                { id: "forening", label: t("typ.forening"), text: t("typ.foreningText"), mark: <IconUsers size={30} /> },
-                { id: "foretag", label: t("typ.foretag"), text: t("typ.foretagText"), mark: <CompanyMark /> },
-                { id: "annat", label: t("typ.annat"), text: t("typ.annatText"), mark: <OtherMark /> },
-              ]}
-            />
-            {company && <p className="max-w-[34rem] text-sm text-ink-3">{t("typ.companyNote")}</p>}
-            {typeError && (
-              <Banner tone="danger" live={false}>
-                {typeError}
-              </Banner>
-            )}
-          </div>
-        </OnboardingShell>
-      );
     case "namn":
       return (
         <OnboardingShell
@@ -272,8 +246,8 @@ export function Onboarding(p: OnboardingProps) {
       );
     case "styrelsen":
       return (
-        <OnboardingShell {...shell} footer={footer("styrelsen", () => finish("styrelsen", p.board.some((r) => r.personId) ? "done" : "skipped"))}>
-          <OrgBoard orgId={orgId} orgName={shell.orgName} rows={p.board} inviteUrl={p.inviteUrl} myEmail={p.myEmail} invites={p.invites} inviterName={p.inviterName} team={team} />
+        <OnboardingShell {...shell} footer={footer("styrelsen", () => finish("styrelsen", "done"))}>
+          <OrgBoard orgId={orgId} orgName={shell.orgName} rows={p.board} inviteUrl={p.inviteUrl} myEmail={p.myEmail} myName={p.myName} invites={p.invites} inviterName={p.inviterName} team={team} />
         </OnboardingShell>
       );
     case "personer":
@@ -297,7 +271,7 @@ export function Onboarding(p: OnboardingProps) {
       const connected = p.calendar?.connected ?? false;
       const reasons = company ? [t("calendar.whyGuests"), t("calendar.whyBrief"), t("calendar.whyMeetings")] : [t(team ? "calendar.whyTeam" : "calendar.whyForening"), t("calendar.whyMeetings")];
       return (
-        <OnboardingShell {...shell} footer={footer("kalender", () => finish("kalender", connected ? "done" : "skipped"))}>
+        <OnboardingShell {...shell} footer={footer("kalender", () => finish("kalender", "done"))}>
           <div className="flex flex-col gap-6">
             <CalendarResultBanner result={p.calendar?.result} />
             <div className="flex flex-col gap-3">
@@ -329,7 +303,7 @@ export function Onboarding(p: OnboardingProps) {
     }
     case "mapp":
       return (
-        <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", company || p.org.folderSet || docPlace.place === "upload" ? "done" : "skipped"))}>
+        <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", "done"))}>
           {company ? (
             // A Företag's Docs go in the starter's own folder, never a shared one (it would step around
             // who may see the meeting, spec 2026-11-27): Google Drive explains, there is nothing to pick.
@@ -338,25 +312,18 @@ export function Onboarding(p: OnboardingProps) {
                 <DocPlaceTiles value={docPlace.place} onChange={docPlace.choose} uploadEnabled label={t("place.label")} />
                 <SaveState status={docPlace.status} />
               </div>
-              {docPlace.place === "upload" ? (
+              {upload ? (
                 <div key="upload" className={docPlace.moved ? "animate-step-in" : undefined}>
-                  {noDrive}
+                  <NoDriveStart />
                 </div>
               ) : (
-              <div key="drive" className={cn("flex max-w-[34rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel", docPlace.moved && "animate-step-in")}>
-                <span className="grid size-11 flex-none place-items-center rounded-md bg-sunk">
-                  <DriveMark size={24} />
-                </span>
-                <span className="flex flex-col gap-1">
-                  <span className="font-medium">{t("place.ownTitle")}</span>
-                  <span className="text-sm text-ink-2">{t("place.ownText")}</span>
-                </span>
-              </div>
+                <AutoDocs key="drive" className={docPlace.moved ? "animate-step-in" : undefined} title={t("folder.autoTitle")} text={t("place.ownText", { org: shell.orgName })} />
               )}
             </div>
           ) : (
             <MeetingFolderSetting
               orgId={orgId}
+              orgName={shell.orgName}
               folderName={p.org.folderName}
               folderSet={p.org.folderSet}
               pickerEnabled={p.pickerEnabled}
@@ -366,65 +333,26 @@ export function Onboarding(p: OnboardingProps) {
               from="kom-igang"
               team={team}
               docMode={p.org.docMode ?? "drive"}
-              uploadPanel={noDrive}
+              docPlace={docPlace}
+              uploadPanel={<NoDriveStart />}
             />
-          )}
-        </OnboardingShell>
-      );
-    case "format":
-      return (
-        <OnboardingShell
-          {...shell}
-          footer={footer("format", async () => {
-            setFormatError(null);
-            // Nothing chosen yet: the förening gets the Veckomöte the card shows as its start
-            // (the route keeps any format already chosen, also one chosen in the card just now).
-            setBusy(true);
-            const res = await fetch(`/api/orgs/${orgId}/onboarding/formats`, {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ weekly: true }),
-            }).catch(() => null);
-            if (!res?.ok) {
-              setBusy(false);
-              const json = (await res?.json().catch(() => null)) as { message?: string } | null;
-              return setFormatError(json?.message ?? t("weeklyFailed"));
-            }
-            await finish("format", "done");
-          })}
-        >
-          {p.formatCard}
-          {formatError && (
-            <Banner tone="danger" live={false}>
-              {formatError}
-            </Banner>
           )}
         </OnboardingShell>
       );
     case "protokoll":
       return (
-        <OnboardingShell {...shell} footer={footer("protokoll", () => finish("protokoll", p.historyCount > 0 ? "done" : "skipped"))}>
-          <HistoryStep importHref={`/orgs/${orgId}/protokoll`} historyCount={p.historyCount} />
+        <OnboardingShell {...shell} footer={footer("protokoll", () => finish("protokoll", "done"))}>
+          <HistoryStep
+            importHref={`/orgs/${orgId}/protokoll`}
+            historyCount={history}
+            upload={upload ? <ProtocolUpload orgId={orgId} onDone={(r) => setHistory((n) => n + (r?.imported ?? 0))} /> : undefined}
+          />
         </OnboardingShell>
       );
-    case "roster":
-      return (
-        <OnboardingShell {...shell} footer={footer("roster", () => finish("roster", "done"))}>
-          <VoicesSetting orgId={orgId} board={p.board} onBoard={() => go("styrelsen", "back")} />
-        </OnboardingShell>
-      );
-    case "ai":
-      return (
-        <OnboardingShell {...shell} footer={footer("ai", () => finish("ai", "done"))}>
-          <div className="flex flex-col items-start gap-4">
-            <p className="max-w-[34rem] text-sm text-ink-2">{t("ai.text")}</p>
-            <ButtonLink href="/installningar#ai" variant="secondary" icon={<IconExternal size={16} />}>
-              {t("ai.open")}
-            </ButtonLink>
-          </div>
-        </OnboardingShell>
-      );
-    default:
+    default: {
+      // Without Google Docs (Ladda upp) or in a Företag the first meeting is started; a förening
+      // with Docs prepares it (Förbered möte writes the agenda Doc).
+      const starts = company || upload;
       return (
         <OnboardingShell {...shell}>
           <DoneStep
@@ -436,27 +364,40 @@ export function Onboarding(p: OnboardingProps) {
             onGo={onGo}
             editHref={(s) => editHref(s) ?? orgHref}
             actions={
-              company || p.canTestMeeting ? (
-                <>
-                  {company ? (
-                    <ButtonLink href={`/meetings/ny/${orgId}`} variant="primary" size="lg" icon={<IconMic size={18} />}>
-                      {t("finish.start")}
-                    </ButtonLink>
-                  ) : (
-                    <ButtonLink href={`/orgs/${orgId}/forbered`} variant="primary" size="lg">
-                      {t("done.prepare")}
-                    </ButtonLink>
-                  )}
-                  {p.canTestMeeting && (
-                    <Button variant="secondary" size="lg" onClick={startTest} loading={testing}>
-                      {testing ? t("finish.testing") : t("finish.test")}
-                    </Button>
-                  )}
-                  <ButtonLink href={orgHref} variant="ghost" size="lg">
-                    {company ? t("finish.toOrg") : t("done.toOrg")}
+              <>
+                {starts ? (
+                  <ButtonLink href={`/meetings/ny/${orgId}`} variant="primary" size="lg" icon={<IconMic size={18} />}>
+                    {t("finish.start")}
                   </ButtonLink>
-                </>
-              ) : undefined
+                ) : (
+                  <ButtonLink href={`/orgs/${orgId}/forbered`} variant="primary" size="lg">
+                    {t("done.prepare")}
+                  </ButtonLink>
+                )}
+                {p.canTestMeeting && (
+                  <Button variant="secondary" size="lg" onClick={startTest} loading={testing}>
+                    {testing ? t("finish.testing") : t("finish.test")}
+                  </Button>
+                )}
+                <ButtonLink href={orgHref} variant="ghost" size="lg">
+                  {company ? t("finish.toOrg") : t("done.toOrg")}
+                </ButtonLink>
+              </>
+            }
+            extras={
+              <>
+                {/* The old "Så brukar ni ha möten" step, as one optional line (a förening with Docs). */}
+                {p.formatName !== undefined && !upload && (
+                  <li>
+                    {t.rich("finish.format", {
+                      format: p.formatName ?? t("finish.weekly"),
+                      link: (chunks) => <a href={settingsHref(orgId, "moten")}>{chunks}</a>,
+                    })}
+                  </li>
+                )}
+                {/* Koppla din AI is per person: a quiet link, not a step. */}
+                <li>{t.rich("finish.ai", { link: (chunks) => <a href="/installningar#ai">{chunks}</a> })}</li>
+              </>
             }
           />
           {testError && (
@@ -466,29 +407,6 @@ export function Onboarding(p: OnboardingProps) {
           )}
         </OnboardingShell>
       );
+    }
   }
-}
-
-/** Företag: a building, in the icon set's line style. */
-function CompanyMark() {
-  return (
-    <svg viewBox="0 0 24 24" width={30} height={30} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M4.5 20.5v-14a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14" />
-      <path d="M14.5 10.5h3a2 2 0 0 1 2 2v8" />
-      <path d="M3 20.5h18" />
-      <path d="M8 8.5h3M8 12h3M8 15.5h3" />
-    </svg>
-  );
-}
-
-/** Annat: four squares (anything that meets). */
-function OtherMark() {
-  return (
-    <svg viewBox="0 0 24 24" width={30} height={30} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" />
-      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
-      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
-      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
-    </svg>
-  );
 }

@@ -14,12 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
-import { LOGO_TYPES, logoTileWidth } from "@/lib/orgs/logo";
+import { LOGO_TYPES } from "@/lib/orgs/logo";
 import { formatDateTime } from "@/lib/format";
 import type { InviteRow } from "@/lib/invites/rules";
 import type { BoardRow } from "@/lib/people/board";
 import { cn } from "@/lib/utils";
-import { OrgLogo } from "./OrgLogo";
+import { IconEditor, type IconEditorProps } from "./IconEditor";
+import { OrgIcon } from "./OrgIcon";
+import { DriveMark } from "./DocPlaceTiles";
 import { OrgProfileFields } from "@/components/views/OrgProfileForm";
 import type { ProfileErrors, ProfileField, ProfileInput } from "@/lib/orgs/profile";
 
@@ -42,12 +44,15 @@ function Note({ children, tone = "neutral" }: { children?: ReactNode; tone?: "ne
 export interface LogoStepProps {
   orgName: string;
   logoUrl: string | null;
-  /** The logo's width / height (0071): the preview is as wide as the logo's shape, up to 3:1. */
-  logoAspect?: number | null;
   busy?: boolean;
   message?: { text: string; tone: "neutral" | "danger" | "success" } | null;
+  /** A picked or dropped file: opens "Redigera ikon" on it (nothing is saved before Spara). */
   onFile: (file: File) => void;
+  /** "Redigera ikon": re-opens the editor on the original with the last crop. */
+  onEdit?: () => void;
   onRemove: () => void;
+  /** The editor dialog (the container owns its state). */
+  editor?: IconEditorProps;
   name: string;
   onName: (name: string) => void;
   nameError?: string;
@@ -61,6 +66,8 @@ export interface LogoStepProps {
   hideName?: boolean;
   /** "Namn" instead of "Föreningens namn" (Kom igång's teamet wording, 0073). */
   team?: boolean;
+  /** The name field's label in the org's own word (Inställningar: "Företagets namn"). */
+  nameLabel?: string;
   /** Företag: its own hint under the logo, and only some of the profile fields with their own legend. */
   logoHint?: string;
   profileFields?: ProfileField[];
@@ -84,7 +91,7 @@ export function LogoStep(p: LogoStepProps) {
       {!p.hideName && (
         <Field
           id={`${id}-name`}
-          label={t(p.team ? "orgNameTeam" : "orgName")}
+          label={p.nameLabel ?? t(p.team ? "orgNameTeam" : "orgName")}
           value={p.name}
           maxLength={100}
           autoComplete="organization"
@@ -106,24 +113,23 @@ export function LogoStep(p: LogoStepProps) {
             onDrop={drop}
             disabled={p.busy}
             aria-describedby={`${id}-hint`}
-            style={{ width: p.logoUrl ? logoTileWidth(128, p.logoAspect) : 128 }}
             className={cn(
-              "group relative grid h-32 max-w-full flex-none cursor-pointer place-items-center rounded-lg transition-[box-shadow,transform] duration-200 ease-out",
-              // No ring around a logo: the tile's own tint is the edge (no double borders in a card).
-              !p.logoUrl && "border border-dashed border-rail bg-surface hover:border-control",
-              over && "scale-[1.02] border-blue shadow-[0_0_0_3px_var(--blue-wash)]",
+              // A fixed square (no layout shift); no frame: a quiet tint until there is an icon.
+              "group relative grid size-28 flex-none cursor-pointer place-items-center rounded-[24px] transition-[background-color,transform] duration-200 ease-out hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus motion-reduce:transition-none",
+              !p.logoUrl && "bg-sunk hover:bg-[color-mix(in_srgb,var(--surface-sunk),var(--ink)_6%)]",
+              over && "scale-[1.04] bg-blue-wash",
             )}
           >
             {p.logoUrl ? (
-              <OrgLogo name={p.orgName} src={p.logoUrl} size="lg" className="size-full rounded-lg p-4" />
+              <OrgIcon name={p.orgName} src={p.logoUrl} size="lg" />
             ) : (
               <span className="flex flex-col items-center gap-2 px-3 text-center text-xs text-ink-3">
-                <OrgLogo name={p.orgName} size="md" className="opacity-90" />
+                <OrgIcon name={p.orgName} size="md" className="bg-surface" />
                 {t("drop")}
               </span>
             )}
             {p.busy && (
-              <span className="absolute inset-0 grid place-items-center rounded-lg bg-surface/80">
+              <span className="absolute inset-0 grid place-items-center rounded-[24px] bg-surface/80">
                 <Spinner className="text-xl text-ink-2" />
               </span>
             )}
@@ -134,6 +140,11 @@ export function LogoStep(p: LogoStepProps) {
               <Button variant="secondary" onClick={() => input.current?.click()} loading={p.busy}>
                 {p.logoUrl ? t("changeImage") : t("upload")}
               </Button>
+              {p.logoUrl && p.onEdit && !p.busy && (
+                <Button variant="secondary" onClick={p.onEdit} icon={<IconPencil size={16} />}>
+                  {t("edit")}
+                </Button>
+              )}
               {p.logoUrl && !p.busy && (
                 <Button variant="ghost" onClick={p.onRemove}>
                   {t("remove")}
@@ -159,6 +170,7 @@ export function LogoStep(p: LogoStepProps) {
           }}
         />
         <Note tone={p.message?.tone}>{p.message?.text}</Note>
+        {p.editor && <IconEditor {...p.editor} />}
       </div>
       {p.profile && p.onProfile && (
         <ProfileSection
@@ -169,6 +181,7 @@ export function LogoStep(p: LogoStepProps) {
           fields={p.profileFields}
           legend={p.profileLegend}
           intro={p.profileIntro}
+          team={p.team}
         />
       )}
     </div>
@@ -183,6 +196,7 @@ function ProfileSection({
   fields,
   legend,
   intro,
+  team,
 }: {
   value: ProfileInput;
   onChange: (field: keyof ProfileInput, text: string) => void;
@@ -191,6 +205,7 @@ function ProfileSection({
   fields?: ProfileField[];
   legend?: string;
   intro?: string;
+  team?: boolean;
 }) {
   const pt = useTranslations("profile");
   const id = useId();
@@ -199,7 +214,7 @@ function ProfileSection({
       <fieldset className="flex flex-col gap-4 border-t border-line pt-6">
         <legend className="float-left mb-1 font-medium">{legend ?? pt("legend")}</legend>
         <p className={cn(hintClass, "clear-left -mt-2 max-w-[40rem]")}>{intro ?? pt("intro")}</p>
-        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={fields} />
+        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={fields} team={team} />
       </fieldset>
     );
   }
@@ -271,6 +286,8 @@ export interface BoardStepProps {
   team?: boolean;
   /** "Det stämmer inte" on a "Nyss kopplad" row (0051): unlinks a member's self link. */
   onUndoSelfLink?: (personId: string) => Promise<string | null>;
+  /** The signed-in admin's Google name: prefills "Lägg till namn" on their own unnamed row. */
+  myName?: string | null;
 }
 
 export function BoardStep(p: BoardStepProps) {
@@ -292,13 +309,14 @@ export function BoardStep(p: BoardStepProps) {
         <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none" aria-label={t(p.team ? "listLabelTeam" : "listLabel")}>
           {p.rows.map((row) => {
             const key = row.personId ?? `m:${row.member?.userId}`;
+            const me = Boolean(p.myEmail && (row.member?.email ?? "").toLowerCase() === p.myEmail);
             return (
               <li key={key} className="border-t border-line first:border-t-0">
                 {editing === key ? (
                   <PersonForm
                     uid={`${id}-${key}`}
                     rolesList={`${id}-roles`}
-                    initial={{ name: row.name ?? "", role: row.role ?? "", email: row.personId ? (row.email ?? "") : "" }}
+                    initial={{ name: row.name ?? (me && !row.personId ? (p.myName ?? "") : ""), role: row.role ?? "", email: row.personId ? (row.email ?? "") : "" }}
                     emailLocked={!row.personId}
                     submitLabel={row.personId ? t("save") : t("add")}
                     onCancel={() => setEditing(null)}
@@ -313,7 +331,7 @@ export function BoardStep(p: BoardStepProps) {
                   <BoardRowView
                     row={row}
                     invite={p.invites?.find((i) => i.email === row.email?.toLowerCase())}
-                    me={Boolean(p.myEmail && (row.member?.email ?? "").toLowerCase() === p.myEmail)}
+                    me={me}
                     onEdit={() => setEditing(key)}
                     onRemove={row.personId ? () => p.onRemove(row.personId!) : undefined}
                     controls={row.member ? p.memberControls?.[row.member.userId] : undefined}
@@ -647,6 +665,8 @@ export interface FolderDriveAccount {
   result?: DriveAccountResult | null;
   /** Shares of deleted accounts on the förening account's Docs still waiting for that account (0070). */
   stuckShares?: number;
+  /** Doc access that could not be removed because its owner's Google grant lapsed (0077), per owner. */
+  stuckOwners?: { email: string; count: number }[];
 }
 
 export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
@@ -654,6 +674,8 @@ export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
 export interface FolderStepProps {
   /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
   team?: boolean;
+  /** The org's name: the automatic documents' folder is "Simon Says – <name>". */
+  orgName?: string;
   folderName: string | null;
   folderSet: boolean;
   pickerEnabled: boolean;
@@ -675,6 +697,24 @@ function DriveConnectForm({ drive, label, variant }: { drive: FolderDriveAccount
         {label}
       </SubmitButton>
     </form>
+  );
+}
+
+/**
+ * The automatic documents (no folder to choose): what happens, in two lines, with Drive's mark.
+ * A tinted panel, never a frame (it sits in cards too).
+ */
+export function AutoDocs({ title, text, className }: { title: string; text: string; className?: string }) {
+  return (
+    <div className={cn("flex max-w-[34rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel in-card:bg-sunk/60 in-card:shadow-none", className)}>
+      <span className="grid size-11 flex-none place-items-center rounded-md bg-sunk in-card:bg-surface">
+        <DriveMark size={24} />
+      </span>
+      <span className="flex flex-col gap-1">
+        <span className="font-medium">{title}</span>
+        <span className="text-sm text-ink-2">{text}</span>
+      </span>
+    </div>
   );
 }
 
@@ -701,6 +741,11 @@ export function FolderStep(p: FolderStepProps) {
           {t("account.stuckText", { count: stuck })}
         </Banner>
       )}
+      {(p.drive?.stuckOwners ?? []).map((o) => (
+        <Banner key={o.email} tone="neutral" live={false}>
+          {t("stuckOwner", { count: o.count, email: o.email })}
+        </Banner>
+      ))}
       {result && (
         <Banner tone={result === "ok" || result === "bort" ? "success" : result === "fel" ? "danger" : "warning"}>{t(`account.result.${result}`)}</Banner>
       )}
@@ -729,11 +774,17 @@ export function FolderStep(p: FolderStepProps) {
           )}
         </div>
       ) : (
-        <EmptyState
-          title={t("noneTitle")}
-          action={
-            p.pickerEnabled ? (
-              <div className="flex flex-wrap items-center justify-center gap-3">
+        // No folder: the automatic default (a Doc in the starter's Drive, shared with whoever may
+        // see the meeting), with a shared folder as the quiet second choice.
+        <>
+          <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />
+          {p.pickerEnabled && (
+            <div className="flex flex-col items-start gap-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">{t(p.team ? "sharedTitleTeam" : "sharedTitle")}</p>
+                <p className="max-w-[34rem] text-sm text-ink-3">{account && !account.mine ? t("account.otherAdmin") : t(p.team ? "sharedTextTeam" : "sharedText")}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 {canPick && (
                   <Button variant="secondary" icon={<IconFolder size={18} />} onClick={p.onPick} loading={p.busy} disabled={p.pickReady === false}>
                     {account ? t("pickIn", { email: account.email }) : t("pick")}
@@ -741,11 +792,9 @@ export function FolderStep(p: FolderStepProps) {
                 )}
                 {p.drive && !account && <DriveConnectForm drive={p.drive} label={t("account.other")} variant="ghost" />}
               </div>
-            ) : undefined
-          }
-        >
-          <p>{account && !account.mine ? t("account.otherAdmin") : t(p.team ? "noneTextTeam" : "noneText")}</p>
-        </EmptyState>
+            </div>
+          )}
+        </>
       )}
       {p.drive && p.pickerEnabled && (account ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -793,14 +842,25 @@ export function FolderStep(p: FolderStepProps) {
 // ---------------------------------------------------------------------------------------------
 // 5. Era tidigare möten
 
-export function HistoryStep({ importHref, historyCount, onOpen }: { importHref: string; historyCount: number; onOpen?: () => void }) {
+export function HistoryStep({
+  importHref,
+  historyCount,
+  onOpen,
+  upload,
+}: {
+  importHref: string;
+  historyCount: number;
+  onOpen?: () => void;
+  /** Ladda upp (0074, no Google Drive): the file upload, shown in place of the Drive import's link. */
+  upload?: ReactNode;
+}) {
   const t = useTranslations("onboarding.history");
   return (
     <div className="flex flex-col gap-6">
       <ol className="flex flex-col gap-4 text-sm text-ink-2">
         {[
-          [t("pick"), t("pickText")],
-          [t("cost"), t("costText")],
+          [t("pick"), t(upload ? "pickTextUpload" : "pickText")],
+          [t(upload ? "countUpload" : "count"), t(upload ? "countTextUpload" : "countText")],
           [t("order"), t("orderText")],
         ].map(([title, d], i) => (
           <li key={title} className="flex gap-4">
@@ -819,12 +879,14 @@ export function HistoryStep({ importHref, historyCount, onOpen }: { importHref: 
           <IconCheck size={18} /> {t("soFar", { count: historyCount })}
         </p>
       )}
-      <div className="flex flex-col items-start gap-2">
-        <ButtonLink href={importHref} variant="secondary" onClick={onOpen}>
-          {historyCount > 0 ? t("more") : t("choose")}
-        </ButtonLink>
-        <p className={hintClass}>{t("hint")}</p>
-      </div>
+      {upload ?? (
+        <div className="flex flex-col items-start gap-2">
+          <ButtonLink href={importHref} variant="secondary" onClick={onOpen}>
+            {historyCount > 0 ? t("more") : t("choose")}
+          </ButtonLink>
+          <p className={hintClass}>{t("hint")}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -897,6 +959,7 @@ export function DoneStep({
   editHref,
   ctx,
   actions,
+  extras,
 }: {
   done: StepId[];
   skipped: StepId[];
@@ -909,6 +972,8 @@ export function DoneStep({
   ctx?: GuideContext;
   /** The buttons under the summary, in place of Förbered första mötet · Till föreningen. */
   actions?: ReactNode;
+  /** Quiet optional lines under the buttons (`<li>`s): the format, Koppla din AI. */
+  extras?: ReactNode;
 }) {
   const t = useTranslations("onboarding");
   return (
@@ -953,6 +1018,7 @@ export function DoneStep({
           </>
         )}
       </div>
+      {extras && <ul className="flex max-w-[34rem] flex-col gap-2 text-sm text-ink-3">{extras}</ul>}
     </div>
   );
 }

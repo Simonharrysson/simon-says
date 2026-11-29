@@ -16,6 +16,7 @@ export function DocLink({
   health = "ok",
   pending,
   pausedForening,
+  bare,
 }: {
   url: string | null;
   title: string;
@@ -28,6 +29,8 @@ export function DocLink({
   pending?: boolean;
   /** 0070: paused because the förening's Drive account needs renewing (not a new sign-in). */
   pausedForening?: boolean;
+  /** Inside the live surface: a row, no frame of its own. */
+  bare?: boolean;
 }) {
   const t = useTranslations("live.doc");
   const locale = useLocale();
@@ -66,12 +69,12 @@ export function DocLink({
     </>
   );
   return url && !pending ? (
-    <a className="grid grid-cols-[auto_1fr_auto] items-center gap-4 rounded-lg bg-surface px-6 py-4 text-ink no-underline shadow-panel transition-[box-shadow,transform] duration-200 ease-out hover:no-underline hover:shadow-[0_0_0_1px_var(--rail)]" href={url} target="_blank" rel="noopener noreferrer">
+    <a className={cn("grid grid-cols-[auto_1fr_auto] items-center gap-4 px-6 py-4 text-ink no-underline transition-[background-color,box-shadow] duration-200 ease-out hover:no-underline", bare ? "hover:bg-sunk" : "rounded-lg bg-surface shadow-panel hover:shadow-[0_0_0_1px_var(--rail)]")} href={url} target="_blank" rel="noopener noreferrer">
       {inner}
       <span className="sr-only">{t("newTab")}</span>
     </a>
   ) : (
-    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 rounded-lg bg-surface px-6 py-4 text-ink no-underline shadow-panel transition-[box-shadow,transform] duration-200 ease-out opacity-70" aria-busy={pending || undefined}>
+    <div className={cn("grid grid-cols-[auto_1fr_auto] items-center gap-4 px-6 py-4 text-ink no-underline opacity-70", !bare && "rounded-lg bg-surface shadow-panel")} aria-busy={pending || undefined}>
       {inner}
     </div>
   );

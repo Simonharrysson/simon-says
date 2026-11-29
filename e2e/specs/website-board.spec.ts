@@ -11,7 +11,7 @@ import { FAKE_BOARD, FAKE_SITE_HOST } from "../fakes/website";
 test("Hämta styrelsen: suggestions from the website, added only after confirming @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg({ people: ["Karin Ekholm"] });
   await page.goto(`${org.url}?flik=installningar`);
-  const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) });
+  const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) });
 
   await form.getByLabel("Webbplats").fill(FAKE_SITE_HOST);
   await form.getByRole("button", { name: "Spara", exact: true }).click();
@@ -58,7 +58,7 @@ test("Hämta styrelsen: suggestions from the website, added only after confirmin
 test("Hämta styrelsen: an unreadable website fails softly and saving still works", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   await page.goto(`${org.url}?flik=installningar`);
-  const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) });
+  const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) });
   await form.getByLabel("Webbplats").fill("finns-inte-alls.example");
   await form.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(form.getByText("Sparat")).toBeVisible();
@@ -78,8 +78,8 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   // Organisationer (0072): a company has the förening's details editor (name, logo, Om oss, links)
   // but never "Hämta styrelsen från webbplatsen" (a board is a förening's).
   await page.goto(`/orgs/${id}?flik=installningar`);
-  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Namn, logga och om oss" }) });
-  await expect(panel.getByRole("button", { name: "Ladda upp logga", exact: true })).toBeVisible();
+  const panel = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) });
+  await expect(panel.getByRole("button", { name: "Ladda upp ikon", exact: true })).toBeVisible();
   await panel.getByLabel("Webbplats").fill("bolaget-exempel.example");
   await panel.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(panel.getByText("Sparat")).toBeVisible();
@@ -87,7 +87,7 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   await expectAccessible(page);
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByRole("list", { name: "Organisationen på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
+  await expect(header.getByRole("list", { name: "Företaget på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
   const { data } = await db.from("orgs").select("website_url, about").eq("id", id).single();
   expect(data).toEqual({ website_url: "https://bolaget-exempel.example/", about: null });
 });
