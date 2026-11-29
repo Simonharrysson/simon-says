@@ -10,6 +10,7 @@ const WARM = [
   "/",
   "/login",
   "/integritet",
+  "/trygghet",
   "/orgs",
   "/foretag",
   "/installningar",
@@ -32,6 +33,14 @@ const WARM = [
 
 export default async function globalSetup(_config: FullConfig): Promise<void> {
   const ctx = await request.newContext({ baseURL: APP_URL });
+  if (process.env.E2E_NO_DB === "1") {
+    // No local stack (docs/testing.md): only the public pages run, signed out; warm those.
+    await Promise.all(["/", "/login", "/integritet", "/trygghet"].map((path) => ctx.get(path, { timeout: 180_000, failOnStatusCode: false }).catch(() => null)));
+    mkdirSync(dirname(STORAGE_ADMIN), { recursive: true });
+    await ctx.storageState({ path: STORAGE_ADMIN });
+    await ctx.dispose();
+    return;
+  }
   if (process.env.E2E_PROD) {
     // A production build (the opt-in capture spec): the test sign-in route is off there by
     // design (lib/e2e/guard.ts), so the capture signs in on its own; nothing to compile.

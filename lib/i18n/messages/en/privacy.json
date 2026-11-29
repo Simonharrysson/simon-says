@@ -1,7 +1,7 @@
 {
   "metaTitle": "Privacy",
   "metaDescription": "How Simon Says handles audio, text and accounts: no audio is stored, what is stored and for how long, and your rights under GDPR.",
-  "updated": "27 November 2026",
+  "updated": "29 November 2026",
   "draft": "Draft · updated {date} · legal review pending",
   "title": "Privacy",
   "lead": "Simon Says listens to your meetings. Here is what that means: what is sent where, what is stored, and how you remove it.",
@@ -92,12 +92,12 @@
   "transferTitle": "Transfers outside the EU",
   "transfer": "When data is processed outside the EU, it relies, where relevant, on the providers' standard contractual clauses or the EU–US Data Privacy Framework.",
   "delete": {
-    "meeting": "<strong>A meeting:</strong> the person who started it, or an admin, deletes it under the association. Transcript, notes and log disappear from our side.",
+    "meeting": "<strong>A meeting:</strong> the person who started it, or an admin, deletes it under the association. Transcript, notes and log disappear from our side, and the meeting's Google Doc is moved to the Drive trash if Simon Says created it and no other meeting uses it.",
     "privat": "<strong>A recording or a context in Personal:</strong> you delete them on the recording's or the context's page. Transcript, notes, summary and tasks disappear from our side.",
     "org": "<strong>An association:</strong> an admin deletes it at the bottom of the association's page. Everything under it disappears, except the usage records described above.",
     "account": "<strong>Your account, name, e-mail address and the encrypted Google key:</strong> there is no function for that in the service yet. E-mail <mail>simon@harrysson.co</mail> and we will delete them.",
     "google": "<strong>Disconnect Simon Says in Google:</strong> remove the access at <link>myaccount.google.com/connections</link>. The key then stops working.",
-    "docs": "<strong>The Google Docs</strong> stay in Drive. They are yours, and you delete them in Drive as usual. Each member gets edit access to the documents of meetings started while they are a member. If a member is removed from the association, or leaves it, documents already shared stay shared with them until the owner removes the sharing in Drive."
+    "docs": "<strong>Other Google Docs</strong> (for example when a whole association is deleted) stay in Drive. They are yours, and you delete them in Drive as usual. Each member gets edit access to the documents of meetings started while they are a member. If a member is removed from the association, or leaves it, documents already shared stay shared with them until the owner removes the sharing in Drive."
   },
   "statusTitle": "The status page",
   "status": "The public status page shows the number of meetings in progress, the number of meetings and minutes transcribed in the last week, and whether the service works. An association is shown by name only if an admin has ticked that in the settings.",

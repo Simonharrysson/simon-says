@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>Personuppgiftsbiträdesavtal – Simon Says (mall)</title>
+<!--
+  Source of public/bitradesavtal.pdf (npm run build-dpa). Swedish only, on purpose: it is a legal
+  template. Keep Bilaga A in step with /trygghet (lib/i18n/messages/sv/trust.json) and with the
+  pilot agreement's Bilaga 1. Placeholders are in [hakparenteser]; [Granska] marks points a
+  lawyer should check first.
+-->
+<style>
+  @page { size: A4; margin: 22mm 20mm 20mm 20mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.5; color: #171717; }
+  .mark { display: inline-block; margin: 0 0 14pt; padding: 3pt 8pt; border-radius: 3pt; background: #fdecec; color: #a3141a; font-weight: 700; font-size: 9pt; letter-spacing: 0.02em; }
+  h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 4pt; letter-spacing: -0.01em; }
+  .sub { color: #555; margin: 0 0 18pt; }
+  h2 { font-size: 11.5pt; margin: 18pt 0 6pt; break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ol, ul { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin: 0 0 3pt; }
+  .ph { background: #f1f1f1; padding: 0 2pt; border-radius: 2pt; }
+  .check { color: #8a5a00; font-weight: 700; }
+  .note { color: #555; font-size: 9pt; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9pt; }
+  th, td { text-align: left; vertical-align: top; padding: 5pt 6pt 5pt 0; border-bottom: 0.6pt solid #d4d4d4; }
+  thead th { font-size: 8pt; color: #555; font-weight: 700; }
+  tr { break-inside: avoid; }
+  .parties td { width: 50%; padding-right: 14pt; }
+  .sign { margin-top: 14pt; break-inside: avoid; page-break-inside: avoid; }
+  .sign td { width: 50%; height: 30pt; padding-right: 14pt; vertical-align: bottom; }
+  .annex { break-before: page; }
+</style>
+</head>
+<body>
+
+<p class="mark">Mall – granskas innan underskrift</p>
+<h1>Personuppgiftsbiträdesavtal</h1>
+<p class="sub">Simon Says · enligt artikel 28 i dataskyddsförordningen (GDPR) · Bilaga 2 till pilotavtalet, eller fristående · version 29 november 2026</p>
+
+<h2>1. Parter</h2>
+<table class="parties">
+  <tr>
+    <td><strong>Personuppgiftsansvarig</strong><br>
+      <span class="ph">[Föreningens eller företagets namn]</span><br>
+      Org.nr <span class="ph">[org.nr]</span><br>
+      <span class="ph">[Adress]</span><br>
+      Kontaktperson: <span class="ph">[namn, e-post, telefon]</span><br>
+      ("den Ansvarige")</td>
+    <td><strong>Personuppgiftsbiträde</strong><br>
+      Harrysson &amp; Company AB<br>
+      Org.nr <span class="ph">[org.nr]</span><br>
+      <span class="ph">[Adress]</span><br>
+      Kontaktperson: Simon Harrysson, simon@harrysson.co<br>
+      ("Biträdet")</td>
+  </tr>
+</table>
+
+<h2>2. Bakgrund och vad avtalet gäller</h2>
+<p>Biträdet tillhandahåller tjänsten Simon Says, som transkriberar möten medan de pågår och skriver anteckningar (beslut, uppgifter och vad som diskuteras) i ett Google-dokument eller i tjänsten. Den Ansvarige använder tjänsten enligt <span class="ph">[pilotavtalet daterat … / annat huvudavtal]</span> ("Huvudavtalet").</p>
+<p>Detta avtal gäller den behandling av personuppgifter som Biträdet utför för den Ansvariges räkning när tjänsten levereras. Det gäller inte behandling där Biträdet är självständigt personuppgiftsansvarigt, till exempel användningsanalys och den interna utvärderingssamlingen enligt pilotavtalet punkt 2 (a) och (b). <span class="check">[Granska]</span> om användarkontona (namn och e-post från Google-inloggningen) ska omfattas av detta avtal eller ligga hos Biträdet som ansvarig.</p>
+
+<h2>3. Föremål, art och ändamål</h2>
+<ul>
+  <li><strong>Föremål:</strong> möten som den Ansvariges medlemmar eller anställda håller med Simon Says.</li>
+  <li><strong>Art:</strong> tal till text i realtid, AI-genererade anteckningar och sammanfattningar, skrivning till Google-dokument, utskick av sammanfattningar och inbjudningar per e-post, inläsning av gamla protokoll som en admin väljer, lagring och radering.</li>
+  <li><strong>Ändamål:</strong> att leverera tjänsten till den Ansvarige. Biträdet får inte behandla uppgifterna för något annat ändamål, utom där Huvudavtalet uttryckligen säger annat.</li>
+  <li><strong>Instruktioner:</strong> detta avtal, Huvudavtalet och de val den Ansvariges admins gör i tjänsten (till exempel om transkriptionen ska finnas i dokumentet, vem som får mötessammanfattningen och om Google Drive används).</li>
+</ul>
+
+<h2>4. Varaktighet</h2>
+<p>Avtalet gäller så länge Huvudavtalet gäller, och därefter tills Biträdet har raderat uppgifterna enligt punkt 12.</p>
+
+<h2>5. Kategorier av registrerade</h2>
+<ul>
+  <li>Medlemmar, anställda och andra användare med konto i tjänsten.</li>
+  <li>Deltagare i möten som transkriberas, och personer som nämns i dem.</li>
+  <li>Personer i den Ansvariges personlista.</li>
+  <li>Mottagare av inbjudningar och mötessammanfattningar.</li>
+  <li>Gäster från andra organisationer i kalenderhändelser (i Företag sparas bara deras e-postdomän).</li>
+</ul>
+
+<h2>6. Kategorier av personuppgifter</h2>
+<ul>
+  <li>Namn och e-postadress.</li>
+  <li>Ljud från mötet, som behandlas i realtid för transkribering och inte sparas.</li>
+  <li>Transkription med talarnamn, anteckningar, beslut och uppgifter med ansvarig person.</li>
+  <li>Mötestider, deltagare och bekräftelsen att deltagarna vet att mötet transkriberas.</li>
+  <li>För den som kopplar sin kalender: namn, tid och deltagare för den händelse som blir ett möte.</li>
+  <li>Text i gamla protokoll som en admin väljer att läsa in (bara utdragna rader sparas).</li>
+  <li>Tekniska uppgifter, som IP-adress i serverloggar.</li>
+</ul>
+<p>Tjänsten är inte byggd för särskilda kategorier av personuppgifter (artikel 9), men sådana kan förekomma i det som sägs på ett möte. Den Ansvarige bedömer om sådana möten ska transkriberas. Tjänsten sparar inga röstavtryck.</p>
+
+<h2>7. Biträdets skyldigheter</h2>
+<ol>
+  <li>Behandla personuppgifterna bara enligt den Ansvariges dokumenterade instruktioner, även vid överföring till tredje land, om inte lag kräver något annat. Biträdet informerar då den Ansvarige före behandlingen, om lagen inte förbjuder det.</li>
+  <li>Informera den Ansvarige omedelbart om en instruktion enligt Biträdet strider mot dataskyddsreglerna.</li>
+  <li>Se till att de som behandlar uppgifterna hos Biträdet har förbundit sig till sekretess.</li>
+  <li>Vidta de säkerhetsåtgärder som krävs enligt artikel 32 (Bilaga B).</li>
+  <li>Inte använda uppgifterna för att träna AI-modeller.</li>
+</ol>
+
+<h2>8. Underbiträden</h2>
+<ol>
+  <li>Den Ansvarige ger ett allmänt förhandstillstånd till att Biträdet anlitar underbiträdena i Bilaga A.</li>
+  <li>Biträdet informerar den Ansvarige minst <span class="ph">[30]</span> dagar innan ett underbiträde läggs till eller byts ut. Den Ansvarige får invända; kan parterna inte enas får den Ansvarige säga upp avtalet och Huvudavtalet utan kostnad.</li>
+  <li>Biträdet ålägger varje underbiträde skyldigheter som motsvarar detta avtal och ansvarar mot den Ansvarige för underbiträdets behandling. <span class="check">[Granska]</span> varje underbiträdes villkor om lagring och träning (se Bilaga A).</li>
+</ol>
+
+<h2>9. Överföring till tredje land</h2>
+<p>Några underbiträden behandlar uppgifter utanför EU/EES (Bilaga A). Överföringen sker med stöd av <span class="ph">[EU–USA-ramverket för dataskydd / EU-kommissionens standardavtalsklausuler – fylls i per underbiträde]</span>. <span class="check">[Granska]</span></p>
+
+<h2>10. Hjälp till den Ansvarige</h2>
+<ol>
+  <li>Biträdet hjälper den Ansvarige, med lämpliga tekniska och organisatoriska åtgärder, att svara på begäranden från registrerade (tillgång, rättelse, radering, begränsning, dataportabilitet och invändning).</li>
+  <li>Biträdet hjälper den Ansvarige med skyldigheterna i artiklarna 32–36: säkerhet, anmälan av personuppgiftsincidenter, konsekvensbedömning och förhandssamråd.</li>
+  <li>Biträdet hjälper till att svara på frågor från de registrerade om tjänsten.</li>
+</ol>
+
+<h2>11. Personuppgiftsincidenter</h2>
+<p>Biträdet underrättar den Ansvarige utan onödigt dröjsmål, och senast <span class="ph">[48]</span> timmar efter att ha fått kännedom om en personuppgiftsincident. Underrättelsen innehåller så långt det går det som artikel 33.3 kräver: vad som hänt, vilka och hur många som berörs, troliga följder och vilka åtgärder som vidtagits eller föreslås.</p>
+
+<h2>12. Radering och återlämnande när avtalet upphör</h2>
+<ol>
+  <li>Anteckningarna finns i den Ansvariges egna Google-dokument, eller kan laddas ner som Word eller PDF när föreningen inte använder Google Drive. Före avtalets slut kan den Ansvarige spara det den vill behålla.</li>
+  <li>Inom <span class="ph">[30]</span> dagar efter att avtalet upphört raderar Biträdet de personuppgifter det behandlar för den Ansvariges räkning (genom att den Ansvariges organisation raderas i tjänsten) och bekräftar det skriftligt, om inte lag kräver att de sparas.</li>
+  <li>Google-dokumenten i den Ansvariges Drive påverkas inte; de tillhör den Ansvarige.</li>
+  <li>Kvar hos Biträdet blir användningsposter (sekunder ljud och kostnad per dag, med organisationens id men utan namn eller mötesinnehåll) och en logg över vilket konto som skapat organisationen.</li>
+  <li><span class="check">[Granska]</span> hur länge uppgifter finns kvar i Supabase säkerhetskopior efter radering, och ange det här.</li>
+</ol>
+
+<h2>13. Granskning</h2>
+<p>Biträdet ger den Ansvarige den information som behövs för att visa att skyldigheterna i artikel 28 följs. Biträdet möjliggör och bidrar till granskningar, även inspektioner, som utförs av den Ansvarige eller av en granskare som den Ansvarige utsett och som har tystnadsplikt. Granskning aviseras minst <span class="ph">[30]</span> dagar i förväg och sker högst en gång per år, utom efter en personuppgiftsincident eller på begäran av en tillsynsmyndighet. Var part står sina egna kostnader. <span class="check">[Granska]</span></p>
+
+<h2>14. Ansvar</h2>
+<p>Parternas ansvar mot registrerade följer artikel 82. <span class="ph">[Ansvarsbegränsning mellan parterna]</span> <span class="check">[Granska]</span></p>
+
+<h2>15. Ändringar, företräde och tvist</h2>
+<p>Ändringar gäller bara om de är skriftliga och undertecknade av båda parter. Vid motstridighet gäller detta avtal före Huvudavtalet i frågor om personuppgifter. Svensk lag gäller. Tvist avgörs av svensk allmän domstol.</p>
+
+<table class="sign">
+  <tr><td><strong>Harrysson &amp; Company AB</strong></td><td><strong><span class="ph">[Den Ansvariges namn]</span></strong></td></tr>
+  <tr><td>Ort och datum:</td><td>Ort och datum:</td></tr>
+  <tr><td>Underskrift:</td><td>Underskrift:</td></tr>
+  <tr><td>Namnförtydligande:</td><td>Namnförtydligande:</td></tr>
+</table>
+
+<section class="annex">
+<h2>Bilaga A – Underbiträden</h2>
+<p class="note">Samma lista som på simonsays.harrysson.co/trygghet. Platsen är kontrollerad mot tjänstens konfiguration och leverantörernas egna villkor den 29 november 2026.</p>
+<table>
+  <thead><tr><th>Underbiträde</th><th>Används till</th><th>Uppgifter</th><th>Plats</th><th>Grund för överföring</th></tr></thead>
+  <tbody>
+    <tr><td>ElevenLabs</td><td>Tal till text under mötet</td><td>Ljudet, direkt från webbläsaren</td><td>USA (enligt ElevenLabs integritetspolicy)</td><td><span class="ph">[fylls i]</span></td></tr>
+    <tr><td>Anthropic (Claude)</td><td>Anteckningar, sammanfattningar och inläsning av gamla protokoll</td><td>Transkription och text i valda protokoll, aldrig ljud</td><td>Utanför EU</td><td><span class="ph">[fylls i]</span></td></tr>
+    <tr><td>Google</td><td>Inloggning, Google Docs och Drive (behörigheten drive.file), kalendern för den som kopplar den</td><td>Namn, e-post, dokumentets innehåll</td><td>Enligt Googles villkor; kan vara utanför EU</td><td><span class="ph">[fylls i]</span></td></tr>
+    <tr><td>Supabase</td><td>Databas och fillagring</td><td>Allt som sparas i tjänsten</td><td>Irland, EU (AWS eu-west-1)</td><td>Ingen överföring</td></tr>
+    <tr><td>Vercel</td><td>Drift av webbplats och server</td><td>Förfrågningar och serverloggar, bland annat IP-adress</td><td>Servern i Stockholm (arn1); nätet globalt</td><td><span class="ph">[fylls i]</span></td></tr>
+    <tr><td>Resend</td><td>E-post: inbjudningar och mötessammanfattningar</td><td>Mottagarens adress, beslut och uppgifter (aldrig transkriptionen)</td><td>USA (enligt Resends biträdesavtal)</td><td><span class="ph">[fylls i]</span></td></tr>
+  </tbody>
+</table>
+<p class="note">Träning: Anthropic får enligt sina kommersiella villkor inte träna modeller på kunddata. ElevenLabs lovar det bara för Enterprise-kunder; för andra konton styrs det av en kontoinställning. <span class="check">[Granska]</span> att den inställningen är avstängd innan avtalet skrivs under.</p>
+
+<h2>Bilaga B – Säkerhetsåtgärder</h2>
+<h3>Kryptering</h3>
+<ul>
+  <li>All trafik är krypterad: HTTPS till webbplatsen och underbiträdena, och en krypterad WebSocket för ljudet till ElevenLabs.</li>
+  <li>Lagrad data krypteras av Supabase med AES-256.</li>
+  <li>Nycklarna för Google-åtkomst krypteras av Biträdet med AES-256-GCM innan de sparas, med en nyckel som bara servern har.</li>
+</ul>
+<h3>Åtkomst</h3>
+<ul>
+  <li>Radnivåskydd i databasen: varje fråga från appen kontrolleras mot vem användaren är.</li>
+  <li>I en förening ser medlemmarna föreningens möten. Ett privat möte ser bara den som startade det, deltagarna och admins. Med trädet (alltid i Företag) ser man sin egen grupps möten och mötena i grupperna under den. Admins ser alla möten.</li>
+  <li>Google-dokument delas med medlemmarna som redigerare men kan inte delas vidare av dem.</li>
+  <li>Google-behörigheten drive.file: tjänsten når bara filer den själv skapat eller som användaren valt. Läsrätt till en admins Drive för inläsning av gamla protokoll är frivillig och raderas efter 24 timmar.</li>
+  <li>Inloggning bara med Google. Hos Biträdet har bara <span class="ph">[namn]</span> åtkomst till produktionsdatabasen.</li>
+</ul>
+<h3>Dataminimering och lagring</h3>
+<ul>
+  <li>Inget ljud sparas. Inga röstavtryck.</li>
+  <li>Transkription och anteckningar sparas tills mötet eller organisationen raderas. "Radera mötet" raderar dem och flyttar mötets Google-dokument till papperskorgen i Drive, om tjänsten skapade det och inget annat möte använder det.</li>
+  <li>Uppladdade gamla protokoll raderas när texten lästs in, senast efter två timmar.</li>
+  <li>Kalenderns gästlista för ett möte raderas 30 dagar efter mötet. Loggen över anrop från en kopplad AI raderas efter 90 dagar.</li>
+</ul>
+<h3>Drift</h3>
+<ul>
+  <li>Hälsokontroll var femte minut, och larm per e-post när dagens kostnad passerar en gräns.</li>
+  <li>Gränser för användning per organisation och månad och för hela tjänsten per dag, och en nödbrytare som stoppar transkribering och AI.</li>
+  <li>Ändringar i databasen görs med versionerade migrationer.</li>
+</ul>
+</section>
+
+</body>
+</html>
