@@ -290,10 +290,13 @@ export function contentBox(rgba: ArrayLike<number>, w: number, h: number): Conte
 /** The backfill only: near-square up to 1.25:1 either way fills the square (cover). */
 export const BACKFILL_COVER_MAX_ASPECT = 1.25;
 
+/** A kept-whole logo spans this share of the square's side, so text never runs into the rounded corners. */
+export const BACKFILL_CONTAIN_SPAN = 0.84;
+
 /**
  * The crop the one-off backfill gives a logo from before 0076 (nobody sees or adjusts it): a
  * near-square artwork fills the square (cover, like the editor's first framing); anything wider
- * or taller is kept whole (contain: the artwork, centred, on its background), so a wordmark never
+ * or taller is kept whole (contain: the artwork, centred, on its background, with a margin), so a wordmark never
  * becomes a fragment of its letters. Measured on the artwork's box when there is one.
  */
 export function backfillCrop(w: number, h: number, box?: ContentBox | null): IconCrop {
@@ -302,5 +305,6 @@ export function backfillCrop(w: number, h: number, box?: ContentBox | null): Ico
   const bh = b.h * h;
   const aspect = Math.max(bw, bh) / Math.max(1, Math.min(bw, bh));
   if (aspect <= BACKFILL_COVER_MAX_ASPECT) return defaultCrop(w, h, box);
-  return clampCrop({ cx: b.x + b.w / 2, cy: b.y + b.h / 2, zoom: longest(w, h) / Math.max(1, bw, bh) }, w, h);
+  const zoom = (BACKFILL_CONTAIN_SPAN * longest(w, h)) / Math.max(1, bw, bh);
+  return clampCrop({ cx: b.x + b.w / 2, cy: b.y + b.h / 2, zoom }, w, h);
 }

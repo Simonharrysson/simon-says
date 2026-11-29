@@ -217,11 +217,12 @@ describe("backfillCrop: the one-off backfill keeps wordmarks whole", () => {
     expect(backfillCrop(1200, 300)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
     expect(backfillCrop(300, 1200)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
     expect(backfillCrop(1300, 1000).zoom).toBe(1); // 1.3:1 is past the line
-    // A wordmark with a margin: its box (80% wide) spans the square's width, nothing cut.
+    // A wordmark with a margin: its box (80% wide) spans 84% of the square, 8% air on each side
+    // so the rounded corners never cut the letters.
     const c = backfillCrop(1000, 1000, { x: 0.1, y: 0.4, w: 0.8, h: 0.2 });
-    expect(c.zoom).toBeCloseTo(1.25);
+    expect(c.zoom).toBeCloseTo(1.25 * 0.84);
     const r = drawRect(c, 1000, 1000, 512);
-    expect(r.x + 0.1 * r.width).toBeCloseTo(0, 5);
-    expect(r.x + 0.9 * r.width).toBeCloseTo(512, 5);
+    expect(r.x + 0.1 * r.width).toBeCloseTo(512 * 0.08, 5);
+    expect(r.x + 0.9 * r.width).toBeCloseTo(512 * 0.92, 5);
   });
 });
