@@ -9,6 +9,7 @@ import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { PlaceSelect } from "@/components/foretag/PlaceSelect";
 import { parentChoices, treeRows } from "@/lib/foretag/tree";
+import { cn } from "@/lib/utils";
 import { asTreeRows, boxMembers, type TreePersonView } from "@/lib/groups/people";
 
 // The people tree as a list (0062): the phone view, and "Lista" on a desktop. Who reports to whom,
@@ -55,7 +56,7 @@ export function PeopleTree({ orgId, isAdmin, people, actions, hidden = {} }: Peo
     ];
   };
 
-  const line = (p: TreePersonView, depth: number) => {
+  const line = (p: TreePersonView, depth: number, underLabel = false) => {
     const value = !p.placed ? "none" : (p.managerId ?? "top");
     const mates = boxMembers(people, p.box).filter((m) => m.personId !== p.personId);
     // Someone who leads people of their own (alone) moves them first: no "Leder tillsammans med".
@@ -66,7 +67,7 @@ export function PeopleTree({ orgId, isAdmin, people, actions, hidden = {} }: Peo
         key={p.key}
         data-person-row={p.name}
         style={{ marginInlineStart: `${Math.min(depth, 6) * 1.25}rem` }}
-        className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line py-2 first:border-t-0"
+        className={cn("flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2", underLabel ? "pt-1" : "border-t border-line first:border-t-0")}
       >
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="font-medium wrap-anywhere">{p.name}</span>
@@ -76,7 +77,6 @@ export function PeopleTree({ orgId, isAdmin, people, actions, hidden = {} }: Peo
           {p.you && <span className="text-sm text-ink-3">{t("youMark")}</span>}
           {p.admin && <Badge tone="info">{t("admin")}</Badge>}
           {p.personId && p.placed && !mates.length && reports(p.personId) > 0 && <span className="text-xs text-ink-3">{t("reports", { count: reports(p.personId) })}</span>}
-          {mates.length > 0 && <span className="text-xs text-ink-3">{t("together")} · {mates.map((m) => m.name).join(", ")}</span>}
         </span>
         {isAdmin && (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -114,7 +114,19 @@ export function PeopleTree({ orgId, isAdmin, people, actions, hidden = {} }: Peo
             {rows.flatMap(({ group, depth }) => {
               const p = byId.get(group.id)!;
               // A box: every head on its own line, side by side at one level.
-              return p.box ? boxMembers(people, p.box).map((m) => line(m, depth)) : [line(p, depth)];
+              if (!p.box) return [line(p, depth)];
+              const members = boxMembers(people, p.box);
+              return [
+                <li
+                  key={`box-${p.box}`}
+                  data-box-label={members.map((m) => m.name).join(" · ")}
+                  style={{ marginInlineStart: `${Math.min(depth, 6) * 1.25}rem` }}
+                  className="border-t border-line pt-3 text-[11px] font-semibold tracking-wide text-ink-3 uppercase first:border-t-0"
+                >
+                  {t("together")}
+                </li>,
+                ...members.map((m, i) => line(m, depth, i === 0)),
+              ];
             })}
           </ol>
         ) : (

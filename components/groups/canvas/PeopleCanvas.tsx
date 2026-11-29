@@ -58,6 +58,9 @@ const GRID = 16;
 /** Room for the "Utan plats" tray (top left) and the toolbar (top right) when fitting the view. */
 const FIT = { padding: { top: "84px", left: "264px", right: "48px", bottom: "56px" }, maxZoom: 1 } as const;
 const CARD = { width: 240, height: 96, gapX: 40, gapY: 88 };
+/** A box of co-heads (0075): a label, then one row per head. Its height is set, never measured late (no jump). */
+const BOX = { label: 36, row: 52, pad: 10 };
+const boxHeight = (members: number) => BOX.label + members * BOX.row + BOX.pad;
 
 type PersonNodeData = { person: TreePersonView; managerName: string | null; reports: number; /** A box's heads (first head first), else empty. */ members: TreePersonView[] };
 type PersonNode = Node<PersonNodeData, "person">;
@@ -143,6 +146,14 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
   const byId = useMemo(() => new Map(people.flatMap((p) => (p.personId ? [[p.personId, p] as const] : []))), [people]);
   const byKey = useMemo(() => new Map(people.map((p) => [p.key, p])), [people]);
   const reportsOf = useCallback((id: string) => people.filter((p) => p.managerId === id && p.placed).length, [people]);
+  // Card sizes for the layout: a box is as tall as its rows.
+  const sizes = useMemo(() => {
+    const heightOf = (id: string) => {
+      const n = boxMembers(people, byId.get(id)?.box ?? null).length;
+      return n >= 2 ? boxHeight(n) : CARD.height;
+    };
+    return { ...CARD, heightOf };
+  }, [people, byId]);
 
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -192,7 +203,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
   useEffect(() => {
     setNodes((prev) => {
       const before = new Map(prev.map((n) => [n.id, n]));
-      const placed = canvasPositions(rows, CARD);
+      const placed = canvasPositions(rows, sizes);
       const out: CanvasNode[] = ordered.map(({ group }) => {
         const person = byId.get(group.id)!;
         const old = before.get(group.id) as PersonNode | undefined;
@@ -234,7 +245,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
       }
       return out;
     });
-  }, [ordered, rows, byId, reportsOf, isAdmin, t, people, choice]);
+  }, [ordered, rows, byId, reportsOf, isAdmin, t, people, choice, sizes]);
 
   const edges: ReportEdge[] = useMemo(
     () =>
@@ -538,13 +549,13 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
 
   // ---- "Ordna automatiskt": tidy top-down, animated by the cards' CSS transition.
   const tidy = useCallback(async () => {
-    const layout = layoutTree(rows, CARD);
+    const layout = layoutTree(rows, sizes);
     const spot = nextFreeSpot(layout.values(), CARD);
     setNodes((nds) => nds.map((n) => (n.type === "add" ? { ...n, position: spot } : layout.has(n.id) ? { ...n, position: layout.get(n.id)! } : n)));
     window.setTimeout(() => void flow.fitView({ ...FIT, duration: prefersReducedMotion() ? 0 : 450 }), 30);
     const r = await run(() => api.savePositions(orgId, [...layout].map(([id, p]) => ({ id, ...p }))));
     if (!r?.ok) say(t("failed"), "error");
-  }, [api, flow, orgId, rows, run, say, t]);
+  }, [api, flow, orgId, rows, run, say, sizes, t]);
 
   // ---- "Lägg ut alla": everyone in "Utan plats" goes on the board at the top (reporting to no one
   // yet), one write each, then a tidy layout. A refused one stays in the tray.
@@ -738,7 +749,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
         byId={byId}
         onAdd={async (input, to) => {
           const manager = typeof to === "object" ? (nodes.find((n) => n.id === to.manager)?.position ?? null) : null;
-          const at = manager ? { x: manager.x, y: manager.y + CARD.height + CARD.gapY } : addSpot;
+          const at = manager && typeof to === "object" ? { x: manager.x, y: manager.y + sizes.heightOf(to.manager) + CARD.gapY } : addSpot;
           const r = await run(() => api.addPerson(orgId, input, to, at));
           if (!r?.ok) {
             say(r && "reason" in r && r.reason === "duplicate" ? t("failed") : t("failed"), "error");
@@ -833,28 +844,6 @@ function Face({ person, size = "md" }: { person: TreePersonView; size?: "md" | "
   );
 }
 
-function Faces({ members }: { members: TreePersonView[] }) {
-  // Stacked, each one's left edge cut out by a sliver of the card's colour (an offset shadow, never a
-  // ring: no line around a face inside the card).
-  const shown = members.slice(0, 3);
-  return (
-    <span aria-hidden className="flex flex-none items-center">
-      {shown.map((m, i) => (
-        <span
-          key={m.key}
-          className={cn("face-in inline-flex size-9 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#171717]", i > 0 && "-ml-3 shadow-[-2px_0_0_0_var(--surface)]")}
-          style={{ background: tint(m.key) }}
-        >
-          {initials(m.name)}
-        </span>
-      ))}
-      {members.length > shown.length && (
-        <span className="-ml-3 inline-flex size-9 flex-none items-center justify-center rounded-full bg-sunk text-xs font-semibold text-ink-2 shadow-[-2px_0_0_0_var(--surface)]">+{members.length - shown.length}</span>
-      )}
-    </span>
-  );
-}
-
 function PersonCard({ id, data, selected, dragging: lifted }: NodeProps<PersonNode>) {
   const t = useTranslations("foretag.tree");
   const ctx = useCanvas();
@@ -865,12 +854,16 @@ function PersonCard({ id, data, selected, dragging: lifted }: NodeProps<PersonNo
   const accepts = (e: DragEvent) => ctx.isAdmin && e.dataTransfer.types.includes(PERSON_MIME);
   const hovered = over || ctx.hoverTarget === id;
   const choosing = ctx.choice?.targetId === id ? ctx.choice : null;
+  const pencil = "nodrag nopan inline-flex size-7 flex-none items-center justify-center rounded-md text-ink-3 hover:bg-sunk hover:text-ink";
   return (
     <div
       data-person-card={person.name}
       data-box={box ? names : undefined}
+      // A box's height is set from its rows, so the layout reserves exactly this (no jump when it lands).
+      style={box ? { height: boxHeight(members.length) } : undefined}
       className={cn(
-        "group-card relative flex w-[240px] items-center gap-3 rounded-lg border bg-surface px-3 py-3 text-ink",
+        "group-card relative w-[240px] rounded-lg border bg-surface text-ink",
+        box ? "flex flex-col px-3 pt-2 pb-[10px]" : "flex items-center gap-3 px-3 py-3",
         selected ? "border-blue ring-2 ring-blue/25" : "border-line",
         (hovered || choosing) && "border-blue bg-blue-wash",
         lifted && "is-lifted",
@@ -890,55 +883,91 @@ function PersonCard({ id, data, selected, dragging: lifted }: NodeProps<PersonNo
       }}
     >
       <Handle type="target" position={Position.Top} isConnectable={ctx.isAdmin} aria-hidden className="tree-handle" />
-      {box ? <Faces members={members} /> : <Face person={person} size="lg" />}
-      <div className="min-w-0 flex-1">
-        <h3 className="truncate text-sm leading-5 font-semibold" title={names}>
-          {names}
-          {!box && person.you && <span className="ml-1 font-normal text-ink-3">{t("youMark")}</span>}
-        </h3>
-        {box ? <p className="truncate text-xs text-ink-2">{t("together")}</p> : person.role && <p className="truncate text-xs text-ink-2">{person.role}</p>}
-        <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
-          {!box && person.admin && <Badge tone="info">{t("admin")}</Badge>}
-          {reports > 0 && <span>{t("reports", { count: reports })}</span>}
-        </p>
-      </div>
-      {ctx.isAdmin && !box && (
-        <button
-          type="button"
-          tabIndex={-1}
-          className="nodrag nopan -mt-6 -mr-1 inline-flex size-7 flex-none items-center justify-center self-start rounded-md text-ink-3 hover:bg-sunk hover:text-ink"
-          aria-label={t("edit", { name: person.name })}
-          onClick={() => ctx.open({ kind: "edit", id })}
-        >
-          <IconPencil size={14} />
-        </button>
-      )}
-      {ctx.isAdmin && box && (
-        <DropdownMenu open={ctx.menuFor === id} onOpenChange={(o) => ctx.setMenuFor(o ? id : null)}>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              tabIndex={-1}
-              className="nodrag nopan -mt-6 -mr-1 inline-flex size-7 flex-none items-center justify-center self-start rounded-md text-ink-3 hover:bg-sunk hover:text-ink"
-              aria-label={t("boxMenu", { names })}
-            >
+      {box ? (
+        <>
+          <div className="flex h-[26px] flex-none items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide text-ink-3 uppercase">
+              {t("together")}
+              {reports > 0 && <span className="font-normal tracking-normal normal-case"> · {t("reports", { count: reports })}</span>}
+            </p>
+            {ctx.isAdmin && (
+              <DropdownMenu open={ctx.menuFor === id} onOpenChange={(o) => ctx.setMenuFor(o ? id : null)}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" tabIndex={-1} className={cn(pencil, "-mr-1")} aria-label={t("boxMenu", { names })}>
+                    <IconPencil size={14} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="nodrag nopan" aria-label={t("boxMenu", { names })}>
+                  {members.map((m) => (
+                    <DropdownMenuItem key={m.key} onSelect={() => ctx.open({ kind: "edit", id: m.personId! })}>
+                      {t("editMember", { name: m.name })}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  {members.map((m) => (
+                    <DropdownMenuItem key={`leave-${m.key}`} hint={t("leaveHint")} onSelect={() => ctx.leave(m.personId!)}>
+                      {t("leave", { name: m.name })}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+          <ul className="flex flex-col">
+            {members.map((m) => (
+              <li key={m.key} className="face-in flex h-[52px] items-center gap-3 border-t border-line first:border-t-0">
+                <Face person={m} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm leading-5 font-semibold" title={m.name}>
+                    {m.name}
+                    {m.you && <span className="ml-1 font-normal text-ink-3">{t("youMark")}</span>}
+                  </h3>
+                  {(m.role || m.admin) && (
+                    <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-2">
+                      {m.role && <span className="truncate" title={m.role}>{m.role}</span>}
+                      {m.admin && <Badge tone="info">{t("admin")}</Badge>}
+                    </p>
+                  )}
+                </div>
+                {ctx.isAdmin && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button type="button" tabIndex={-1} className={cn(pencil, "-mr-1")} aria-label={t("edit", { name: m.name })}>
+                        <IconPencil size={14} />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="nodrag nopan" aria-label={t("edit", { name: m.name })}>
+                      <DropdownMenuItem onSelect={() => ctx.open({ kind: "edit", id: m.personId! })}>{t("editMember", { name: m.name })}</DropdownMenuItem>
+                      <DropdownMenuItem hint={t("leaveHint")} onSelect={() => ctx.leave(m.personId!)}>
+                        {t("leave", { name: m.name })}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <Face person={person} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-sm leading-5 font-semibold" title={person.name}>
+              {person.name}
+              {person.you && <span className="ml-1 font-normal text-ink-3">{t("youMark")}</span>}
+            </h3>
+            {person.role && <p className="truncate text-xs text-ink-2">{person.role}</p>}
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
+              {person.admin && <Badge tone="info">{t("admin")}</Badge>}
+              {reports > 0 && <span>{t("reports", { count: reports })}</span>}
+            </p>
+          </div>
+          {ctx.isAdmin && (
+            <button type="button" tabIndex={-1} className={cn(pencil, "-mt-6 -mr-1 self-start")} aria-label={t("edit", { name: person.name })} onClick={() => ctx.open({ kind: "edit", id })}>
               <IconPencil size={14} />
             </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="nodrag nopan" aria-label={t("boxMenu", { names })}>
-            {members.map((m) => (
-              <DropdownMenuItem key={m.key} onSelect={() => ctx.open({ kind: "edit", id: m.personId! })}>
-                {t("editMember", { name: m.name })}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            {members.map((m) => (
-              <DropdownMenuItem key={`leave-${m.key}`} hint={t("leaveHint")} onSelect={() => ctx.leave(m.personId!)}>
-                {t("leave", { name: m.name })}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          )}
+        </>
       )}
       {ctx.isAdmin && (
         <button

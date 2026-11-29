@@ -170,7 +170,7 @@ test("Leder tillsammans on a phone: the list's select @phone", async ({ page, db
   await expect(page.getByLabel("Hanna Topp leder tillsammans med")).toHaveCount(0);
   await page.getByLabel("Martin Topp leder tillsammans med").selectOption(c.p.Simon);
   await expect(page.getByLabel("Martin Topp leder tillsammans med")).toHaveValue(c.p.Simon, { timeout: 15_000 });
-  await expect(page.locator('[data-person-row="Simon Topp"]').getByText("Leder tillsammans · Martin Topp")).toBeVisible();
+  await expect(page.locator('[data-box-label="Simon Topp · Martin Topp"]')).toBeVisible();
   const heads = (must("heads", await db.from("group_heads").select("person_id").eq("group_id", c.simons)) as { person_id: string }[]).map((r) => r.person_id).sort();
   expect(heads).toEqual([c.p.Simon, c.p.Martin].sort());
   await expectAccessible(page);

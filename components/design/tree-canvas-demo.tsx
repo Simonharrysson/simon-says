@@ -5,7 +5,7 @@ import type { OrgMember } from "@/lib/db/members";
 import type { GroupRow } from "@/lib/foretag/tree";
 import { peopleTree } from "@/lib/groups/people";
 
-// The people tree (0062) for the /design gallery: Anna and Mats lead together at the top (0075),
+// The people tree (0062) for the /design gallery: Anna, Mats and Karin lead together at the top (0075),
 // Erik and Sara reporting to them,
 // their reports below, Kim on the side; every write answered in memory after a short wait.
 // Fictional data.
@@ -16,17 +16,18 @@ export const treeCanvasViews = [
 ] as const;
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const P = { anna: id(101), erik: id(102), sara: id(103), jonas: id(104), lisa: id(105), omar: id(106), maja: id(107), kim: id(108), olle: id(109), mats: id(110) };
+const P = { anna: id(101), erik: id(102), sara: id(103), jonas: id(104), lisa: id(105), omar: id(106), maja: id(107), kim: id(108), olle: id(109), mats: id(110), karin: id(111) };
 const G = { top: id(1), anna: id(2), erik: id(3), sara: id(4) };
 const GROUPS: GroupRow[] = [
   { id: G.top, name: "top", parent_group_id: null, depth: 0, position: 0 },
-  { id: G.anna, name: "team", parent_group_id: G.top, depth: 1, position: 0, head_person_id: P.anna, head_ids: [P.anna, P.mats] },
+  { id: G.anna, name: "team", parent_group_id: G.top, depth: 1, position: 0, head_person_id: P.anna, head_ids: [P.anna, P.mats, P.karin] },
   { id: G.erik, name: "team", parent_group_id: G.anna, depth: 2, position: 0, head_person_id: P.erik },
   { id: G.sara, name: "team", parent_group_id: G.anna, depth: 2, position: 0, head_person_id: P.sara },
 ];
 const PEOPLE = [
   { id: P.anna, name: "Anna Berg", role: "VD", member_user_id: id(201), group_id: G.top },
   { id: P.mats, name: "Mats Ek", role: "Vice VD", member_user_id: null, group_id: G.top },
+  { id: P.karin, name: "Karin Johansson-Wallenberg", role: "Ordförande", member_user_id: null, group_id: G.top },
   { id: P.erik, name: "Erik Lund", role: "Utvecklingschef", member_user_id: id(202), group_id: G.anna },
   { id: P.sara, name: "Sara Nyström", role: "Kommunikationschef", member_user_id: id(203), group_id: G.anna },
   { id: P.jonas, name: "Jonas Ek", role: null, member_user_id: id(204), group_id: G.erik },
