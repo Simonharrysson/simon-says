@@ -164,7 +164,7 @@ const order = (xs: StepId[]) => ALL_STEP_IDS.filter((id) => xs.includes(id));
 /** A step's copy in the catalog's `steps.<id>`: its own, or the "teamet" wording where it names the board. */
 export type StepCopyId = StepId | "teamet" | "mappTeam" | "namnTeam";
 /** A screen's heading in `titles.<id>` (the steps', and Klart's). */
-export type TitleCopyId = StepCopyId | "klart" | "klartForetag";
+export type TitleCopyId = StepCopyId | "klart" | "klartForetag" | "kalenderForetag";
 
 export function stepCopy(id: StepId, ctx: GuideContext = {}): StepCopyId {
   if (peopleWord(ctx) !== "teamet") return id;
@@ -173,5 +173,7 @@ export function stepCopy(id: StepId, ctx: GuideContext = {}): StepCopyId {
 export function titleCopy(id: StepId | "klart", ctx: GuideContext = {}): TitleCopyId {
   // A Företag starts meetings (no Förbered möte, 0050); everyone else prepares the first one.
   if (id === "klart") return ctx.kind === "foretag" ? "klartForetag" : "klart";
+  // A Företag's calendar is each person's own ("dina möten"); its guests become customers.
+  if (id === "kalender" && ctx.kind === "foretag") return "kalenderForetag";
   return stepCopy(id, ctx);
 }

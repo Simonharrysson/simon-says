@@ -726,6 +726,20 @@ konfigurera (n av N)" card (`KomIgangCard`, Fortsätt · Dölj) until the guide 
 - **Klar on the last step finishes the guide** (`completed_at`), whatever was skipped: the card
   goes, Inställningar → Föreningen offers "Visa Kom igång igen". An org whose remaining steps are
   all handled shows no card either.
+- **Kalender and Mötesdokument are two small moments** (2026-11-29, `ConnectSteps.tsx`,
+  `ConnectMoment.tsx`). Kalender: "Ska vi hålla koll på era möten?", one line (Simon Says only
+  reads), "Koppla Google-kalendern". Back from Google connected, the button shrinks into a green
+  circle (clip-path), the check draws itself and the line says what we see ("Klart! Vi ser 3 möten
+  den närmaste veckan.": a count of the next seven days, read with the user's own grant; 0 says
+  the week is empty, unreadable just says connected). Mötesdokument: "Var ska anteckningarna
+  bo?", the tiles; once the server saved the pick, the tile gets a check that draws itself and one
+  line says what it means. The detail (automatic documents, a shared folder, the förening's
+  account; Ladda upp's limits) is behind "Hur funkar det?", open by itself when there is a status
+  to see. In both the step is recorded klart at once (the server checks) and its part of the rail
+  springs to done; a step done before shows its check calmly, nothing replayed. Each part
+  60-340 ms (CSS, `connect-*`), the line's slot keeps its height (CLS 0), the line is announced
+  once (polite live region), and reduced motion shows the end at once. A page load opens its step
+  without the slide.
 - Copy follows the documents' place: in Ladda upp mode nothing promises a Google Doc (the step's
   lead, Era tidigare möten offers files, Möten's empty state, Klart starts instead of prepares).
 - Old meeting notes are offered in one place only: Era tidigare möten.

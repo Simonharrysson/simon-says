@@ -77,7 +77,10 @@ describe("reconcileForetag: the Doc owner's grant lapsed", () => {
     const rows = g.inserts[0].rows as Record<string, unknown>[];
     expect(g.inserts[0].table).toBe("doc_share_revocations");
     // Only the share with a permission id: one from before 0053 has nothing to revoke by id.
-    expect(rows).toEqual([{ doc_id: "doc1", owner_user_id: "starter", permission_id: "perm-gone", org_id: "org1", drive_account_sub: null, blocked_at: expect.any(String) }]);
+    // Whose share and which meeting (0078), so the cron can re-check them before it revokes.
+    expect(rows).toEqual([
+      { doc_id: "doc1", owner_user_id: "starter", permission_id: "perm-gone", org_id: "org1", drive_account_sub: null, blocked_at: expect.any(String), meeting_id: "m1", user_id: "gone" },
+    ]);
     expect(g.deletes).toEqual([{ table: "meeting_doc_shares", filters: [["eq", "meeting_id", "m1"], ["in", "user_id", ["gone"]]] }]);
   });
 

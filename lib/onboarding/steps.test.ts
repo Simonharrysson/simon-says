@@ -68,6 +68,9 @@ describe("onboarding steps", () => {
     expect(stepCopy("namn", COMPANY)).toBe("namnTeam");
     expect(titleCopy("klart", COMPANY)).toBe("klartForetag");
     expect(titleCopy("klart", { preset: "annat" })).toBe("klart");
+    // A Företag's calendar is each person's own: "dina möten".
+    expect(titleCopy("kalender", COMPANY)).toBe("kalenderForetag");
+    expect(titleCopy("kalender", { preset: "annat" })).toBe("kalender");
   });
 
   it("resumes at the first step not handled, on the chosen preset's list", () => {

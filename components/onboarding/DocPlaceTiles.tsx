@@ -5,6 +5,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { tileClass } from "@/components/ui/tile";
 import { cn } from "@/lib/utils";
+import { DrawnCheck } from "./ConnectMoment";
 
 // "Var ska mötesdokumenten ligga?" (Kom igång and Inställningar → Möten): three square tiles, one
 // radio group. Google Drive is today's flow (the folder card under it). OneDrive and Ladda upp are
@@ -22,6 +23,9 @@ export interface DocPlaceTilesProps {
   uploadEnabled?: boolean;
   /** Names the group for assistive tech (the step's or section's heading). */
   label: string;
+  /** Kom igång: the place chosen and saved gets a green check in its corner (`drawn`: it draws itself now). */
+  confirmed?: DocPlace | null;
+  drawn?: boolean;
 }
 
 /** Google Drive's mark, full colour (Google's 2020 product icon), decorative next to its name. */
@@ -68,7 +72,25 @@ export interface ChoiceTile<T extends string> {
  * Big square choice tiles as one radio group (Vad är ni? and the documents' place): arrows move
  * between the tiles that work; a tile that doesn't is shown with "Kommer snart".
  */
-export function ChoiceTiles<T extends string>({ tiles, value, onChange, label, className }: { tiles: ChoiceTile<T>[]; value: T; onChange: (id: T) => void; label: string; className?: string }) {
+export function ChoiceTiles<T extends string>({
+  tiles,
+  value,
+  onChange,
+  label,
+  className,
+  confirmed = null,
+  drawn = false,
+}: {
+  tiles: ChoiceTile<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  label: string;
+  className?: string;
+  /** The chosen tile that is saved and done (Kom igång): a green check in its corner. */
+  confirmed?: T | null;
+  /** The check draws itself (just chosen), else it is just there. */
+  drawn?: boolean;
+}) {
   const t = useTranslations("onboarding.place");
   const refs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
   const enabled = tiles.filter((x) => x.enabled !== false).map((x) => x.id);
@@ -109,6 +131,8 @@ export function ChoiceTiles<T extends string>({ tiles, value, onChange, label, c
               !works && "hover:bg-[color-mix(in_srgb,var(--ink)_10%,var(--surface))]",
             )}
           >
+            {/* In the corner, out of the flow: nothing in the tile moves when it appears. */}
+            {on && confirmed === tile.id && <DrawnCheck key={drawn ? "drawn" : "still"} size="sm" draw={drawn} className="absolute top-2 right-2" />}
             <span className={cn("grid h-10 place-items-center", !works && "opacity-55 grayscale-[35%]")}>{tile.mark}</span>
             <span className="leading-tight">{tile.label}</span>
             {tile.text && <span className="text-xs leading-snug font-normal text-ink-2 max-[30rem]:sr-only">{tile.text}</span>}
@@ -130,13 +154,15 @@ export function ChoiceTiles<T extends string>({ tiles, value, onChange, label, c
   );
 }
 
-export function DocPlaceTiles({ value, onChange, uploadEnabled = false, label }: DocPlaceTilesProps) {
+export function DocPlaceTiles({ value, onChange, uploadEnabled = false, label, confirmed = null, drawn = false }: DocPlaceTilesProps) {
   const t = useTranslations("onboarding.place");
   return (
     <ChoiceTiles
       label={label}
       value={value}
       onChange={onChange}
+      confirmed={confirmed}
+      drawn={drawn}
       tiles={[
         { id: "drive", label: t("drive"), mark: <DriveMark /> },
         { id: "onedrive", label: t("onedrive"), mark: <OneDriveMark />, enabled: false },

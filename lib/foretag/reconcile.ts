@@ -142,16 +142,22 @@ async function queueBlockedRevocations(
   const due = shares.filter((s) => s.permission_id && !s.preexisting);
   if (!due.length || !m.doc_id) return 0;
   const now = new Date().toISOString();
-  const { error } = await db.from("doc_share_revocations").insert(
-    due.map((s) => ({
-      doc_id: m.doc_id,
-      owner_user_id: m.drive_account_sub ? null : m.started_by,
-      permission_id: s.permission_id,
-      org_id: orgId,
-      drive_account_sub: m.drive_account_sub ?? null,
-      blocked_at: now,
-    })),
-  );
+  const rows = due.map((s) => ({
+    doc_id: m.doc_id,
+    owner_user_id: m.drive_account_sub ? null : m.started_by,
+    permission_id: s.permission_id,
+    org_id: orgId,
+    drive_account_sub: m.drive_account_sub ?? null,
+    blocked_at: now,
+    // Whose share and which meeting (0078): the cron re-checks them before it revokes.
+    meeting_id: m.id,
+    user_id: s.user_id,
+  }));
+  let { error } = await db.from("doc_share_revocations").insert(rows);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    // A database without 0078: queued as before (the run-time re-check then has nothing to go on).
+    ({ error } = await db.from("doc_share_revocations").insert(rows.map((r) => ({ ...r, meeting_id: undefined, user_id: undefined }))));
+  }
   if (error) {
     // Not queued: the share rows stay, so the next pass tries again.
     console.error(`reconcile ${m.id}: queue blocked revocations: ${error.message}`);
@@ -188,7 +194,7 @@ async function revokeShare(auth: Awaited<ReturnType<typeof getGoogleAuth>>, docI
 const DRAIN_LIMIT = 20;
 /** How long a cron run holds a queued company (longer than the cron's 300 s run). */
 const LEASE_MS = 10 * 60_000;
-/** A revocation that keeps failing is given up after this many tries (logged). */
+/** A revocation that keeps failing is flagged for the admins (blocked_at) after this many tries. */
 const MAX_ATTEMPTS = 5;
 
 /**
@@ -196,9 +202,9 @@ const MAX_ATTEMPTS = 5;
  * relinked, an e-mail changed, an account deleted) are reconciled, and a deleted account's Drive
  * permissions are removed by id. Best effort; returns what it did.
  */
-export async function drainForetagQueues(): Promise<{ orgs: number; revocations: number }> {
+export async function drainForetagQueues(): Promise<{ orgs: number; revocations: number; kept: number }> {
   const db = supabaseAdmin();
-  const done = { orgs: 0, revocations: 0 };
+  const done = { orgs: 0, revocations: 0, kept: 0 };
   const free = `leased_until.is.null,leased_until.lt.${new Date().toISOString()}`;
   const { data: queued, error: qe } = await db.from("foretag_reconcile_queue").select("org_id, queued_at").or(free).order("queued_at").limit(DRAIN_LIMIT);
   if (qe) console.error(`reconcile queue: ${qe.message}`);
@@ -224,6 +230,14 @@ export async function drainForetagQueues(): Promise<{ orgs: number; revocations:
   }
 
   for (const r of await revocationBatch(db)) {
+    // Re-checked right before Google (security re-review of #81): the person may have rejoined and
+    // be entitled again since this was queued. Their access is then theirs to keep, never revoked.
+    const entitled = await stillEntitled(db, r);
+    if (entitled === "unknown") continue; // checked again on the next run; never revoked blind
+    if (entitled) {
+      done.kept++;
+      continue;
+    }
     try {
       const owner = r.org_id && r.drive_account_sub ? await orgDriveClient(r.org_id, r.drive_account_sub) : await getGoogleAuth(r.owner_user_id!);
       await revokePermission(owner, r.doc_id, r.permission_id);
@@ -245,8 +259,15 @@ export async function drainForetagQueues(): Promise<{ orgs: number; revocations:
         if (!r.blocked_at) await db.from("doc_share_revocations").update({ blocked_at: new Date().toISOString() }).eq("id", r.id);
         continue;
       }
-      if (r.attempts + 1 >= MAX_ATTEMPTS) await db.from("doc_share_revocations").delete().eq("id", r.id);
-      else await db.from("doc_share_revocations").update({ attempts: r.attempts + 1 }).eq("id", r.id);
+      if (r.attempts + 1 >= MAX_ATTEMPTS && !r.blocked_at) {
+        // Failing for another reason (Google refusing, a bad id): never dropped. Kept and flagged like
+        // a blocked one, so the admins see access that could not be removed; later runs still retry.
+        await db
+          .from("doc_share_revocations")
+          .update({ attempts: r.attempts + 1, blocked_at: new Date().toISOString(), ...(r.org_id ? {} : { org_id: await orgOfDoc(db, r.doc_id) }) })
+          .eq("id", r.id);
+        console.warn(`revocation ${r.id}: failed ${MAX_ATTEMPTS} times; kept and flagged for the admins`);
+      } else await db.from("doc_share_revocations").update({ attempts: r.attempts + 1 }).eq("id", r.id);
     }
   }
   return done;
@@ -261,6 +282,90 @@ interface RevocationRow {
   org_id?: string | null;
   drive_account_sub?: string | null;
   blocked_at?: string | null;
+  /** 0078: whose share it was, and of which meeting (null on older rows and account deletions). */
+  meeting_id?: string | null;
+  user_id?: string | null;
+}
+
+type Db = ReturnType<typeof supabaseAdmin>;
+
+/**
+ * May the person this revocation was queued for see the meeting again (rejoined, or back in the
+ * group)? Then the access stays: the queue row goes and their share row is restored as ours (by
+ * this permission id, so their next leave removes it again). Unless their access since is tracked
+ * by another permission id: then this old one is revoked as queued. Without a person (older rows, account
+ * deletions) a share recorded since with the same permission id on that Doc means the same: the
+ * access was given again on purpose. "unknown": the check failed; nothing is revoked this run.
+ */
+async function stillEntitled(db: Db, r: RevocationRow): Promise<boolean | "unknown"> {
+  if (r.meeting_id && r.user_id) {
+    const { data: viewers, error } = await db.rpc("foretag_viewer_ids", { p_meeting_id: r.meeting_id });
+    if (error) {
+      console.error(`revocation ${r.id}: viewers: ${error.message}`);
+      return "unknown";
+    }
+    if (!((viewers ?? []) as string[]).includes(r.user_id)) return false;
+    const { data: rows, error: re } = await db.from("meeting_doc_shares").select("permission_id").eq("meeting_id", r.meeting_id).eq("user_id", r.user_id);
+    if (re) {
+      console.error(`revocation ${r.id}: share: ${re.message}`);
+      return "unknown";
+    }
+    const current = ((rows ?? []) as { permission_id: string | null }[])[0];
+    // Their access since is tracked by another permission (e.g. a new address): this old one goes.
+    if (current?.permission_id && current.permission_id !== r.permission_id) return false;
+    if (!current?.permission_id) {
+      // No row, or one without an id (a re-share that found this very permission still there, so
+      // it was recorded as theirs from before): it is ours, by this id, so their next leave removes it.
+      const { data: u } = await db.auth.admin.getUserById(r.user_id);
+      const { error: se } = await db
+        .from("meeting_doc_shares")
+        .upsert(
+          { meeting_id: r.meeting_id, user_id: r.user_id, permission_id: r.permission_id, preexisting: false, ...(u.user?.email ? { email: u.user.email.toLowerCase() } : {}) },
+          { onConflict: "meeting_id,user_id" },
+        );
+      if (se) {
+        console.error(`revocation ${r.id}: restore share: ${se.message}`);
+        return "unknown";
+      }
+      // They may have left between the check above and the write: their leave saw no share row,
+      // so nothing was queued for it. Check again now that the row exists; if they are gone, undo
+      // the row and let this revoke go ahead.
+      const { data: after, error: ae2 } = await db.rpc("foretag_viewer_ids", { p_meeting_id: r.meeting_id });
+      if (ae2) {
+        console.error(`revocation ${r.id}: viewers (after restore): ${ae2.message}`);
+        return "unknown";
+      }
+      if (!((after ?? []) as string[]).includes(r.user_id)) {
+        await db.from("meeting_doc_shares").delete().eq("meeting_id", r.meeting_id).eq("user_id", r.user_id).eq("permission_id", r.permission_id);
+        return false;
+      }
+    }
+    await db.from("doc_share_revocations").delete().eq("id", r.id);
+    console.info(`revocation ${r.id}: they may see the meeting again; access kept`);
+    return true;
+  }
+  const { data: meetings, error: me } = await db.from("meetings").select("id").eq("doc_id", r.doc_id);
+  if (me) {
+    console.error(`revocation ${r.id}: meetings: ${me.message}`);
+    return "unknown";
+  }
+  const ids = ((meetings ?? []) as { id: string }[]).map((m) => m.id);
+  if (!ids.length) return false;
+  const { data: again, error: ae } = await db.from("meeting_doc_shares").select("user_id").in("meeting_id", ids).eq("permission_id", r.permission_id).limit(1);
+  if (ae) {
+    console.error(`revocation ${r.id}: shares: ${ae.message}`);
+    return "unknown";
+  }
+  if (!again?.length) return false;
+  await db.from("doc_share_revocations").delete().eq("id", r.id);
+  console.info(`revocation ${r.id}: shared again since; access kept`);
+  return true;
+}
+
+/** The förening a Doc belongs to (a flagged row the admins' counts can find); null if unknown. */
+async function orgOfDoc(db: Db, docId: string): Promise<string | null> {
+  const { data } = await db.from("meetings").select("org_id").eq("doc_id", docId).limit(1);
+  return ((data ?? []) as { org_id: string }[])[0]?.org_id ?? null;
 }
 
 /**

@@ -706,7 +706,7 @@ function DriveConnectForm({ drive, label, variant }: { drive: FolderDriveAccount
  */
 export function AutoDocs({ title, text, className }: { title: string; text: string; className?: string }) {
   return (
-    <div className={cn("flex max-w-[34rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel in-card:bg-sunk/60 in-card:shadow-none", className)}>
+    <div className={cn("flex max-w-[36rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel in-card:bg-sunk/60 in-card:shadow-none", className)}>
       <span className="grid size-11 flex-none place-items-center rounded-md bg-sunk in-card:bg-surface">
         <DriveMark size={24} />
       </span>

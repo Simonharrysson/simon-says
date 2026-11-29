@@ -207,6 +207,45 @@
   --animate-check-draw: check-draw 260ms var(--ease-out) both;
   --animate-panel-in: panel-in 240ms var(--ease-out) both;
 
+  /* Kom igång's connect moments (components/onboarding/ConnectMoment.tsx): the connect button is
+     seen for a beat, then shrinks into a green circle (clip-path, so nothing around it moves), the
+     check inside draws itself and the line beside it rises in. Each part 60-340 ms, all done in
+     ~600 ms; reduced motion shows the end at once. */
+  --animate-connect-morph: connect-morph 340ms var(--ease-out) 160ms both;
+  --animate-connect-label: connect-label 140ms var(--ease-out) 160ms both;
+  --animate-connect-show: connect-show 60ms linear 300ms both;
+  --animate-connect-draw: check-draw 260ms var(--ease-out) 330ms both;
+  --animate-connect-line: panel-in 240ms var(--ease-out) 360ms both;
+  --animate-tile-check: connect-pop 390ms var(--ease-press) both;
+  --animate-tile-draw: check-draw 260ms var(--ease-out) 90ms both;
+
+  @keyframes connect-morph {
+    from {
+      clip-path: inset(0 0 0 0 round 0.375rem);
+      background-color: var(--ink);
+    }
+    65%,
+    to {
+      clip-path: inset(0 calc(100% - var(--morph-h)) 0 0 round 999px);
+      background-color: var(--green);
+    }
+  }
+  @keyframes connect-label {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes connect-show {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes connect-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
   @keyframes check-draw {
     from {
       stroke-dashoffset: 24;

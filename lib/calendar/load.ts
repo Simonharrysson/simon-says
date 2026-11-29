@@ -15,6 +15,7 @@ import {
   type MeetingCalendarEvent,
   unmatchedGuests,
   isOrgCalendarId,
+  matchesFilter,
 } from "./events";
 
 // The calendar connection on the server (todo #14). Every read uses the CALLER's own calendar
@@ -133,6 +134,38 @@ export async function orgUpcoming(userId: string, org: OrgCalendar, now = new Da
     if (err instanceof CalendarAccessMissingError) return { state: "disconnected" };
     console.warn("calendar: upcoming unavailable", (err as Error)?.message);
     return { state: "unavailable" };
+  }
+}
+
+/** Kom igång's "Vi ser 3 möten": how far ahead it counts. */
+export const WEEK_MS = 7 * 86_400_000;
+
+/**
+ * Kom igång's calendar moment: how many timed meetings the next seven days hold in the calendar
+ * Simon Says actually uses for this user, read with their own grant: a förening's chosen (shared)
+ * calendar through its filter (never anyone's primary: the förening promises to read only that
+ * one), a Företag's own primary calendar (`"primary"`). A count only: no titles leave this function
+ * and nothing about the events is logged. Null when there is no such calendar or it can't be read in
+ * time (the page then just says "connected", never "empty").
+ */
+export async function upcomingWeekCount(userId: string, calendar: { org: OrgCalendar } | "primary", now = new Date(), timeoutMs = 2500): Promise<number | null> {
+  const org = calendar === "primary" ? null : calendar.org;
+  const id = calendar === "primary" ? "primary" : org?.calendar_id && isOrgCalendarId(org.calendar_id) ? org.calendar_id : null;
+  if (!id) return null;
+  const until = now.getTime() + WEEK_MS;
+  try {
+    return await withTimeout(
+      (async () => {
+        const api = await userCalendarApi(userId, timeoutMs);
+        const events = await api.listEvents(id, now, new Date(until), 250);
+        return events.filter((e) => Date.parse(e.end) > now.getTime() && Date.parse(e.start) < until && (!org || matchesFilter(e.title, org.calendar_filter))).length;
+      })(),
+      timeoutMs,
+      "week count",
+    );
+  } catch (err) {
+    if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: week count unavailable", (err as Error)?.message);
+    return null;
   }
 }
 

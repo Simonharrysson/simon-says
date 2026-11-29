@@ -49,22 +49,37 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 3. Kalender: skip
-  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Koppla kalender" })).toBeVisible();
+  // 3. Kalender: one question, one line (Simon Says only reads), one button; skip (never pushed).
+  await expect(page.getByRole("heading", { name: "Ska vi hålla koll på era möten?" })).toBeVisible();
+  await expect(page.getByText(/läser bara kalendern och ändrar aldrig något i den/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
   // 4. Mötesdokument: three tiles (Google Drive chosen; Ladda upp works, OneDrive coming). Nothing
-  // to set up outside the app: automatic documents, a shared folder only if the board has one.
-  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  // to set up outside the app: automatic documents, a shared folder only if the board has one, all
+  // behind "Hur funkar det?". Picking Google Drive is the step's moment: a check, one line, klart.
+  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
   await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
+  // The detail is one tap away, not a wall of text.
+  await expect(page.getByText("Automatiskt i Google Drive")).toBeHidden();
+  const how = page.getByRole("button", { name: "Hur funkar det?" });
+  await expect(how).toHaveAttribute("aria-expanded", "false");
+  await how.click();
+  await expect(how).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Automatiskt i Google Drive")).toBeVisible();
   await expect(page.getByText(/delas med föreningens medlemmar som får se mötet/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
   await expect(page.getByText(/skapa en ny i Drive först/)).toHaveCount(0);
+  await expectAccessible(page);
+  // Not klart before it is chosen and saved.
+  const rail = page.getByRole("list", { name: "Kom igång" });
+  await expect(rail.getByText("Steg 4, Mötesdokument: nu", { exact: true })).toBeAttached();
+  await places.getByRole("radio", { name: /Google Drive/ }).click();
+  await expect(page.locator("[data-place-line]")).toHaveText("Toppen! Varje möte får ett eget dokument i Google Drive. Ni behöver inte göra något mer.");
+  await expect(page.locator("[data-done-fill]")).toHaveCount(3);
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 

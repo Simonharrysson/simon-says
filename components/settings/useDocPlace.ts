@@ -12,11 +12,13 @@ import type { DocMode } from "@/lib/orgs/doc-mode";
  * `simon_says`, on change (the settings' one save model, its "Sparat" through `status`). Admins only
  * (the action and the database check). OneDrive never saves (its tile is "Kommer snart").
  */
-export function useDocPlace(orgId: string, saved: DocMode) {
+export function useDocPlace(orgId: string, saved: DocMode, opts: { onSaved?: (place: DocPlace) => void } = {}) {
   const router = useRouter();
   const setting = useSavedValue<DocMode>(saved, async (mode) => {
     const r = await setDocModeAction(orgId, mode);
     if (r.ok) router.refresh();
+    // Confirmed by the server (Kom igång's check moment waits for this, never for the click).
+    if (r.ok) opts.onSaved?.(mode === "simon_says" ? "upload" : "drive");
     return r.ok ? null : r.message;
   });
   const [moved, setMoved] = useState(false);

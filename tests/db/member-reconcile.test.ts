@@ -8,7 +8,7 @@ import { createOrg, joinOrg, leaveOrg, removeMember, setMemberRole } from "@/lib
 // with blocked_at for the admins to see, and removed once the grant works again. Google is faked;
 // the föreningar and people are fictional.
 
-const g = vi.hoisted(() => ({ deleted: [] as { who: string; fileId: string; permissionId: string }[], lost: new Set<string>() }));
+const g = vi.hoisted(() => ({ deleted: [] as { who: string; fileId: string; permissionId: string }[], lost: new Set<string>(), failing: new Set<string>() }));
 vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
 vi.mock("@/lib/google/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/google/client")>();
@@ -23,7 +23,14 @@ vi.mock("@/lib/google/client", async (importOriginal) => {
 vi.mock("@/lib/google/docs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/google/docs")>()),
   driveApi: (auth: { who: string }) => ({
-    permissions: { delete: async (a: { fileId: string; permissionId: string }) => (g.deleted.push({ who: auth.who, ...a }), {}) },
+    permissions: {
+      delete: async (a: { fileId: string; permissionId: string }) => {
+        // Google refusing for a reason that is not the grant (follow-up (b)).
+        if (g.failing.has(a.permissionId)) throw Object.assign(new Error("Google: 500"), { code: 500 });
+        g.deleted.push({ who: auth.who, ...a });
+        return {};
+      },
+    },
   }),
 }));
 
@@ -138,5 +145,53 @@ describe.skipIf(!hasLocalSupabase)("membership changes take Doc access away (007
     expect(g.deleted).toContainEqual(expect.objectContaining({ who: `user:${starter.id}`, fileId: docId, permissionId: "perm-blocked" }));
     expect(must("rev", await adminClient().from("doc_share_revocations").select("id").eq("doc_id", docId))).toHaveLength(0);
     expect(await blockedOwnerShares(orgId)).toEqual([]);
+  });
+
+  it("rejoined before the queued revocation runs: membership and visibility are re-checked, the new access stays (0078)", async () => {
+    const starter = await createTestUser("mr-rj-start");
+    const member = await createTestUser("mr-rejoin");
+    expect(await joinOrg(starter.db, invite)).toBe(orgId);
+    expect(await joinOrg(member.db, invite)).toBe(orgId);
+    const { meetingId, docId } = await sharedDoc(starter, member, "perm-rejoin");
+    expect(await removeMember(admin.db, orgId, member.id)).toBe("removed");
+    g.lost.add(starter.id);
+    expect((await reconcileForetag(orgId)).blocked).toBe(1);
+    const rows = must("rev", await adminClient().from("doc_share_revocations").select("meeting_id, user_id").eq("doc_id", docId)) ?? [];
+    expect(rows).toEqual([{ meeting_id: meetingId, user_id: member.id }]);
+
+    // They come back, and the join's share finds the old permission still there (preexisting, no id).
+    expect(await joinOrg(member.db, invite)).toBe(orgId);
+    must("reshare", await adminClient().from("meeting_doc_shares").insert({ meeting_id: meetingId, user_id: member.id, email: member.email, permission_id: null, preexisting: true }));
+    g.lost.delete(starter.id);
+    g.deleted = [];
+    await drainForetagQueues();
+    expect(g.deleted).not.toContainEqual(expect.objectContaining({ permissionId: "perm-rejoin" }));
+    expect(must("rev", await adminClient().from("doc_share_revocations").select("id").eq("doc_id", docId))).toHaveLength(0);
+    // Ours again, by its id: leaving a second time takes it away.
+    expect(must("s", await adminClient().from("meeting_doc_shares").select("permission_id, preexisting").eq("meeting_id", meetingId).eq("user_id", member.id))).toEqual([
+      { permission_id: "perm-rejoin", preexisting: false },
+    ]);
+    expect(await leaveOrg(member.db, orgId)).toBe("removed");
+    await reconcileForetag(orgId);
+    expect(g.deleted).toContainEqual(expect.objectContaining({ fileId: docId, permissionId: "perm-rejoin" }));
+    await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
+  });
+
+  it("a revocation that fails five times for another reason is kept and flagged for the admins, never dropped (0078)", async () => {
+    const docId = `doc-${crypto.randomUUID()}`;
+    must("m", await adminClient().from("meetings").insert({ org_id: orgId, started_by: admin.id, doc_id: docId, notes_tab_id: "t.0", status: "done" }));
+    // Queued without its förening (as the account-deletion trigger queues it), one try left.
+    must("q", await adminClient().from("doc_share_revocations").insert({ doc_id: docId, owner_user_id: admin.id, permission_id: "perm-fail", attempts: 4 }));
+    g.failing.add("perm-fail");
+    await drainForetagQueues();
+    const rows = must("rev", await adminClient().from("doc_share_revocations").select("attempts, blocked_at, org_id").eq("doc_id", docId)) ?? [];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ attempts: 5, org_id: orgId });
+    expect(rows[0].blocked_at).not.toBeNull();
+    expect(await blockedOwnerShares(orgId)).toContainEqual({ email: admin.email, count: 1 });
+    // Google answers again: removed, and the notice goes.
+    g.failing.delete("perm-fail");
+    await drainForetagQueues();
+    expect(must("rev", await adminClient().from("doc_share_revocations").select("id").eq("doc_id", docId))).toHaveLength(0);
   });
 });
