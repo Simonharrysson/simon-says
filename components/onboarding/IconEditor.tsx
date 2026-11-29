@@ -199,8 +199,7 @@ function EditorBody(p: IconEditorProps & { source: IconEditorSource }) {
         </p>
 
         <div className="flex items-center gap-2">
-          <Button variant="ghost" iconOnly size="sm" disabled={!src || !crop} onClick={() => src && crop && setCrop(zoomAt(crop, crop.zoom / ZOOM_STEP, src.width, src.height))}>
-            <IconMinus size={16} />
+          <Button variant="ghost" iconOnly size="sm" icon={<IconMinus size={16} />} disabled={!src || !crop} onClick={() => src && crop && setCrop(zoomAt(crop, crop.zoom / ZOOM_STEP, src.width, src.height))}>
             {t("zoomOut")}
           </Button>
           <Slider
@@ -214,8 +213,7 @@ function EditorBody(p: IconEditorProps & { source: IconEditorSource }) {
             onValueChange={([v]) => src && crop && setCrop(zoomAt(crop, sliderToZoom(v, src.width, src.height), src.width, src.height))}
             className="flex-1"
           />
-          <Button variant="ghost" iconOnly size="sm" disabled={!src || !crop} onClick={() => src && crop && setCrop(zoomAt(crop, crop.zoom * ZOOM_STEP, src.width, src.height))}>
-            <IconPlus size={16} />
+          <Button variant="ghost" iconOnly size="sm" icon={<IconPlus size={16} />} disabled={!src || !crop} onClick={() => src && crop && setCrop(zoomAt(crop, crop.zoom * ZOOM_STEP, src.width, src.height))}>
             {t("zoomIn")}
           </Button>
           <Button variant="ghost" size="sm" disabled={!src} onClick={() => src && setCrop(defaultCrop(src.width, src.height))}>
@@ -520,7 +518,7 @@ function Stage({
       aria-label={label}
       aria-describedby={describedBy}
       aria-busy={loaded.state === "loading"}
-      tabIndex={src ? 0 : -1}
+      tabIndex={0}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
