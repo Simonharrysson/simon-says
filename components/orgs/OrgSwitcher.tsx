@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
 import { AppLink } from "@/components/ui/AppLink";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { IconCheck, IconPlus } from "@/components/ui/icons";
@@ -135,7 +135,8 @@ function CommandRows({ orgs, current, search, onPick }: { orgs: SwitcherOrg[]; c
     router.prefetch(href);
   };
   return (
-    <Command label={t("label")} loop onValueChange={warm} defaultValue={current ?? undefined}>
+    // Without a search field the list itself takes focus (the sheet's first stop), so arrows and Enter work.
+    <Command label={t("label")} loop onValueChange={warm} defaultValue={current ?? undefined} tabIndex={search ? -1 : 0}>
       {search && <CommandInput placeholder={t("search")} aria-label={t("search")} autoFocus />}
       <CommandList>
         <CommandEmpty>{t("empty")}</CommandEmpty>
@@ -155,17 +156,19 @@ function CommandRows({ orgs, current, search, onPick }: { orgs: SwitcherOrg[]; c
             </CommandItem>
           ))}
         </CommandGroup>
-        <CommandSeparator alwaysRender />
-        <CommandItem value="__all" forceMount onSelect={() => onPick(ALL_HREF)}>
-          <span aria-hidden="true" className="size-6 flex-none" />
-          {t("all")}
-        </CommandItem>
-        <CommandItem value="__create" forceMount onSelect={() => onPick(CREATE_HREF)}>
-          <span aria-hidden="true" className="grid size-6 flex-none place-items-center text-ink-3">
-            <IconPlus size={16} />
-          </span>
-          {t("create")}
-        </CommandItem>
+        {/* Not a separator element: a listbox may only hold options and groups (axe). The line is drawn. */}
+        <CommandGroup forceMount className="relative mt-1 pt-1 before:absolute before:inset-x-1 before:top-0 before:h-px before:bg-line">
+          <CommandItem value="__all" forceMount onSelect={() => onPick(ALL_HREF)}>
+            <span aria-hidden="true" className="size-6 flex-none" />
+            {t("all")}
+          </CommandItem>
+          <CommandItem value="__create" forceMount onSelect={() => onPick(CREATE_HREF)}>
+            <span aria-hidden="true" className="grid size-6 flex-none place-items-center text-ink-3">
+              <IconPlus size={16} />
+            </span>
+            {t("create")}
+          </CommandItem>
+        </CommandGroup>
       </CommandList>
     </Command>
   );

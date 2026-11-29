@@ -25,7 +25,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
 
   const rail = page.getByRole("navigation", { name: "Huvudmeny" });
   // With orgs, Organisationer is the organisation switcher (org-switcher.spec.ts); its menu leads to the list.
-  await expect(rail.locator("a, button")).toHaveText(["Hem", "Privat", "Organisationer", "Konto"]);
+  await expect(rail.locator("[data-slider-key]")).toHaveText(["Hem", "Privat", "Organisationer", "Konto"]);
   await expect(rail.getByRole("button", { name: "Organisationer" })).toBeVisible();
   await expect(rail.getByRole("link", { name: "Företag", exact: true })).toHaveCount(0);
   await rail.getByRole("button", { name: "Organisationer" }).click();
