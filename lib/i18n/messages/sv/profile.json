@@ -22,5 +22,6 @@
   "onboardingHint": "En kort text och länkar till webbplats, Facebook och Instagram. Medlemmarna ser dem överst på föreningssidan.",
   "legendCompany": "Om företaget",
   "legendTeam": "Om er",
-  "introTeam": "Texten och länkarna visas överst på er sida. Allt är valfritt."
+  "introTeam": "Texten och länkarna visas överst på er sida. Allt är valfritt.",
+  "aboutHintTeam": "Några meningar om er. Alla medlemmar ser texten överst på er sida."
 }

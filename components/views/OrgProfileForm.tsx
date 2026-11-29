@@ -23,12 +23,15 @@ export function OrgProfileFields({
   onChange,
   errors,
   fields = ["about", "website", "facebook", "instagram"],
+  team = false,
 }: {
   value: ProfileInput;
   onChange: (field: keyof ProfileInput, text: string) => void;
   errors?: ProfileErrors;
   /** Which fields to show (Företag: the website only). */
   fields?: ProfileField[];
+  /** A företag or "annat" org: "om er", not "om föreningen". */
+  team?: boolean;
 }) {
   const t = useTranslations("profile");
   const id = useId();
@@ -49,7 +52,7 @@ export function OrgProfileFields({
           aria-describedby={`${id}-about-hint${errors?.about ? ` ${id}-about-error` : ""}`}
         />
         <p id={`${id}-about-hint`} className={cn(hintClass, "flex justify-between gap-4")}>
-          <span>{t("aboutHint")}</span>
+          <span>{t(team ? "aboutHintTeam" : "aboutHint")}</span>
           <span className={cn("font-mono tabular-nums", over && "text-red")}>
             {count}/{ABOUT_MAX}
           </span>

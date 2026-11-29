@@ -22,7 +22,7 @@ import { isUuid } from "@/lib/db/ids";
 import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
-import { getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
+import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
 import { formatName } from "@/lib/formats/standard";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
@@ -439,6 +439,8 @@ export default async function OrgPage({
                 inviterName={inviterNameFor(people.find((p) => p.member_user_id === me)?.name, userResult.data.user?.user_metadata)}
                 memberControls={memberControls}
                 linkActions={linkActions}
+                team={wording === "team"}
+                myName={userResult.data.user ? accountPersonName(userResult.data.user) || null : null}
               />
             )
           : undefined

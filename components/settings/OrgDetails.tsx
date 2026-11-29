@@ -195,9 +195,9 @@ export function OrgDetailsForm({
   const pt = useTranslations("profile");
   const words =
     kind === "foretag"
-      ? { nameLabel: logo("orgNameCompany"), profileLegend: pt("legendCompany"), profileIntro: pt("introTeam") }
+      ? { team: true, nameLabel: logo("orgNameCompany"), profileLegend: pt("legendCompany"), profileIntro: pt("introTeam") }
       : kind === "annat"
-        ? { nameLabel: logo("orgNameTeam"), profileLegend: pt("legendTeam"), profileIntro: pt("introTeam") }
+        ? { team: true, nameLabel: logo("orgNameTeam"), profileLegend: pt("legendTeam"), profileIntro: pt("introTeam") }
         : {};
   const details = useOrgDetails(org);
   const { status, run } = useSaveState();

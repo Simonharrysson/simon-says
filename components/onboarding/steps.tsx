@@ -181,6 +181,7 @@ export function LogoStep(p: LogoStepProps) {
           fields={p.profileFields}
           legend={p.profileLegend}
           intro={p.profileIntro}
+          team={p.team}
         />
       )}
     </div>
@@ -195,6 +196,7 @@ function ProfileSection({
   fields,
   legend,
   intro,
+  team,
 }: {
   value: ProfileInput;
   onChange: (field: keyof ProfileInput, text: string) => void;
@@ -203,6 +205,7 @@ function ProfileSection({
   fields?: ProfileField[];
   legend?: string;
   intro?: string;
+  team?: boolean;
 }) {
   const pt = useTranslations("profile");
   const id = useId();
@@ -211,7 +214,7 @@ function ProfileSection({
       <fieldset className="flex flex-col gap-4 border-t border-line pt-6">
         <legend className="float-left mb-1 font-medium">{legend ?? pt("legend")}</legend>
         <p className={cn(hintClass, "clear-left -mt-2 max-w-[40rem]")}>{intro ?? pt("intro")}</p>
-        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={fields} />
+        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={fields} team={team} />
       </fieldset>
     );
   }

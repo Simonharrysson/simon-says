@@ -162,6 +162,7 @@ function MemberControls({
   adminCount,
   memberCount,
   actions,
+  words,
 }: {
   member: { userId: string; email: string; role: "admin" | "member" };
   me: boolean;
@@ -170,6 +171,8 @@ function MemberControls({
   adminCount: number;
   memberCount: number;
   actions: OrgDetailViewProps["actions"];
+  /** The org's words (`useOrgWords`): "föreningens", "företagets" or "organisationens". */
+  words: (key: string) => string;
 }) {
   const t = useTranslations("org");
   const label = m.email || t("unknownMember");
@@ -202,8 +205,8 @@ function MemberControls({
             trigger={t("leave")}
             triggerVariant="ghost"
             title={t("leaveTitle", { org: org.name })}
-            description={t("leaveText")}
-            confirmLabel={t("leaveConfirm")}
+            description={words("leaveText")}
+            confirmLabel={words("leaveConfirm")}
             pendingLabel={t("leaving")}
           />
         )}
@@ -220,7 +223,7 @@ function MemberControls({
               trigger={t("makeAdmin")}
               triggerVariant="ghost"
               title={t("makeAdminTitle", { name: label })}
-              description={t("makeAdminText")}
+              description={words("makeAdminText")}
               confirmLabel={t("makeAdmin")}
               pendingLabel={t("saving")}
               confirmVariant="primary"
@@ -245,7 +248,7 @@ function MemberControls({
             trigger={t("remove")}
             triggerVariant="ghost"
             title={t("removeTitle", { name: label })}
-            description={t("removeText")}
+            description={words("removeText")}
             confirmLabel={t("removeConfirm")}
             pendingLabel={t("removing")}
           />
@@ -349,6 +352,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
         adminCount={(members ?? []).filter((x) => x.role === "admin").length}
         memberCount={(members ?? []).length}
         actions={actions}
+        words={w}
       />
     );
   }
@@ -510,14 +514,14 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               {invitePanel}
               {actions.leaveOrg && (
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-                  <p className="text-sm text-ink-3">{t("leaveHint")}</p>
+                  <p className="text-sm text-ink-3">{w("leaveHint")}</p>
                   <ConfirmAction
                     action={actions.leaveOrg}
                     hidden={{ orgId: org.id }}
                     trigger={w("leaveConfirm")}
                     triggerVariant="ghost"
                     title={t("leaveTitle", { org: org.name })}
-                    description={t("leaveText")}
+                    description={w("leaveText")}
                     confirmLabel={w("leaveConfirm")}
                     pendingLabel={t("leaving")}
                   />
