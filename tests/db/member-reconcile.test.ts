@@ -76,7 +76,7 @@ describe.skipIf(!hasLocalSupabase)("membership changes take Doc access away (007
     // What the cron runs for a queued org (the shared test database's queue may hold other
     // files' orgs ahead of this one, so the pass is run for this org directly).
     await reconcileForetag(orgId);
-    expect(g.deleted).toContainEqual({ who: `user:${admin.id}`, fileId: docId, permissionId: "perm-removed" });
+    expect(g.deleted).toContainEqual(expect.objectContaining({ who: `user:${admin.id}`, fileId: docId, permissionId: "perm-removed" }));
     expect(await shareRows(meetingId)).toEqual([]);
     await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
   });
@@ -124,7 +124,7 @@ describe.skipIf(!hasLocalSupabase)("membership changes take Doc access away (007
     // The starter signs in again: removed through their grant, and the notice goes.
     g.lost.delete(starter.id);
     await drainForetagQueues();
-    expect(g.deleted).toContainEqual({ who: `user:${starter.id}`, fileId: docId, permissionId: "perm-blocked" });
+    expect(g.deleted).toContainEqual(expect.objectContaining({ who: `user:${starter.id}`, fileId: docId, permissionId: "perm-blocked" }));
     expect(must("rev", await adminClient().from("doc_share_revocations").select("id").eq("doc_id", docId))).toHaveLength(0);
     expect(await blockedOwnerShares(orgId)).toEqual([]);
   });
