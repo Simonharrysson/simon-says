@@ -118,7 +118,19 @@ test("auto-end like Meet: no tab heard from, the cron ends the meeting", async (
   // The laptop goes away: no more heartbeats (the page closes without Avsluta).
   await page.close({ runBeforeUnload: false });
   const gone = new Date(Date.now() - 60 * 60_000).toISOString();
-  await db.from("meetings").update({ last_heartbeat_at: gone }).eq("id", meetingId);
+  // A heartbeat the page sent just before it closed can still land (a slow server answers it
+  // seconds later) and would make the tab look present again: set "gone" until it stays gone.
+  await expect
+    .poll(
+      async () => {
+        await db.from("meetings").update({ last_heartbeat_at: gone }).eq("id", meetingId);
+        await new Promise((r) => setTimeout(r, 2_000));
+        const { data } = await db.from("meetings").select("last_heartbeat_at").eq("id", meetingId).single();
+        return data?.last_heartbeat_at ? new Date(data.last_heartbeat_at as string).toISOString() : null;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(gone);
 
   const res = await request.get(`${APP_URL}/api/cron/finalize`, { headers: { authorization: `Bearer ${process.env.E2E_CRON_SECRET}` } });
   expect(res.status()).toBe(200);
