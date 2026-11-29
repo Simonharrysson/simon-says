@@ -207,6 +207,8 @@
     "aiText": "En kopplad AI kommer bara åt det du själv kan se. Under Konto ser du de senaste anropen och kan koppla bort den.",
     "gdprTitle": "Integritet och GDPR",
     "gdprText": "Vad som sparas, var och hur länge står i <link>integritetsinformationen</link>.",
+    "boardTitle": "För styrelsen",
+    "boardText": "Var datan finns, vilka tjänster som behandlar den och vem som ser vad: <link>Trygghet</link>.",
     "openTitle": "Öppen källkod",
     "openText": "Koden finns på <repo>GitHub</repo>. Hur tjänsten mår syns på <status>statussidan</status>.",
     "founderLabel": "Från grundaren",

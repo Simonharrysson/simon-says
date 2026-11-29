@@ -13,6 +13,7 @@ export function SiteFooter() {
         <nav aria-label={t("footerNav")} className="flex flex-wrap items-center gap-5">
           <AppLink href="/status">{t("status")}</AppLink>
           <AppLink href="/integritet">{t("privacy")}</AppLink>
+          <AppLink href="/trygghet">{t("trust")}</AppLink>
           <a href={REPO} rel="noopener">
             {t("sourceCode")}
           </a>

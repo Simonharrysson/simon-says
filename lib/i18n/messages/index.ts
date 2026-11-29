@@ -53,6 +53,8 @@ import enOrgs from "./en/orgs.json";
 import svOrgs from "./sv/orgs.json";
 import enPrivacy from "./en/privacy.json";
 import svPrivacy from "./sv/privacy.json";
+import enTrust from "./en/trust.json";
+import svTrust from "./sv/trust.json";
 import enLanding from "./en/landing.json";
 import svLanding from "./sv/landing.json";
 import enStatus from "./en/status.json";
@@ -105,6 +107,7 @@ export const sv = {
   orgs: svOrgs,
   foretag: svForetag,
   privacy: svPrivacy,
+  trust: svTrust,
   landing: svLanding,
   status: svStatus,
   format: svFormat,
@@ -147,6 +150,7 @@ export const en: Messages = {
   orgs: enOrgs,
   foretag: enForetag,
   privacy: enPrivacy,
+  trust: enTrust,
   landing: enLanding,
   status: enStatus,
   format: enFormat,

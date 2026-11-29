@@ -209,6 +209,7 @@ export function LandingView({ user, signIn }: LandingViewProps) {
             <Fact title={t("trust.docTitle")}>{t("trust.docText")}</Fact>
             <Fact title={t("trust.aiTitle")}>{t("trust.aiText")}</Fact>
             <Fact title={t("trust.gdprTitle")}>{t.rich("trust.gdprText", { link: (chunks) => <a href="/integritet">{chunks}</a> })}</Fact>
+            <Fact title={t("trust.boardTitle")}>{t.rich("trust.boardText", { link: (chunks) => <a href="/trygghet">{chunks}</a> })}</Fact>
             <Fact title={t("trust.openTitle")}>
               {t.rich("trust.openText", {
                 repo: (chunks) => (
