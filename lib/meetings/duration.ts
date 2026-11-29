@@ -7,20 +7,22 @@ export { meetingSeconds };
 
 /** The last transcript line's end (meeting-relative ms) of a meeting, or null without any. */
 export async function transcriptEndMs(meetingId: string): Promise<number | null> {
-  const { data, error } = await supabaseAdmin()
-    .from("segments")
-    .select("end_ms")
-    .eq("meeting_id", meetingId)
-    .order("end_ms", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) {
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from("segments")
+      .select("end_ms")
+      .eq("meeting_id", meetingId)
+      .order("end_ms", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    const end = (data as { end_ms: number | string } | null)?.end_ms;
+    return end == null ? null : Number(end);
+  } catch (err) {
     // The span alone is still right for every real meeting: never fail a page over it.
-    console.error(`duration: segments: ${error.message}`);
+    console.error(`duration: segments: ${(err as Error).message}`);
     return null;
   }
-  const end = (data as { end_ms: number | string } | null)?.end_ms;
-  return end == null ? null : Number(end);
 }
 
 /** `meetingSeconds` with the transcript read here (only for an ended meeting). */
