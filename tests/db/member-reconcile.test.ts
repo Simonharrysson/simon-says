@@ -81,9 +81,16 @@ describe.skipIf(!hasLocalSupabase)("membership changes take Doc access away (007
     await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
   });
 
-  it("leaving and a role change queue the org too", async () => {
+  it("leaving and a role change queue the org too; a member who never got a Doc adds no work", async () => {
+    const plain = await createTestUser("mr-plain");
+    expect(await joinOrg(plain.db, invite)).toBe(orgId);
+    await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
+    expect(await leaveOrg(plain.db, orgId)).toBe("removed");
+    expect(await queued(orgId)).toBe(0);
+
     const member = await createTestUser("mr-leave");
     expect(await joinOrg(member.db, invite)).toBe(orgId);
+    await sharedDoc(admin, member, "perm-leave");
     await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
     expect(await setMemberRole(admin.db, orgId, member.id, "admin")).toBe("ok");
     expect(await queued(orgId)).toBe(1);
