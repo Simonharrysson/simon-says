@@ -174,3 +174,25 @@
 .tree-canvas:not([data-fitted]) .react-flow__viewport {
   visibility: hidden;
 }
+
+/* "Rapporterar till / Leder tillsammans med" (0075): the choice rises in under the card with a
+   small spring; a face joining a box pops in. Reduced motion: instant (app/globals.css). */
+.tree-canvas .choice-menu {
+  transform-origin: top center;
+  animation: tree-choice-in 240ms cubic-bezier(0.34, 1.36, 0.64, 1);
+}
+@keyframes tree-choice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+.tree-canvas .face-in {
+  animation: tree-face-in 280ms cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+@keyframes tree-face-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}

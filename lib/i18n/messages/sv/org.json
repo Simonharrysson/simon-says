@@ -77,7 +77,7 @@
   "document": "Dokument",
   "deleteMeeting": "Radera mötet {date}",
   "deleteMeetingTitle": "Radera mötet?",
-  "deleteMeetingText": "Transkriptionen, anteckningarna och loggen här tas bort. Google-dokumentet ligger kvar i Drive.",
+  "deleteMeetingText": "Transkriptionen, anteckningarna och loggen tas bort. Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar).",
   "deleteMeetingConfirm": "Radera mötet",
   "meetingsFootEmail": "Mötesdokumenten delas till {email}. Öppna dem i Google med den adressen.",
   "hasAccount": "Har konto",

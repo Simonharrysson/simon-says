@@ -1524,7 +1524,7 @@ function Primitives() {
             triggerVariant="secondary"
             triggerSize="md"
             title="Radera mötet?"
-            description="Transkriptionen tas bort. Google-dokumentet ligger kvar i Drive."
+            description="Transkriptionen, anteckningarna och loggen tas bort. Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar)."
             confirmLabel="Radera mötet"
           />
         </div>

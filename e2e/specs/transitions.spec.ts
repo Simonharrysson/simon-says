@@ -121,26 +121,26 @@ test.describe("transitions", () => {
     // becomes a plain page load and no view transition is recorded. Wait for hydration first.
     await page.waitForLoadState("networkidle");
     await page.waitForFunction(() => {
-      const a = [...document.querySelectorAll('nav[aria-label="Huvudmeny"] a')].find((el) => el.textContent?.trim() === "Organisationer");
+      const a = [...document.querySelectorAll('nav[aria-label="Huvudmeny"] a')].find((el) => el.textContent?.trim() === "Konto");
       return Boolean(a && Object.keys(a).some((k) => k.startsWith("__reactProps")));
     });
     const from = (await rail.getByRole("link", { name: "Hem", exact: true }).boundingBox())!.x;
-    const to = (await rail.getByRole("link", { name: "Organisationer", exact: true }).boundingBox())!.x;
+    const to = (await rail.getByRole("link", { name: "Konto", exact: true }).boundingBox())!.x;
     const frames = sample(page, "indicator", "Huvudmeny", 1200);
-    await rail.getByRole("link", { name: "Organisationer", exact: true }).click();
-    // The rail's pill slides from Hem over Privat to Organisationer.
+    await rail.getByRole("link", { name: "Konto", exact: true }).click();
+    // The rail's pill slides from Hem over Privat and Organisationer (the switcher, a button) to Konto.
     const xs = (await frames).map(([x]) => x);
     const seen = xs.map(Math.round).join(",");
     expect(Math.abs(xs[0] - from), seen).toBeLessThan(2);
     expect(Math.abs(xs.at(-1)! - to), seen).toBeLessThan(2);
     expect(xs.some((x) => x > from + 4 && x < to - 4), seen).toBe(true);
-    await expect(page).toHaveURL(/\/orgs$/);
+    await expect(page).toHaveURL(/\/installningar$/);
     await expect.poll(async () => (await motion(page)).vts.some((types) => types.includes("nav"))).toBe(true);
     // It really ran (not skipped), heading morph included.
     await expect.poll(async () => (await motion(page)).vtDone).toBeGreaterThan(0);
     expect((await motion(page)).vtSkipped).toBe(0);
-    await expect(rail.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
-    // Let Organisationer finish arriving (streamed content, the running view transition) first: a
+    await expect(rail.getByRole("link", { name: "Konto", exact: true })).toHaveAttribute("aria-current", "page");
+    // Let Konto finish arriving (streamed content, the running view transition) first: a
     // click during it can be committed together with that work rather than as its own transition.
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForLoadState("networkidle");

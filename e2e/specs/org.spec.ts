@@ -147,7 +147,7 @@ test("delete a meeting, then the förening (confirm dialogs)", async ({ page, se
 
   await meetings.getByRole("button", { name: /Radera mötet/ }).click();
   const dialog = page.getByRole("dialog", { name: "Radera mötet?" });
-  await expect(dialog).toContainText("Google-dokumentet ligger kvar i Drive");
+  await expect(dialog).toContainText("Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar).");
   await expectAccessible(page);
   // Avbryt keeps it.
   await dialog.getByRole("button", { name: "Avbryt" }).click();
@@ -155,12 +155,13 @@ test("delete a meeting, then the förening (confirm dialogs)", async ({ page, se
 
   await meetings.getByRole("button", { name: /Radera mötet/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Radera mötet" }).click();
-  await expect(page.getByText("Mötet är raderat.")).toBeVisible();
+  await expect(page.getByText("Mötet är raderat. Google-dokumentet ligger i papperskorgen i Drive")).toBeVisible();
   await expect(page.getByText("Inga möten än")).toBeVisible();
   const { count } = await db.from("meetings").select("id", { count: "exact", head: true }).eq("id", meeting.id);
   expect(count).toBe(0);
-  // The Doc stays in Drive.
-  expect((await fake.doc(meeting.docId))?.trashed).toBe(false);
+  // The Doc is in the Drive trash (recoverable), not gone.
+  const doc = await fake.doc(meeting.docId);
+  expect(doc?.trashed).toBe(true);
 
   // Radera föreningen (Inställningar) needs the name typed.
   await page.getByRole("navigation", { name: "Föreningens vyer" }).getByRole("link", { name: "Inställningar" }).click();
@@ -174,6 +175,21 @@ test("delete a meeting, then the förening (confirm dialogs)", async ({ page, se
   await go.click();
   await expect(page).toHaveURL(/\/orgs\?klart=raderad/);
   await expect(page.getByText("Föreningen är raderad.")).toBeVisible();
+});
+
+test("delete a meeting whose Doc cannot be trashed: the meeting still goes, the user is told", async ({ page, seedOrg, db }) => {
+  const org = await seedOrg();
+  const meeting = await seedMeeting(db, org, { daysAgo: 2 });
+  // A Doc our grant cannot reach (gone, or not ours): Drive answers 404.
+  await db.from("meetings").update({ doc_id: "e2e-missing-doc-0000000000" }).eq("id", meeting.id);
+  await page.goto(org.url);
+  const meetings = page.getByRole("list", { name: "Möten" });
+  await meetings.getByRole("button", { name: /Radera mötet/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Radera mötet" }).click();
+  await expect(page.getByText("Mötet är raderat. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive.")).toBeVisible();
+  await expect(page.getByText("Inga möten än")).toBeVisible();
+  const { count } = await db.from("meetings").select("id", { count: "exact", head: true }).eq("id", meeting.id);
+  expect(count).toBe(0);
 });
 
 test("Testmöte menu: Utan dagordning starts a replay, Avsluta mötet ends it from the row", async ({ seedOrg, signedIn, db }, testInfo) => {

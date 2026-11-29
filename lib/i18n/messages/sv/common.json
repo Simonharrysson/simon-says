@@ -48,5 +48,14 @@
   "metaKomIgang": "Kom igång",
   "close": "Stäng",
   "copiedToClipboard": "Kopierat till urklipp",
-  "copyFailed": "Kunde inte kopiera. Klicka på texten för att markera den och kopiera själv."
+  "copyFailed": "Kunde inte kopiera. Klicka på texten för att markera den och kopiera själv.",
+  "switcher": {
+    "label": "Byt organisation",
+    "listLabel": "Dina organisationer",
+    "all": "Alla organisationer",
+    "create": "Skapa organisation",
+    "search": "Sök organisation",
+    "empty": "Ingen organisation matchar",
+    "current": "(nuvarande)"
+  }
 }

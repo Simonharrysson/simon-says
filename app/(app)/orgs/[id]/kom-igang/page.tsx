@@ -22,7 +22,7 @@ import { loadOnboarding } from "@/lib/onboarding/store";
 import { isStepFor, onboardingKind, resumeStep, stepFromNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
 import { orgTabHref } from "@/lib/orgs/tabs";
 import { changeFormatAction } from "../../actions";
-import { addTreePersonAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
+import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import { appOrigin } from "@/lib/origin";
 import { boardRows } from "@/lib/people/board";
 import { peopleTree, type PersonRow } from "@/lib/groups/people";
@@ -123,7 +123,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     docMode: docModeOf(org),
     profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null },
   };
-  const treeActions = { setManager: setManagerAction, addPerson: addTreePersonAction };
+  const treeActions = { setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction };
   // A refusal from the tree's forms comes back here (`from=kom-igang`, `?fel=`).
   const notice = orgNotice(fel, undefined, locale);
   const noticeNode = notice ? <NoticeBanner notice={notice} /> : null;

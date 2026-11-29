@@ -4,6 +4,8 @@ import type { Notice } from "@/lib/ui/messages";
 
 const tones: Record<string, Notice["tone"]> = {
   raderad: "success",
+  "raderad-dok": "success",
+  "raderad-dokfel": "danger",
   raderat: "success",
   nytt: "success",
   aktiv: "danger",

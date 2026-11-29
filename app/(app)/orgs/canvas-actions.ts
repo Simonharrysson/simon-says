@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/db/ids";
-import { addPerson, savePeopleCanvas, setAccountManager, setManager } from "@/lib/db/foretag";
+import { addPerson, leaveCoHead, savePeopleCanvas, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -37,6 +37,24 @@ export async function canvasSetManager(orgId: string, who: Who, to: ManagerTo): 
     if (!isUuid(who.userId)) return NO;
     result = await setAccountManager(db, orgId, who.userId, who.name, to);
   }
+  if (result !== "ok") return { ok: false, reason: result };
+  return changed(orgId);
+}
+
+/** 0075 "Leder tillsammans med": `personId` joins `withId`'s box (same level, one team). */
+export async function canvasSetCoHead(orgId: string, personId: string, withId: string): Promise<CanvasResult> {
+  if (!isUuid(orgId) || !isUuid(personId) || !isUuid(withId) || personId === withId) return NO;
+  const db = await createSupabaseServerClient();
+  const result = await setCoHead(db, personId, withId);
+  if (result !== "ok") return { ok: false, reason: result };
+  return changed(orgId);
+}
+
+/** 0075 "Lämna": stop co-leading; the others keep the box. */
+export async function canvasLeaveCoHead(orgId: string, personId: string): Promise<CanvasResult> {
+  if (!isUuid(orgId) || !isUuid(personId)) return NO;
+  const db = await createSupabaseServerClient();
+  const result = await leaveCoHead(db, personId);
   if (result !== "ok") return { ok: false, reason: result };
   return changed(orgId);
 }
