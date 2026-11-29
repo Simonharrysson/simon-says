@@ -8,6 +8,7 @@ import {
   contrastHint,
   coverZoom,
   cropJson,
+  backfillCrop,
   contentBox,
   defaultCrop,
   drawRect,
@@ -201,5 +202,26 @@ describe("suggestBg: the icon's own background to start from", () => {
   it("an opaque image: its flat edge colour, or none for a photo", () => {
     expect(suggestBg(img(12, 12, (x, y) => (centre(x, y) ? [255, 255, 255, 255] : [16, 80, 48, 255])), 12, 12)).toBe("#105030");
     expect(suggestBg(img(12, 12, (x, y) => [x * 20, y * 20, 100, 255]), 12, 12)).toBe("transparent");
+  });
+});
+
+describe("backfillCrop: the one-off backfill keeps wordmarks whole", () => {
+  it("near-square (≤ 1.25:1 either way) → cover, like the editor", () => {
+    expect(backfillCrop(800, 800)).toEqual(defaultCrop(800, 800));
+    expect(backfillCrop(1000, 820)).toEqual(defaultCrop(1000, 820));
+    expect(backfillCrop(820, 1000).zoom).toBeCloseTo(1000 / 820);
+    // Measured on the artwork: a square mark in a wide canvas still fills the square.
+    expect(backfillCrop(1200, 300, { x: 0.4, y: 0.1, w: 0.2, h: 0.8 })).toEqual(defaultCrop(1200, 300, { x: 0.4, y: 0.1, w: 0.2, h: 0.8 }));
+  });
+  it("wider or taller → contain: the whole artwork, centred", () => {
+    expect(backfillCrop(1200, 300)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+    expect(backfillCrop(300, 1200)).toEqual({ cx: 0.5, cy: 0.5, zoom: 1 });
+    expect(backfillCrop(1300, 1000).zoom).toBe(1); // 1.3:1 is past the line
+    // A wordmark with a margin: its box (80% wide) spans the square's width, nothing cut.
+    const c = backfillCrop(1000, 1000, { x: 0.1, y: 0.4, w: 0.8, h: 0.2 });
+    expect(c.zoom).toBeCloseTo(1.25);
+    const r = drawRect(c, 1000, 1000, 512);
+    expect(r.x + 0.1 * r.width).toBeCloseTo(0, 5);
+    expect(r.x + 0.9 * r.width).toBeCloseTo(512, 5);
   });
 });

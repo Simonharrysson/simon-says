@@ -1,7 +1,7 @@
 // Server code (sharp). No `server-only` marker: the backfill script and its e2e run it in plain Node.
 import sharp from "sharp";
 import { LOGO_MAX_BYTES, sniffImage, type LogoType } from "./logo";
-import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, contentBox, defaultCrop, drawRect, hexToRgb, suggestBg, type IconBg, type IconCrop } from "./icon";
+import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, backfillCrop, contentBox, drawRect, hexToRgb, suggestBg, type IconBg, type IconCrop } from "./icon";
 
 // The route's checks on what the browser sends (0076). Nothing is stored as it came: the bytes
 // must sniff as PNG/JPEG/WebP, decode within a pixel limit, and are re-encoded here (metadata and
@@ -81,7 +81,8 @@ export async function renderSquare(input: Uint8Array, crop: IconCrop, bg: IconBg
  * A stored logo from before 0076 (no background chosen) as the square icon "Redigera ikon" would
  * open it on: the background from its own pixels (`suggestBg`: white behind dark artwork on
  * transparency, near-black behind light, a flat edge colour or none for opaque images) and the
- * first crop (`defaultCrop`: the artwork without its margin fills the square, like Slack).
+ * crop from `backfillCrop`: a near-square artwork fills the square, a wider or taller one (a
+ * wordmark) is kept whole.
  */
 export async function legacyIcon(input: Uint8Array): Promise<{ icon: Uint8Array; original: Normalized; crop: IconCrop; bg: IconBg } | null> {
   try {
@@ -91,7 +92,7 @@ export async function legacyIcon(input: Uint8Array): Promise<{ icon: Uint8Array;
     if (!w || !h) return null;
     const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize(64, 64, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const bg = suggestBg(data, info.width, info.height);
-    const crop = defaultCrop(w, h, contentBox(data, info.width, info.height));
+    const crop = backfillCrop(w, h, contentBox(data, info.width, info.height));
     return { icon: await renderSquare(input, crop, bg), original: await normalizeOriginal(input), crop, bg };
   } catch {
     return null;

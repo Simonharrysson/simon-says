@@ -78,7 +78,7 @@ describe("icon: a stored logo from before 0076 becomes a square icon that fills 
     expect(near(await px(r!.icon, 10, 10), [0xf4, 0xef, 0xe6])).toBe(true);
   });
 
-  it("a wide wordmark: cover, like Slack (the admin zooms out in the editor for the whole word)", async () => {
+  it("a wide wordmark: kept whole (contain), never a fragment of its letters", async () => {
     const band = new Uint8Array(
       await sharp({ create: { width: 800, height: 200, channels: 3, background: "#f4efe6" } })
         .composite([{ input: { create: { width: 500, height: 80, channels: 3, background: "#222222" } }, left: 150, top: 60 }])
@@ -87,8 +87,10 @@ describe("icon: a stored logo from before 0076 becomes a square icon that fills 
     );
     const r = await legacyIcon(band);
     expect(r?.bg).toBe("#f4efe6");
-    expect(r!.crop.zoom).toBeGreaterThan(1);
-    expect(near(await px(r!.icon, 256, 256), [0x22, 0x22, 0x22])).toBe(true);
+    // The 500×80 bar is the artwork: it spans the square's width, both ends inside, band colour above.
+    expect(near(await px(r!.icon, 4, 256), [0x22, 0x22, 0x22])).toBe(true);
+    expect(near(await px(r!.icon, 507, 256), [0x22, 0x22, 0x22])).toBe(true);
+    expect(near(await px(r!.icon, 256, 40), [0xf4, 0xef, 0xe6])).toBe(true);
   });
 
   it("renderSquare matches the editor's placement (drawRect): zoom 1 on a 4:1 image leaves the bands to the background", async () => {
