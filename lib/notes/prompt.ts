@@ -65,8 +65,23 @@ function itemLine(item: NotesItem): string {
     ...(item.owner ? { owner: item.owner } : {}),
     ...(item.due ? { due: item.due } : {}),
     ...(item.doneWhen ? { done_when: item.doneWhen } : {}),
+    ...(item.noSrc ? { no_src: true } : {}),
   });
 }
+
+/**
+ * 0069 follow-up: a decision or task of this meeting without a moment yet (Claude left "src" out
+ * when adding it, e.g. a task noted once its owner was clear). Marked `noSrc` for the tail only
+ * (never stored), so a later tick can still cite where it was said; the server checks the cited
+ * lines as for any add (lib/notes/sources.ts), so a wrong time gives no link, never a wrong one.
+ */
+export function markMissingSources(items: NotesItem[]): NotesItem[] {
+  return items.map((i) => ((i.section === "decision" || i.section === "action") && !i.carried && !i.copyOf && !i.sources?.length ? { ...i, noSrc: true } : i));
+}
+
+/** The tail's note when some items have no moment yet (only then: the rest of the tail is unchanged). */
+export const MISSING_SRC_NOTE =
+  'Items marked "no_src" have no "src" yet. When the transcript shows which lines said one, cite them with a change that has only "src" (e.g. {"op":"change","id":"n4","src":["00:12:05"]}). If you are not sure, leave it.';
 
 /**
  * The final pass also names the meeting (0048, the förening page's meeting list): asked here in
@@ -109,6 +124,7 @@ export function tailText(t: TailInput, line: (item: NotesItem) => string = itemL
     "<your_items>",
     lines(t.items),
     "</your_items>",
+    ...(t.items.some((i) => i.noSrc) ? [MISSING_SRC_NOTE] : []),
     "",
     "<locked_items>",
     lines(t.locked),

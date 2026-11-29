@@ -7,7 +7,7 @@ import { getEnv } from "@/lib/env";
 import { cleanMeetingTitle } from "@/lib/meetings/title";
 import { AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS, agendaTailText, type AgendaContext } from "@/lib/notes/agenda-prompt";
 import { isAgentOwner } from "@/lib/agent/tasks";
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, tailText, transcriptBlockText } from "@/lib/notes/prompt";
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, markMissingSources, tailText, transcriptBlockText } from "@/lib/notes/prompt";
 import {
   AGENDA_OPS_JSON_SCHEMA,
   AgendaOpsOutputSchema,
@@ -254,7 +254,9 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
     orgName: input.orgName,
     speakerNames: input.speakerNames,
     notesTabText: agenda ? humanTabText(input.notesTabText, input.items, input.ownLines ?? []) : humanTabText(input.notesTabText, input.items),
-    items: input.items,
+    // 0069: decisions and tasks without a moment are marked, so a later tick can still cite them
+    // (only when citations are resolved at all: the org shares its transcript).
+    items: input.sources ? markMissingSources(input.items) : input.items,
     locked: input.locked,
     deletedIds: input.deletedIds,
     nextId: effectiveNextId(input),
