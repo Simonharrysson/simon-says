@@ -56,7 +56,7 @@ describe.skipIf(!hasLocalSupabase)("backfill org icons (0076)", () => {
     expect(dark!.icon_bg).toBe("#ffffff");
     expect((dark!.icon_crop as { zoom: number }).zoom).toBeGreaterThan(1); // the artwork fills the square
     expect(dark!.icon_original_at).toBeTruthy();
-    expect(dark!.logo_updated_at).not.toBe(versions.dark);
+    expect(Date.parse(dark!.logo_updated_at as string)).toBeGreaterThan(Date.parse(versions.dark));
     const icon = await db.storage.from("org-logos").download(`${ids.dark}/logo`);
     const meta = await sharp(Buffer.from(await icon.data!.arrayBuffer())).metadata();
     expect([meta.width, meta.height, meta.format]).toEqual([512, 512, "webp"]);
@@ -65,7 +65,7 @@ describe.skipIf(!hasLocalSupabase)("backfill org icons (0076)", () => {
 
     // Failed: marked, shown as it is, no original, never retried.
     const { data: corrupt } = await db.from("orgs").select("icon_bg, icon_crop, icon_original_at, logo_updated_at").eq("id", ids.corrupt).single();
-    expect(corrupt).toEqual({ icon_bg: "transparent", icon_crop: null, icon_original_at: null, logo_updated_at: versions.corrupt });
+    expect({ ...corrupt, logo_updated_at: Date.parse(corrupt!.logo_updated_at as string) }).toEqual({ icon_bg: "transparent", icon_crop: null, icon_original_at: null, logo_updated_at: Date.parse(versions.corrupt) });
 
     // Raced: the admin's save stands; the backfill wrote nothing.
     const { data: raced } = await db.from("orgs").select("icon_bg, icon_original_at").eq("id", ids.raced).single();
