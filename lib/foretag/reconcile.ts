@@ -292,7 +292,8 @@ type Db = ReturnType<typeof supabaseAdmin>;
 /**
  * May the person this revocation was queued for see the meeting again (rejoined, or back in the
  * group)? Then the access stays: the queue row goes and their share row is restored as ours (by
- * this permission id, so their next leave removes it again). Without a person (older rows, account
+ * this permission id, so their next leave removes it again). Unless their access since is tracked
+ * by another permission id: then this old one is revoked as queued. Without a person (older rows, account
  * deletions) a share recorded since with the same permission id on that Doc means the same: the
  * access was given again on purpose. "unknown": the check failed; nothing is revoked this run.
  */
@@ -304,16 +305,28 @@ async function stillEntitled(db: Db, r: RevocationRow): Promise<boolean | "unkno
       return "unknown";
     }
     if (!((viewers ?? []) as string[]).includes(r.user_id)) return false;
-    const { data: u } = await db.auth.admin.getUserById(r.user_id);
-    const { error: se } = await db
-      .from("meeting_doc_shares")
-      .upsert(
-        { meeting_id: r.meeting_id, user_id: r.user_id, permission_id: r.permission_id, preexisting: false, ...(u.user?.email ? { email: u.user.email.toLowerCase() } : {}) },
-        { onConflict: "meeting_id,user_id" },
-      );
-    if (se) {
-      console.error(`revocation ${r.id}: restore share: ${se.message}`);
+    const { data: rows, error: re } = await db.from("meeting_doc_shares").select("permission_id").eq("meeting_id", r.meeting_id).eq("user_id", r.user_id);
+    if (re) {
+      console.error(`revocation ${r.id}: share: ${re.message}`);
       return "unknown";
+    }
+    const current = ((rows ?? []) as { permission_id: string | null }[])[0];
+    // Their access since is tracked by another permission (e.g. a new address): this old one goes.
+    if (current?.permission_id && current.permission_id !== r.permission_id) return false;
+    if (!current?.permission_id) {
+      // No row, or one without an id (a re-share that found this very permission still there, so
+      // it was recorded as theirs from before): it is ours, by this id, so their next leave removes it.
+      const { data: u } = await db.auth.admin.getUserById(r.user_id);
+      const { error: se } = await db
+        .from("meeting_doc_shares")
+        .upsert(
+          { meeting_id: r.meeting_id, user_id: r.user_id, permission_id: r.permission_id, preexisting: false, ...(u.user?.email ? { email: u.user.email.toLowerCase() } : {}) },
+          { onConflict: "meeting_id,user_id" },
+        );
+      if (se) {
+        console.error(`revocation ${r.id}: restore share: ${se.message}`);
+        return "unknown";
+      }
     }
     await db.from("doc_share_revocations").delete().eq("id", r.id);
     console.info(`revocation ${r.id}: they may see the meeting again; access kept`);

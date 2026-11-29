@@ -137,7 +137,9 @@ export function Onboarding(p: OnboardingProps) {
   const [celebrateCalendar, setCelebrateCalendar] = useState(() => p.initialStep === "kalender" && p.calendar?.result === "ok" && Boolean(p.calendar?.connected));
   const [calendarResult, setCalendarResult] = useState(p.calendar?.result);
   // A step done right here keeps its moment's line and no "where it lives" note (nothing moves).
-  const [justDone, setJustDone] = useState<StepId | null>(null);
+  const [justDone, setJustDone] = useState<StepId | null>(celebrateCalendar ? "kalender" : null);
+  // The count as the page first gave it: a refresh never swaps the line (or announces it twice).
+  const [weekCount] = useState(p.calendar?.weekCount);
   const [history, setHistory] = useState(p.historyCount);
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
@@ -194,7 +196,8 @@ export function Onboarding(p: OnboardingProps) {
    * records it again).
    */
   async function markDone(s: StepId) {
-    setJustDone(s);
+    // Done before (a tile picked again): its note stays where it is.
+    if (!state.done.includes(s)) setJustDone(s);
     const r = await stepAction(orgId, s, "done").catch(() => null);
     if (r?.ok && r.how === "done") setState((cur) => markStep(cur, s, "done", new Date().toISOString(), ctx));
   }
@@ -331,7 +334,7 @@ export function Onboarding(p: OnboardingProps) {
             connected={connected}
             celebrate={celebrateCalendar}
             result={calendarResult}
-            weekCount={p.calendar?.weekCount}
+            weekCount={weekCount}
             action={requestCalendarAccess}
             back={`/orgs/${orgId}/kom-igang`}
             extra={!company && <p className="max-w-[34rem] text-sm text-ink-3">{t.rich("calendar.orgCalendar", { link: (chunks) => <a href={settingsHref(orgId, "moten")}>{chunks}</a> })}</p>}
@@ -342,7 +345,7 @@ export function Onboarding(p: OnboardingProps) {
     case "mapp": {
       const account = p.driveAccount ?? null;
       // "Hur funkar det?" opens by itself when something there needs to be seen.
-      const howOpen = !upload && !company && Boolean(p.driveResult || p.org.folderSet || account?.lost || account?.replaced || (p.stuckShares ?? 0) > 0);
+      const howOpen = !upload && !company && Boolean(p.driveResult || p.org.folderSet || (account && (!account.folderPicked || account.lost || account.replaced)) || (p.stuckShares ?? 0) > 0);
       return (
         <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", "done"))}>
           <DocPlaceMomentStep

@@ -383,7 +383,7 @@
   "calendar": {
     "connectButton": "Koppla Google-kalendern",
     "doneWeek": "Klart! Vi ser {count, plural, one {# möte} other {# möten}} den närmaste veckan.",
-    "doneEmpty": "Klart! Veckan är tom än så länge – nya möten dyker upp av sig själva.",
+    "doneEmpty": "Klart! Veckan är tom än så länge.",
     "doneConnected": "Klart! Kalendern är kopplad.",
     "calmWeek": "Kalendern är kopplad. Vi ser {count, plural, one {# möte} other {# möten}} den närmaste veckan.",
     "calmEmpty": "Kalendern är kopplad. Veckan är tom än så länge.",

@@ -383,7 +383,7 @@
   "calendar": {
     "connectButton": "Connect Google Calendar",
     "doneWeek": "Done! We can see {count, plural, one {# meeting} other {# meetings}} in the coming week.",
-    "doneEmpty": "Done! The week is empty for now – new meetings show up by themselves.",
+    "doneEmpty": "Done! The week is empty for now.",
     "doneConnected": "Done! Your calendar is connected.",
     "calmWeek": "Your calendar is connected. We can see {count, plural, one {# meeting} other {# meetings}} in the coming week.",
     "calmEmpty": "Your calendar is connected. The week is empty for now.",

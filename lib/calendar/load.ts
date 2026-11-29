@@ -142,19 +142,23 @@ export const WEEK_MS = 7 * 86_400_000;
 
 /**
  * Kom igång's calendar moment: how many timed meetings the next seven days hold in the calendar
- * Simon Says reads for this user: the förening's chosen (shared) calendar with its filter, else
- * their own primary one. A count only, read with their own grant: no titles leave this function and
- * nothing about the events is logged. Null when it can't be read in time (the page then just says
- * "connected", never "empty").
+ * Simon Says actually uses for this user, read with their own grant: a förening's chosen (shared)
+ * calendar through its filter (never anyone's primary: the förening promises to read only that
+ * one), a Företag's own primary calendar (`"primary"`). A count only: no titles leave this function
+ * and nothing about the events is logged. Null when there is no such calendar or it can't be read in
+ * time (the page then just says "connected", never "empty").
  */
-export async function upcomingWeekCount(userId: string, org: OrgCalendar | null = null, now = new Date(), timeoutMs = 2500): Promise<number | null> {
-  const shared = org?.calendar_id && isOrgCalendarId(org.calendar_id) ? org.calendar_id : null;
+export async function upcomingWeekCount(userId: string, calendar: { org: OrgCalendar } | "primary", now = new Date(), timeoutMs = 2500): Promise<number | null> {
+  const org = calendar === "primary" ? null : calendar.org;
+  const id = calendar === "primary" ? "primary" : org?.calendar_id && isOrgCalendarId(org.calendar_id) ? org.calendar_id : null;
+  if (!id) return null;
+  const until = now.getTime() + WEEK_MS;
   try {
     return await withTimeout(
       (async () => {
         const api = await userCalendarApi(userId, timeoutMs);
-        const events = await api.listEvents(shared ?? "primary", now, new Date(now.getTime() + WEEK_MS), 250);
-        return events.filter((e) => Date.parse(e.end) > now.getTime() && (!shared || matchesFilter(e.title, org?.calendar_filter))).length;
+        const events = await api.listEvents(id, now, new Date(until), 250);
+        return events.filter((e) => Date.parse(e.end) > now.getTime() && Date.parse(e.start) < until && (!org || matchesFilter(e.title, org.calendar_filter))).length;
       })(),
       timeoutMs,
       "week count",

@@ -118,6 +118,35 @@ describe("(a) a queued revocation re-checks the person at run time", () => {
     ]);
   });
 
+  it("rejoined, and the re-share was recorded as theirs from before (no id): it becomes ours by the queued id", async () => {
+    g.revocations = [queued()];
+    g.viewers = ["starter", "anna"];
+    g.shares = [{ meeting_id: "m1", user_id: "anna", permission_id: null, preexisting: true }];
+    await drainForetagQueues();
+    expect(g.revoke).not.toHaveBeenCalled();
+    expect(g.upserts).toHaveLength(1);
+    expect(g.upserts[0].rows).toMatchObject({ permission_id: "perm-anna", preexisting: false });
+  });
+
+  it("rejoined with access tracked by another permission (a new address): the old queued one is revoked, the new one untouched", async () => {
+    g.revocations = [queued()];
+    g.viewers = ["starter", "anna"];
+    g.shares = [{ meeting_id: "m1", user_id: "anna", permission_id: "perm-anna-new", preexisting: false }];
+    await drainForetagQueues();
+    expect(g.revoke).toHaveBeenCalledWith({}, "doc1", "perm-anna");
+    expect(g.upserts).toEqual([]);
+  });
+
+  it("rejoined and already tracked by this very permission: kept, nothing rewritten", async () => {
+    g.revocations = [queued()];
+    g.viewers = ["starter", "anna"];
+    g.shares = [{ meeting_id: "m1", user_id: "anna", permission_id: "perm-anna", preexisting: false }];
+    const r = await drainForetagQueues();
+    expect(g.revoke).not.toHaveBeenCalled();
+    expect(g.upserts).toEqual([]);
+    expect(r).toMatchObject({ kept: 1 });
+  });
+
   it("still gone (not a member, or can't see the meeting): revoked as before", async () => {
     g.revocations = [queued()];
     const r = await drainForetagQueues();

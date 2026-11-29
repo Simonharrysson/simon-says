@@ -98,7 +98,8 @@ export default async function OnboardingPage({ params, searchParams }: { params:
   const calendarConnected = userId ? await safeCalendarConnected(userId) : false;
   // "Vi ser 3 möten den närmaste veckan" (a count only, 2.5 s at most). Streamed to the step; awaited
   // first when the page opens on it (back from Google's consent), so its line is there at first paint.
-  const weekCount = calendarConnected ? upcomingWeekCount(userId, company ? null : org) : null;
+  // Only the calendar Simon Says uses: a Företag's own, a förening's chosen shared one (none yet: no count).
+  const weekCount = calendarConnected ? upcomingWeekCount(userId, company ? "primary" : { org }) : null;
   if (weekCount && step === "kalender") await weekCount;
 
   const common = {

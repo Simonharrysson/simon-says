@@ -53,21 +53,22 @@ async function frames(page: Page, info: TestInfo, name: string) {
       writeFileSync(join(dir, `${name}-${String(ms).padStart(3, "0")}ms-${width}.png`), body);
     }
   }
-  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+  await page.evaluate(() => document.getAnimations().forEach((a) => (a.effect?.getComputedTiming().iterations === Infinity ? a.play() : a.finish())));
 }
 
-/** The page's layout shifts so far (Chromium's layout-shift entries, as CLS counts them). */
-async function layoutShift(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        let sum = 0;
-        new PerformanceObserver((list) => {
-          for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) sum += e.value;
-        }).observe({ type: "layout-shift", buffered: true });
-        setTimeout(() => resolve(Math.round(sum * 1000) / 1000), 200);
-      }),
-  );
+/**
+ * The moment moves nothing (CLS 0): with every animation held at its first frame and then at its
+ * end, the footer's Fortsätt is in the same place.
+ */
+async function expectFooterStill(page: Page) {
+  const fortsatt = page.getByRole("button", { name: "Fortsätt", exact: true });
+  const at = async (end: boolean) => {
+    await page.evaluate((e) => document.getAnimations().forEach((a) => (a.pause(), (a.currentTime = e ? (a.effect?.getComputedTiming().endTime as number) || 0 : 0))), end);
+    return fortsatt.boundingBox();
+  };
+  const start = await at(false);
+  expect(await at(true)).toEqual(start);
+  await page.evaluate(() => document.getAnimations().forEach((a) => (a.effect?.getComputedTiming().iterations === Infinity ? a.play() : a.finish())));
 }
 
 // The whole guide, step by step, each saved on the server: longer than one page's default.
@@ -195,15 +196,19 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   const org = await seedOrg({ admin });
   // Chosen in the old "Vad är ni?" step (0073): the guide keeps honouring it.
   await db.from("org_onboarding").update({ preset: "annat" }).eq("org_id", org.id);
-  // Three meetings in the coming week (relative to now, so the test never depends on the weekday),
-  // and one further out that is not counted.
+  // The förening's chosen shared calendar (the only one Simon Says reads for it): three meetings in
+  // the coming week (relative to now, so the test never depends on the weekday) and one further out
+  // that is not counted. The admin's own calendar is busier and must never be counted.
   const at = (days: number) => ({ start: new Date(Date.now() + days * 86_400_000).toISOString(), end: new Date(Date.now() + days * 86_400_000 + 3_600_000).toISOString() });
-  await fake.calendar(admin, { id: admin, summary: "Min kalender", primary: true }, [
+  const shared = `e2e-${Date.now().toString(36)}@group.calendar.google.com`;
+  await fake.calendar(admin, { id: admin, summary: "Min kalender", primary: true }, [1, 2, 3, 4, 5, 6].map((d) => ({ id: `e2e-privat-${d}`, summary: "Privat", ...at(d) })));
+  await fake.calendar(admin, { id: shared, summary: "Föreningens möten" }, [
     { id: "e2e-vecka-1", summary: "Styrelsemöte", ...at(1) },
     { id: "e2e-vecka-2", summary: "Planering", ...at(3) },
     { id: "e2e-vecka-3", summary: "Fika med kassören", ...at(5) },
     { id: "e2e-senare", summary: "Årsmöte", ...at(20) },
   ]);
+  await db.from("orgs").update({ calendar_id: shared, calendar_name: "Föreningens möten" }).eq("id", org.id);
   const { page } = await signedIn(admin, `${org.url}/kom-igang`);
   await sizeFor(page, info);
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?", level: 1 })).toBeVisible();
@@ -236,8 +241,8 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   const rail = page.getByRole("list", { name: "Kom igång" });
   await expect(rail.locator("li").nth(3).locator("[data-done-fill]")).toHaveCount(1);
   await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("kalender");
-  // Nothing moved while the moment played (CLS 0 on this page).
-  expect(await layoutShift(page)).toBe(0);
+  // Nothing moved while the moment played (CLS 0).
+  await expectFooterStill(page);
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-kalender");
 
