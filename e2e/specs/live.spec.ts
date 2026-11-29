@@ -57,6 +57,9 @@ async function freshStarter(
 }
 
 test("Starta möte → namnrunda → live notes in the Doc → Avsluta → listed @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
+  // The whole loop, now also waiting for the decision in the live page's Anteckningar: more than
+  // the default 90 s on a cold phone run.
+  test.setTimeout(150_000);
   const { org, page } = await freshStarter(seedOrg, signedIn, newEmail, ["Anna Berg", "Erik Lund"]);
   const { meetingId, docId } = await startMeeting(page, org);
 
