@@ -152,7 +152,7 @@ export function PrivatMeetingView({
           description={
             <p>
               {t("deleteText")}
-              {docUrl ? ` ${t("deleteDocKept")}` : ""}
+              {docUrl ? ` ${t("deleteDocTrashed")}` : ""}
             </p>
           }
           confirmLabel={t("delete")}

@@ -71,7 +71,7 @@
     "delete": "Radera inspelningen",
     "deleteTitle": "Radera inspelningen?",
     "deleteText": "Anteckningar, transkript, sammanfattning och uppgifter från inspelningen raderas. Det går inte att ångra.",
-    "deleteDocKept": "Google-dokumentet ligger kvar i Drive.",
+    "deleteDocTrashed": "Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar).",
     "deleting": "Raderar…",
     "retry": "Försök igen",
     "retrying": "Försöker…"
@@ -109,7 +109,9 @@
     "leaveText": "Inspelningen avslutas inte när du lämnar sidan. Du kan fortsätta den, eller avsluta den, från Privat."
   },
   "notices": {
-    "raderad": "Inspelningen är raderad: anteckningar, transkript och sammanfattning. Ett Google-dokument ligger kvar i Drive.",
+    "raderad": "Inspelningen är raderad: anteckningar, transkript och sammanfattning.",
+    "raderad-dok": "Inspelningen är raderad: anteckningar, transkript och sammanfattning. Google-dokumentet ligger i papperskorgen i Drive och kan återställas i 30 dagar.",
+    "raderad-dokfel": "Inspelningen är raderad. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive.",
     "raderat": "Sammanhanget och alla inspelningar i det är raderade.",
     "aktiv": "En inspelning pågår. Avsluta den först, sedan kan du radera.",
     "active": "Inspelningen pågår. Avsluta den först, sedan kan du radera den.",

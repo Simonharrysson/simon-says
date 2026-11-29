@@ -285,8 +285,8 @@ export async function deleteOrg(db: Db, orgId: string, confirmName: string): Pro
 
 /**
  * Delete a meeting with its sessions, speaker map, notes and events (cascade). Allowed for
- * the person who started it and org admins, once it is done or abandoned. The Google Doc
- * stays in Drive.
+ * the person who started it and org admins, once it is done or abandoned. The Google Doc is
+ * the caller's (lib/meetings/delete.ts trashes it).
  */
 export async function deleteMeeting(db: Db, meetingId: string): Promise<DeleteResult> {
   const { data: meeting, error: readError } = await db
