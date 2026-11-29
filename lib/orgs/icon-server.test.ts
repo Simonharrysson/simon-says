@@ -47,6 +47,14 @@ describe("icon: server checks and re-encodes", () => {
 });
 
 describe("icon: a stored logo from before 0076 becomes a square icon with its own background", () => {
+  it("an opaque square-ish photo (no flat edge) fills the square by cover", async () => {
+    const raw = Buffer.alloc(300 * 240 * 3);
+    for (let y = 0; y < 240; y++) for (let x = 0; x < 300; x++) raw.set([Math.round((x / 300) * 255), Math.round((y / 240) * 255), 90], (y * 300 + x) * 3);
+    const photo = new Uint8Array(await sharp(raw, { raw: { width: 300, height: 240, channels: 3 } }).png().toBuffer());
+    const r = await legacyIcon(photo);
+    expect(r?.bg).toBe("transparent");
+    expect(r?.crop.zoom).toBeCloseTo(1.25);
+  });
   const corner = async (bytes: Uint8Array) => Array.from((await sharp(bytes).ensureAlpha().raw().toBuffer()).subarray(0, 4));
   it("dark artwork on transparency → filled white, so it shows in dark mode", async () => {
     const r = await legacyIcon(new Uint8Array(readFileSync(new URL("../../fixtures/logos/dark-transparent.png", import.meta.url))));
@@ -57,10 +65,11 @@ describe("icon: a stored logo from before 0076 becomes a square icon with its ow
     expect(Math.min(...c.slice(0, 3))).toBeGreaterThanOrEqual(248);
     expect(c[3]).toBe(255);
   });
-  it("an opaque square-ish logo fills its square edge to edge (no padding)", async () => {
+  it("an opaque logo with a flat edge is kept whole and fills its square in its own colour (no padding, nothing cut)", async () => {
     const opaque = new Uint8Array(await sharp({ create: { width: 300, height: 280, channels: 3, background: "#1d4d2b" } }).png().toBuffer());
     const r = await legacyIcon(opaque);
-    expect(r?.crop.zoom).toBeGreaterThan(1);
+    expect(r?.crop.zoom).toBe(1);
+    expect(r?.bg).toBe("#1d4d2b");
     expect((await corner(r!.icon)).slice(0, 3).every((v, i) => Math.abs(v - [0x1d, 0x4d, 0x2b][i]) < 8)).toBe(true);
   });
   it("a wide wordmark on a flat band sits whole on that colour", async () => {

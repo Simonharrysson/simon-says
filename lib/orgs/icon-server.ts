@@ -1,7 +1,7 @@
 import "server-only";
 import sharp from "sharp";
 import { LOGO_MAX_BYTES, sniffImage, type LogoType } from "./logo";
-import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, defaultCrop, hexToRgb, suggestBg, type IconBg, type IconCrop } from "./icon";
+import { ICON_SIZE, ORIGINAL_MAX_BYTES, ORIGINAL_MAX_SIDE, defaultCrop, hexToRgb, inkStats, suggestBg, type IconBg, type IconCrop } from "./icon";
 
 // The route's checks on what the browser sends (0076). Nothing is stored as it came: the bytes
 // must sniff as PNG/JPEG/WebP, decode within a pixel limit, and are re-encoded here (metadata and
@@ -57,7 +57,7 @@ export async function normalizeOriginal(input: Uint8Array): Promise<Normalized> 
  * A stored logo from before 0076 (no background chosen): the square icon it becomes, with the
  * background picked from its own pixels (`suggestBg`: white behind dark artwork on transparency,
  * near-black behind light, a flat edge colour or none for opaque images) and the first crop
- * (`defaultCrop`: a square-ish image fills the square, a wide one sits whole on its background).
+ * (whole, never cut: only an opaque square-ish photo with no flat edge fills the square by cover).
  */
 export async function legacyIcon(input: Uint8Array): Promise<{ icon: Uint8Array; original: Normalized; crop: IconCrop; bg: IconBg } | null> {
   try {
@@ -68,7 +68,11 @@ export async function legacyIcon(input: Uint8Array): Promise<{ icon: Uint8Array;
     if (!w || !h) return null;
     const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).rotate().resize(64, 64, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const bg = suggestBg(data, info.width, info.height);
-    const crop = defaultCrop(w, h);
+    // Shown as it is (whole, on its own background): nobody chose a crop. Only an opaque,
+    // roughly square image with no flat edge to extend (a photo) fills the square by cover.
+    const opaque = !inkStats(data).transparent;
+    const cover = defaultCrop(w, h);
+    const crop = opaque && bg === "transparent" && cover.zoom > 1 ? cover : { cx: 0.5, cy: 0.5, zoom: 1 };
     const fill = bg === "transparent" ? { r: 0, g: 0, b: 0, alpha: 0 } : { r: hexToRgb(bg)[0], g: hexToRgb(bg)[1], b: hexToRgb(bg)[2], alpha: 1 };
     const out = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()

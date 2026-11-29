@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import sharp from "sharp";
 import { auditBorders, formatOffenders } from "../border-audit";
-import { expect, test } from "../fixtures";
+import { expect, expectAccessible, test } from "../fixtures";
 
 // The org icon (Slack-style, 0076): upload → "Redigera ikon" (crop, zoom, background, live
 // previews) → Spara → ONE square icon at a fixed size everywhere, the name as text beside it, no
@@ -120,10 +120,12 @@ test("org icon: a dark transparent logo → editor → keyboard crop, white back
   await expect(dialog.getByRole("radio", { name: "Vit" })).toBeChecked();
   await expect(dialog.locator("[data-contrast-hint]")).toHaveAttribute("data-contrast-hint", "");
   offenders.push(...formatOffenders("editor (light)", await auditBorders(page)));
+  await expectAccessible(page);
   await shoot(page, info, "editor-light", dialog);
   await shoot(page, info, "previews-light", dialog.locator("section", { has: page.getByRole("heading", { name: "Så här ser den ut" }) }));
   await page.emulateMedia({ colorScheme: "dark" });
   offenders.push(...formatOffenders("editor (dark)", await auditBorders(page)));
+  await expectAccessible(page);
   await shoot(page, info, "editor-dark", dialog);
   await shoot(page, info, "previews-dark", dialog.locator("section", { has: page.getByRole("heading", { name: "Så här ser den ut" }) }));
   await page.emulateMedia({ colorScheme: "light" });
