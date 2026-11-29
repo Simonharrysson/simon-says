@@ -16,6 +16,7 @@ import { addPerson, createOrg, joinOrg } from "@/lib/db/orgs";
 // server client is that user's client, so RLS decides exactly as in production.
 const current = vi.hoisted(() => ({ db: null as SupabaseClient | null }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => current.db }));
+vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
 // Google is never reached: the Doc's trash (lib/meetings/delete.ts) goes to these.
 const g = vi.hoisted(() => ({ trashDoc: vi.fn(async () => {}), getGoogleAuth: vi.fn(async (id: string) => ({ user: id })) }));
 vi.mock("@/lib/docs/create", async (orig) => ({ ...(await orig<object>()), trashDoc: g.trashDoc }));
