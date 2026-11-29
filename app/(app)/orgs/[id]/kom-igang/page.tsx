@@ -8,11 +8,11 @@ import { NoticeBanner } from "@/components/views/NoticeBanner";
 import { isUuid } from "@/lib/db/ids";
 import { docModeOf } from "@/lib/orgs/doc-mode";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
-import { getOrg, listPeople, myRole } from "@/lib/db/orgs";
+import { accountPersonName, getOrg, listPeople, myRole } from "@/lib/db/orgs";
 import { getEnv, pickerEnabled } from "@/lib/env";
-import { FormatCard } from "@/components/views/FormatCard";
 import { formatName } from "@/lib/formats/standard";
-import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
+import { orgDefaultFormat } from "@/lib/formats/store";
+import { orgModules } from "@/lib/orgs/modules";
 import { listTeams } from "@/lib/foretag/teams";
 import { historySummary } from "@/lib/history/store";
 import { safeCalendarConnected } from "@/lib/calendar/load";
@@ -20,7 +20,6 @@ import { calendarResult } from "@/lib/calendar/events";
 import { loadOnboarding } from "@/lib/onboarding/store";
 import { isStepFor, onboardingKind, resumeStep, stepFromNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
 import { orgTabHref } from "@/lib/orgs/tabs";
-import { changeFormatAction } from "../../actions";
 import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import { appOrigin } from "@/lib/origin";
 import { boardRows } from "@/lib/people/board";
@@ -37,6 +36,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
+  // "Kom igång" for every kind (the root layout adds " · Simon Says").
   return { title: (await getTranslations("common"))("metaKomIgang"), robots: { index: false, follow: false } };
 }
 
@@ -103,6 +103,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     board: boardRows(people, members),
     inviteUrl: `${appOrigin()}/join/${org.invite_code}`,
     myEmail: user.data.user?.email?.toLowerCase() ?? null,
+    myName: user.data.user ? accountPersonName(user.data.user) || null : null,
     pickerEnabled: pickerEnabled(getEnv()),
     calendar: { connected: calendarConnected, result: calendarBack },
     canTestMeeting: canRunTestMeeting(user.data.user?.email),
@@ -135,7 +136,6 @@ export default async function OnboardingPage({ params, searchParams }: { params:
         org={orgProps}
         invites={[]}
         inviterName=""
-        formatCard={null}
         historyCount={0}
         peopleTree={
           <>
@@ -148,9 +148,10 @@ export default async function OnboardingPage({ params, searchParams }: { params:
   }
 
   // Service role for the invites and the Drive account: only after the admin check above.
-  const [format, formats, history, invites, driveAccount, stuckShares] = await Promise.all([
-    orgDefaultFormat(db, id),
-    listOrgFormats(db, id),
+  // The format only for a förening that uses stadgar and formats (the end screen's one line).
+  const stadgar = orgModules(org).stadgar;
+  const [format, history, invites, driveAccount, stuckShares] = await Promise.all([
+    stadgar ? orgDefaultFormat(db, id).catch(() => null) : Promise.resolve(null),
     historySummary(db, id).catch(() => ({ count: 0 })),
     listInvites(supabaseAdmin(), id).catch((): InviteRow[] => []),
     // The förening's Drive account (never its token).
@@ -184,21 +185,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
           </>
         ) : undefined
       }
-      formatCard={
-        // Nothing saved yet: the card shows the Veckomöte that Fortsätt makes (as the step did).
-        <FormatCard
-          orgId={id}
-          current={
-            format.id
-              ? { kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }
-              : { kind: "veckomote", name: formatName("veckomote", locale) }
-          }
-          isAdmin
-          formats={formats}
-          changeFormat={changeFormatAction}
-          pickerEnabled={pickerEnabled(getEnv())}
-        />
-      }
+      formatName={stadgar ? (format?.id ? formatName(format.profile.kind, locale) : null) : undefined}
       historyCount={history.count}
     />
   );

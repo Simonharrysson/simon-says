@@ -9,8 +9,9 @@ import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onbo
 import { cn } from "@/lib/utils";
 import { OrgIcon } from "./OrgIcon";
 
-// Kom igång (todo #5): the calm frame around one step at a time. A thin six-part progress rail
-// (done = ink, skipped = grey, here = blue; never dots), the step's title, its content sliding in
+// Kom igång (todo #5): the calm frame around one step at a time. A thin progress rail, one part per
+// step (done = ink, skipped = grey, here = blue; never dots) with each step's short name under it
+// (whole words, wrapping to a second line on a phone, never cut), the step's title, its content sliding in
 // (from the right going forward, from the left going back; off with reduced motion) and one footer:
 // Tillbaka · Hoppa över · the step's primary action.
 
@@ -114,7 +115,7 @@ function Progress({ ctx, step, done, skipped, onGo }: { ctx?: GuideContext; step
                 here ? "bg-blue" : isDone ? "bg-ink" : isSkipped ? "bg-rail" : "bg-line",
               )}
             />
-            <span className={cn("mt-2 block truncate text-left text-2xs max-[30rem]:sr-only", here ? "font-medium text-ink" : "text-ink-3")}>
+            <span className={cn("mt-2 block min-h-[2lh] text-left text-2xs leading-tight hyphens-auto wrap-break-word md:min-h-0", here ? "font-medium text-ink" : "text-ink-3")}>
               {t(`steps.${copy}.short`)}
             </span>
             <span className="sr-only">

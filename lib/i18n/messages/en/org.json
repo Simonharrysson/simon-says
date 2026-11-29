@@ -154,7 +154,7 @@
       "modes": {
         "drive": {
           "title": "Google Drive",
-          "hint": "Each meeting gets a Google Doc in the association's meeting folder. The notes are written in the document as you talk."
+          "hint": "Each meeting gets a Google Doc: automatically in the Drive of whoever starts the meeting, or in a shared folder you choose. The notes are written in the document as you talk."
         },
         "simon_says": {
           "title": "In Simon Says",
@@ -228,5 +228,18 @@
     "treeOffPrivate": "Private meetings stay private: only those who attended and admins see them. The chart and places are kept if you turn it on again."
   },
   "tabCustomers": "Customers",
-  "tabPeople": "People"
+  "tabPeople": "People",
+  "company": {
+    "metaTitle": "Company",
+    "tabsLabel": "Company views",
+    "leaveConfirm": "Leave the company",
+    "deleteOrgTitle": "Delete the company",
+    "deleteOrg": "Delete the company",
+    "deleteOrgText": "Removes the company with all meetings, transcripts, notes and people here. It can’t be undone. The Google Docs stay in Drive.",
+    "sections": {
+      "foreningen": "The company"
+    },
+    "onlineLabel": "The company online"
+  },
+  "noMeetingsTextUpload": "Press Start meeting when you get together, and the notes land here."
 }

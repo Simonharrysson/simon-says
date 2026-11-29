@@ -36,6 +36,8 @@ export function MeetingFolderSetting({
   uploadPanel,
   team = false,
   docMode = "drive",
+  docPlace,
+  orgName,
 }: {
   orgId: string;
   folderName: string | null;
@@ -53,10 +55,15 @@ export function MeetingFolderSetting({
   team?: boolean;
   /** The org's saved mode (0074): Ladda upp is chosen when it is `simon_says`; a tile saves on change. */
   docMode?: DocMode;
+  /** The tiles' state, when the caller owns it (Kom igång: its heading and Fortsätt follow the tile). */
+  docPlace?: ReturnType<typeof useDocPlace>;
+  /** The org's name (the automatic documents' folder is named after it). */
+  orgName?: string;
 }) {
   const t = useTranslations("onboarding.place");
   const folder = useMeetingFolderPicker(orgId);
-  const { place, choose, status, moved } = useDocPlace(orgId, docMode);
+  const own = useDocPlace(orgId, docMode);
+  const { place, choose, status, moved } = docPlace ?? own;
   // The panel rises in only after a tile was changed: never on first load.
   const enter = moved ? "animate-step-in" : undefined;
   return (
@@ -69,6 +76,7 @@ export function MeetingFolderSetting({
         <div key="drive" className={enter}>
           <FolderStep
             team={team}
+            orgName={orgName}
             folderName={folderName}
             folderSet={folderSet}
             pickerEnabled={pickerEnabled}

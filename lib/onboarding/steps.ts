@@ -2,16 +2,25 @@ import { presetFor, presetOfKind, type OrgPreset } from "@/lib/orgs/modules";
 
 // "Kom igång" (todo #5): the onboarding's steps and its progress. Pure; shared by the server
 // page, the wizard and the org page's card. ONE guide for every org (0073): the förening's steps
-// are the base, and which of them show follows the org's preset ("Vad är ni?", step 1) through
-// presetFor() (lib/orgs/modules.ts) and what the org can do (a Företag, 0050, has no board,
-// stadgar, old meeting notes or voices). The preset changes wording and defaults, never the org.
+// are the base, and which of them show follows the org's preset (asked once, on the create form;
+// an older org may have chosen it in the guide) through presetFor() (lib/orgs/modules.ts) and what
+// the org can do (a Företag, 0050, has no board or old meeting notes). The preset changes wording
+// and defaults, never the org.
+//
+// Since the 2026-11-29 walkthrough the guide is short: no step that does nothing. "Vad är ni?"
+// (asked on the create form), "Så brukar ni ha möten" (Veckomöte is set when the guide is
+// finished), "Röster" (Inställningar only) and "Koppla din AI" (per user: a link on the end screen)
+// left the list. Their ids stay known (GUIDE_RETIRED), so rows that hold them stay valid (0073).
 
 /** orgs.kind, as the guide needs it: a Företag (0050) or not. */
 export type OnboardingKind = "forening" | "foretag";
 
-/** Every step in guide order. A given org shows a subset (stepIdsFor). */
+/** Every step id the database knows (0073), in guide order. A given org shows a subset (stepIdsFor). */
 export const ALL_STEP_IDS = ["typ", "namn", "styrelsen", "personer", "kalender", "mapp", "format", "protokoll", "roster", "ai"] as const;
 export type StepId = (typeof ALL_STEP_IDS)[number];
+
+/** Steps no org's guide shows any more (kept as ids: stored progress may name them). */
+export const GUIDE_RETIRED: readonly StepId[] = ["typ", "format", "roster", "ai"];
 
 /** The förening's steps before 0073 (the database's first check, 0035). */
 export const STEP_IDS = ["namn", "styrelsen", "mapp", "format", "protokoll", "roster"] as const;
@@ -34,16 +43,15 @@ export function stepIdsFor(ctx: GuideContext = {}): StepId[] {
   const company = kind === "foretag";
   const modules = presetFor(presetOf(ctx));
   return ALL_STEP_IDS.filter((id) => {
+    if (GUIDE_RETIRED.includes(id)) return false;
     switch (id) {
-      // The board list and voices: a förening's people (a Företag has its tree instead).
+      // The board list: a förening's people (a Företag has its tree instead).
       case "styrelsen":
-      case "roster":
         return !company;
       // Who reports to whom: on by default for företag/annat; always a Företag's people.
       case "personer":
         return company || modules.tree;
-      // Stadgar and the old meeting notes: the förening preset, and never in a Företag (0050).
-      case "format":
+      // The old meeting notes: the förening preset, and never in a Företag (0050).
       case "protokoll":
         return !company && modules.stadgar;
       default:
@@ -102,8 +110,53 @@ export function markStep(s: OnboardingState, id: StepId, how: "done" | "skipped"
   return { ...next, completedAt: s.completedAt ?? (resumeStep(next, ctx) === null ? now : null) };
 }
 
-/** The "Kom igång" card shows until every step is handled or an admin hides it. */
-export const showCard = (s: OnboardingState | null): s is OnboardingState => s !== null && !s.completedAt && !s.dismissedAt;
+/**
+ * "Klar" on the guide's end: the guide is finished, whatever was left (it stays reachable from
+ * Inställningar). Steps not handled are not marked; only completedAt is set (kept when set).
+ */
+export function finishGuide(s: OnboardingState, now: string): OnboardingState {
+  return { ...s, completedAt: s.completedAt ?? now };
+}
+
+/**
+ * The "Kom igång" card shows until the guide is finished (Klar), every step of this org's list is
+ * handled (also a list that got shorter since), or an admin hides it.
+ */
+export const showCard = (s: OnboardingState | null, ctx: GuideContext = {}): boolean =>
+  s !== null && !s.completedAt && !s.dismissedAt && resumeStep(s, ctx) !== null;
+
+/** What the guide can see when a step's Fortsätt is pressed: is its thing actually done? */
+export interface StepFacts {
+  /** The admin's Google Calendar is connected. */
+  calendarConnected?: boolean;
+  /** People on the board list (a förening) or in the tree (a Företag), the admin's own name not counted. */
+  people?: number;
+  /** Old meeting notes read in (0032). */
+  history?: number;
+}
+
+/**
+ * Done only when the step's thing is done; otherwise skipped ("hoppades över"). Namn and the
+ * documents' place always hold a real choice (the name is there; automatic documents are a
+ * place), so Fortsätt on them is done. Unknown facts count as not done.
+ */
+export function stepOutcome(step: StepId, facts: StepFacts): "done" | "skipped" {
+  switch (step) {
+    case "kalender":
+      return facts.calendarConnected ? "done" : "skipped";
+    case "styrelsen":
+    case "personer":
+      return (facts.people ?? 0) > 0 ? "done" : "skipped";
+    case "protokoll":
+      return (facts.history ?? 0) > 0 ? "done" : "skipped";
+    case "namn":
+    case "mapp":
+      return "done";
+    default:
+      // A retired step (Koppla din AI, Röster, …) does nothing in the guide any more.
+      return "skipped";
+  }
+}
 
 const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 const order = (xs: StepId[]) => ALL_STEP_IDS.filter((id) => xs.includes(id));

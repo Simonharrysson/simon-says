@@ -703,19 +703,38 @@ Picker-off fallback shows it too. `/design`: `org-start`, `org-prepared`, `prepa
 
 ## Kom igång (onboarding, todo #5, migration 0035)
 
-After "Skapa förening" the admin lands on `/orgs/<id>/kom-igang`: one step per screen, a six-part
-progress rail (done = ink, skipped = grey, here = blue; never dots; each part jumps to its step),
-"Steg n av 6", the step's title and lead, and one footer (Tillbaka · Hoppa över · Fortsätt). Steps
-slide in from the right going forward, from the left going back (`animate-step-in` / `-back`, off
-with reduced motion). Progress is saved on every Fortsätt / Hoppa över (`org_onboarding`) and kept
-in `?steg=n`; the förening page shows the admins a "Kom igång n/6" card (`KomIgangCard`, Fortsätt ·
-Dölj) until every step is done or skipped. Föreningar from before 0035 have no row and no card.
+After "Skapa" the admin lands on `/orgs/<id>/kom-igang`: one step per screen, a progress rail with
+one part per step (done = ink, skipped = grey, here = blue; never dots; each part jumps to its step;
+the step's short name under it in whole words, two lines kept free on a phone so nothing moves),
+"Steg n av N", the step's title and lead, and one footer (Tillbaka · Hoppa över · Fortsätt, "Klar"
+on the last). Steps slide in from the right going forward, from the left going back
+(`animate-step-in` / `-back`, off with reduced motion). Progress is saved on every Fortsätt /
+Hoppa över (`org_onboarding`) and kept in `?steg=n`; the org page shows the admins a "Fortsätt
+konfigurera (n av N)" card (`KomIgangCard`, Fortsätt · Dölj) until the guide is finished.
+
+**Short since the 2026-11-29 walkthrough: no step that does nothing.**
+- Förening: Namn och ikon → Styrelsen → Kalender → Mötesdokument → Era tidigare möten (valfritt) → Klart.
+- Företag and annat: Namn, ikon och webbplats → Vilka jobbar här? → Kalender → Mötesdokument → Klart.
+- What the org is is asked once, on the create form ("Vad är ni?" left the guide; a preset chosen
+  there before is still honoured). "Så brukar ni ha möten" became a line on Klart: Klar sets
+  Veckomöte for a förening that writes Google Docs (a format already chosen is kept). "Röster"
+  lives in Inställningar only; "Koppla din AI" (per person) is a link on Klart. The retired ids
+  stay valid in the database (`GUIDE_RETIRED`, `lib/onboarding/steps.ts`).
+- A step is **klart only when its thing is done** (`stepOutcome`, checked on the server): a
+  connected calendar, someone besides the admin on the list, old notes read in. Otherwise Fortsätt
+  records "hoppades över". Namn and Mötesdokument always hold a real choice.
+- **Klar on the last step finishes the guide** (`completed_at`), whatever was skipped: the card
+  goes, Inställningar → Föreningen offers "Visa Kom igång igen". An org whose remaining steps are
+  all handled shows no card either.
+- Copy follows the documents' place: in Ladda upp mode nothing promises a Google Doc (the step's
+  lead, Era tidigare möten offers files, Möten's empty state, Klart starts instead of prepares).
+- Old meeting notes are offered in one place only: Era tidigare möten.
 
 Kom igång is a checklist, not a second editor: each step renders the very component Inställningar
-uses (`useOrgDetails` + `LogoStep`, `OrgBoard`, `MeetingFolderSetting`, `FormatCard`,
-`VoicesSetting`), a step already done says where its setting lives now ("Klart. Det här ändrar du
-när som helst under Inställningar → …"), and Klart's done rows link there ("Ändra"). Once an admin
-has hidden the card, `/kom-igang` redirects to Inställningar.
+uses (`useOrgDetails` + `LogoStep`, `OrgBoard`, `MeetingFolderSetting`, Konto's calendar), a step
+already done says where its setting lives now ("Klart. Det här ändrar du när som helst under
+Inställningar → …"), and Klart's done rows link there ("Ändra"). Once an admin has hidden the card,
+`/kom-igang` redirects to Inställningar.
 
 1. **Namn och ikon**: the name, and ONE square icon, Slack-style (0076). Picking or dropping an
    image opens "Redigera ikon" (`IconEditor`, a Dialog; a bottom sheet on a phone): the image in a
@@ -739,29 +758,27 @@ has hidden the card, `/kom-igang` redirects to Inställningar.
    föreningen och länkar (valfritt)": the same fields as Inställningar → Föreningen, saved on
    Fortsätt only when changed.
 2. **Styrelsen**: ONE list (`boardRows`, `lib/people/board.ts`): people (name, role) plus members
-   nobody has named yet ("Namn saknas" + Lägg till namn). An e-mail invites (`set_person_email`):
-   the person is linked to the member account with that address now or when they join
-   (`org_members` trigger). "Skicka inbjudan" on the row sends the invite e-mail; under the list,
-   folded, "Bjud in via mejl" (below) and "Dela länk". The same `OrgBoard` as Inställningar. Status
-   line: "Har konto" (green) · "e-post · Inbjudan: skickad <datum>" / "ingen inbjudan skickad än" ·
-   "Bara namn". The Personer panel shows "Inbjuden · e-post".
-3. **Mötesmapp**: the existing folder Picker (`useMeetingFolderPicker`).
-4. **Så brukar ni ha möten**: Inställningar's format card (`FormatCard`): switch, adjust, learn
-   from old minutes, or the årsmöte from the stadgar. With nothing chosen yet it shows Veckomöte,
-   and Fortsätt makes that the default (`POST /api/orgs/<id>/onboarding/formats` `{ weekly }`,
-   which keeps a format already chosen, also one chosen in the card just now).
-   **Stadgar** (todo #15, `StadgarArsmote`): one Claude call (`extractArsmoteItems`, oneShot spend
-   gate) gives the Årsmöte's agenda only; the list is editable and saved as a non-default version
-   the förening points at (`orgs.arsmote_format_id`, `set_type_formats` with `p_styrelse` null).
-   Stadgar items saved on a Styrelseprotokoll before stay and still apply. Förbered möte uses the
-   Årsmöte; no list → the standard Årsmöte.
-5. **Era tidigare möten**: explains the import and links to `/orgs/<id>/protokoll` (the import on
-   Översikt); nothing is reimplemented.
-6. **Röster (valfritt)**: says the plan honestly (the name round in the first meeting becomes the
-   voice; the feature is still a spike) and records per person who has said yes
-   (`set_voice_consent`: when + by whom). The feature must ask the person again before storing anything.
+   nobody has named yet ("Namn saknas" + Lägg till namn, prefilled with the admin's own Google name
+   on their row). A new förening's creator is on it from the start, by their Google name (else the
+   address before @), linked (`nameCreator`, as a Företag's creation does). An e-mail invites
+   (`set_person_email`): the person is linked to the member account with that address now or when
+   they join (`org_members` trigger). "Skicka inbjudan" on the row sends the invite e-mail; under
+   the list, folded, "Bjud in via mejl" (below) and "Dela länk". The same `OrgBoard` as
+   Inställningar. Status line: "Har konto" (green) · "e-post · Inbjudan: skickad <datum>" / "ingen
+   inbjudan skickad än" · "Bara namn". The Personer panel shows "Inbjuden · e-post".
+3. **Kalender**: why, and Koppla kalender (Google's consent comes back to this step).
+4. **Mötesdokument**: the three tiles (Google Drive · OneDrive "Kommer snart" · Ladda upp). Google
+   Drive needs no setup: **automatic documents** (`AutoDocs`), a Doc in the starter's Drive in
+   "Simon Says – <org>", shared as writer (no re-sharing) with the members who may see the meeting;
+   "Välj en delad mapp" (the Picker) and the förening's own Google account are the quiet second
+   choice for a board that has a shared folder. A Företag has no folder choice at all.
+5. **Era tidigare möten (valfritt)**: Google Drive: explains the import and links to
+   `/orgs/<id>/protokoll` ("Se hur många möten det blir" before anything is read). Ladda upp: the
+   file upload (`ProtocolUpload`) right in the step.
 
-**Klart**: what was done (✓) and skipped (– · Gör nu), "Förbered första mötet →" (primary).
+**Klart**: what was done (✓) and skipped (– · Gör nu), "Förbered första mötet →" (primary; "Starta
+första mötet" for a Företag and in Ladda upp mode), "Prova ett testmöte" (app admins), and two quiet
+lines: the format ("Protokollen skrivs som Veckomöte. Byt format …") and "Koppla din AI".
 `/design`: `onboarding-*`, `org-kom-igang`, `orgs-logos`.
 
 ## Om oss (todo #13, migration 0044)

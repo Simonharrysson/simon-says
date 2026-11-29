@@ -6,7 +6,7 @@ import { KomIgangCard } from "@/components/onboarding/KomIgangCard";
 import { Onboarding } from "@/components/onboarding/Onboarding";
 import { OnboardingShell, StepFooter, type ShellStep } from "@/components/onboarding/OnboardingShell";
 import { BoardStep, DoneStep, FolderStep, HistoryStep, LogoStep, VoicesStep } from "@/components/onboarding/steps";
-import { FormatCard } from "@/components/views/FormatCard";
+import { ProtocolUpload } from "@/components/views/ProtocolUpload";
 import { OrgDetailView, type OrgDetailViewProps } from "@/components/views/OrgDetailView";
 import { OrgsView } from "@/components/views/OrgsView";
 import type { StepId } from "@/lib/onboarding/steps";
@@ -98,11 +98,27 @@ function BoardDemo({ rows }: { rows: BoardRow[] }) {
   );
 }
 
-/** Step 4 renders the format card of Inställningar → Möten (Veckomöte until something is chosen). */
-function FormatDemo() {
+/** The end screen: the summary, the buttons and the two quiet lines (format, Koppla din AI). */
+function KlartDemo() {
+  const t = useTranslations("onboarding");
+  const done: StepId[] = ["namn", "styrelsen", "mapp"];
+  const skipped: StepId[] = ["kalender", "protokoll"];
   return (
-    <Frame step="format" done={["namn", "styrelsen", "mapp"]} logo={DEMO_LOGO} footer={footer()}>
-      <FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={async () => {}} pickerEnabled />
+    <Frame step="klart" done={done} skipped={skipped} logo={DEMO_LOGO}>
+      <DoneStep
+        done={done}
+        skipped={skipped}
+        prepareHref="#"
+        orgHref="#"
+        onGo={noop}
+        editHref={() => "/design?vy=org-settings"}
+        extras={
+          <>
+            <li>{t.rich("finish.format", { format: t("finish.weekly"), link: (c) => <a href="/design?vy=org-settings">{c}</a> })}</li>
+            <li>{t.rich("finish.ai", { link: (c) => <a href="/design?vy=org-settings">{c}</a> })}</li>
+          </>
+        }
+      />
     </Frame>
   );
 }
@@ -110,13 +126,13 @@ function FormatDemo() {
 function VoicesDemo({ empty }: { empty?: boolean }) {
   const [rows, setRows] = useState(boardRows.filter((r) => r.personId));
   return (
-    <Frame step="roster" done={["namn", "styrelsen", "mapp", "format"]} skipped={["protokoll"]} logo={DEMO_LOGO} footer={<FinishFooter />}>
+    <div className="mx-auto w-full max-w-[40rem] px-gutter">
       <VoicesStep
         people={empty ? [] : rows.map((r) => ({ personId: r.personId!, name: r.name!, role: r.role, consent: r.voiceConsent }))}
         onConsent={(id, v) => setRows((l) => l.map((r) => (r.personId === id ? { ...r, voiceConsent: v } : r)))}
         onBoard={noop}
       />
-    </Frame>
+    </div>
   );
 }
 
@@ -143,7 +159,7 @@ export const onboardingRender: Record<string, () => ReactNode> = {
       invites={[]}
       inviterName="Anna Berg"
       pickerEnabled={false}
-      formatCard={<FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={async () => {}} />}
+      formatName={null}
       historyCount={0}
     />
   ),
@@ -153,28 +169,28 @@ export const onboardingRender: Record<string, () => ReactNode> = {
   "onboarding-2-empty": () => <BoardDemo rows={[]} />,
   "onboarding-2": () => <BoardDemo rows={boardRows} />,
   "onboarding-3-empty": () => (
-    <Frame step="mapp" done={["namn", "styrelsen"]} logo={DEMO_LOGO} footer={footer()}>
-      <FolderStep folderName={null} folderSet={false} pickerEnabled onPick={noop} />
+    <Frame step="mapp" done={["namn", "styrelsen"]} skipped={["kalender"]} logo={DEMO_LOGO} footer={footer()}>
+      <FolderStep orgName={ORG} folderName={null} folderSet={false} pickerEnabled onPick={noop} />
     </Frame>
   ),
   "onboarding-3": () => (
-    <Frame step="mapp" done={["namn", "styrelsen"]} logo={DEMO_LOGO} footer={footer()}>
-      <FolderStep folderName="Styrelsen 2026–2027" folderSet pickerEnabled onPick={noop} message="Mötesmappen är sparad." />
+    <Frame step="mapp" done={["namn", "styrelsen"]} skipped={["kalender"]} logo={DEMO_LOGO} footer={footer()}>
+      <FolderStep orgName={ORG} folderName="Styrelsen 2026–2027" folderSet pickerEnabled onPick={noop} message="Mötesmappen är sparad." />
     </Frame>
   ),
-  "onboarding-4": () => <FormatDemo />,
   "onboarding-5": () => (
-    <Frame step="protokoll" done={["namn", "styrelsen", "mapp", "format"]} logo={DEMO_LOGO} footer={footer()}>
+    <Frame step="protokoll" done={["namn", "styrelsen", "mapp"]} skipped={["kalender"]} logo={DEMO_LOGO} footer={<FinishFooter />}>
       <HistoryStep importHref="#" historyCount={0} />
+    </Frame>
+  ),
+  "onboarding-5-upload": () => (
+    <Frame step="protokoll" done={["namn", "styrelsen", "mapp"]} skipped={["kalender"]} logo={DEMO_LOGO} footer={<FinishFooter />}>
+      <HistoryStep importHref="#" historyCount={0} upload={<ProtocolUpload orgId={ORG_ID} onDone={noop} />} />
     </Frame>
   ),
   "onboarding-6": () => <VoicesDemo />,
   "onboarding-6-empty": () => <VoicesDemo empty />,
-  "onboarding-klart": () => (
-    <Frame step="klart" done={["namn", "styrelsen", "mapp", "format", "roster"]} skipped={["protokoll"]} logo={DEMO_LOGO}>
-      <DoneStep done={["namn", "styrelsen", "mapp", "format", "roster"]} skipped={["protokoll"]} prepareHref="#" orgHref="#" onGo={noop} editHref={() => "/design?vy=org-settings"} />
-    </Frame>
-  ),
+  "onboarding-klart": () => <KlartDemo />,
   "org-kom-igang": () => (
     <OrgDetailView
       org={{ id: ORG_ID, name: ORG, share_transcript: true, show_on_status: false }}

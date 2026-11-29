@@ -2,15 +2,15 @@
   "steps": {
     "namn": {
       "title": "Name and icon",
-      "short": "Icon"
+      "short": "Name"
     },
     "styrelsen": {
       "title": "The board",
       "short": "Board"
     },
     "mapp": {
-      "title": "Meeting folder",
-      "short": "Folder"
+      "title": "Meeting documents",
+      "short": "Documents"
     },
     "format": {
       "title": "How you usually meet",
@@ -18,7 +18,7 @@
     },
     "protokoll": {
       "title": "Your earlier meetings",
-      "short": "Earlier meetings"
+      "short": "Old notes"
     },
     "roster": {
       "title": "Voices",
@@ -50,7 +50,7 @@
     },
     "namnTeam": {
       "title": "Name, icon and website",
-      "short": "Icon"
+      "short": "Name"
     }
   },
   "titles": {
@@ -64,14 +64,14 @@
     },
     "mapp": {
       "title": "Where should the meeting documents go?",
-      "lead": "Simon Says writes each meeting in a Google Doc. Choose a folder in Drive that the board shares."
+      "lead": "Choose where the notes from each meeting should live. You can change it at any time in Settings."
     },
     "format": {
       "title": "How you usually meet",
       "lead": "Simon Says writes the meeting notes in your format, a Weekly meeting to start with. Under Change you can switch format, let Simon Says learn from your old meeting notes or read the annual meeting's agenda from your statutes."
     },
     "protokoll": {
-      "title": "Your earlier meetings",
+      "title": "Your earlier meetings (optional)",
       "lead": "Import old meeting notes, so Simon Says knows what you've decided and what's going on – already for the first meeting."
     },
     "roster": {
@@ -80,7 +80,7 @@
     },
     "klart": {
       "title": "You're ready",
-      "lead": "Now you can prepare the first meeting. Anything you skipped can be done at any time."
+      "lead": "Now you can prepare the first meeting. Anything you skipped can be done at any time in Settings."
     },
     "typ": {
       "title": "What are you?",
@@ -100,7 +100,7 @@
     },
     "mappTeam": {
       "title": "Where should the meeting documents go?",
-      "lead": "Simon Says writes each meeting in a document. Choose where the documents should live."
+      "lead": "Choose where the notes from each meeting should live. You can change it at any time in Settings."
     },
     "ai": {
       "title": "Connect your AI (optional)",
@@ -108,7 +108,7 @@
     },
     "klartForetag": {
       "title": "You're ready",
-      "lead": "Start the first meeting when it suits you, or try a test meeting first. Anything you skipped can be done at any time."
+      "lead": "Start the first meeting when it suits you. Anything you skipped can be done at any time in Settings."
     },
     "namnTeam": {
       "title": "Welcome! What do you look like?",
@@ -119,12 +119,12 @@
     "title": "Get started",
     "next": "Next: {title}",
     "progress": "{n} of {total} steps",
-    "text": "Icon, the board, meeting folder, how you usually meet, your old meeting notes and voices. Everything is optional and is quick.",
+    "text": "Name and icon, the board, your calendar, where the documents go and your old meeting notes. Everything is optional and takes a few minutes.",
     "start": "Start",
     "continue": "Continue",
     "hide": "Hide",
     "continueTitle": "Continue setting up ({n} of {total})",
-    "textTeam": "Name and icon, the team, your calendar, where the documents go and your AI. Everything is optional and quick."
+    "textTeam": "Name and icon, the team, your calendar and where the documents go. Everything is optional and quick."
   },
   "shell": {
     "later": "Continue later",
@@ -194,7 +194,8 @@
       "cancel": "Cancel",
       "cantRender": "The icon couldn't be created in this browser.",
       "originalTooBig": "The image is too large to save. Try a smaller one."
-    }
+    },
+    "orgNameCompany": "The company’s name"
   },
   "pickerFailed": "The Google picker couldn't be opened. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",
@@ -254,10 +255,8 @@
     "fallbackName": "The meeting folder",
     "chosen": "Chosen – new meeting documents go here",
     "change": "Change",
-    "noneTitle": "No meeting folder yet",
-    "pick": "Choose a folder in Google Drive",
-    "noneText": "Choose the folder where you already keep your meeting notes, or create a new one in Drive first (e.g. “Board 2026–2027”). Share it with the board, so everyone can reach the documents.",
-    "pickerOff": "The Google picker isn't set up yet. Without a meeting folder, the documents go in the Drive of whoever starts the meeting.",
+    "pick": "Choose a shared folder",
+    "pickerOff": "The Google picker isn’t set up yet, so the documents are created automatically in the Drive of whoever starts the meeting.",
     "pickIn": "Choose folder in {email}",
     "account": {
       "other": "Use another Google account",
@@ -286,7 +285,12 @@
       "stuckText": "Deleted accounts can still open documents in the association's Drive. Renew or reconnect the account that owns the documents, and the shares are removed. You can also remove them yourself under Share in Google Drive."
     },
     "pickShort": "Choose folder",
-    "noneTextTeam": "Choose the folder where you already keep your meeting notes, or create a new one in Drive first. Share it with the team, so everyone can reach the documents."
+    "autoTitle": "Automatically in Google Drive",
+    "autoText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and shared with the association’s members who may see the meeting. They can edit but not share it further. You don’t need to choose a folder.",
+    "autoTextTeam": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and shared with the people who may see the meeting. They can edit but not share it further. You don’t need to choose a folder.",
+    "sharedTitle": "Does the board already have a shared folder?",
+    "sharedTitleTeam": "Do you already have a shared folder?",
+    "sharedText": "Choose it, and the documents go there instead."
   },
   "format": {
     "preview": [
@@ -310,14 +314,17 @@
   "history": {
     "pick": "Choose meeting notes",
     "pickText": "Select your old meeting notes in Google Drive – ideally a whole year of activity.",
-    "cost": "See what it costs",
-    "costText": "Before anything is read, you see how many meetings it is and what it costs.",
     "order": "Simon Says reads in order",
     "orderText": "Decisions, tasks and what you've worked on end up in Overview, and become proposed goals.",
     "soFar": "{count, plural, one {# set of meeting notes} other {# sets of meeting notes}} imported so far.",
     "more": "Import more meeting notes",
     "choose": "Choose old meeting notes",
-    "hint": "Opens Overview. Come back here with “Get started” on the association page."
+    "hint": "Opens Overview. Come back here with “Get started” on the association page.",
+    "pickTextUpload": "Upload your old meeting notes as PDF, Word or text – ideally a whole year of activity.",
+    "count": "See how many meetings it is",
+    "countText": "Before anything is read, you see how many meetings it is, and you choose whether to import them.",
+    "countUpload": "Nothing is read until you say so",
+    "countTextUpload": "The files go in a list and are only read when you press Import."
   },
   "voices": {
     "soon": "Soon: Simon Says learns the voices from the name round in your first meeting — nobody needs to record anything.",
@@ -362,17 +369,6 @@
     "typ": "Get started, step 1",
     "installningar": "Settings"
   },
-  "typ": {
-    "label": "What are you?",
-    "forening": "Association",
-    "foreningText": "A board, statutes and an annual meeting",
-    "foretag": "Company",
-    "foretagText": "Teams, customers and who reports to whom",
-    "annat": "Other",
-    "annatText": "A team, a project or a group",
-    "saveFailed": "Your choice wasn't saved. Try again.",
-    "companyNote": "You're set up as a company: meetings are visible to the people they concern. This choice only changes the guide's words."
-  },
   "people": {
     "mapLink": "Open the map",
     "mapHint": "The map shows the same people as a picture: drag to move someone.",
@@ -395,25 +391,20 @@
     "upload": "Upload",
     "soon": "Coming soon",
     "soonTooltip": "We're building it",
-    "ownTitle": "In your own Google Drive",
-    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the Simon Says folder, and shared only with the people who may see the meeting. You don't need to choose a folder."
-  },
-  "ai": {
-    "text": "It takes a moment and you do it under Account, where you also see which AI tools are connected and can disconnect them.",
-    "open": "Connect your AI"
+    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and shared only with the people who may see the meeting. You don’t need to choose a folder."
   },
   "finish": {
     "start": "Start the first meeting",
     "test": "Try a test meeting",
     "testing": "Starting test meeting …",
     "testFailed": "The test meeting couldn't be started. Try again in a little while.",
-    "toOrg": "Go to the overview"
+    "toOrg": "Go to the overview",
+    "format": "The notes are written as {format}. <link>Change the format</link> in Settings → Meetings.",
+    "weekly": "Weekly meeting",
+    "ai": "Want to ask your AI about your meetings? <link>Connect your AI</link> in Account."
   },
   "noDrive": {
     "text": "No Google account needed. The notes are written in Simon Says during the meeting, and afterwards you download it as Word or PDF.",
-    "limits": "Your own format needs Google Drive for now. If you have old minutes, Simon Says can read them, so goals and history are there from the first meeting.",
-    "fresh": "Start from scratch",
-    "upload": "Upload old minutes",
-    "back": "Back"
+    "limits": "Your own format and Prepare meeting need Google Drive for now."
   }
 }

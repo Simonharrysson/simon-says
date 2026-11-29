@@ -2,15 +2,15 @@
   "steps": {
     "namn": {
       "title": "Namn och ikon",
-      "short": "Ikon"
+      "short": "Namn"
     },
     "styrelsen": {
       "title": "Styrelsen",
       "short": "Styrelsen"
     },
     "mapp": {
-      "title": "Mötesmapp",
-      "short": "Mötesmapp"
+      "title": "Mötesdokument",
+      "short": "Dokument"
     },
     "format": {
       "title": "Så brukar ni ha möten",
@@ -18,7 +18,7 @@
     },
     "protokoll": {
       "title": "Era tidigare möten",
-      "short": "Tidigare möten"
+      "short": "Gamla möten"
     },
     "roster": {
       "title": "Röster",
@@ -50,7 +50,7 @@
     },
     "namnTeam": {
       "title": "Namn, ikon och webbplats",
-      "short": "Ikon"
+      "short": "Namn"
     }
   },
   "titles": {
@@ -64,14 +64,14 @@
     },
     "mapp": {
       "title": "Var ska mötesdokumenten ligga?",
-      "lead": "Simon Says skriver varje möte i ett Google-dokument. Välj en mapp i Drive som styrelsen delar."
+      "lead": "Välj var anteckningarna från varje möte ska ligga. Ni kan byta när som helst under Inställningar."
     },
     "format": {
       "title": "Så brukar ni ha möten",
       "lead": "Simon Says skriver protokollet i er form, Veckomöte från start. Under Ändra kan ni byta format, låta Simon Says lära sig av era gamla protokoll eller läsa årsmötets dagordning ur stadgarna."
     },
     "protokoll": {
-      "title": "Era tidigare möten",
+      "title": "Era tidigare möten (valfritt)",
       "lead": "Läs in gamla protokoll, så vet Simon Says vad ni har beslutat och vad som är på gång – redan till första mötet."
     },
     "roster": {
@@ -80,7 +80,7 @@
     },
     "klart": {
       "title": "Nu är ni redo",
-      "lead": "Nu kan ni förbereda första mötet. Det du hoppade över kan du göra när som helst."
+      "lead": "Nu kan ni förbereda första mötet. Det du hoppade över gör du när som helst under Inställningar."
     },
     "typ": {
       "title": "Vad är ni?",
@@ -100,7 +100,7 @@
     },
     "mappTeam": {
       "title": "Var ska mötesdokumenten ligga?",
-      "lead": "Simon Says skriver varje möte i ett dokument. Välj var dokumenten ska ligga."
+      "lead": "Välj var anteckningarna från varje möte ska ligga. Ni kan byta när som helst under Inställningar."
     },
     "ai": {
       "title": "Koppla din AI (valfritt)",
@@ -108,7 +108,7 @@
     },
     "klartForetag": {
       "title": "Nu är ni redo",
-      "lead": "Starta första mötet när det passar, eller prova med ett testmöte först. Det du hoppade över kan du göra när som helst."
+      "lead": "Starta första mötet när det passar. Det du hoppade över gör du när som helst under Inställningar."
     },
     "namnTeam": {
       "title": "Välkommen! Hur ser ni ut?",
@@ -119,12 +119,12 @@
     "title": "Kom igång",
     "next": "Nästa: {title}",
     "progress": "{n} av {total} steg",
-    "text": "Ikon, styrelsen, mötesmapp, hur ni brukar ha möten, era gamla protokoll och röster. Allt är valfritt och tar några minuter.",
+    "text": "Namn och ikon, styrelsen, kalendern, var dokumenten hamnar och era gamla protokoll. Allt är valfritt och tar några minuter.",
     "start": "Börja",
     "continue": "Fortsätt",
     "hide": "Dölj",
     "continueTitle": "Fortsätt konfigurera ({n} av {total})",
-    "textTeam": "Namn och ikon, teamet, kalendern, var dokumenten ska ligga och din AI. Allt är valfritt och går fort."
+    "textTeam": "Namn och ikon, teamet, kalendern och var dokumenten hamnar. Allt är valfritt och går fort."
   },
   "shell": {
     "later": "Fortsätt senare",
@@ -194,7 +194,8 @@
       "cancel": "Avbryt",
       "cantRender": "Ikonen gick inte att skapa i den här webbläsaren.",
       "originalTooBig": "Bilden är för stor för att sparas. Prova en mindre."
-    }
+    },
+    "orgNameCompany": "Företagets namn"
   },
   "pickerFailed": "Google-väljaren kunde inte öppnas. Försök igen.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
@@ -254,10 +255,8 @@
     "fallbackName": "Mötesmappen",
     "chosen": "Vald – nya mötesdokument hamnar här",
     "change": "Byt",
-    "noneTitle": "Ingen mötesmapp än",
-    "pick": "Välj mapp i Google Drive",
-    "noneText": "Välj mappen där ni redan har era protokoll, eller skapa en ny i Drive först (t.ex. ”Styrelsen 2026–2027”). Dela den med styrelsen, så kommer alla åt dokumenten.",
-    "pickerOff": "Google-väljaren är inte inställd än. Utan mötesmapp hamnar dokumenten i den som startar mötets egen Drive.",
+    "pick": "Välj en delad mapp",
+    "pickerOff": "Google-väljaren är inte inställd än, så dokumenten skapas automatiskt i Drive hos den som startar mötet.",
     "pickIn": "Välj mapp i {email}",
     "account": {
       "other": "Använd ett annat Google-konto",
@@ -286,7 +285,12 @@
       "stuckText": "Konton som raderats kan fortfarande öppna dokument i föreningens Drive. Förnya eller koppla in kontot som äger dokumenten igen, så tas delningarna bort. Du kan också ta bort dem själv under Dela i Google Drive."
     },
     "pickShort": "Välj mapp",
-    "noneTextTeam": "Välj mappen där ni redan har era anteckningar, eller skapa en ny i Drive först. Dela den med teamet, så kommer alla åt dokumenten."
+    "autoTitle": "Automatiskt i Google Drive",
+    "autoText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och delas med föreningens medlemmar som får se mötet. De kan redigera men inte dela vidare. Ni behöver inte välja någon mapp.",
+    "autoTextTeam": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och delas med dem som får se mötet. De kan redigera men inte dela vidare. Ni behöver inte välja någon mapp.",
+    "sharedTitle": "Har styrelsen redan en delad mapp?",
+    "sharedTitleTeam": "Har ni redan en delad mapp?",
+    "sharedText": "Välj den, så hamnar dokumenten där i stället."
   },
   "format": {
     "preview": [
@@ -310,14 +314,17 @@
   "history": {
     "pick": "Välj protokoll",
     "pickText": "Markera era gamla protokoll i Google Drive – gärna ett helt verksamhetsår.",
-    "cost": "Se vad det kostar",
-    "costText": "Innan något läses ser du hur många möten det blir och vad det kostar.",
     "order": "Simon Says läser i tidsordning",
     "orderText": "Beslut, uppgifter och det ni jobbat med hamnar i Översikt, och blir förslag på mål.",
     "soFar": "{count} protokoll inlästa hittills.",
     "more": "Läs in fler protokoll",
     "choose": "Välj gamla protokoll",
-    "hint": "Öppnar Översikt. Kom tillbaka hit med ”Kom igång” på föreningssidan."
+    "hint": "Öppnar Översikt. Kom tillbaka hit med ”Kom igång” på föreningssidan.",
+    "pickTextUpload": "Ladda upp era gamla protokoll som PDF, Word eller text – gärna ett helt verksamhetsår.",
+    "count": "Se hur många möten det blir",
+    "countText": "Innan något läses ser du hur många möten det blir, och du väljer själv om de ska läsas in.",
+    "countUpload": "Inget läses förrän du säger till",
+    "countTextUpload": "Filerna hamnar i en lista och läses in först när du trycker Läs in."
   },
   "voices": {
     "soon": "Snart: Simon Says lär sig rösterna från namnrundan i ert första möte — ingen behöver spela in något.",
@@ -362,17 +369,6 @@
     "typ": "Kom igång, steg 1",
     "installningar": "Inställningar"
   },
-  "typ": {
-    "label": "Vad är ni?",
-    "forening": "Förening",
-    "foreningText": "Styrelse, stadgar och årsmöte",
-    "foretag": "Företag",
-    "foretagText": "Team, kunder och vem som rapporterar till vem",
-    "annat": "Annat",
-    "annatText": "Ett team, ett projekt eller en grupp",
-    "saveFailed": "Valet sparades inte. Försök igen.",
-    "companyNote": "Ni är upplagda som företag: möten syns för dem de gäller. Valet här ändrar bara orden i guiden."
-  },
   "people": {
     "mapLink": "Öppna kartan",
     "mapHint": "Kartan visar samma personer som en bild: dra för att flytta någon.",
@@ -395,25 +391,20 @@
     "upload": "Ladda upp",
     "soon": "Kommer snart",
     "soonTooltip": "Vi bygger det",
-    "ownTitle": "I er egen Google Drive",
-    "ownText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen Simon Says, och delas bara med dem som får se mötet. Ni behöver inte välja någon mapp."
-  },
-  "ai": {
-    "text": "Det tar en minut och du gör det under Konto, där du också ser vilka AI-verktyg som är kopplade och kan koppla från dem.",
-    "open": "Koppla din AI"
+    "ownText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och delas bara med dem som får se mötet. Ni behöver inte välja någon mapp."
   },
   "finish": {
     "start": "Starta första mötet",
     "test": "Prova ett testmöte",
     "testing": "Startar testmöte …",
     "testFailed": "Testmötet kunde inte startas. Försök igen om en liten stund.",
-    "toOrg": "Till översikten"
+    "toOrg": "Till översikten",
+    "format": "Protokollen skrivs som {format}. <link>Byt format</link> under Inställningar → Möten.",
+    "weekly": "Veckomöte",
+    "ai": "Vill du fråga din AI om era möten? <link>Koppla din AI</link> under Konto."
   },
   "noDrive": {
     "text": "Inget Google-konto behövs. Anteckningarna skrivs i Simon Says under mötet, och efteråt laddar ni ner mötet som Word eller PDF.",
-    "limits": "Ert eget format kräver Google Drive just nu. Har ni gamla protokoll kan Simon Says läsa dem, så att mål och historik finns från första mötet.",
-    "fresh": "Börja från noll",
-    "upload": "Ladda upp gamla protokoll",
-    "back": "Tillbaka"
+    "limits": "Ert eget format och Förbered möte kräver Google Drive just nu."
   }
 }

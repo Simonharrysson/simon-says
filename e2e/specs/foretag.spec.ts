@@ -61,7 +61,7 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await create.getByRole("button", { name: "Skapa" }).click();
   // A new company starts in Kom igång (0073), like every org (kom-igang.spec.ts walks it).
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: "Vad är ni?", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?", level: 1 })).toBeVisible();
   const id = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/orgs/${id}`);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();

@@ -108,6 +108,10 @@ export interface OrgDetailViewProps {
   modulesSettings?: ReactNode;
   /** The org's words (0072): a förening's board, or a team (företag, annat). Default: förening. */
   wording?: OrgWording;
+  /** "Ladda upp" (0074): the org's meetings start without a Google Doc. */
+  docless?: boolean;
+  /** A Företag: where it has its own word ("Företagets vyer", `org.company.*`), that one. */
+  company?: boolean;
   /** Inställningar: the status page switch (a förening only, 0072). Default: shown. */
   statusFlag?: boolean;
   /** Inställningar: the guest invites switch (a förening only, 0067/0072). Default: shown. */
@@ -263,10 +267,14 @@ const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabCustomers" 
   { id: "installningar", label: "tabSettings", adminOnly: true },
 ];
 
-/** A label in the org's words (0072): `org.team.<key>` for a team when there is one, else `org.<key>`. */
-export function useOrgWords(wording: OrgWording | undefined) {
+/**
+ * A label in the org's words (0072): `org.company.<key>` for a Företag when there is one, then
+ * `org.team.<key>` for a team (företag, annat), else `org.<key>` (a förening).
+ */
+export function useOrgWords(wording: OrgWording | undefined, company = false) {
   const t = useTranslations("org") as unknown as { (key: string): string; has: (key: string) => boolean };
-  return (key: string): string => (wording === "team" && t.has(`team.${key}`) ? t(`team.${key}`) : t(key));
+  return (key: string): string =>
+    company && t.has(`company.${key}`) ? t(`company.${key}`) : wording === "team" && t.has(`team.${key}`) ? t(`team.${key}`) : t(key);
 }
 
 /** Everyone in the list plus members nobody has named yet, the same count as Personer shows. */
@@ -284,7 +292,7 @@ const statusTone: Record<MeetingStatus, BadgeTone> = {
 export function OrgDetailView(props: OrgDetailViewProps) {
   const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, komIgang, inviteByEmail } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording);
+  const w = useOrgWords(props.wording, props.company);
   const tc = useTranslations("common");
   // A live meeting wins over one whose notes are still being finished.
   const active = meetings.find((m) => m.status === "live") ?? meetings.find((m) => m.status === "ending");
@@ -415,7 +423,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
 function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: ReactNode; memberControls: Record<string, ReactNode> }) {
   const { org, isAdmin, userId, members, people, meetings, meetingInfo, viewerEmail, startMeeting, liveMeetingHref, tabs, actions, tab, invitePanel, memberControls } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording);
+  const w = useOrgWords(props.wording, props.company);
   const access = (m: OrgDetailMeeting): DocAccess => props.docAccess?.[m.id] ?? "open";
   const starter = (m: OrgDetailMeeting) => members?.find((x) => x.userId === m.started_by)?.email || t("starterFallback");
   // A live meeting wins over one whose notes are still being finished.
@@ -490,6 +498,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               deleteMeeting={actions.deleteMeeting}
               endMeeting={actions.endMeeting}
               liveMeetingHref={liveMeetingHref}
+              docless={props.docless}
             />
           </div>
 
@@ -570,6 +579,8 @@ type MeetingsPanelProps = {
   deleteMeeting: FormAction;
   endMeeting?: FormAction;
   liveMeetingHref?: (meetingId: string) => string;
+  /** "Ladda upp" (0074): meetings get no Google Doc, so the empty state never promises one. */
+  docless?: boolean;
 };
 
 function MeetingsPanel(props: MeetingsPanelProps) {
@@ -585,7 +596,7 @@ function MeetingsPanel(props: MeetingsPanelProps) {
       {meetings.length === 0 ? (
         <div className="px-6 pb-6">
           <EmptyState title={t("noMeetingsTitle")}>
-            <p>{t("noMeetingsText")}</p>
+            <p>{t(props.docless ? "noMeetingsTextUpload" : "noMeetingsText")}</p>
           </EmptyState>
         </div>
       ) : (

@@ -154,7 +154,7 @@
       "modes": {
         "drive": {
           "title": "Google Drive",
-          "hint": "Varje möte får ett Google-dokument i föreningens mötesmapp. Anteckningarna skrivs i dokumentet medan ni pratar."
+          "hint": "Varje möte får ett Google-dokument: automatiskt i Drive hos den som startar mötet, eller i en delad mapp ni väljer. Anteckningarna skrivs i dokumentet medan ni pratar."
         },
         "simon_says": {
           "title": "I Simon Says",
@@ -228,5 +228,18 @@
     "treeOffPrivate": "Privata möten förblir privata: bara de som var med och admins ser dem. Trädet och placeringarna sparas om ni slår på det igen."
   },
   "tabCustomers": "Kunder",
-  "tabPeople": "Personer"
+  "tabPeople": "Personer",
+  "company": {
+    "metaTitle": "Företag",
+    "tabsLabel": "Företagets vyer",
+    "leaveConfirm": "Lämna företaget",
+    "deleteOrgTitle": "Radera företaget",
+    "deleteOrg": "Radera företaget",
+    "deleteOrgText": "Tar bort företaget med alla möten, transkriptioner, anteckningar och personer här. Det går inte att ångra. Google-dokumenten ligger kvar i Drive.",
+    "sections": {
+      "foreningen": "Företaget"
+    },
+    "onlineLabel": "Företaget på nätet"
+  },
+  "noMeetingsTextUpload": "Tryck Starta möte när ni ses, så hamnar anteckningarna här."
 }

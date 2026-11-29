@@ -100,8 +100,23 @@ const EMPTY_OVERVIEW: Overview = {
   firstMeeting: null,
   imported: { count: 0, first: null, last: null },
 };
-export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("org"))("metaTitle") };
+/** The tab's title in the org's own word: Förening, Företag or Organisation (an unknown org: Förening). */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const t = await getTranslations("org");
+  const { id } = await params;
+  const kind = isUuid(id) ? await orgKind(id) : null;
+  return { title: t(kind === "foretag" ? "company.metaTitle" : orgWording(kind) === "team" ? "team.metaTitle" : "metaTitle") };
+}
+
+/** The org's kind as the viewer may read it (RLS: members only), or null. */
+async function orgKind(id: string): Promise<string | null> {
+  try {
+    const db = await createSupabaseServerClient();
+    const { data } = await db.from("orgs").select("kind").eq("id", id).maybeSingle();
+    return (data?.kind as string | undefined) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** The Översikt tab's data, read with the user's client (RLS: members of this org only). */
@@ -366,7 +381,7 @@ export default async function OrgPage({
           {welcome}
           {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
           {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only. */}
-          {role === "admin" && showCard(onboarding) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
+          {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
             <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
@@ -377,6 +392,8 @@ export default async function OrgPage({
       viewerEmail={userResult.data.user?.email ?? null}
       notice={notice}
       wording={wording}
+      company={company}
+      docless={startsDocless(org)}
       visibilityNote={visibilityNote}
       membersEditPeople={!company}
       statusFlag={org.kind === "forening"}
@@ -442,6 +459,7 @@ export default async function OrgPage({
         settings ? (
           <OrgDetailsForm
             boardFetch={org.kind === "forening"}
+            kind={org.kind}
             org={{
               id: org.id,
               name: org.name,
@@ -455,7 +473,7 @@ export default async function OrgPage({
         ) : undefined
       }
       reopenKomIgang={
-        settings && onboarding && (onboarding.dismissedAt || onboarding.completedAt) ? (
+        settings && onboarding && !showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding.preset ?? null }) ? (
           <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
         ) : undefined
       }
@@ -465,6 +483,8 @@ export default async function OrgPage({
           // means and the old-minutes upload, Google Drive the folder.
           <MeetingFolderSetting
             orgId={org.id}
+            orgName={org.name}
+            team={wording === "team"}
             folderName={org.meeting_folder_name ?? null}
             folderSet={Boolean(org.meeting_folder_id)}
             pickerEnabled={pickerEnabled(getEnv())}

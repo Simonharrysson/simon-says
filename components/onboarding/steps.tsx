@@ -21,6 +21,7 @@ import type { BoardRow } from "@/lib/people/board";
 import { cn } from "@/lib/utils";
 import { IconEditor, type IconEditorProps } from "./IconEditor";
 import { OrgIcon } from "./OrgIcon";
+import { DriveMark } from "./DocPlaceTiles";
 import { OrgProfileFields } from "@/components/views/OrgProfileForm";
 import type { ProfileErrors, ProfileField, ProfileInput } from "@/lib/orgs/profile";
 
@@ -65,6 +66,8 @@ export interface LogoStepProps {
   hideName?: boolean;
   /** "Namn" instead of "Föreningens namn" (Kom igång's teamet wording, 0073). */
   team?: boolean;
+  /** The name field's label in the org's own word (Inställningar: "Företagets namn"). */
+  nameLabel?: string;
   /** Företag: its own hint under the logo, and only some of the profile fields with their own legend. */
   logoHint?: string;
   profileFields?: ProfileField[];
@@ -88,7 +91,7 @@ export function LogoStep(p: LogoStepProps) {
       {!p.hideName && (
         <Field
           id={`${id}-name`}
-          label={t(p.team ? "orgNameTeam" : "orgName")}
+          label={p.nameLabel ?? t(p.team ? "orgNameTeam" : "orgName")}
           value={p.name}
           maxLength={100}
           autoComplete="organization"
@@ -280,6 +283,8 @@ export interface BoardStepProps {
   team?: boolean;
   /** "Det stämmer inte" on a "Nyss kopplad" row (0051): unlinks a member's self link. */
   onUndoSelfLink?: (personId: string) => Promise<string | null>;
+  /** The signed-in admin's Google name: prefills "Lägg till namn" on their own unnamed row. */
+  myName?: string | null;
 }
 
 export function BoardStep(p: BoardStepProps) {
@@ -301,13 +306,14 @@ export function BoardStep(p: BoardStepProps) {
         <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none" aria-label={t(p.team ? "listLabelTeam" : "listLabel")}>
           {p.rows.map((row) => {
             const key = row.personId ?? `m:${row.member?.userId}`;
+            const me = Boolean(p.myEmail && (row.member?.email ?? "").toLowerCase() === p.myEmail);
             return (
               <li key={key} className="border-t border-line first:border-t-0">
                 {editing === key ? (
                   <PersonForm
                     uid={`${id}-${key}`}
                     rolesList={`${id}-roles`}
-                    initial={{ name: row.name ?? "", role: row.role ?? "", email: row.personId ? (row.email ?? "") : "" }}
+                    initial={{ name: row.name ?? (me && !row.personId ? (p.myName ?? "") : ""), role: row.role ?? "", email: row.personId ? (row.email ?? "") : "" }}
                     emailLocked={!row.personId}
                     submitLabel={row.personId ? t("save") : t("add")}
                     onCancel={() => setEditing(null)}
@@ -322,7 +328,7 @@ export function BoardStep(p: BoardStepProps) {
                   <BoardRowView
                     row={row}
                     invite={p.invites?.find((i) => i.email === row.email?.toLowerCase())}
-                    me={Boolean(p.myEmail && (row.member?.email ?? "").toLowerCase() === p.myEmail)}
+                    me={me}
                     onEdit={() => setEditing(key)}
                     onRemove={row.personId ? () => p.onRemove(row.personId!) : undefined}
                     controls={row.member ? p.memberControls?.[row.member.userId] : undefined}
@@ -663,6 +669,8 @@ export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
 export interface FolderStepProps {
   /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
   team?: boolean;
+  /** The org's name: the automatic documents' folder is "Simon Says – <name>". */
+  orgName?: string;
   folderName: string | null;
   folderSet: boolean;
   pickerEnabled: boolean;
@@ -684,6 +692,24 @@ function DriveConnectForm({ drive, label, variant }: { drive: FolderDriveAccount
         {label}
       </SubmitButton>
     </form>
+  );
+}
+
+/**
+ * The automatic documents (no folder to choose): what happens, in two lines, with Drive's mark.
+ * A tinted panel, never a frame (it sits in cards too).
+ */
+export function AutoDocs({ title, text, className }: { title: string; text: string; className?: string }) {
+  return (
+    <div className={cn("flex max-w-[34rem] items-start gap-4 rounded-lg bg-surface p-4 shadow-panel in-card:bg-sunk/60 in-card:shadow-none", className)}>
+      <span className="grid size-11 flex-none place-items-center rounded-md bg-sunk in-card:bg-surface">
+        <DriveMark size={24} />
+      </span>
+      <span className="flex flex-col gap-1">
+        <span className="font-medium">{title}</span>
+        <span className="text-sm text-ink-2">{text}</span>
+      </span>
+    </div>
   );
 }
 
@@ -738,11 +764,17 @@ export function FolderStep(p: FolderStepProps) {
           )}
         </div>
       ) : (
-        <EmptyState
-          title={t("noneTitle")}
-          action={
-            p.pickerEnabled ? (
-              <div className="flex flex-wrap items-center justify-center gap-3">
+        // No folder: the automatic default (a Doc in the starter's Drive, shared with whoever may
+        // see the meeting), with a shared folder as the quiet second choice.
+        <>
+          <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />
+          {p.pickerEnabled && (
+            <div className="flex flex-col items-start gap-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium">{t(p.team ? "sharedTitleTeam" : "sharedTitle")}</p>
+                <p className="max-w-[34rem] text-sm text-ink-3">{account && !account.mine ? t("account.otherAdmin") : t("sharedText")}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
                 {canPick && (
                   <Button variant="secondary" icon={<IconFolder size={18} />} onClick={p.onPick} loading={p.busy} disabled={p.pickReady === false}>
                     {account ? t("pickIn", { email: account.email }) : t("pick")}
@@ -750,11 +782,9 @@ export function FolderStep(p: FolderStepProps) {
                 )}
                 {p.drive && !account && <DriveConnectForm drive={p.drive} label={t("account.other")} variant="ghost" />}
               </div>
-            ) : undefined
-          }
-        >
-          <p>{account && !account.mine ? t("account.otherAdmin") : t(p.team ? "noneTextTeam" : "noneText")}</p>
-        </EmptyState>
+            </div>
+          )}
+        </>
       )}
       {p.drive && p.pickerEnabled && (account ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -802,14 +832,25 @@ export function FolderStep(p: FolderStepProps) {
 // ---------------------------------------------------------------------------------------------
 // 5. Era tidigare möten
 
-export function HistoryStep({ importHref, historyCount, onOpen }: { importHref: string; historyCount: number; onOpen?: () => void }) {
+export function HistoryStep({
+  importHref,
+  historyCount,
+  onOpen,
+  upload,
+}: {
+  importHref: string;
+  historyCount: number;
+  onOpen?: () => void;
+  /** Ladda upp (0074, no Google Drive): the file upload, shown in place of the Drive import's link. */
+  upload?: ReactNode;
+}) {
   const t = useTranslations("onboarding.history");
   return (
     <div className="flex flex-col gap-6">
       <ol className="flex flex-col gap-4 text-sm text-ink-2">
         {[
-          [t("pick"), t("pickText")],
-          [t("cost"), t("costText")],
+          [t("pick"), t(upload ? "pickTextUpload" : "pickText")],
+          [t(upload ? "countUpload" : "count"), t(upload ? "countTextUpload" : "countText")],
           [t("order"), t("orderText")],
         ].map(([title, d], i) => (
           <li key={title} className="flex gap-4">
@@ -828,12 +869,14 @@ export function HistoryStep({ importHref, historyCount, onOpen }: { importHref: 
           <IconCheck size={18} /> {t("soFar", { count: historyCount })}
         </p>
       )}
-      <div className="flex flex-col items-start gap-2">
-        <ButtonLink href={importHref} variant="secondary" onClick={onOpen}>
-          {historyCount > 0 ? t("more") : t("choose")}
-        </ButtonLink>
-        <p className={hintClass}>{t("hint")}</p>
-      </div>
+      {upload ?? (
+        <div className="flex flex-col items-start gap-2">
+          <ButtonLink href={importHref} variant="secondary" onClick={onOpen}>
+            {historyCount > 0 ? t("more") : t("choose")}
+          </ButtonLink>
+          <p className={hintClass}>{t("hint")}</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -906,6 +949,7 @@ export function DoneStep({
   editHref,
   ctx,
   actions,
+  extras,
 }: {
   done: StepId[];
   skipped: StepId[];
@@ -918,6 +962,8 @@ export function DoneStep({
   ctx?: GuideContext;
   /** The buttons under the summary, in place of Förbered första mötet · Till föreningen. */
   actions?: ReactNode;
+  /** Quiet optional lines under the buttons (`<li>`s): the format, Koppla din AI. */
+  extras?: ReactNode;
 }) {
   const t = useTranslations("onboarding");
   return (
@@ -962,6 +1008,7 @@ export function DoneStep({
           </>
         )}
       </div>
+      {extras && <ul className="flex max-w-[34rem] flex-col gap-2 text-sm text-ink-3">{extras}</ul>}
     </div>
   );
 }

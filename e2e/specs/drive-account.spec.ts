@@ -16,7 +16,7 @@ test("folder step: connect the förening's Google account, pick its folder, disc
   const org = await seedOrg();
   await page.goto(`${org.url}/kom-igang?steg=mapp`);
   await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Välj mapp i Google Drive" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();

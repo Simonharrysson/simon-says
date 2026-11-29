@@ -19,5 +19,8 @@
   "save": "Save About us",
   "saved": "Saved",
   "onboardingToggle": "About the association and links (optional)",
-  "onboardingHint": "A short text and links to your website, Facebook and Instagram. Members see them at the top of the association page."
+  "onboardingHint": "A short text and links to your website, Facebook and Instagram. Members see them at the top of the association page.",
+  "legendCompany": "About the company",
+  "legendTeam": "About you",
+  "introTeam": "The text and links show at the top of your page. Everything is optional."
 }

@@ -17,6 +17,7 @@ import {
   createAnnat,
   createOrg,
   isLinkedIn,
+  nameCreator,
   deleteOrg,
   deletePerson,
   getOrg,
@@ -86,6 +87,9 @@ export async function createOrgAction(form: FormData): Promise<void> {
   const exempt = user && isAdminEmail(user.email, env.ADMIN_EMAILS, env.ALARM_EMAIL) ? user.id : undefined;
   const result = await createOrg(exempt ? supabaseAdmin() : db, field(form, "name"), exempt);
   if (!result.ok) redirect(`/orgs?fel=${result.reason}`);
+  // The creator's own name on the board (as a Företag's creation does), through their own client:
+  // the exempt insert above ran as the service role, where no user is signed in.
+  if (user) await nameCreator(db, result.id, user);
   // A new förening starts Kom igång (todo #5); every step can be skipped.
   redirect(`/orgs/${result.id}/kom-igang`);
 }

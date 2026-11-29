@@ -79,6 +79,25 @@ export function accountPersonName(user: { email?: string | null; user_metadata?:
   return (full ?? (user.email ?? "").split("@")[0] ?? "").trim().slice(0, 100);
 }
 
+/**
+ * The creator's own name on a new förening's board list, linked to their account (as a Företag's
+ * and an "annat" org's creation do in SQL): from their Google name, else their address before @.
+ * Without it the board step showed "Namn saknas" and /hem asked "Välj ditt namn". Runs as the
+ * creator (now the org's admin; add_board_person checks). Best effort: a refusal is logged and the
+ * org works as before (the creator can name themselves in Styrelsen).
+ */
+export async function nameCreator(db: Db, orgId: string, user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> }): Promise<boolean> {
+  const name = accountPersonName(user);
+  if (!name) return false;
+  const { data, error } = await db.rpc("add_board_person", { p_org_id: orgId, p_name: name, p_role: "", p_email: "", p_member_user_id: user.id });
+  const result = (data as { result?: string } | null)?.result;
+  if (error || result !== "ok") {
+    console.error(`nameCreator: ${error?.message ?? result}`.slice(0, 200));
+    return false;
+  }
+  return true;
+}
+
 export async function getOrg(db: Db, orgId: string): Promise<OrgRow | null> {
   const { data, error } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
   if (error) fail("getOrg", error);

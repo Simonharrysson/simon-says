@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOrgPreset, type OrgPreset } from "@/lib/orgs/modules";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { isStepId, markStep, type GuideContext, type OnboardingState, type StepId } from "./steps";
+import { finishGuide, isStepId, markStep, type GuideContext, type OnboardingState, type StepId } from "./steps";
 
 // The org's onboarding row (0035; a Företag's steps since 0073), read and written as the signed-in
 // user: members read, admins write (RLS). No row (a förening from before onboarding) → null: no card.
@@ -42,11 +42,23 @@ async function save(db: SupabaseClient, orgId: string, s: OnboardingState): Prom
   return (data ?? []).length > 0;
 }
 
-/** Marks a step done or skipped (admins). Null when there is no row or the user may not. */
-export async function recordStep(db: SupabaseClient, orgId: string, step: StepId, how: "done" | "skipped", ctx: GuideContext = {}): Promise<OnboardingState | null> {
+/**
+ * Marks a step done or skipped (admins); `finish`: it was the guide's last step ("Klar"), so the
+ * guide is finished too. Null when there is no row or the user may not.
+ */
+export async function recordStep(
+  db: SupabaseClient,
+  orgId: string,
+  step: StepId,
+  how: "done" | "skipped",
+  ctx: GuideContext = {},
+  opts: { finish?: boolean } = {},
+): Promise<OnboardingState | null> {
   const current = await loadOnboarding(db, orgId);
   if (!current) return null;
-  const next = markStep(current, step, how, new Date().toISOString(), { ...ctx, preset: ctx.preset ?? current.preset });
+  const now = new Date().toISOString();
+  const marked = markStep(current, step, how, now, { ...ctx, preset: ctx.preset ?? current.preset });
+  const next = opts.finish ? finishGuide(marked, now) : marked;
   return (await save(db, orgId, next)) ? next : null;
 }
 
