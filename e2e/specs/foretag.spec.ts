@@ -185,7 +185,7 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
 
   // Kunder is a module (0072), off by default: no tab, no customer page until an admin turns it on.
   await ceo.goto(company.url);
-  await expect(ceo.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await expect(ceo.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await ceo.goto(`${company.url}?flik=installningar&del=funktioner`);
   await ceo.getByRole("switch", { name: "Kunder" }).click();
   await expect(ceo.getByRole("switch", { name: "Kunder" })).toBeChecked();

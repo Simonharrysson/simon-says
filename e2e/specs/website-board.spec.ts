@@ -87,7 +87,7 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   await expectAccessible(page);
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByRole("list", { name: "Organisationen på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
+  await expect(header.getByRole("list", { name: "Företaget på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
   const { data } = await db.from("orgs").select("website_url, about").eq("id", id).single();
   expect(data).toEqual({ website_url: "https://bolaget-exempel.example/", about: null });
 });

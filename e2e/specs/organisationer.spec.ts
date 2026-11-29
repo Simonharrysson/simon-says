@@ -57,7 +57,7 @@ test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company
   const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
   const id = must("company", await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Vera Dahl" })) as string;
   const { page } = await signedIn(email, `/orgs/${id}?flik=installningar&del=funktioner`);
-  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
+  const tabs = page.getByRole("navigation", { name: "Företagets vyer" });
 
   // A company's words: Teamet och medlemmar, not Styrelsen.
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });

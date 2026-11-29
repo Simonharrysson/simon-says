@@ -81,7 +81,7 @@ test("no double borders: a company in Organisationer, its tabs, Funktioner and i
   const offenders: string[] = [];
 
   await visit(page, "/orgs", offenders, (p) => p.getByRole("region", { name: "Dina organisationer" }).getByRole("link", { name }));
-  const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
+  const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
   await visit(page, `/orgs/${id}`, offenders, tab("Möten"));
   await visit(page, `/orgs/${id}?flik=kunder`, offenders, tab("Kunder"));
   // The tree (0062), now under Inställningar › Teamet och medlemmar: the canvas card on a desktop, the list row on a phone.
