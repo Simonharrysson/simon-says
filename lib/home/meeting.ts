@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAgentStatuses } from "@/lib/agent/status";
 import { agentState, isAgentTask, statusKey, type AgentStatusRow } from "@/lib/agent/tasks";
 import type { ItemRole } from "@/lib/db/types";
+import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { firstSourceMs, readMoments, type MomentLine } from "@/lib/meetings/moments";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
@@ -31,7 +32,16 @@ export interface MeetingDecision {
 export interface OrgMeetingPage {
   /** `kind` (förening | foretag) when the loader read it. */
   org: { id: string; name: string; kind?: string };
-  meeting: { id: string; startedAt: string; status: string; title: string | null; isTest: boolean; endedAt?: string | null };
+  meeting: {
+    id: string;
+    startedAt: string;
+    status: string;
+    title: string | null;
+    isTest: boolean;
+    endedAt?: string | null;
+    /** How long it lasted (lib/meetings/duration.ts: never shorter than its transcript); null while running. */
+    durationSeconds?: number | null;
+  };
   decisions: string[];
   /** The same decisions with their item ids and moments (0069), in the same order. */
   decisionItems?: MeetingDecision[];
@@ -74,7 +84,10 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
     readAgentStatuses(db, [meetingId]),
   ]);
   if (e4 || e5) throw new Error(`loadOrgMeeting: ${(e4 ?? e5)!.message}`);
-  const moments = await meetingMoments(userId, meetingId, (rows ?? []) as HomeNoteRow[]);
+  const [moments, durationSeconds] = await Promise.all([
+    meetingMoments(userId, meetingId, (rows ?? []) as HomeNoteRow[]),
+    readMeetingSeconds(m),
+  ]);
   const page = buildOrgMeeting({
     moments,
     userId,
@@ -97,7 +110,7 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
       revoked: Boolean(r.revoked_at),
     }));
   }
-  return { ...page, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
+  return { ...page, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
 }
 
 /**
@@ -137,7 +150,8 @@ async function loadGuestMeeting(
   if (e1 || e2) throw new Error(`loadOrgMeeting: guest: ${(e1 ?? e2)!.message}`);
   if (!org || org.kind === "privat") return null;
   const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [] });
-  return { ...page, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
+  const durationSeconds = await readMeetingSeconds(meeting);
+  return { ...page, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
 }
 
 /**

@@ -31,6 +31,7 @@ import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";
 import type { MeetingListInfo } from "@/lib/meetings/list";
+import { meetingSeconds } from "@/lib/meetings/seconds";
 import type { OrgWording } from "@/lib/orgs/modules";
 
 export interface OrgDetailMeeting {
@@ -641,7 +642,7 @@ function MeetingRow({
   const about = info?.[meeting.id];
   const date = formatMeetingDate(meeting.started_at, undefined, locale);
   const duration =
-    meeting.ended_at && formatDuration((new Date(meeting.ended_at).getTime() - new Date(meeting.started_at).getTime()) / 1000, locale);
+    meeting.ended_at && formatDuration(meetingSeconds(meeting.started_at, meeting.ended_at, about?.transcriptEndMs) ?? 0, locale);
   const counts =
     about && (about.decisions > 0 || about.tasks > 0) ? t("itemCounts", { decisions: about.decisions, tasks: about.tasks }) : null;
   return (

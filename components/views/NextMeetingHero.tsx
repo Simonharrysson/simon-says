@@ -59,6 +59,8 @@ export interface HeroMeetingInfo {
   title: string | null;
   startedAt: string;
   endedAt: string | null;
+  /** How long it lasted (lib/meetings/duration.ts: never shorter than its transcript). */
+  durationSeconds?: number | null;
   decisions: number;
   tasks: number;
 }
@@ -174,7 +176,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
         </>
       );
       title = m?.title ?? (m ? nextMeetingWhen(stockholmDay(m.startedAt), null, locale) : t("endedLabel"));
-      const seconds = m?.endedAt ? (Date.parse(m.endedAt) - Date.parse(m.startedAt)) / 1000 : null;
+      const seconds = m?.durationSeconds ?? (m?.endedAt ? (Date.parse(m.endedAt) - Date.parse(m.startedAt)) / 1000 : null);
       text = m ? (
         <>
           <CountUp text={tOrg("itemCounts", { decisions: m.decisions, tasks: m.tasks })} />
