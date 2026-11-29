@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
-import { buttonVariants } from "@/components/ui/button";
-import { IconDownload } from "@/components/ui/icons";
 import { PublicShell } from "@/components/views/PublicShell";
 import { toLocale } from "@/lib/i18n/config";
 import { publicMetadata } from "@/lib/seo";
-import { DPA_FILE_NAME, DPA_PATH } from "@/lib/trust";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("trust");
@@ -15,9 +12,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // The trust page for a board or a small company deciding on a pilot (lib/i18n/messages/*/trust.json).
 // Every statement is checked against the code, the migrations and the providers' own terms (see the
-// PR that added it); update `updated` there, and the biträdesavtal's annex (scripts/dpa/), together.
+// PR that added it); update `updated` there when the content changes.
 
-const toc = ["sparas", "var", "tjanster", "vem", "radera", "lagring", "kryptering", "traning", "avtal", "kontakt"] as const;
+const toc = ["sparas", "var", "tjanster", "vem", "radera", "lagring", "kryptering", "traning", "kontakt"] as const;
 const glance = ["audio", "where", "who", "delete"] as const;
 const stored = ["audio", "transcript", "notes", "doc", "people", "usage"] as const;
 const where = ["db", "server", "docs", "ai"] as const;
@@ -50,18 +47,6 @@ const strong = (chunks: ReactNode) => <strong className="font-semibold text-ink"
 const tableClass =
   "w-full border-collapse text-sm [&_caption]:sr-only [&_td]:border-b [&_td]:border-line [&_td]:py-3 [&_td]:pr-4 [&_td]:text-left [&_td]:align-top [&_th]:border-b [&_th]:border-line [&_th]:py-3 [&_th]:pr-4 [&_th]:text-left [&_th]:align-top [&_thead_th]:text-xs [&_thead_th]:font-semibold [&_thead_th]:text-ink-3 [&_tbody_th]:font-semibold";
 
-function DpaLink({ label, cta, hint }: { label: string; cta: string; hint: string }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <a href={DPA_PATH} download={DPA_FILE_NAME} type="application/pdf" aria-label={label} className={buttonVariants({ variant: "primary" })}>
-        <IconDownload aria-hidden="true" />
-        {cta}
-      </a>
-      <span className="text-sm text-ink-3">{hint}</span>
-    </div>
-  );
-}
-
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex scroll-mt-24 flex-col gap-4">
@@ -78,7 +63,6 @@ const listClass = "flex list-dash flex-col gap-3 pl-5 text-ink-2 marker:text-ink
 export default async function TrustPage() {
   const t = await getTranslations("trust");
   const processorName = (key: (typeof processors)[number]) => processorNames[key] ?? t("processors.anthropic.name");
-  const dpa = { label: t("dpa.ctaLabel"), cta: t("dpa.cta"), hint: t("dpa.hint") };
   return (
     <PublicShell signedIn={false}>
       <article className="mx-auto flex w-full max-w-[52rem] flex-col gap-12 px-gutter">
@@ -86,7 +70,6 @@ export default async function TrustPage() {
           <p className="text-sm text-ink-3">{t("stamp", { date: t("updated") })}</p>
           <h1 className="text-2xl wrap-anywhere">{t("title")}</h1>
           <p className="max-w-[40rem] text-lg text-ink-2">{t("lead")}</p>
-          <DpaLink {...dpa} />
         </header>
 
         {/* Kort sagt: four facts on a tint (no borders), two columns from 40rem. */}
@@ -235,11 +218,6 @@ export default async function TrustPage() {
             </ul>
           </Section>
 
-          <Section id="avtal" title={t("toc.avtal")}>
-            <p className="text-ink-2">{t("agreement.roles")}</p>
-            <p className="text-ink-2">{t("agreement.what")}</p>
-            <DpaLink {...dpa} />
-          </Section>
 
           <Section id="kontakt" title={t("toc.kontakt")}>
             <p className="text-ink-2">{t.rich("contact", { mail: (chunks) => <a href={MAIL}>{chunks}</a> })}</p>

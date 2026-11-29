@@ -1,26 +1,20 @@
 {
   "metaTitle": "Trust",
-  "metaDescription": "Where meetings in Simon Says go: what is stored and where, which services process what, who sees what, deletion, and a data processing agreement to download.",
+  "metaDescription": "Where meetings in Simon Says go: what is stored and where, which services process what, who sees what and how you delete.",
   "updated": "29 November 2026",
   "stamp": "Updated {date}",
   "title": "Trust",
   "lead": "For the board or the company that wants to know where its meetings go before trying. Everything here is checked against how the service is built today. What we can't show, we don't promise.",
   "tocLabel": "Contents",
-  "dpa": {
-    "cta": "Download the data processing agreement",
-    "ctaLabel": "Download the data processing agreement as a PDF",
-    "hint": "PDF, in Swedish · a template to review before signing"
-  },
   "toc": {
     "sparas": "What we store",
     "var": "Where it lives",
-    "tjanster": "Subprocessors",
+    "tjanster": "Services that process data",
     "vem": "Who sees what",
     "radera": "Deleting",
     "lagring": "How long",
     "kryptering": "Encryption",
     "traning": "AI training",
-    "avtal": "Processing agreement",
     "kontakt": "Contact"
   },
   "glance": {
@@ -50,7 +44,7 @@
     "ai": "<strong>Transcription and AI</strong> happen at ElevenLabs and Anthropic, outside the EU (see the next section)."
   },
   "processors": {
-    "caption": "Subprocessors: what they do, what data they get and where",
+    "caption": "Services that process data: what they do, what data they get and where",
     "service": "Service",
     "purpose": "Does",
     "data": "Gets",
@@ -136,10 +130,6 @@
     "anthropic": "<strong>Anthropic</strong> may not, under its <link>commercial terms</link>, train models on what we send.",
     "elevenlabs": "<strong>ElevenLabs</strong> promises no training for its Enterprise customers. For other accounts a setting decides, and it has been off for our account since 29 November 2026 (it applies to data from then on). ElevenLabs does not say clearly whether the setting also covers speech-to-text through its API, so we promise no more than that.",
     "pilot": "<strong>In a pilot</strong> the association can approve, in the pilot agreement, that we use transcripts and notes to measure and improve Simon Says. Only with the association's written approval."
-  },
-  "agreement": {
-    "roles": "When an association or a company uses Simon Says, you are the controller for the meeting content and Harrysson & Company AB is the processor.",
-    "what": "The data processing agreement (GDPR article 28) sets out what we may do with the data, the security, the subprocessors above and deletion when the agreement ends. It is a template in Swedish: read it, fill it in and send it to us."
   },
   "contact": "Questions, or want to go through this before a pilot? E-mail Simon Harrysson at <mail>simon@harrysson.co</mail>. The service is run by Harrysson & Company AB."
 }

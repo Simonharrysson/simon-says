@@ -12,7 +12,6 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build-dpa": "tsx scripts/dpa/build.ts",
     "check-google": "tsx --conditions=react-server scripts/check-google.ts",
     "check-notes-render": "tsx --conditions=react-server scripts/check-notes-render.ts",
     "check-agenda-render": "tsx --conditions=react-server scripts/check-agenda-render.ts",

@@ -1,26 +1,20 @@
 {
   "metaTitle": "Trygghet",
-  "metaDescription": "Var mötena i Simon Says tar vägen: vad som sparas och var, vilka tjänster som behandlar vad, vem som ser vad, radering och ett biträdesavtal att ladda ner.",
+  "metaDescription": "Var mötena i Simon Says tar vägen: vad som sparas och var, vilka tjänster som behandlar vad, vem som ser vad och hur ni raderar.",
   "updated": "29 november 2026",
   "stamp": "Uppdaterad {date}",
   "title": "Trygghet",
   "lead": "För styrelsen eller företaget som vill veta var mötena tar vägen innan ni testar. Allt här är kontrollerat mot hur tjänsten är byggd i dag. Det vi inte kan visa lovar vi inte.",
   "tocLabel": "Innehåll",
-  "dpa": {
-    "cta": "Ladda ner biträdesavtalet",
-    "ctaLabel": "Ladda ner biträdesavtalet som PDF",
-    "hint": "PDF · mall att granska innan underskrift"
-  },
   "toc": {
     "sparas": "Vad vi sparar",
     "var": "Var det finns",
-    "tjanster": "Underbiträden",
+    "tjanster": "Tjänster som behandlar data",
     "vem": "Vem ser vad",
     "radera": "Radera",
     "lagring": "Hur länge",
     "kryptering": "Kryptering",
     "traning": "AI-träning",
-    "avtal": "Biträdesavtal",
     "kontakt": "Kontakt"
   },
   "glance": {
@@ -50,7 +44,7 @@
     "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU (se nästa avsnitt)."
   },
   "processors": {
-    "caption": "Underbiträden: vad de gör, vilka data de får och var",
+    "caption": "Tjänster som behandlar data: vad de gör, vilka data de får och var",
     "service": "Tjänst",
     "purpose": "Gör",
     "data": "Får",
@@ -136,10 +130,6 @@
     "anthropic": "<strong>Anthropic</strong> får enligt sina <link>kommersiella villkor</link> inte träna modeller på det vi skickar.",
     "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning, och den är avstängd för vårt konto sedan 29 november 2026 (gäller data från och med då). ElevenLabs säger inte tydligt om inställningen också gäller tal till text via deras API, så mer än så lovar vi inte.",
     "pilot": "<strong>I en pilot</strong> kan föreningen i pilotavtalet godkänna att vi använder transkription och anteckningar för att mäta och förbättra Simon Says. Bara med föreningens skriftliga godkännande."
-  },
-  "agreement": {
-    "roles": "När en förening eller ett företag använder Simon Says är ni personuppgiftsansvariga för mötesinnehållet och Harrysson & Company AB är personuppgiftsbiträde.",
-    "what": "Biträdesavtalet (enligt GDPR artikel 28) beskriver vad vi får göra med uppgifterna, säkerheten, underbiträdena ovan och radering när avtalet upphör. Det är en mall: läs igenom, fyll i och skicka till oss."
   },
   "contact": "Frågor, eller vill ni gå igenom det här före en pilot? Mejla Simon Harrysson på <mail>simon@harrysson.co</mail>. Tjänsten drivs av Harrysson & Company AB."
 }

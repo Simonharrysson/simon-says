@@ -208,7 +208,7 @@
     "gdprTitle": "Privacy and GDPR",
     "gdprText": "What is stored, where and for how long is in the <link>privacy information</link>.",
     "boardTitle": "For the board",
-    "boardText": "Where the data lives, which services process it, and a data processing agreement to download: <link>Trust</link>.",
+    "boardText": "Where the data lives, which services process it and who sees what: <link>Trust</link>.",
     "openTitle": "Open source",
     "openText": "The code is on <repo>GitHub</repo>. How the service is doing is on the <status>status page</status>.",
     "founderLabel": "From the founder",

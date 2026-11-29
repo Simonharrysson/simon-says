@@ -1,16 +1,16 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, test } from "../fixtures";
 
 // /trygghet: the trust page for a board deciding on a pilot. It renders signed out in Swedish and
-// English, every section and the subprocessor list are there, the links go where they should, the
-// biträdesavtal downloads as a PDF, axe is clean, no double borders, nothing wider than the screen,
-// and the layout does not shift once painted. Screenshots in light and dark (SHOTS_DIR, if set).
+// English, every section and the list of services are there, the links go where they should, axe
+// is clean, no double borders, nothing wider than the screen, and the layout does not shift once
+// painted. Screenshots in light and dark (SHOTS_DIR, if set).
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
-const SECTIONS = ["Vad vi sparar", "Var det finns", "Underbiträden", "Vem ser vad", "Radera", "Hur länge", "Kryptering", "AI-träning", "Biträdesavtal", "Kontakt"];
+const SECTIONS = ["Vad vi sparar", "Var det finns", "Tjänster som behandlar data", "Vem ser vad", "Radera", "Hur länge", "Kryptering", "AI-träning", "Kontakt"];
 const PROCESSORS = ["ElevenLabs", "Anthropic (Claude)", "Google", "Supabase", "Vercel", "Resend"];
 
 for (const width of [390, 1440]) {
@@ -31,11 +31,11 @@ for (const width of [390, 1440]) {
 
     // The subprocessors: a table when wide, stacked rows on a phone; the same six either way.
     if (width >= 704) {
-      const table = page.getByRole("table", { name: /Underbiträden/ });
+      const table = page.getByRole("table", { name: /Tjänster som behandlar data/ });
       await expect(table).toBeVisible();
       for (const name of PROCESSORS) await expect(table.getByRole("rowheader", { name, exact: true })).toBeVisible();
     } else {
-      const list = page.getByRole("list", { name: /Underbiträden/ });
+      const list = page.getByRole("list", { name: /Tjänster som behandlar data/ });
       await expect(list).toBeVisible();
       for (const name of PROCESSORS) await expect(list.getByRole("heading", { level: 3, name, exact: true })).toBeVisible();
     }
@@ -71,18 +71,6 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("the biträdesavtal downloads as a PDF from /trygghet", async ({ page, request }) => {
-  await page.goto("/trygghet");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Ladda ner biträdesavtalet som PDF" }).first().click()]);
-  expect(download.suggestedFilename()).toBe("simon-says-bitradesavtal-mall.pdf");
-  const path = await download.path();
-  expect(readFileSync(path).subarray(0, 5).toString()).toBe("%PDF-");
-
-  // Signed out, straight from the URL: a PDF, never a sign-in redirect.
-  const res = await request.get("/bitradesavtal.pdf", { maxRedirects: 0 });
-  expect(res.status()).toBe(200);
-  expect(res.headers()["content-type"]).toContain("application/pdf");
-});
 
 test("/trygghet in English, and the landing links to it @phone", async ({ page, context, baseURL }) => {
   await page.goto("/");
@@ -91,8 +79,7 @@ test("/trygghet in English, and the landing links to it @phone", async ({ page, 
   await context.addCookies([{ name: "lang", value: "en", url: baseURL ?? "http://127.0.0.1" }]);
   await page.goto("/trygghet");
   await expect(page.getByRole("heading", { level: 1, name: "Trust" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Subprocessors" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Download the data processing agreement as a PDF" }).first()).toHaveAttribute("href", "/bitradesavtal.pdf");
+  await expect(page.getByRole("heading", { level: 2, name: "Services that process data" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expectAccessible(page);
 });
