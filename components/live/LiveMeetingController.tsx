@@ -804,6 +804,12 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const t = setInterval(() => void fetchTasks(), TASKS_POLL_MS);
     return () => clearInterval(t);
   }, [tasksPolling, tasksUrl, fetchTasks]);
+  // A notes write just landed (the heartbeat says so): read the notes and tasks now, so they show
+  // on the live page as soon as they are written, not at the next calm poll.
+  useEffect(() => {
+    if (!tasksPolling || !lastTickOkAt) return;
+    void fetchTasks();
+  }, [lastTickOkAt, tasksPolling, fetchTasks]);
   /** Avsluta: the incomplete tasks to ask about, fresh; none when the förening doesn't require them or the read fails. */
   const meetingId = meeting?.id;
   const orgId = props.orgId;

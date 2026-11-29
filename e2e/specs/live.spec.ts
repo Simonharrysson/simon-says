@@ -65,6 +65,7 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await expectNotesInDoc(docId);
   // One calm surface: the running notes (with the way to the Doc) beside the tasks.
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
+  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 60_000 });
   await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toBeVisible();
   await expectAccessible(page);
 
