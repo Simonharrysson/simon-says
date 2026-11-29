@@ -1,4 +1,5 @@
 import { CountUp } from "@/components/motion/CountUp";
+import { OrgHeaderSwitch } from "@/components/orgs/OrgHeaderSwitch";
 import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { AppLink } from "@/components/ui/AppLink";
 import type { ReactNode } from "react";
@@ -27,7 +28,6 @@ import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
 import { OrgTabsShell } from "./OrgTabsShell";
 import { PersonRow } from "./PersonRow";
 import { OrgLogo } from "@/components/onboarding/OrgLogo";
-import { OrgHeaderSwitch } from "@/components/orgs/OrgHeaderSwitch";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";

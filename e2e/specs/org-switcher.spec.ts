@@ -203,3 +203,21 @@ test("more than six orgs: a search field filters the switcher", async ({ db, sig
   await expect(page).toHaveURL(new RegExp(`/orgs/${ids[6]}\\?flik=installningar&del=efter-motet$`));
   await expect(page.getByRole("heading", { name: names[6], level: 1 })).toBeVisible();
 });
+
+test("no orgs: a plain link; the first org created brings the switcher without a reload", async ({ db, signedIn, newEmail }) => {
+  const email = newEmail("switcher-first");
+  await ensureUser(db, email);
+  const { page } = await signedIn(email, "/orgs");
+  await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
+  await expect(rail(page).getByRole("link", { name: "Organisationer", exact: true })).toBeVisible();
+  await expect(railTrigger(page)).toHaveCount(0);
+
+  const name = `Ekbackens förening ${Date.now().toString(36)}`;
+  const create = page.getByRole("region", { name: "Skapa en organisation" });
+  await create.getByLabel("Namn").fill(name);
+  await create.getByRole("button", { name: "Skapa" }).click();
+  await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
+  // The layout's list was read again (revalidatePath in the action): the switcher, with the new org.
+  await railTrigger(page).click();
+  await expect(menu(page).getByRole("menuitemradio", { name: new RegExp(name) })).toContainText("Förening");
+});
