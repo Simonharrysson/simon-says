@@ -84,6 +84,25 @@ describe("shareOrgDocsWithNewMember", () => {
     expect(g.permCreate.mock.calls[0][1]).toMatchObject({ fileId: "d-open" });
   });
 
+  it("the newest 60 the joiner may see, counted after the visibility filter; never an abandoned meeting or a Testmöte", async () => {
+    // 70 meetings, newest first; the joiner may see every other one (35): all 35 shared, none lost
+    // to the 60 that a limit before the filter would have taken.
+    g.meetings = Array.from({ length: 70 }, (_, i) => ({ id: `m${i}`, org_id: "org1", doc_id: `d${i}`, started_by: "s1", agenda_doc: false }));
+    g.visible = g.meetings.filter((_, i) => i % 2 === 0).map((m) => (m as { id: string }).id);
+    expect(await shareOrgDocsWithNewMember("org1", NEW)).toBe(35);
+    // 130 visible: only the newest 60.
+    g.permCreate.mockClear();
+    g.meetings = Array.from({ length: 130 }, (_, i) => ({ id: `n${i}`, org_id: "org1", doc_id: `e${i}`, started_by: "s1", agenda_doc: false }));
+    g.visible = null;
+    expect(await shareOrgDocsWithNewMember("org1", NEW)).toBe(60);
+    expect(g.permCreate.mock.calls.map(([, a]) => (a as { fileId: string }).fileId)).toEqual(Array.from({ length: 60 }, (_, i) => `e${i}`));
+    const meetingFilters = g.filters.filter((f) => f[0] === "meetings").map((f) => [f[1], ...(f[2] as unknown[])]);
+    expect(meetingFilters).toContainEqual(["neq", "status", "abandoned"]);
+    expect(meetingFilters).toContainEqual(["eq", "is_test", false]);
+    // The scan reaches past 60 rows, so visibility is applied before the limit.
+    expect(meetingFilters.find((f) => f[0] === "limit")?.[1]).toBeGreaterThan(60);
+  });
+
   it("shares earlier Docs through each starter's own grant, skips ones already shared, records each", async () => {
     g.meetings = [
       { id: "m1", org_id: "org1", doc_id: "d1", started_by: "s1", agenda_doc: false },

@@ -179,8 +179,26 @@ const sameProfileInput = (input: ProfileInput, saved: Partial<OrgProfile>) => {
  * and "Hämta styrelsen från webbplatsen" under it, which also starts by itself when Spara saved a
  * new website. Kom igång shares `useOrgDetails` but never fetches the website.
  */
-export function OrgDetailsForm({ org, boardFetch = true }: { org: OrgDetailsInitial; /** "Hämta styrelsen från webbplatsen": a förening's only (0072). */ boardFetch?: boolean }) {
+export function OrgDetailsForm({
+  org,
+  boardFetch = true,
+  kind = "forening",
+}: {
+  org: OrgDetailsInitial;
+  /** "Hämta styrelsen från webbplatsen": a förening's only (0072). */
+  boardFetch?: boolean;
+  /** orgs.kind: the name field and the "Om …" legend in the org's own word (företag, annat). */
+  kind?: string | null;
+}) {
   const t = useTranslations("org.settings");
+  const logo = useTranslations("onboarding.logo");
+  const pt = useTranslations("profile");
+  const words =
+    kind === "foretag"
+      ? { team: true, nameLabel: logo("orgNameCompany"), profileLegend: pt("legendCompany"), profileIntro: pt("introTeam") }
+      : kind === "annat"
+        ? { team: true, nameLabel: logo("orgNameTeam"), profileLegend: pt("legendTeam"), profileIntro: pt("introTeam") }
+        : {};
   const details = useOrgDetails(org);
   const { status, run } = useSaveState();
   const [autoFetch, setAutoFetch] = useState(0);
@@ -200,7 +218,7 @@ export function OrgDetailsForm({ org, boardFetch = true }: { org: OrgDetailsInit
           void run(details.save);
         }}
       >
-        <LogoStep {...details.fields} profileOpen />
+        <LogoStep {...details.fields} profileOpen {...words} />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" variant="primary" loading={status.state === "saving"} disabled={!details.dirty && status.state !== "error"}>
             {t("save")}

@@ -25,7 +25,7 @@ test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone",
   const folder = await fake.createDoc({ name: `Möten ${org.name}`, mimeType: "application/vnd.google-apps.folder" });
   await queuePick(page, [{ id: folder.id, name: folder.name, mimeType: "application/vnd.google-apps.folder" }]);
   const folderPanel = page.locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) });
-  await folderPanel.getByRole("button", { name: "Välj mapp i Google Drive" }).click();
+  await folderPanel.getByRole("button", { name: "Välj en delad mapp" }).click();
   await expect(folderPanel.getByText(folder.name)).toBeVisible();
   const { data } = await db.from("orgs").select("meeting_folder_id").eq("id", org.id).single();
   expect(data?.meeting_folder_id).toBe(folder.id);
@@ -61,7 +61,7 @@ test("the Picker opens inside the viewport on a scrolled page, a full-screen she
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   const button = page
     .locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) })
-    .getByRole("button", { name: "Välj mapp i Google Drive" });
+    .getByRole("button", { name: "Välj en delad mapp" });
   await expect(button).toBeVisible();
   // Push the page down by a screen and a half and scroll to the button: the page is well scrolled
   // when the Picker opens, whatever the viewport.

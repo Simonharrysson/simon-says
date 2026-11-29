@@ -132,8 +132,14 @@ export async function shareMeetingDocWith(meeting: ShareableMeeting, user: { id:
   return shareOne(auth, meeting, user);
 }
 
-/** The most meetings shared on one join (newest first); older ones can be asked for on the org page. */
+/**
+ * The most meetings shared on one join: the newest the member may see (counted after the
+ * visibility filter, so other groups' or Privat meetings never use up the room). Older ones can be
+ * asked for on the org page.
+ */
 export const JOIN_SHARE_LIMIT = 60;
+/** How many recent meetings one join looks through before the visibility filter. */
+const JOIN_SCAN_LIMIT = 500;
 
 /**
  * A member just joined: share the förening's earlier meeting Docs with them, through each
@@ -150,8 +156,11 @@ export async function shareOrgDocsWithNewMember(orgId: string, user: { id: strin
       .eq("org_id", orgId)
       .not("started_by", "is", null)
       .neq("started_by", user.id)
+      // Never an abandoned meeting or a Testmöte.
+      .neq("status", "abandoned")
+      .eq("is_test", false)
       .order("started_at", { ascending: false })
-      .limit(JOIN_SHARE_LIMIT);
+      .limit(JOIN_SCAN_LIMIT);
   const BASE = "id, org_id, doc_id, started_by, agenda_doc, app_created_doc";
   let { data, error } = await query(`${BASE}, drive_account_sub`);
   // A database without 0070: no Doc of a förening account exists.
@@ -171,7 +180,8 @@ export async function shareOrgDocsWithNewMember(orgId: string, user: { id: strin
     return 0;
   }
   const canSee = new Set((visible ?? []) as string[]);
-  const all = rows.filter((m) => canSee.has(m.id) && m.doc_id && appCreatedDoc(m));
+  // The newest JOIN_SHARE_LIMIT the member may see (rows are newest first).
+  const all = rows.filter((m) => canSee.has(m.id) && m.doc_id && appCreatedDoc(m)).slice(0, JOIN_SHARE_LIMIT);
   // Only starters still in the förening: someone who left keeps their Drive, not our use of it.
   // A Doc of the förening's Drive account (0070) is shared through that account instead.
   const members = await stillMembers(orgId, [...new Set(all.filter((m) => !m.drive_account_sub).map((m) => m.started_by!))]);

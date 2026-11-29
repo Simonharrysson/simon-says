@@ -32,6 +32,7 @@ export function OrgBoard({
   memberControls,
   linkActions,
   team,
+  myName,
 }: {
   orgId: string;
   orgName: string;
@@ -46,6 +47,8 @@ export function OrgBoard({
   linkActions?: ReactNode;
   /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
   team?: boolean;
+  /** The signed-in admin's Google name: prefills "Lägg till namn" on their own unnamed row. */
+  myName?: string | null;
 }) {
   const router = useRouter();
   const t = useTranslations("onboarding");
@@ -72,6 +75,7 @@ export function OrgBoard({
       rows={rows}
       inviteUrl={inviteUrl}
       myEmail={myEmail}
+      myName={myName}
       invites={invites}
       memberControls={memberControls}
       linkActions={linkActions}

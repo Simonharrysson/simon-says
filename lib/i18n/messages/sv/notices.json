@@ -110,7 +110,7 @@
       "text": "Mötet är raderat. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive."
     },
     "medlem": {
-      "text": "Medlemmen är borttagen. Mötesdokument som redan delats med hen är fortfarande delade."
+      "text": "Medlemmen är borttagen. Åtkomsten till mötesdokumenten som Simon Says delade med hen tas bort."
     },
     "medlem-last_admin": {
       "text": "Föreningen måste ha minst en admin. Gör någon annan till admin först – eller radera föreningen om den inte ska användas längre."
