@@ -93,7 +93,8 @@ test("Leder tillsammans: drag onto a card, choose, one card for three; visibilit
   await expect(choice).toBeVisible();
   await expect(choice.getByRole("button", { name: /Rapporterar till Simon Topp/ })).toBeVisible();
   await shot(page, "1-valet");
-  await choice.getByRole("button", { name: /Leder tillsammans med Simon Topp/ }).click();
+  // The keyboard (the choice takes focus): never a pointer landing on a card that is settling back.
+  await choice.getByRole("button", { name: /Leder tillsammans med Simon Topp/ }).press("Enter");
   await expect(page.getByRole("status").filter({ hasText: "Martin Topp leder nu tillsammans med Simon Topp." })).toBeVisible();
   await expect.poll(heads, { timeout: 15_000 }).toEqual([c.p.Simon, c.p.Martin].sort());
 
@@ -148,7 +149,7 @@ test("Leder tillsammans: drag onto a card, choose, one card for three; visibilit
   await shot(m, "3-mote-for");
 
   // Lämna, from the box's menu (Enter on the card): the others keep it; Hanna still reports to it.
-  await box.locator("xpath=ancestor::*[contains(@class,'react-flow__node')]").focus();
+  await canvas.locator('.react-flow__node:has([data-box="Simon Topp · Martin Topp · Daniel Topp"])').focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: /Daniel Topp lämnar/ }).click();
   await expect.poll(heads, { timeout: 15_000 }).toEqual([c.p.Simon, c.p.Martin].sort());
