@@ -76,6 +76,10 @@ const orgTones: Record<string, Notice["tone"]> = {
   person: "danger",
   "person-finns": "danger",
   "chef-utan-plats": "danger",
+  // Leder tillsammans (0075)
+  "leder-tillsammans": "danger",
+  "leder-har-team": "danger",
+  "leder-flytta": "danger",
   kundnamn: "danger",
   // A förening's groups (0054)
   grupper: "danger",

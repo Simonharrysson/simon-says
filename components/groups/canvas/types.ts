@@ -20,6 +20,10 @@ export interface PersonInput {
 
 export interface CanvasApi {
   setManager(orgId: string, who: Who, to: ManagerTo): Promise<Ok>;
+  /** 0075: `personId` leads together with `withId` ("Leder tillsammans med"). */
+  setCoHead(orgId: string, personId: string, withId: string): Promise<Ok>;
+  /** 0075: "Lämna" (stop co-leading). */
+  leaveCoHead(orgId: string, personId: string): Promise<Ok>;
   addPerson(orgId: string, input: PersonInput, to: ManagerTo, at: { x: number; y: number } | null): Promise<{ ok: true; id: string } | { ok: false; reason: string }>;
   editPerson(orgId: string, personId: string, input: PersonInput): Promise<Ok>;
   savePositions(orgId: string, positions: { id: string; x: number; y: number }[]): Promise<Ok>;

@@ -1,5 +1,5 @@
 import { useTranslations } from "next-intl";
-import { addTreePersonAction, setManagerAction } from "@/app/(app)/orgs/foretag-actions";
+import { addTreePersonAction, setCoHeadAction, setManagerAction } from "@/app/(app)/orgs/foretag-actions";
 import type { OrgMember } from "@/lib/db/members";
 import type { GroupRow } from "@/lib/foretag/tree";
 import type { PersonRow } from "@/lib/groups/people";
@@ -15,7 +15,7 @@ export function PeoplePanel({ orgId, isAdmin, userId, groups, people, members }:
       <p className="max-w-[68ch] text-sm text-ink-2">
         {t("intro")} {!isAdmin && t("readOnly")}
       </p>
-      <PeopleTreeViews orgId={orgId} isAdmin={isAdmin} userId={userId} groups={groups} people={people} members={members} actions={{ setManager: setManagerAction, addPerson: addTreePersonAction }} />
+      <PeopleTreeViews orgId={orgId} isAdmin={isAdmin} userId={userId} groups={groups} people={people} members={members} actions={{ setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction }} />
     </div>
   );
 }
