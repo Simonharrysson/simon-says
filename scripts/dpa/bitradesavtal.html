@@ -90,8 +90,8 @@
   <li>Transkription med talarnamn, anteckningar, beslut och uppgifter med ansvarig person.</li>
   <li>Mötestider, deltagare och bekräftelsen att deltagarna vet att mötet transkriberas.</li>
   <li>För den som kopplar sin kalender: namn, tid och deltagare för den händelse som blir ett möte.</li>
-  <li>Text i gamla protokoll som en admin väljer att läsa in (bara utdragna rader sparas).</li>
-  <li>Tekniska uppgifter, som IP-adress i serverloggar.</li>
+  <li>Text i gamla protokoll, stadgar eller på föreningens webbplats som en admin väljer att läsa in (från protokollen sparas bara utdragna rader).</li>
+  <li>Tekniska uppgifter, som IP-adress i förfrågningar till webbplatsen.</li>
 </ul>
 <p>Tjänsten är inte byggd för särskilda kategorier av personuppgifter (artikel 9), men sådana kan förekomma i det som sägs på ett möte. Den Ansvarige bedömer om sådana möten ska transkriberas. Tjänsten sparar inga röstavtryck.</p>
 
@@ -156,10 +156,10 @@
   <thead><tr><th>Underbiträde</th><th>Används till</th><th>Uppgifter</th><th>Plats</th><th>Grund för överföring</th></tr></thead>
   <tbody>
     <tr><td>ElevenLabs</td><td>Tal till text under mötet</td><td>Ljudet, direkt från webbläsaren</td><td>USA (enligt ElevenLabs integritetspolicy)</td><td><span class="ph">[fylls i]</span></td></tr>
-    <tr><td>Anthropic (Claude)</td><td>Anteckningar, sammanfattningar och inläsning av gamla protokoll</td><td>Transkription och text i valda protokoll, aldrig ljud</td><td>Utanför EU</td><td><span class="ph">[fylls i]</span></td></tr>
+    <tr><td>Anthropic (Claude)</td><td>Anteckningar, sammanfattningar och inläsning av gamla protokoll</td><td>Transkription, dagordning, namn i personlistan och text som admin läser in (gamla protokoll, stadgar, webbplats); aldrig ljud</td><td>Utanför EU</td><td><span class="ph">[fylls i]</span></td></tr>
     <tr><td>Google</td><td>Inloggning, Google Docs och Drive (behörigheten drive.file), kalendern för den som kopplar den</td><td>Namn, e-post, dokumentets innehåll</td><td>Enligt Googles villkor; kan vara utanför EU</td><td><span class="ph">[fylls i]</span></td></tr>
     <tr><td>Supabase</td><td>Databas och fillagring</td><td>Allt som sparas i tjänsten</td><td>Irland, EU (AWS eu-west-1)</td><td>Ingen överföring</td></tr>
-    <tr><td>Vercel</td><td>Drift av webbplats och server</td><td>Förfrågningar och serverloggar, bland annat IP-adress</td><td>Servern i Stockholm (arn1); nätet globalt</td><td><span class="ph">[fylls i]</span></td></tr>
+    <tr><td>Vercel</td><td>Drift av webbplats och server</td><td>Förfrågningar till webbplatsen, bland annat IP-adress</td><td>Servern i Stockholm (arn1); nätet globalt</td><td><span class="ph">[fylls i]</span></td></tr>
     <tr><td>Resend</td><td>E-post: inbjudningar och mötessammanfattningar</td><td>Mottagarens adress, beslut och uppgifter (aldrig transkriptionen)</td><td>USA (enligt Resends biträdesavtal)</td><td><span class="ph">[fylls i]</span></td></tr>
   </tbody>
 </table>
@@ -174,7 +174,7 @@
 </ul>
 <h3>Åtkomst</h3>
 <ul>
-  <li>Radnivåskydd i databasen: varje fråga från appen kontrolleras mot vem användaren är.</li>
+  <li>Radnivåskydd i databasen: frågor som görs som den inloggade användaren kontrolleras mot vem användaren är och vad hen får se.</li>
   <li>I en förening ser medlemmarna föreningens möten. Ett privat möte ser bara den som startade det, deltagarna och admins. Med trädet (alltid i Företag) ser man sin egen grupps möten och mötena i grupperna under den. Admins ser alla möten.</li>
   <li>Google-dokument delas med medlemmarna som redigerare men kan inte delas vidare av dem.</li>
   <li>Google-behörigheten drive.file: tjänsten når bara filer den själv skapat eller som användaren valt. Läsrätt till en admins Drive för inläsning av gamla protokoll är frivillig och raderas efter 24 timmar.</li>

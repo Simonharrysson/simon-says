@@ -32,7 +32,7 @@
     "whoTitle": "Rätt person ser rätt möte",
     "whoText": "Privata möten och trädet styr vem som ser vad. Föreningens admins ser alla möten.",
     "deleteTitle": "Ni kan radera",
-    "deleteText": "Radera mötet tar bort det hos oss och lägger dokumentet i papperskorgen i Drive."
+    "deleteText": "Radera mötet tar bort det hos oss och lägger dokumentet som Simon Says skapade i papperskorgen i Drive."
   },
   "stored": {
     "audio": "<strong>Ljud:</strong> nej. Ljudet går direkt från webbläsaren till ElevenLabs och blir text under mötet. Ingen inspelning sparas.",
@@ -63,7 +63,7 @@
     "anthropic": {
       "name": "Anthropic (Claude)",
       "purpose": "Skriver anteckningar och sammanfattningar, och läser in gamla protokoll som admin väljer.",
-      "data": "Transkriptionen och texten i valda protokoll. Aldrig ljud.",
+      "data": "Transkriptionen och det som behövs för att skriva anteckningarna: dagordningen, namnen i personlistan och text som admin väljer att läsa in (gamla protokoll, stadgar, föreningens webbplats). Aldrig ljud.",
       "region": "Utanför EU."
     },
     "google": {
@@ -78,7 +78,7 @@
     },
     "vercel": {
       "purpose": "Kör webbplatsen och servern.",
-      "data": "Förfrågningar, och vanliga serverloggar med bland annat IP-adress.",
+      "data": "Förfrågningarna till webbplatsen, med bland annat IP-adress.",
       "region": "Servern i Stockholm; nätet globalt."
     },
     "resend": {
@@ -128,14 +128,14 @@
     "transit": "All trafik är krypterad: HTTPS till webbplatsen och de tjänster vi använder, och en krypterad WebSocket för ljudet till ElevenLabs.",
     "rest": "Supabase krypterar all lagrad data med AES-256, enligt Supabase.",
     "tokens": "Nycklarna som låter oss skriva i era Google-dokument krypterar vi själva (AES-256-GCM) innan de sparas.",
-    "rls": "Databasen kontrollerar varje fråga från appen mot vem du är och vad du får se (radnivåskydd).",
+    "rls": "När appen frågar databasen som den inloggade användaren kontrollerar databasen varje fråga mot vem du är och vad du får se (radnivåskydd).",
     "honest": "Transkription och anteckningar är inte krypterade med en nyckel som bara ni har. Tjänsten måste kunna läsa dem för att skriva anteckningarna."
   },
   "training": {
     "us": "<strong>Vi tränar inga AI-modeller</strong> på era möten.",
     "anthropic": "<strong>Anthropic</strong> får enligt sina <link>kommersiella villkor</link> inte träna modeller på det vi skickar.",
-    "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton, som vårt, styrs det av en inställning. Vi har inte bekräftat den här ännu, så vi lovar inget om ElevenLabs.",
-    "pilot": "<strong>I en pilot</strong> kan föreningen i pilotavtalet låta oss använda transkription och anteckningar för att mäta och förbättra hur bra Simon Says skriver anteckningar. Bara med föreningens skriftliga godkännande, och det kan återkallas."
+    "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning. Vi har inte bekräftat den här ännu, så vi lovar inget om ElevenLabs.",
+    "pilot": "<strong>I en pilot</strong> kan föreningen i pilotavtalet godkänna att vi använder transkription och anteckningar för att mäta och förbättra Simon Says. Bara med föreningens skriftliga godkännande."
   },
   "agreement": {
     "roles": "När en förening eller ett företag använder Simon Says är ni personuppgiftsansvariga för mötesinnehållet och Harrysson & Company AB är personuppgiftsbiträde.",
