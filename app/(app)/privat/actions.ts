@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/db/ids";
-import { deleteMeeting } from "@/lib/db/orgs";
+import { deleteMeetingWithDoc } from "@/lib/meetings/delete";
 import { createContext, deleteContext } from "@/lib/privat/contexts-db";
 import type { ContextRow } from "@/lib/privat/contexts";
 import { ensurePrivatSpace } from "@/lib/privat/space";
@@ -57,17 +57,18 @@ export async function setTaskDoneAction(taskId: string, done: boolean): Promise<
   return true;
 }
 
-/** "Radera inspelningen": the recording, its notes, transcript, summary and tasks. */
+/** "Radera inspelningen": the recording, its notes, transcript, summary and tasks; its Doc (if any) to the Drive trash. */
 export async function deletePrivatMeetingAction(form: FormData): Promise<void> {
   const meetingId = field(form, "meetingId");
   const contextId = field(form, "contextId");
   if (!isUuid(meetingId)) redirect("/privat");
   const db = await signedIn();
-  const result = await deleteMeeting(db, meetingId);
+  const { data: auth } = await db.auth.getUser();
+  const { result, doc } = await deleteMeetingWithDoc(db, auth.user!.id, meetingId);
   const back = isUuid(contextId) ? `/privat/${contextId}` : "/privat";
   if (result !== "deleted") redirect(`/privat/mote/${meetingId}?fel=${result}`);
   revalidatePath(back);
-  redirect(`${back}?klart=raderad`);
+  redirect(`${back}?klart=${doc === "trashed" ? "raderad-dok" : doc === "failed" ? "raderad-dokfel" : "raderad"}`);
 }
 
 /** "Radera sammanhanget": the context and every recording in it. */

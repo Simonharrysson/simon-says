@@ -17,7 +17,6 @@ import {
   createAnnat,
   createOrg,
   isLinkedIn,
-  deleteMeeting,
   deleteOrg,
   deletePerson,
   getOrg,
@@ -37,6 +36,7 @@ import type { SummaryMode } from "@/lib/db/types";
 import { shareOrgDocsWithNewMember } from "@/lib/docs/access";
 import { adoptFormat, chooseStandardFormat } from "@/lib/formats/store";
 import { endFromOrgPage } from "@/lib/meetings/end-from-org";
+import { deleteMeetingWithDoc, type DocOutcome } from "@/lib/meetings/delete";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
 import { createForetagAction } from "./foretag-actions";
 import { END_BUDGET_MS, finishMeeting } from "@/lib/meetings/tick";
@@ -225,12 +225,19 @@ export async function deletePersonAction(form: FormData): Promise<void> {
   revalidatePath(`/orgs/${orgId}`);
 }
 
+/** The notice after "Radera mötet": what happened to its Doc (lib/meetings/delete.ts). */
+const DELETED_NOTICE: Record<DocOutcome, string> = { trashed: "mote", none: "mote-utan-dok", kept: "mote-dok-kvar", failed: "mote-dokfel" };
+
 export async function deleteMeetingAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const meetingId = field(form, "meetingId");
   const db = await createSupabaseServerClient();
-  const result = isUuid(meetingId) ? await deleteMeeting(db, meetingId) : "not_found";
-  redirect(`/orgs/${orgId}?${result === "deleted" ? "klart=mote" : `fel=mote-${result}`}`);
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) redirect(`/login?next=/orgs/${orgId}`);
+  const { result, doc } = isUuid(meetingId) ? await deleteMeetingWithDoc(db, user.id, meetingId) : { result: "not_found" as const, doc: "none" as const };
+  redirect(`/orgs/${orgId}?${result === "deleted" ? `klart=${DELETED_NOTICE[doc]}` : `fel=mote-${result}`}`);
 }
 
 /**
