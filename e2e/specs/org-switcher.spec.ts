@@ -46,7 +46,8 @@ async function threeOrgs(db: SupabaseClient, email: string): Promise<Three> {
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "Huvudmeny" });
 const railTrigger = (page: Page) => rail(page).getByRole("button", { name: "Organisationer" });
-const menu = (page: Page) => page.getByRole("menu", { name: "Byt organisation" });
+// Radix names the menu after its trigger (aria-labelledby): Organisationer, or the header's chevron.
+const menu = (page: Page) => page.getByRole("menu");
 
 async function noDoubleBorders(page: Page, where: string) {
   expect(formatOffenders(where, await auditBorders(page))).toEqual([]);
@@ -184,7 +185,8 @@ test("more than six orgs: a search field filters the switcher", async ({ db, sig
   await page.waitForLoadState("networkidle");
 
   await railTrigger(page).click();
-  const search = page.getByRole("combobox", { name: "Sök organisation" });
+  // cmdk labels the field with the list's label (Byt organisation); the placeholder says what it does.
+  const search = page.getByRole("combobox").and(page.getByPlaceholder("Sök organisation"));
   await expect(search).toBeFocused();
   await expect(page.getByRole("option")).toHaveCount(9);
   await noDoubleBorders(page, "switcher search");

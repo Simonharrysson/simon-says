@@ -29,7 +29,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(rail.getByRole("button", { name: "Organisationer" })).toBeVisible();
   await expect(rail.getByRole("link", { name: "Företag", exact: true })).toHaveCount(0);
   await rail.getByRole("button", { name: "Organisationer" }).click();
-  await page.getByRole("dialog", { name: "Byt organisation" }).or(page.getByRole("menu", { name: "Byt organisation" })).getByText("Alla organisationer").click();
+  await page.getByRole("dialog", { name: "Byt organisation" }).or(page.getByRole("menu")).getByText("Alla organisationer").click();
   await expect(page).toHaveURL(/\/orgs$/);
   await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
 

@@ -137,7 +137,8 @@ function CommandRows({ orgs, current, search, onPick }: { orgs: SwitcherOrg[]; c
   return (
     // Without a search field the list itself takes focus (the sheet's first stop), so arrows and Enter work.
     <Command label={t("label")} loop onValueChange={warm} defaultValue={current ?? undefined} tabIndex={search ? -1 : 0}>
-      {search && <CommandInput placeholder={t("search")} aria-label={t("search")} autoFocus />}
+      {/* cmdk labels the field with the Command's label; the placeholder says what it does. */}
+      {search && <CommandInput placeholder={t("search")} autoFocus />}
       <CommandList>
         <CommandEmpty>{t("empty")}</CommandEmpty>
         <CommandGroup heading={t("listLabel")}>
@@ -231,7 +232,8 @@ export function OrgSwitcher({
           <DropdownMenuTrigger asChild ref={triggerRef as never}>
             {button}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align={align} className="w-[min(20rem,calc(100vw-2rem))]" {...contentLabel}>
+          {/* Named by its trigger (Radix: aria-labelledby). */}
+          <DropdownMenuContent align={align} className="w-[min(20rem,calc(100vw-2rem))]">
             <MenuRows orgs={orgs} current={current} onNavigate={() => {
               setMenuOpen(false);
               onNavigate?.();
