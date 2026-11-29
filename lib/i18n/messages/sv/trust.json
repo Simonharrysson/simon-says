@@ -19,8 +19,8 @@
   },
   "glance": {
     "label": "Kort sagt",
-    "audioTitle": "Inget ljud sparas",
-    "audioText": "Ljudet blir text medan ni pratar. Ingen inspelning sparas, varken hos oss eller i dokumentet.",
+    "audioTitle": "Ljudet sparas i 90 dagar",
+    "audioText": "Vi sparar ljudet i upp till 90 dagar för att förbättra kvaliteten. Bara Simon Says-teamet kan lyssna. Pausa stoppar inspelningen, och raderar du mötet raderas ljudet direkt.",
     "whereTitle": "Databasen i EU, AI-tjänsterna utanför",
     "whereText": "Databasen ligger i Irland och servern i Stockholm. Transkriberingen och anteckningarna görs av ElevenLabs och Anthropic, utanför EU.",
     "whoTitle": "Rätt person ser rätt möte",
@@ -29,7 +29,7 @@
     "deleteText": "Radera mötet tar bort det hos oss och lägger dokumentet som Simon Says skapade i papperskorgen i Drive."
   },
   "stored": {
-    "audio": "<strong>Ljud:</strong> nej. Ljudet går direkt från webbläsaren till ElevenLabs och blir text under mötet. Ingen inspelning sparas.",
+    "audio": "<strong>Ljud:</strong> ja, i upp till 90 dagar, i en privat lagring i EU. Ljudet går från webbläsaren till ElevenLabs och blir text under mötet, och samma ljud sparas i filer på 30 sekunder. Bara Simon Says-teamet kan lyssna, för kvalitetsarbete; inga föreningsmedlemmar eller admins.",
     "transcript": "<strong>Transkription med talarnamn:</strong> ja, i vår databas.",
     "notes": "<strong>Anteckningar</strong> (beslut, uppgifter och vad som diskuteras): ja, i vår databas och i ert Google-dokument.",
     "doc": "<strong>Google-dokumentet:</strong> i föreningens mötesmapp, annars i Drive hos den som startade mötet. Admin väljer om hela transkriptionen ska finnas med i dokumentet eller bara anteckningarna. En förening kan också välja bort Google Drive; då finns anteckningarna bara i Simon Says.",
@@ -38,7 +38,7 @@
     "more": "Hela listan, även för kalender, inbjudningar och inlästa gamla protokoll, finns under <link>Integritet</link>."
   },
   "where": {
-    "db": "<strong>Databasen och filerna</strong> (som logotyper och uppladdade protokoll) ligger hos Supabase i Irland (AWS eu-west-1).",
+    "db": "<strong>Databasen och filerna</strong> (som logotyper, uppladdade protokoll och mötesljudet) ligger hos Supabase i Irland (AWS eu-west-1).",
     "server": "<strong>Servern</strong> körs hos Vercel i Stockholm (arn1). Sidorna levereras via Vercels globala nät.",
     "docs": "<strong>Google-dokumenten</strong> ligger i er egen Google Drive, inte hos oss.",
     "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU (se nästa avsnitt)."
@@ -93,9 +93,9 @@
     "us": "<strong>Harrysson & Company AB</strong> har som driftansvarig teknisk åtkomst till databasen."
   },
   "delete": {
-    "meeting": "<strong>Radera mötet:</strong> transkription, anteckningar och logg raderas hos oss. Dokumentet flyttas till papperskorgen i Drive, om Simon Says skapade det och inget annat möte använder det. Går det inte säger vi till, så tar ni bort det i Drive.",
+    "meeting": "<strong>Radera mötet:</strong> transkription, anteckningar, logg och ljud raderas hos oss. Dokumentet flyttas till papperskorgen i Drive, om Simon Says skapade det och inget annat möte använder det. Går det inte säger vi till, så tar ni bort det i Drive.",
     "kept": "Föreningens egna dokument, till exempel en dagordning ni har valt, ligger kvar.",
-    "org": "<strong>Radera föreningen:</strong> möten, personlista och allt annat i databasen under föreningen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
+    "org": "<strong>Radera föreningen:</strong> möten, ljud, personlista och allt annat i databasen under föreningen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
     "account": "<strong>Ditt konto:</strong> det finns ingen knapp för det ännu. Mejla oss så raderar vi det.",
     "google": "<strong>Google-åtkomsten</strong> tar ni bort när som helst på <link>myaccount.google.com/connections</link>."
   },
@@ -104,7 +104,7 @@
     "what": "Vad",
     "howLong": "Hur länge",
     "audio": "Ljud",
-    "audioTime": "Sparas aldrig.",
+    "audioTime": "90 dagar efter att mötet avslutats, sedan raderas det automatiskt. Direkt om mötet eller föreningen raderas.",
     "meetings": "Transkription och anteckningar",
     "meetingsTime": "Tills ni raderar mötet eller föreningen. Ingen automatisk gallring i dag.",
     "uploads": "Uppladdade gamla protokoll",
