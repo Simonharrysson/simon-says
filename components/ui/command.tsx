@@ -14,8 +14,11 @@ export function Command({ className, ...props }: ComponentProps<typeof CommandPr
 }
 
 export function CommandInput({ className, ...props }: ComponentProps<typeof CommandPrimitive.Input>) {
+  // Focus: a deeper tint and an ink icon, not a ring (a ring here is a box in the floating card).
   return (
-    <div data-slot="command-input-wrapper" className="mb-1 flex items-center gap-2 rounded-md bg-sunk px-3 text-ink-3 has-[:focus-visible]:shadow-[0_0_0_2px_var(--focus)]">
+    <div
+      data-slot="command-input-wrapper"
+      className="mb-1 flex items-center gap-2 rounded-md bg-sunk px-3 text-ink-3 transition-colors duration-150 has-[:focus-visible]:bg-[color-mix(in_oklab,var(--surface-sunk),var(--ink)_7%)] has-[:focus-visible]:text-ink">
       <IconSearch size={16} aria-hidden="true" />
       <CommandPrimitive.Input
         data-slot="command-input"
