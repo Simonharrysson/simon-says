@@ -12,6 +12,7 @@ const g = vi.hoisted(() => ({
   shares: [] as Record<string, unknown>[],
   meetings: [] as Record<string, unknown>[],
   viewers: [] as string[],
+  viewersSeq: null as string[][] | null,
   viewersError: false,
   revoke: vi.fn(async () => undefined),
   updates: [] as { table: string; values: Record<string, unknown>; filters: unknown[][] }[],
@@ -66,7 +67,12 @@ function builder(table: string) {
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: () => ({
     from: builder,
-    rpc: async (name: string) => (name === "foretag_viewer_ids" ? (g.viewersError ? { data: null, error: { message: "down" } } : { data: g.viewers, error: null }) : { data: null, error: null }),
+    rpc: async (name: string) =>
+      name === "foretag_viewer_ids"
+        ? g.viewersError
+          ? { data: null, error: { message: "down" } }
+          : { data: g.viewersSeq?.length ? g.viewersSeq.shift()! : g.viewers, error: null }
+        : { data: null, error: null },
     auth: { admin: { getUserById: async (id: string) => ({ data: { user: { email: `${id}@ekdala.test` } } }) } },
   }),
 }));
@@ -92,6 +98,7 @@ beforeEach(() => {
   g.shares = [];
   g.meetings = [{ id: "m1", doc_id: "doc1", org_id: "org1" }];
   g.viewers = ["starter"];
+  g.viewersSeq = null;
   g.viewersError = false;
   g.revoke.mockReset();
   g.revoke.mockResolvedValue(undefined);
@@ -116,6 +123,17 @@ describe("(a) a queued revocation re-checks the person at run time", () => {
         opts: { onConflict: "meeting_id,user_id" },
       },
     ]);
+  });
+
+  it("left again in the moment the share row was restored: the row is undone and the access revoked", async () => {
+    g.revocations = [queued()];
+    // Entitled at the first check, gone by the check after the restore.
+    g.viewersSeq = [["starter", "anna"], ["starter"]];
+    const r = await drainForetagQueues();
+    expect(g.upserts).toHaveLength(1);
+    expect(g.deletes).toContainEqual({ table: "meeting_doc_shares", filters: [["eq", "meeting_id", "m1"], ["eq", "user_id", "anna"], ["eq", "permission_id", "perm-anna"]] });
+    expect(g.revoke).toHaveBeenCalledWith({}, "doc1", "perm-anna");
+    expect(r).toMatchObject({ revocations: 1, kept: 0 });
   });
 
   it("rejoined, and the re-share was recorded as theirs from before (no id): it becomes ours by the queued id", async () => {

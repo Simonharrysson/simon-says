@@ -327,6 +327,18 @@ async function stillEntitled(db: Db, r: RevocationRow): Promise<boolean | "unkno
         console.error(`revocation ${r.id}: restore share: ${se.message}`);
         return "unknown";
       }
+      // They may have left between the check above and the write: their leave saw no share row,
+      // so nothing was queued for it. Check again now that the row exists; if they are gone, undo
+      // the row and let this revoke go ahead.
+      const { data: after, error: ae2 } = await db.rpc("foretag_viewer_ids", { p_meeting_id: r.meeting_id });
+      if (ae2) {
+        console.error(`revocation ${r.id}: viewers (after restore): ${ae2.message}`);
+        return "unknown";
+      }
+      if (!((after ?? []) as string[]).includes(r.user_id)) {
+        await db.from("meeting_doc_shares").delete().eq("meeting_id", r.meeting_id).eq("user_id", r.user_id).eq("permission_id", r.permission_id);
+        return false;
+      }
     }
     await db.from("doc_share_revocations").delete().eq("id", r.id);
     console.info(`revocation ${r.id}: they may see the meeting again; access kept`);
