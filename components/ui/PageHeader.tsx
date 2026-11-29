@@ -10,12 +10,20 @@ export function PageHeader({
   meta,
   actions,
   back,
+  titleAside,
 }: {
   title: ReactNode;
+  /** Beside the heading, outside it (the org header's switcher chevron): not part of its name. */
+  titleAside?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
   back?: { href: string; label: string };
 }) {
+  const heading = (
+    <h1 className={pageTitleClass} style={{ viewTransitionName: "page-title" }}>
+      {title}
+    </h1>
+  );
   return (
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
@@ -26,9 +34,14 @@ export function PageHeader({
           </AppLink>
         )}
         {/* `page-title`: a link navigation morphs the old page's heading into this one (app/globals.css). */}
-        <h1 className={pageTitleClass} style={{ viewTransitionName: "page-title" }}>
-          {title}
-        </h1>
+        {titleAside ? (
+          <div className="flex items-center gap-1">
+            {heading}
+            {titleAside}
+          </div>
+        ) : (
+          heading
+        )}
         {meta && <div className="mt-2">{meta}</div>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}

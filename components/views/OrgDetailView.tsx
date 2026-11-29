@@ -27,6 +27,7 @@ import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
 import { OrgTabsShell } from "./OrgTabsShell";
 import { PersonRow } from "./PersonRow";
 import { OrgLogo } from "@/components/onboarding/OrgLogo";
+import { OrgHeaderSwitch } from "@/components/orgs/OrgHeaderSwitch";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";
@@ -358,6 +359,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
             <span className="min-w-0">{org.name}</span>
           </span>
         }
+        titleAside={<OrgHeaderSwitch />}
         meta={
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-3">
