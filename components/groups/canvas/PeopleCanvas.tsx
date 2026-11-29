@@ -1202,7 +1202,12 @@ function PersonDialog({
       {open && (
         <DialogContent aria-describedby={undefined}>
           <form
-            action={async (form) => {
+            // A plain submit, not a form action: the optimistic updates below must render as
+            // ordinary updates (inside an action's transition they would wait for the server and
+            // fight the canvas's own sync renders).
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
               const input = {
                 name: form.get("name")?.toString().trim() ?? person?.name ?? "",
                 role: form.get("role")?.toString().trim() ?? person?.role ?? "",
