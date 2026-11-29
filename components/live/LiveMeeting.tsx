@@ -239,7 +239,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
   const nameRound = p.phase === "name-round";
   // Real problems only (recording stopped, mic or connection lost, signed out, the time cap) get
   // a tinted alert, inside the surface: no ring there (no box in a box). Information (where the
-  // Doc is, no audio is stored) is a quiet line under it, never a warning.
+  // Doc is, the audio is kept 90 days) is a quiet line under it, never a warning.
   const alert = p.notice && !ending && p.notice.tone !== "info" ? p.notice : null;
   const info = p.notice && !ending && p.notice.tone === "info" ? p.notice : null;
   const alerts = status.banners.length > 0 || alert;
@@ -386,7 +386,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
 
 /**
  * The quiet line under the surface: what is good to know, never a warning. Where the notes are
- * written, that no audio is stored, and an informational notice (the Doc landed in your Drive,
+ * written, that the audio is kept 90 days, and an informational notice (the Doc landed in your Drive,
  * members to share with by hand), each small and muted, dismissable where it asks nothing.
  */
 function InfoLine({ notice }: { notice: LiveNotice | null }) {

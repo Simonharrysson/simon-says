@@ -46,7 +46,7 @@ for (const width of [390, 1440]) {
     // No testimonials until there are real ones.
     await expect(page.locator("#omdomen")).toHaveCount(0);
     await expect(page.getByText("Sammanfattning skickad", { exact: true })).toBeVisible();
-    await expect(page.getByRole("term").filter({ hasText: "Inget ljud sparas" })).toBeVisible();
+    await expect(page.getByRole("term").filter({ hasText: "Ljudet sparas i 90 dagar" })).toBeVisible();
     await expect(page.getByRole("link", { name: "integritetsinformationen" }).first()).toHaveAttribute("href", "/integritet");
     await expect(page.getByRole("link", { name: "Mejla Simon" })).toHaveAttribute("href", /^mailto:simon@harrysson\.co\?subject=/);
     // Header (when it fits), hero, price card and the closing panel.

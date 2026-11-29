@@ -84,7 +84,7 @@
     "guestRestoreLabel": "Give {name} access to the meeting again",
     "momentLink": "Show where it was said in the transcript, {time}",
     "momentTitle": "Said at {time}",
-    "momentNoAudio": "No audio is stored. This is the transcript.",
+    "momentNoAudio": "This is the transcript.",
     "momentLoading": "Loading the transcript…",
     "momentError": "The transcript couldn't be loaded right now.",
     "momentRetry": "Try again",

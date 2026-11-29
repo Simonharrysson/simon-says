@@ -94,7 +94,7 @@
     "offline": "It couldn't be saved. Check your connection and try again."
   },
   "live": {
-    "consentFact": "The notes are kept only for you in Personal. After the recording you get a summary by e-mail.",
+    "consentFact": "The notes are kept only for you in Personal. The audio is kept for up to 90 days so Simon Says can improve quality; only the Simon Says team can listen. After the recording you get a summary by e-mail.",
     "consentTitle": "New recording",
     "start": "Record",
     "settings": "Microphone and settings",

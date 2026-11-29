@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
+import { removeMeetingAudio } from "@/lib/audio/storage";
 import { isUuid } from "@/lib/db/ids";
 import { deleteMeetingWithDoc } from "@/lib/meetings/delete";
 import { createContext, deleteContext } from "@/lib/privat/contexts-db";
@@ -76,8 +77,11 @@ export async function deleteContextAction(form: FormData): Promise<void> {
   const contextId = field(form, "contextId");
   if (!isUuid(contextId)) redirect("/privat");
   const db = await signedIn();
+  // Its recordings go by cascade: note them first, so their saved audio (0079) goes at once too.
+  const { data: recordings } = await db.from("meetings").select("id, org_id").eq("context_id", contextId);
   const result = await deleteContext(db, contextId);
   if (result !== "deleted") redirect(`/privat/${contextId}?fel=aktiv`);
+  for (const r of recordings ?? []) await removeMeetingAudio(r.org_id as string, r.id as string);
   revalidatePath("/privat");
   redirect("/privat?klart=raderat");
 }

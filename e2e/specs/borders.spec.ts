@@ -61,7 +61,7 @@ test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's pa
   // Konto's sections start closed: audit them open too.
   await openAllAccountSections(page);
   offenders.push(...formatOffenders("/installningar (open)", await auditBorders(page)));
-  await visit(page, `/meetings/ny/${org.id}`, offenders, (p) => p.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" }));
+  await visit(page, `/meetings/ny/${org.id}`, offenders, (p) => p.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" }));
 
   expect(offenders, "double borders (box in a box, or lines that touch)").toEqual([]);
 });

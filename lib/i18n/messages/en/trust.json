@@ -19,8 +19,8 @@
   },
   "glance": {
     "label": "In short",
-    "audioTitle": "No audio is stored",
-    "audioText": "The audio becomes text while you talk. No recording is kept, neither by us nor in the document.",
+    "audioTitle": "Audio is kept for 90 days",
+    "audioText": "We keep the audio for up to 90 days to improve quality. Only the Simon Says team can listen. Pause stops the recording, and deleting the meeting deletes the audio at once.",
     "whereTitle": "The database in the EU, the AI services outside",
     "whereText": "The database is in Ireland and the server in Stockholm. Transcription and notes are done by ElevenLabs and Anthropic, outside the EU.",
     "whoTitle": "The right person sees the right meeting",
@@ -29,7 +29,7 @@
     "deleteText": "Delete meeting removes it from our side and puts the document Simon Says created in the Drive trash."
   },
   "stored": {
-    "audio": "<strong>Audio:</strong> no. The audio goes straight from the browser to ElevenLabs and becomes text during the meeting. No recording is kept.",
+    "audio": "<strong>Audio:</strong> yes, for up to 90 days, in private storage in the EU. The audio goes from the browser to ElevenLabs and becomes text during the meeting, and the same audio is saved in 30-second files for quality work. Only the Simon Says team can listen and read the transcript beside it; no association members or admins. Pause stops the recording, and deleting the meeting deletes the audio at once.",
     "transcript": "<strong>Transcript with speaker names:</strong> yes, in our database.",
     "notes": "<strong>Notes</strong> (decisions, tasks and what is being discussed): yes, in our database and in your Google Doc.",
     "doc": "<strong>The Google Doc:</strong> in the association's meeting folder, otherwise in the Drive of the person who started the meeting. An admin chooses whether the full transcript goes into the document or just the notes. An association can also opt out of Google Drive; the notes then live only in Simon Says.",
@@ -38,7 +38,7 @@
     "more": "The full list, including calendar, invitations and imported old meeting notes, is under <link>Privacy</link>."
   },
   "where": {
-    "db": "<strong>The database and files</strong> (such as logos and uploaded old meeting notes) are at Supabase in Ireland (AWS eu-west-1).",
+    "db": "<strong>The database and files</strong> (such as logos, uploaded old meeting notes and the meeting audio) are at Supabase in Ireland (AWS eu-west-1).",
     "server": "<strong>The server</strong> runs at Vercel in Stockholm (arn1). Pages are delivered through Vercel's global network.",
     "docs": "<strong>The Google Docs</strong> are in your own Google Drive, not with us.",
     "ai": "<strong>Transcription and AI</strong> happen at ElevenLabs and Anthropic, outside the EU (see the next section)."
@@ -90,12 +90,12 @@
     "privat": "<strong>Personal</strong>, your own space, is seen only by you.",
     "ai": "<strong>An AI you connect</strong> to your account can reach only what you may see yourself.",
     "removed": "<strong>When someone is removed</strong> from an association they no longer see its meetings in Simon Says. Simon Says also removes the document access Simon Says gave them; a share someone added themselves in Drive is removed by the document's owner.",
-    "us": "<strong>Harrysson & Company AB</strong>, as the operator, has technical access to the database."
+    "us": "<strong>Harrysson & Company AB</strong>, as operator, has technical access to the database. The Simon Says team can also listen to the meeting audio and read the transcript beside it, one meeting at a time, for quality work for up to 90 days."
   },
   "delete": {
-    "meeting": "<strong>Delete meeting:</strong> transcript, notes and log are deleted on our side. The document is moved to the Drive trash, if Simon Says created it and no other meeting uses it. If that fails we tell you, and you remove it in Drive.",
+    "meeting": "<strong>Delete meeting:</strong> transcript, notes, log and audio are deleted on our side. The document is moved to the Drive trash, if Simon Says created it and no other meeting uses it. If that fails we tell you, and you remove it in Drive.",
     "kept": "The association's own documents, such as an agenda you picked, stay.",
-    "org": "<strong>Delete the association:</strong> meetings, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
+    "org": "<strong>Delete the association:</strong> meetings, audio, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
     "account": "<strong>Your account:</strong> there is no button for it yet. E-mail us and we will delete it.",
     "google": "<strong>The Google access</strong> can be removed at any time at <link>myaccount.google.com/connections</link>."
   },
@@ -104,7 +104,7 @@
     "what": "What",
     "howLong": "How long",
     "audio": "Audio",
-    "audioTime": "Never stored.",
+    "audioTime": "90 days after the meeting ends, then deleted automatically. At once if the meeting or the association is deleted.",
     "meetings": "Transcript and notes",
     "meetingsTime": "Until you delete the meeting or the association. No automatic clean-up today.",
     "uploads": "Uploaded old meeting notes",
@@ -119,14 +119,14 @@
     "usageTime": "As long as the service runs. Only numbers and ids."
   },
   "encryption": {
-    "transit": "All traffic is encrypted: HTTPS to the website and to the services we use, and an encrypted WebSocket for the audio to ElevenLabs.",
+    "transit": "All traffic is encrypted: HTTPS to the website and the services we use (also when the audio files are uploaded), and an encrypted WebSocket for the audio to ElevenLabs.",
     "rest": "Supabase encrypts all stored data with AES-256, according to Supabase.",
     "tokens": "The keys that let us write in your Google Docs we encrypt ourselves (AES-256-GCM) before storing them.",
     "rls": "When the app queries the database as the signed-in user, the database checks every query against who you are and what you may see (row-level security).",
-    "honest": "Transcripts and notes are not encrypted with a key only you hold. The service has to read them to write the notes."
+    "honest": "Transcripts, notes and audio are not encrypted with a key only you hold. The service must be able to read them to write the notes, and the team for the quality work."
   },
   "training": {
-    "us": "<strong>We train no AI models</strong> on your meetings.",
+    "us": "<strong>We don't train any AI models</strong> on your meetings. The audio kept for 90 days is used by the Simon Says team only for quality work: listening and comparing with the transcript and the notes.",
     "anthropic": "<strong>Anthropic</strong> may not, under its <link>commercial terms</link>, train models on what we send.",
     "elevenlabs": "<strong>ElevenLabs</strong> promises no training for its Enterprise customers. For other accounts a setting decides, and it has been off for our account since 29 November 2026 (it applies to data from then on). ElevenLabs does not say clearly whether the setting also covers speech-to-text through its API, so we promise no more than that.",
     "pilot": "<strong>In a pilot</strong> the association can approve, in the pilot agreement, that we use transcripts and notes to measure and improve Simon Says. Only with the association's written approval."

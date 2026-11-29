@@ -109,7 +109,7 @@ test("video call: tab audio + mic mixed into the transcription, share stopped �
   await expect(page.getByText("Välj fliken med mötet · bocka i Dela flikljud · tryck Dela.")).toBeVisible();
   await expect(page.getByText("Så ser Chromes delningsruta ut")).toBeVisible();
   // A förening still confirms that everyone in the call knows.
-  const consent = page.getByRole("checkbox", { name: "Alla i samtalet vet att mötet transkriberas och kan be om paus" });
+  const consent = page.getByRole("checkbox", { name: "Alla i samtalet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await consent.check();
   await expect(page.getByRole("button", { name: "Starta mötet" })).toBeDisabled();
   await expect(page.getByText("Välj mötesfliken först.")).toBeVisible();
@@ -183,7 +183,7 @@ test("video call: no tab audio ticked → a clear instruction, and a retry that 
   await expect(page.getByText("Vi hör både dig och samtalet.")).toBeVisible();
 
   // Sharing stopped before Start: Start waits for a tab again.
-  await page.getByRole("checkbox", { name: "Alla i samtalet vet att mötet transkriberas och kan be om paus" }).check();
+  await page.getByRole("checkbox", { name: "Alla i samtalet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" }).check();
   await expect(page.getByRole("button", { name: "Starta mötet" })).toBeEnabled();
   await page.evaluate(() => {
     const track = (window as unknown as { __display: MediaStream }).__display.getAudioTracks()[0];

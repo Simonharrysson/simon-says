@@ -37,7 +37,9 @@ flowchart LR
   K -.-> T
 ```
 
-Audio goes from the laptop straight to ElevenLabs. Our server only sees committed text.
+Audio goes from the laptop straight to ElevenLabs for transcription. Separately, the browser records
+the same audio (Opus, 24 kbit/s, 30 s files) and uploads it to a private bucket, kept 90 days for the
+Simon Says team to compare with the notes (`lib/audio/recorder.ts`, migration 0079).
 
 ## Design principles
 
@@ -55,8 +57,9 @@ Audio goes from the laptop straight to ElevenLabs. Our server only sees committe
   never from client-reported numbers. Per-meeting, per-org and global daily caps, plus a kill
   switch.
 - **Privacy by construction.** Supabase in the EU, Google scope `drive.file` only (the service
-  can touch only files it created), no audio stored, consent confirmed in the room before Start,
-  a pause button that stops audio immediately. Details: [/integritet](https://simonsays.harrysson.co/integritet).
+  can touch only files it created), consent confirmed in the room before Start, a pause button
+  that stops audio (and its recording) immediately. The audio is saved for 90 days for the Simon
+  Says team only (0079), then deleted, or at once with the meeting. Details: [/integritet](https://simonsays.harrysson.co/integritet).
 
 ## Measured
 

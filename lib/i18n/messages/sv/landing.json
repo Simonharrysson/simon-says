@@ -1,6 +1,6 @@
 {
   "metaTitle": "Simon Says — mötesanteckningar som skriver sig själva",
-  "metaDescription": "Simon Says lyssnar på mötet, i rummet eller i Google Meet, och skriver beslut och uppgifter live i ditt eget Google-dokument. Inget ljud sparas. Gratis under beta.",
+  "metaDescription": "Simon Says lyssnar på mötet, i rummet eller i Google Meet, och skriver beslut och uppgifter live i ditt eget Google-dokument. Gratis under beta.",
   "nav": {
     "label": "Huvudmeny",
     "features": "Funktioner",
@@ -19,7 +19,7 @@
   "start": "Kom igång gratis",
   "toApp": "Till appen",
   "seeHow": "Se hur det funkar",
-  "freeLine": "Gratis under beta. Logga in med Google. Inget ljud sparas.",
+  "freeLine": "Gratis under beta. Logga in med Google. Pausa stoppar allt direkt.",
   "signedInAs": "Inloggad som {email}.",
   "demo": {
     "label": "Exempel: ett möte där anteckningarna skrivs medan man pratar",
@@ -167,7 +167,7 @@
   },
   "privat": {
     "title": "Och för allt annat du vill minnas",
-    "text": "Säljsamtalet, handledningen, intervjun eller föreläsningen. Spela in i Privat, så kommer sammanfattningen med beslut och uppgifter på mejlen. Sortera efter sammanhang, till exempel en kund eller en kurs. Bara du ser det.",
+    "text": "Säljsamtalet, handledningen, intervjun eller föreläsningen. Spela in i Privat, så kommer sammanfattningen med beslut och uppgifter på mejlen. Sortera efter sammanhang, till exempel en kund eller en kurs. Bara du ser det, och ljudet bara Simon Says-teamet i 90 dagar.",
     "point1": "Ingen förening eller företag behövs",
     "point2": "Ett sammanhang per kund, kurs eller projekt",
     "point3": "Uppgifter och beslut samlas på ett ställe",
@@ -199,8 +199,8 @@
   },
   "trust": {
     "title": "Ditt möte, dina ord",
-    "audioTitle": "Inget ljud sparas",
-    "audioText": "Ljudet blir text medan ni pratar. Ingen inspelning sparas, och Pausa stoppar allt direkt.",
+    "audioTitle": "Ljudet sparas i 90 dagar",
+    "audioText": "Vi sparar ljudet i upp till 90 dagar för att förbättra kvaliteten. Bara Simon Says-teamet kan lyssna. Pausa stoppar inspelningen direkt, och raderar du mötet raderas ljudet också.",
     "docTitle": "Dokumentet är ditt",
     "docText": "Det ligger i din egen Google Drive eller i föreningens mötesmapp. Simon Says öppnar bara dokument den själv har skapat eller som du har valt.",
     "aiTitle": "Du ser vad AI:n ser",
@@ -244,7 +244,7 @@
     "q1": "Vad kostar det?",
     "a1": "Inget just nu. Simon Says är gratis medan det är i beta. Anteckningarna ligger i din egen Google Drive, så de är dina vad som än händer.",
     "q2": "Vad händer med ljudet och det vi säger?",
-    "a2": "Ljudet går direkt till transkriberingen och blir text medan ni pratar. Ingen ljudinspelning sparas. Texten och anteckningarna sparas tills du raderar mötet. Vem som behandlar vad står i <link>integritetsinformationen</link>.",
+    "a2": "Ljudet blir text medan ni pratar. Vi sparar också ljudet i upp till 90 dagar för att förbättra kvaliteten på anteckningarna. Bara Simon Says-teamet kan lyssna på det, inte föreningen. Pausa stoppar inspelningen, och raderar du mötet raderas ljudet direkt. Texten och anteckningarna sparas tills du raderar mötet. Vem som behandlar vad står i <link>integritetsinformationen</link>.",
     "q3": "Vilka språk fungerar?",
     "a3": "Svenska och engelska, även när ni byter språk mitt i en mening. Själva appen finns på svenska och engelska.",
     "q4": "Behöver alla ha ett konto?",
@@ -254,7 +254,7 @@
     "q6": "Fungerar det med Teams och Zoom?",
     "a6": "Ja, när samtalet körs i webbläsaren. Simon Says spelar in fliken med samtalet i Chrome eller Edge på en dator. Google Meet fungerar direkt. Teams och Zoom öppnar du i webbläsaren i stället för i deras appar. Ingen bot ansluter till samtalet.",
     "q7": "Hur stoppar jag det?",
-    "a7": "Tryck Pausa, så skickas inget ljud förrän du trycker Fortsätt. Tryck Avsluta när ni är klara. Ett möte stannar också av sig självt efter fyra timmar. Du kan radera ett möte och koppla bort din AI när du vill.",
+    "a7": "Tryck Pausa, så skickas och sparas inget ljud förrän du trycker Fortsätt. Tryck Avsluta när ni är klara. Ett möte stannar också av sig självt efter fyra timmar. Du kan radera ett möte och koppla bort din AI när du vill.",
     "q8": "Ser Simon Says resten av min Google Drive?",
     "a8": "Nej. Simon Says öppnar bara dokument den själv har skapat eller som du har valt. Resten av din Drive ser vi inte."
   },

@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { MicCapture } from "@/lib/audio/capture";
 import { tabAudioSupport, type CaptureSource, type TabAudioSupport } from "@/lib/audio/call";
 import { CallCapture, type CallLevels, type ShareResult } from "@/lib/audio/call-capture";
+import { MeetingRecorder } from "@/lib/audio/recorder";
 import { LiveStream, STOP_FLUSH_MAX_MS, type HeartbeatInfo, type StreamHealth, type StreamStatus } from "@/lib/audio/stream";
 import { runEndFlow } from "@/lib/live/end-flow";
 import { SIGNED_IN_CHANNEL, SIGNED_IN_PATH } from "@/lib/live/signed-in";
@@ -42,6 +43,8 @@ const TASKS_ASK_TIMEOUT_MS = 5000;
 const TASK_SETTING_TIMEOUT_MS = 20_000;
 /** POST /end must answer within this long, or the page offers a retry (C6). */
 const END_TIMEOUT_MS = 15_000;
+/** Avsluta waits at most this long for the last audio chunk to upload (it never blocks the end). */
+const AUDIO_FINISH_MS = 5000;
 
 /** GET/POST/PATCH /api/meetings/[id]/speakers answer this. */
 interface SpeakerView {
@@ -243,6 +246,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   /** Capture the call tab (not only the mic): a video call where the browser can share tab audio. */
   const tabCapture = source === "call" && callSupport === "ok" && !micOnly;
   const stream = useRef<LiveStream | null>(null);
+  /** The meeting's audio, saved 90 days for the team (lib/audio/recorder.ts). Never awaited by the live path. */
+  const audioRec = useRef<MeetingRecorder | null>(null);
   const userStopped = useRef(false);
   /** An end is under way (Avsluta, or the stream stopped on its own): a second Avsluta does nothing. */
   const endStarted = useRef(false);
@@ -340,6 +345,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     () => () => {
       stream.current?.flushOnExit();
       capture.current?.stop();
+      audioRec.current?.close();
     },
     [],
   );
@@ -359,6 +365,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       setSignedOutUnsent(null);
       /** The meeting had already ended elsewhere and its final pass had started: the answers were not saved. */
       let answersLost = false;
+      // The last audio chunk uploads alongside the drain; bounded, so it never holds up Avsluta.
+      const audioDone = audioRec.current?.finish(AUDIO_FINISH_MS) ?? Promise.resolve();
       const outcome = await runEndFlow({
         stream: stream.current,
         drainRoundMs: STOP_FLUSH_MAX_MS,
@@ -393,6 +401,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
         return;
       }
       leaving.current = true;
+      await audioDone;
       const query = [auto ? `stoppat=${stopParam(reason)}` : null, answersLost ? "svar=ej-sparade" : null].filter(Boolean).join("&");
       window.location.replace(`/meetings/${id}${query ? `?${query}` : ""}`);
     },
@@ -471,6 +480,14 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
         log: (msg, detail) => console.info(`[live] ${msg}`, detail ?? ""),
       });
       stream.current = s;
+      // Record exactly what goes to the transcription, only while it runs: Pausa, a lost call
+      // tab and every stop end the chunk at once. Testmöte never gets here (no live stream).
+      audioRec.current?.close();
+      const rec = new MeetingRecorder({ meetingId: m.id, log: (msg, detail) => console.info(`[live] ${msg}`, detail ?? "") });
+      audioRec.current = rec;
+      rec.setStream(cap.recordStream);
+      cap.onRecordStream = (st) => rec.setStream(st);
+      s.on("state", (st) => rec.setActive(st.state === "connecting" || st.state === "live" || st.state === "reconnecting"));
       s.on("state", (st) => onStreamState(st, m.id));
       s.on("partial", setPartial);
       s.on("heartbeat", (h: HeartbeatInfo) => {
@@ -928,6 +945,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     leaving.current = true;
     stream.current?.flushOnExit();
     capture.current?.stop();
+    audioRec.current?.close();
     window.location.assign(props.orgHref);
   };
 

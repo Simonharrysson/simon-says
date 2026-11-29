@@ -19,8 +19,8 @@
   },
   "glance": {
     "label": "Kort sagt",
-    "audioTitle": "Inget ljud sparas",
-    "audioText": "Ljudet blir text medan ni pratar. Ingen inspelning sparas, varken hos oss eller i dokumentet.",
+    "audioTitle": "Ljudet sparas i 90 dagar",
+    "audioText": "Vi sparar ljudet i upp till 90 dagar för att förbättra kvaliteten. Bara Simon Says-teamet kan lyssna. Pausa stoppar inspelningen, och raderar du mötet raderas ljudet direkt.",
     "whereTitle": "Databasen i EU, AI-tjänsterna utanför",
     "whereText": "Databasen ligger i Irland och servern i Stockholm. Transkriberingen och anteckningarna görs av ElevenLabs och Anthropic, utanför EU.",
     "whoTitle": "Rätt person ser rätt möte",
@@ -29,7 +29,7 @@
     "deleteText": "Radera mötet tar bort det hos oss och lägger dokumentet som Simon Says skapade i papperskorgen i Drive."
   },
   "stored": {
-    "audio": "<strong>Ljud:</strong> nej. Ljudet går direkt från webbläsaren till ElevenLabs och blir text under mötet. Ingen inspelning sparas.",
+    "audio": "<strong>Ljud:</strong> ja, i upp till 90 dagar, i en privat lagring i EU. Ljudet går från webbläsaren till ElevenLabs och blir text under mötet, och samma ljud sparas i filer på 30 sekunder för kvalitetsarbete. Bara Simon Says-teamet kan lyssna och läsa transkriptionen bredvid; inga föreningsmedlemmar eller admins. Pausa stoppar inspelningen, och raderar ni mötet raderas ljudet direkt.",
     "transcript": "<strong>Transkription med talarnamn:</strong> ja, i vår databas.",
     "notes": "<strong>Anteckningar</strong> (beslut, uppgifter och vad som diskuteras): ja, i vår databas och i ert Google-dokument.",
     "doc": "<strong>Google-dokumentet:</strong> i föreningens mötesmapp, annars i Drive hos den som startade mötet. Admin väljer om hela transkriptionen ska finnas med i dokumentet eller bara anteckningarna. En förening kan också välja bort Google Drive; då finns anteckningarna bara i Simon Says.",
@@ -38,7 +38,7 @@
     "more": "Hela listan, även för kalender, inbjudningar och inlästa gamla protokoll, finns under <link>Integritet</link>."
   },
   "where": {
-    "db": "<strong>Databasen och filerna</strong> (som logotyper och uppladdade protokoll) ligger hos Supabase i Irland (AWS eu-west-1).",
+    "db": "<strong>Databasen och filerna</strong> (som logotyper, uppladdade protokoll och mötesljudet) ligger hos Supabase i Irland (AWS eu-west-1).",
     "server": "<strong>Servern</strong> körs hos Vercel i Stockholm (arn1). Sidorna levereras via Vercels globala nät.",
     "docs": "<strong>Google-dokumenten</strong> ligger i er egen Google Drive, inte hos oss.",
     "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU (se nästa avsnitt)."
@@ -90,12 +90,12 @@
     "privat": "<strong>Privat</strong>, ditt eget utrymme, ser bara du.",
     "ai": "<strong>En AI du kopplar</strong> till ditt konto kommer bara åt det du själv får se.",
     "removed": "<strong>Tas någon bort</strong> ur en förening ser hen inte längre mötena i Simon Says. Simon Says tar också bort den åtkomst till dokumenten som Simon Says gav hen; en delning som någon lagt till själv i Drive tar dokumentets ägare bort.",
-    "us": "<strong>Harrysson & Company AB</strong> har som driftansvarig teknisk åtkomst till databasen."
+    "us": "<strong>Harrysson & Company AB</strong> har som driftansvarig teknisk åtkomst till databasen. Simon Says-teamet kan också lyssna på mötesljudet och läsa transkriptionen bredvid, ett möte i taget, för kvalitetsarbete i upp till 90 dagar."
   },
   "delete": {
-    "meeting": "<strong>Radera mötet:</strong> transkription, anteckningar och logg raderas hos oss. Dokumentet flyttas till papperskorgen i Drive, om Simon Says skapade det och inget annat möte använder det. Går det inte säger vi till, så tar ni bort det i Drive.",
+    "meeting": "<strong>Radera mötet:</strong> transkription, anteckningar, logg och ljud raderas hos oss. Dokumentet flyttas till papperskorgen i Drive, om Simon Says skapade det och inget annat möte använder det. Går det inte säger vi till, så tar ni bort det i Drive.",
     "kept": "Föreningens egna dokument, till exempel en dagordning ni har valt, ligger kvar.",
-    "org": "<strong>Radera föreningen:</strong> möten, personlista och allt annat i databasen under föreningen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
+    "org": "<strong>Radera föreningen:</strong> möten, ljud, personlista och allt annat i databasen under föreningen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
     "account": "<strong>Ditt konto:</strong> det finns ingen knapp för det ännu. Mejla oss så raderar vi det.",
     "google": "<strong>Google-åtkomsten</strong> tar ni bort när som helst på <link>myaccount.google.com/connections</link>."
   },
@@ -104,7 +104,7 @@
     "what": "Vad",
     "howLong": "Hur länge",
     "audio": "Ljud",
-    "audioTime": "Sparas aldrig.",
+    "audioTime": "90 dagar efter att mötet avslutats, sedan raderas det automatiskt. Direkt om mötet eller föreningen raderas.",
     "meetings": "Transkription och anteckningar",
     "meetingsTime": "Tills ni raderar mötet eller föreningen. Ingen automatisk gallring i dag.",
     "uploads": "Uppladdade gamla protokoll",
@@ -119,14 +119,14 @@
     "usageTime": "Så länge tjänsten drivs. Bara siffror och id."
   },
   "encryption": {
-    "transit": "All trafik är krypterad: HTTPS till webbplatsen och de tjänster vi använder, och en krypterad WebSocket för ljudet till ElevenLabs.",
+    "transit": "All trafik är krypterad: HTTPS till webbplatsen och de tjänster vi använder (även när ljudfilerna laddas upp), och en krypterad WebSocket för ljudet till ElevenLabs.",
     "rest": "Supabase krypterar all lagrad data med AES-256, enligt Supabase.",
     "tokens": "Nycklarna som låter oss skriva i era Google-dokument krypterar vi själva (AES-256-GCM) innan de sparas.",
     "rls": "När appen frågar databasen som den inloggade användaren kontrollerar databasen varje fråga mot vem du är och vad du får se (radnivåskydd).",
-    "honest": "Transkription och anteckningar är inte krypterade med en nyckel som bara ni har. Tjänsten måste kunna läsa dem för att skriva anteckningarna."
+    "honest": "Transkription, anteckningar och ljud är inte krypterade med en nyckel som bara ni har. Tjänsten måste kunna läsa dem för att skriva anteckningarna, och teamet för kvalitetsarbetet."
   },
   "training": {
-    "us": "<strong>Vi tränar inga AI-modeller</strong> på era möten.",
+    "us": "<strong>Vi tränar inga AI-modeller</strong> på era möten. Ljudet som sparas i 90 dagar använder Simon Says-teamet bara för kvalitetsarbete: att lyssna och jämföra med transkriptionen och anteckningarna.",
     "anthropic": "<strong>Anthropic</strong> får enligt sina <link>kommersiella villkor</link> inte träna modeller på det vi skickar.",
     "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning, och den är avstängd för vårt konto sedan 29 november 2026 (gäller data från och med då). ElevenLabs säger inte tydligt om inställningen också gäller tal till text via deras API, så mer än så lovar vi inte.",
     "pilot": "<strong>I en pilot</strong> kan föreningen i pilotavtalet godkänna att vi använder transkription och anteckningar för att mäta och förbättra Simon Says. Bara med föreningens skriftliga godkännande."

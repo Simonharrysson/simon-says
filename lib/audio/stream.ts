@@ -176,6 +176,13 @@ export interface AudioSource {
   recover?(attempt: number): Promise<void>;
   /** Set by the stream: the source calls it when the mic track ended or was muted (C4). */
   onProblem?: ((why: string) => void) | null;
+  /**
+   * The same sound as the blocks (after the call mix), as a MediaStream for the audio recorder
+   * (lib/audio/recorder.ts); null while the graph is closed.
+   */
+  readonly recordStream?: MediaStream | null;
+  /** Set by the page: called whenever recordStream changes (opened, rebuilt, closed). */
+  onRecordStream?: ((stream: MediaStream | null) => void) | null;
 }
 
 export interface WakeLockLike {
