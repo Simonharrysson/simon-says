@@ -97,6 +97,10 @@ describe.skipIf(!hasLocalSupabase)("membership changes take Doc access away (007
     await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
     expect(await leaveOrg(member.db, orgId)).toBe("removed");
     expect(await queued(orgId)).toBe(1);
+    // The pass the cron runs takes their access away.
+    g.deleted = [];
+    await reconcileForetag(orgId);
+    expect(g.deleted).toContainEqual(expect.objectContaining({ permissionId: "perm-leave" }));
     await adminClient().from("foretag_reconcile_queue").delete().eq("org_id", orgId);
   });
 
