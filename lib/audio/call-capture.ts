@@ -287,6 +287,9 @@ function recordMix(ctx: AudioContext): { mic: GainNode; call: GainNode; out: Med
   const shaper = ctx.createWaveShaper();
   shaper.curve = limiterCurve();
   const out = ctx.createMediaStreamDestination();
+  // Mono, like the blocks the transcription gets.
+  out.channelCount = 1;
+  out.channelCountMode = "explicit";
   mic.connect(shaper);
   call.connect(shaper);
   shaper.connect(out);

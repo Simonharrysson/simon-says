@@ -93,6 +93,9 @@ export class MicCapture implements AudioSource {
       // The recorder's tap (lib/audio/recorder.ts): the same source, nothing played out loud.
       if (typeof ctx.createMediaStreamDestination === "function") {
         const record = ctx.createMediaStreamDestination();
+        // Mono, like the blocks: half the bits per second for the same quality.
+        record.channelCount = 1;
+        record.channelCountMode = "explicit";
         source.connect(record);
         this.record = record;
         this.onRecordStream?.(record.stream);

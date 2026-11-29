@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { expect, test } from "../fixtures";
+import { auditBorders, formatOffenders } from "../border-audit";
+import { expect, expectAccessible, test } from "../fixtures";
 
 // Meeting audio (0079): the live page records exactly what goes to the transcription (the fake
 // mic's tone) and uploads standalone WebM chunks. Pausa ends the chunk and records nothing until
@@ -16,7 +17,7 @@ async function objectNames(db: SupabaseClient, orgId: string, meetingId: string)
   return (data ?? []).map((o) => o.name).sort();
 }
 
-test("a meeting's audio lands in chunks, Pausa stops them, Radera mötet removes them", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("a meeting's audio lands in chunks, Pausa stops them, Radera mötet removes them", async ({ page: adminPage, seedOrg, signedIn, newEmail, db }) => {
   test.setTimeout(150_000);
   const email = newEmail("ljud");
   const org = await seedOrg({ admin: email });
@@ -32,7 +33,7 @@ test("a meeting's audio lands in chunks, Pausa stops them, Radera mötet removes
   const meetingId = page.url().split("/").at(-1)!;
   await page.getByRole("button", { name: "Hoppa över" }).click();
   // The quiet line in the info area says it, calmly.
-  await expect(page.getByText("Ljudet sparas i 90 dagar för att förbättra tjänsten.")).toBeVisible();
+  await expect(page.getByText("Ljudet sparas i 90 dagar för att förbättra tjänsten.").first()).toBeVisible();
 
   // A few seconds of the tone, then Pausa: that chunk is cut and uploaded at once.
   await page.waitForTimeout(4000);
@@ -67,6 +68,26 @@ test("a meeting's audio lands in chunks, Pausa stops them, Radera mötet removes
   }
   // The starter can't fetch it back: only the team's dashboard can.
   expect((await page.request.get(`/api/admin/audio/${meetingId}/0`)).status()).toBe(404);
+
+  // The team's player (the shared admin is in ADMIN_EMAILS): both parts, playable and seekable.
+  const res0 = await adminPage.goto(`/admin/ljud/${meetingId}`);
+  expect(res0?.status()).toBe(200);
+  const parts = adminPage.getByRole("list", { name: "Ljud" });
+  await expect(parts.getByRole("listitem")).toHaveCount(2);
+  await expect(adminPage.getByRole("link", { name: "Ladda ner del 1" })).toHaveAttribute("href", `/api/admin/audio/${meetingId}/0?ladda=1`);
+  const audio = adminPage.locator("audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.readyState), { timeout: 15_000, message: "the part loads" }).toBeGreaterThanOrEqual(1);
+  const seeked = await audio.evaluate(async (a: HTMLAudioElement) => {
+    a.muted = true;
+    await a.play().catch(() => {});
+    a.currentTime = 1.5;
+    await new Promise((r) => setTimeout(r, 500));
+    return { error: a.error?.code ?? null, time: a.currentTime };
+  });
+  expect(seeked.error).toBeNull();
+  expect(seeked.time).toBeGreaterThanOrEqual(1);
+  await expectAccessible(adminPage);
+  expect(formatOffenders(`/admin/ljud/${meetingId}`, await auditBorders(adminPage)), "double borders").toEqual([]);
 
   // Radera mötet: the audio goes with it.
   await expect.poll(async () => (await db.from("meetings").select("status").eq("id", meetingId).single()).data?.status, { timeout: 60_000 }).toBe("done");

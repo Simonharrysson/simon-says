@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunkAt, lineAt } from "./audio-timeline";
+import { byteRange, chunkAt, lineAt } from "./audio-timeline";
 
 const t = (s: number) => new Date(Date.UTC(2026, 10, 29, 18, 0, s)).toISOString();
 const ms = (s: number) => Date.parse(t(s));
@@ -29,5 +29,19 @@ describe("admin audio timeline", () => {
     expect(lineAt(lines, ms(20))).toBe(1);
     expect(lineAt(lines, ms(100))).toBe(2);
     expect(lineAt([], ms(5))).toBe(-1);
+  });
+});
+
+describe("byteRange", () => {
+  it("reads the Range header the player sends", () => {
+    expect(byteRange(null, 100)).toBeNull();
+    expect(byteRange("bytes=0-", 100)).toEqual([0, 99]);
+    expect(byteRange("bytes=10-19", 100)).toEqual([10, 19]);
+    expect(byteRange("bytes=90-500", 100)).toEqual([90, 99]);
+    expect(byteRange("bytes=-10", 100)).toEqual([90, 99]);
+    expect(byteRange("bytes=100-", 100)).toBe("invalid");
+    expect(byteRange("bytes=5-1", 100)).toBe("invalid");
+    expect(byteRange("bytes=0-1,4-5", 100)).toBe("invalid");
+    expect(byteRange("items=0-1", 100)).toBe("invalid");
   });
 });
