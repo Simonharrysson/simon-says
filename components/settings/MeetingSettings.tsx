@@ -64,7 +64,6 @@ export function MeetingFolderSetting({
   stuckOwners?: { email: string; count: number }[];
 }) {
   const t = useTranslations("onboarding.place");
-  const folder = useMeetingFolderPicker(orgId);
   const own = useDocPlace(orgId, docMode);
   const { place, choose, status, moved } = docPlace ?? own;
   // The panel rises in only after a tile was changed: never on first load.
@@ -77,17 +76,8 @@ export function MeetingFolderSetting({
       </div>
       {place === "drive" && (
         <div key="drive" className={enter}>
-          <FolderStep
-            team={team}
-            orgName={orgName}
-            folderName={folderName}
-            folderSet={folderSet}
-            pickerEnabled={pickerEnabled}
-            busy={folder.busy}
-            message={folder.message}
-            onPick={folder.pick}
-            pickReady={folder.ready}
-            drive={{ view: driveAccount, result: driveResult, stuckShares, stuckOwners, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
+          <MeetingFolderDetails
+            {...{ orgId, folderName, folderSet, pickerEnabled, driveAccount, driveResult, from, stuckShares, team, orgName, stuckOwners }}
           />
         </div>
       )}
@@ -97,6 +87,53 @@ export function MeetingFolderSetting({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Google Drive's part of the documents' place: the automatic documents, or the meeting folder
+ * (picked in the Google Picker, saved at once) and the förening's own Drive account (0070).
+ * Inställningar shows it under the tiles; Kom igång behind "Hur funkar det?".
+ */
+export function MeetingFolderDetails({
+  orgId,
+  folderName,
+  folderSet,
+  pickerEnabled,
+  driveAccount = null,
+  driveResult = null,
+  from = "installningar",
+  stuckShares = 0,
+  team = false,
+  orgName,
+  stuckOwners = [],
+}: {
+  orgId: string;
+  folderName: string | null;
+  folderSet: boolean;
+  pickerEnabled: boolean;
+  driveAccount?: DriveAccountView | null;
+  driveResult?: DriveAccountResult | null;
+  from?: "kom-igang" | "installningar";
+  stuckShares?: number;
+  team?: boolean;
+  orgName?: string;
+  stuckOwners?: { email: string; count: number }[];
+}) {
+  const folder = useMeetingFolderPicker(orgId);
+  return (
+    <FolderStep
+      team={team}
+      orgName={orgName}
+      folderName={folderName}
+      folderSet={folderSet}
+      pickerEnabled={pickerEnabled}
+      busy={folder.busy}
+      message={folder.message}
+      onPick={folder.pick}
+      pickReady={folder.ready}
+      drive={{ view: driveAccount, result: driveResult, stuckShares, stuckOwners, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
+    />
   );
 }
 

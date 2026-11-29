@@ -15,7 +15,7 @@ import { orgDefaultFormat } from "@/lib/formats/store";
 import { orgModules } from "@/lib/orgs/modules";
 import { listTeams } from "@/lib/foretag/teams";
 import { historySummary } from "@/lib/history/store";
-import { safeCalendarConnected } from "@/lib/calendar/load";
+import { safeCalendarConnected, upcomingWeekCount } from "@/lib/calendar/load";
 import { calendarResult } from "@/lib/calendar/events";
 import { loadOnboarding } from "@/lib/onboarding/store";
 import { isStepFor, onboardingKind, resumeStep, stepFromNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
@@ -96,6 +96,10 @@ export default async function OnboardingPage({ params, searchParams }: { params:
   const asked = steg && isStepFor(ctx, steg) ? steg : stepFromNumber(steg, ctx);
   const step = steg === "klart" ? "klart" : (asked ?? (calendarBack && isStepFor(ctx, "kalender") ? "kalender" : null) ?? resumeStep(s, ctx) ?? "klart");
   const calendarConnected = userId ? await safeCalendarConnected(userId) : false;
+  // "Vi ser 3 möten den närmaste veckan" (a count only, 2.5 s at most). Streamed to the step; awaited
+  // first when the page opens on it (back from Google's consent), so its line is there at first paint.
+  const weekCount = calendarConnected ? upcomingWeekCount(userId, company ? null : org) : null;
+  if (weekCount && step === "kalender") await weekCount;
 
   const common = {
     initialStep: step,
@@ -105,7 +109,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     myEmail: user.data.user?.email?.toLowerCase() ?? null,
     myName: user.data.user ? accountPersonName(user.data.user) || null : null,
     pickerEnabled: pickerEnabled(getEnv()),
-    calendar: { connected: calendarConnected, result: calendarBack },
+    calendar: { connected: calendarConnected, result: calendarBack, weekCount },
     canTestMeeting: canRunTestMeeting(user.data.user?.email),
   } satisfies Partial<OnboardingProps>;
   const orgProps = {

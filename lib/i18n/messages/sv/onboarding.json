@@ -63,8 +63,8 @@
       "lead": "En lista för alla: namn och roll för anteckningarna, e-post för den som ska kunna starta möten."
     },
     "mapp": {
-      "title": "Var ska mötesdokumenten ligga?",
-      "lead": "Välj var anteckningarna från varje möte ska ligga. Ni kan byta när som helst under Inställningar."
+      "title": "Var ska anteckningarna bo?",
+      "lead": "Välj ett ställe. Ni kan byta när som helst under Inställningar."
     },
     "format": {
       "title": "Så brukar ni ha möten",
@@ -95,12 +95,12 @@
       "lead": "Lägg till namn och e-post och vem var och en rapporterar till. Den som rapporterar till dig ser era gemensamma möten; resten ser bara sina egna."
     },
     "kalender": {
-      "title": "Koppla din kalender",
-      "lead": "Simon Says läser din Google-kalender (bara läsa) och ser vilka möten som är på gång."
+      "title": "Ska vi hålla koll på era möten?",
+      "lead": "Simon Says läser bara kalendern och ändrar aldrig något i den, så att nästa möte är redo när det är dags."
     },
     "mappTeam": {
-      "title": "Var ska mötesdokumenten ligga?",
-      "lead": "Välj var anteckningarna från varje möte ska ligga. Ni kan byta när som helst under Inställningar."
+      "title": "Var ska anteckningarna bo?",
+      "lead": "Välj ett ställe. Ni kan byta när som helst under Inställningar."
     },
     "ai": {
       "title": "Koppla din AI (valfritt)",
@@ -113,6 +113,10 @@
     "namnTeam": {
       "title": "Välkommen! Hur ser ni ut?",
       "lead": "Kontrollera namnet och lägg gärna till ikon och webbplats, så känner alla igen er."
+    },
+    "kalenderForetag": {
+      "title": "Ska vi hålla koll på dina möten?",
+      "lead": "Simon Says läser bara kalendern och ändrar aldrig något i den. Gästerna blir kunder av sig själva, och nästa möte är redo när det är dags."
     }
   },
   "card": {
@@ -292,7 +296,7 @@
     "sharedTitleTeam": "Har ni redan en delad mapp?",
     "sharedText": "Välj den, så hamnar dokumenten där i stället. Vill ni samla allt i föreningens eget Google-konto, som finns kvar när styrelsen byts, välj Använd ett annat Google-konto.",
     "sharedTextTeam": "Välj den, så hamnar dokumenten där i stället. Vill ni samla allt i ett gemensamt Google-konto, välj Använd ett annat Google-konto.",
-    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} kunde inte tas bort, eftersom {email}s Google-koppling har gått ut. De tas bort när {email} loggar in igen, eller ta bort dem under Dela i Google Drive."
+    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} i dokument som {email} äger kunde inte tas bort än. Vi försöker igen av oss själva, och oftast går det när {email} loggar in igen. Du kan också ta bort dem under Dela i Google Drive."
   },
   "format": {
     "preview": [
@@ -377,14 +381,14 @@
     "groupsLead": "Vill ni att var och en bara ser sitt teams möten? Organisera er i ett träd. Annars ser alla alla möten, som nu."
   },
   "calendar": {
-    "why": "Därför kopplar du kalendern:",
-    "whyGuests": "Kunderna dyker upp av sig själva: gästerna i ett möte i kalendern blir kunder i Simon Says.",
-    "whyBrief": "Inför ett kundmöte får du en kort genomgång av vad ni sa förra gången och vad som är kvar att göra.",
-    "whyMeetings": "Du startar möten direkt från kalendern, och mötets namn och deltagare följer med.",
-    "whyForening": "Styrelsens möten syns i Simon Says, så du kan förbereda dem och starta dem med ett tryck.",
-    "connected": "Kopplad. Simon Says ser dina kommande möten.",
-    "orgCalendar": "Vilken kalender föreningens möten ligger i väljer du under <link>Inställningar → Möten</link>.",
-    "whyTeam": "Teamets möten syns i Simon Says, så du kan förbereda dem och starta dem med ett tryck."
+    "connectButton": "Koppla Google-kalendern",
+    "doneWeek": "Klart! Vi ser {count, plural, one {# möte} other {# möten}} den närmaste veckan.",
+    "doneEmpty": "Klart! Veckan är tom än så länge – nya möten dyker upp av sig själva.",
+    "doneConnected": "Klart! Kalendern är kopplad.",
+    "calmWeek": "Kalendern är kopplad. Vi ser {count, plural, one {# möte} other {# möten}} den närmaste veckan.",
+    "calmEmpty": "Kalendern är kopplad. Veckan är tom än så länge.",
+    "calmConnected": "Kalendern är kopplad.",
+    "orgCalendar": "Vilken kalender föreningens möten ligger i väljer du under <link>Inställningar → Möten</link>."
   },
   "place": {
     "label": "Var mötesdokumenten ligger",
@@ -393,7 +397,18 @@
     "upload": "Ladda upp",
     "soon": "Kommer snart",
     "soonTooltip": "Vi bygger det",
-    "ownText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och ligger kvar där även om hen lämnar företaget. Det delas bara med dem som får se mötet. Ni behöver inte välja någon mapp."
+    "ownText": "Varje mötesdokument skapas i Drive hos den som startar mötet, i mappen ”Simon Says – {org}”, och ligger kvar där även om hen lämnar företaget. Det delas bara med dem som får se mötet. Ni behöver inte välja någon mapp.",
+    "chosen": {
+      "drive": "Toppen! Varje möte får ett eget dokument i Google Drive. Ni behöver inte göra något mer.",
+      "driveFolder": "Toppen! Varje möte får ett eget dokument i mappen {folder}.",
+      "upload": "Toppen! Anteckningarna sparas i Simon Says, och ni laddar ner dem som Word eller PDF."
+    },
+    "calm": {
+      "drive": "Varje möte får ett eget dokument i Google Drive.",
+      "driveFolder": "Varje möte får ett eget dokument i mappen {folder}.",
+      "upload": "Anteckningarna sparas i Simon Says, och ni laddar ner dem som Word eller PDF."
+    },
+    "how": "Hur funkar det?"
   },
   "finish": {
     "start": "Starta första mötet",

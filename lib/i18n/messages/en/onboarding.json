@@ -63,8 +63,8 @@
       "lead": "One list for everyone: name and role for the notes, e-mail for anyone who should be able to start meetings."
     },
     "mapp": {
-      "title": "Where should the meeting documents go?",
-      "lead": "Choose where the notes from each meeting should live. You can change it at any time in Settings."
+      "title": "Where should the notes live?",
+      "lead": "Pick a place. You can change it any time in Settings."
     },
     "format": {
       "title": "How you usually meet",
@@ -95,12 +95,12 @@
       "lead": "Add names and e-mail addresses and who each person reports to. Whoever reports to you sees your shared meetings; everyone else sees only their own."
     },
     "kalender": {
-      "title": "Connect your calendar",
-      "lead": "Simon Says reads your Google Calendar (read only) and sees which meetings are coming up."
+      "title": "Shall we keep track of your meetings?",
+      "lead": "Simon Says only reads the calendar and never changes anything in it, so the next meeting is ready when it's time."
     },
     "mappTeam": {
-      "title": "Where should the meeting documents go?",
-      "lead": "Choose where the notes from each meeting should live. You can change it at any time in Settings."
+      "title": "Where should the notes live?",
+      "lead": "Pick a place. You can change it any time in Settings."
     },
     "ai": {
       "title": "Connect your AI (optional)",
@@ -113,6 +113,10 @@
     "namnTeam": {
       "title": "Welcome! What do you look like?",
       "lead": "Check the name and feel free to add your icon and website, so everyone recognises you."
+    },
+    "kalenderForetag": {
+      "title": "Shall we keep track of your meetings?",
+      "lead": "Simon Says only reads the calendar and never changes anything in it. Guests become customers by themselves, and the next meeting is ready when it's time."
     }
   },
   "card": {
@@ -292,7 +296,7 @@
     "sharedTitleTeam": "Do you already have a shared folder?",
     "sharedText": "Choose it, and the documents go there instead. To keep everything in the association’s own Google account, which stays when the board changes, choose Use another Google account.",
     "sharedTextTeam": "Choose it, and the documents go there instead. To keep everything in one shared Google account, choose Use another Google account.",
-    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} couldn't be removed because {email}'s Google connection has lapsed. They are removed when {email} signs in again, or remove them under Share in Google Drive."
+    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} in documents {email} owns couldn't be removed yet. We keep trying by ourselves, and it usually works once {email} signs in again. You can also remove them under Share in Google Drive."
   },
   "format": {
     "preview": [
@@ -377,14 +381,14 @@
     "groupsLead": "Want everyone to see only their team's meetings? Organise yourselves in a tree. Otherwise everyone sees every meeting, as now."
   },
   "calendar": {
-    "why": "Why connect your calendar:",
-    "whyGuests": "Customers show up by themselves: the guests of a meeting in your calendar become customers in Simon Says.",
-    "whyBrief": "Before a customer meeting you get a short brief of what you said last time and what's still to do.",
-    "whyMeetings": "You start meetings straight from the calendar, and the meeting's name and attendees come along.",
-    "whyForening": "The board's meetings show up in Simon Says, so you can prepare them and start them with one tap.",
-    "connected": "Connected. Simon Says sees your upcoming meetings.",
-    "orgCalendar": "Choose which calendar holds the association's meetings under <link>Settings → Meetings</link>.",
-    "whyTeam": "The team's meetings show up in Simon Says, so you can prepare them and start them with one tap."
+    "connectButton": "Connect Google Calendar",
+    "doneWeek": "Done! We can see {count, plural, one {# meeting} other {# meetings}} in the coming week.",
+    "doneEmpty": "Done! The week is empty for now – new meetings show up by themselves.",
+    "doneConnected": "Done! Your calendar is connected.",
+    "calmWeek": "Your calendar is connected. We can see {count, plural, one {# meeting} other {# meetings}} in the coming week.",
+    "calmEmpty": "Your calendar is connected. The week is empty for now.",
+    "calmConnected": "Your calendar is connected.",
+    "orgCalendar": "Choose which calendar holds the association's meetings under <link>Settings → Meetings</link>."
   },
   "place": {
     "label": "Where the meeting documents live",
@@ -393,7 +397,18 @@
     "upload": "Upload",
     "soon": "Coming soon",
     "soonTooltip": "We're building it",
-    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and stays there even if they leave the company. It is shared only with the people who may see the meeting. You don’t need to choose a folder."
+    "ownText": "Each meeting document is created in the Drive of whoever starts the meeting, in the folder “Simon Says – {org}”, and stays there even if they leave the company. It is shared only with the people who may see the meeting. You don’t need to choose a folder.",
+    "chosen": {
+      "drive": "Great! Every meeting gets its own document in Google Drive. Nothing more to do.",
+      "driveFolder": "Great! Every meeting gets its own document in the folder {folder}.",
+      "upload": "Great! The notes are kept in Simon Says, and you download them as Word or PDF."
+    },
+    "calm": {
+      "drive": "Every meeting gets its own document in Google Drive.",
+      "driveFolder": "Every meeting gets its own document in the folder {folder}.",
+      "upload": "The notes are kept in Simon Says, and you download them as Word or PDF."
+    },
+    "how": "How does it work?"
   },
   "finish": {
     "start": "Start the first meeting",

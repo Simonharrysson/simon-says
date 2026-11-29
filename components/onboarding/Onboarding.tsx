@@ -2,16 +2,15 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { IconArrowRight, IconCheck, IconMic } from "@/components/ui/icons";
-import { MeetingFolderSetting } from "@/components/settings/MeetingSettings";
+import { IconArrowRight, IconMic } from "@/components/ui/icons";
+import { MeetingFolderDetails } from "@/components/settings/MeetingSettings";
 import type { DriveAccountResult } from "@/components/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
 import { useOrgDetails } from "@/components/settings/OrgDetails";
 import { OrgBoard } from "@/components/views/OrgBoard";
-import { CalendarResultBanner, ConnectCalendarButton } from "@/components/calendar/CalendarConnect";
 import { requestCalendarAccess } from "@/app/(app)/calendar-actions";
 import type { CalendarResult } from "@/lib/calendar/events";
 import { finishGuide, markStep, peopleWord, stepIdsFor, stepNumber, titleCopy, type GuideContext, type OnboardingKind, type OnboardingState, type StepId } from "@/lib/onboarding/steps";
@@ -21,9 +20,9 @@ import type { BoardRow } from "@/lib/people/board";
 import type { InviteRow } from "@/lib/invites/rules";
 import { stepAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { OnboardingShell, StepFooter, type ShellStep } from "./OnboardingShell";
-import { DocPlaceTiles } from "./DocPlaceTiles";
+import type { DocPlace } from "./DocPlaceTiles";
 import { NoDriveStart } from "./NoDriveStart";
-import { SaveState } from "@/components/settings/SaveState";
+import { CalendarMomentStep, DocPlaceMomentStep, type PlaceMoment } from "./ConnectSteps";
 import { useDocPlace } from "@/components/settings/useDocPlace";
 import type { DocMode } from "@/lib/orgs/doc-mode";
 import { ProtocolUpload } from "@/components/views/ProtocolUpload";
@@ -89,8 +88,11 @@ export interface OnboardingProps {
   historyCount: number;
   /** "Vem rapporterar till vem": the people tree's list (a Företag) or Grupper (a förening, 0054). */
   peopleTree?: ReactNode;
-  /** The admin's Google Calendar (Konto → Kalender) and `?kalender=` after connecting. */
-  calendar?: { connected: boolean; result?: CalendarResult };
+  /**
+   * The admin's Google Calendar (Konto → Kalender), `?kalender=` after connecting, and how many
+   * meetings the next seven days hold (a count only; null when it can't be read).
+   */
+  calendar?: { connected: boolean; result?: CalendarResult; weekCount?: Promise<number | null> | null };
   /** Testmöte is open to this account (app admins). */
   canTestMeeting?: boolean;
 }
@@ -112,8 +114,30 @@ export function Onboarding(p: OnboardingProps) {
   const [stepError, setStepError] = useState<string | null>(null);
   // The documents' place (0074), one state for the tiles, the heading and the later steps: a tile
   // saves the mode at once; Ladda upp needs no Drive at all.
-  const docPlace = useDocPlace(p.org.id, p.org.docMode ?? "drive");
+  // Picking a tile is the step's moment: once the server has saved it, the tile gets its check and
+  // the step is klart (the rail's part springs to done). A step done before shows it calmly.
+  const lastPick = useRef<DocPlace | null>(null);
+  const [placeMoment, setPlaceMoment] = useState<PlaceMoment | null>(() => (p.state.done.includes("mapp") ? { place: p.org.docMode === "simon_says" ? "upload" : "drive", drawn: false } : null));
+  const docPlace = useDocPlace(p.org.id, p.org.docMode ?? "drive", {
+    onSaved: (place) => {
+      if (lastPick.current !== place) return;
+      lastPick.current = null;
+      setPlaceMoment({ place, drawn: true });
+      void markDone("mapp");
+    },
+  });
+  const pickPlace = (place: DocPlace) => {
+    if (place === "onedrive") return;
+    lastPick.current = place;
+    docPlace.choose(place);
+  };
   const upload = docPlace.place === "upload";
+  // Back from Google's calendar consent, connected: the calendar's moment plays once (not again on
+  // a later visit to the step, nor on a reload: the result leaves the URL).
+  const [celebrateCalendar, setCelebrateCalendar] = useState(() => p.initialStep === "kalender" && p.calendar?.result === "ok" && Boolean(p.calendar?.connected));
+  const [calendarResult, setCalendarResult] = useState(p.calendar?.result);
+  // A step done right here keeps its moment's line and no "where it lives" note (nothing moves).
+  const [justDone, setJustDone] = useState<StepId | null>(null);
   const [history, setHistory] = useState(p.historyCount);
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
@@ -125,6 +149,11 @@ export function Onboarding(p: OnboardingProps) {
 
   const go = (to: ShellStep, dir: "forward" | "back" = "forward", within: GuideContext = ctx) => {
     setStepError(null);
+    if (to !== step) {
+      setCelebrateCalendar(false);
+      setCalendarResult(undefined);
+      setJustDone(null);
+    }
     setDirection(dir);
     setStep(to);
     try {
@@ -159,6 +188,33 @@ export function Onboarding(p: OnboardingProps) {
     go(nextOf(s));
   };
 
+  /**
+   * The step's thing just got done (connected, saved): record it at once, so the rail shows it
+   * without waiting for Fortsätt. The server decides (stepOutcome); a failure stays quiet (Fortsätt
+   * records it again).
+   */
+  async function markDone(s: StepId) {
+    setJustDone(s);
+    const r = await stepAction(orgId, s, "done").catch(() => null);
+    if (r?.ok && r.how === "done") setState((cur) => markStep(cur, s, "done", new Date().toISOString(), ctx));
+  }
+
+  useEffect(() => {
+    if (!celebrateCalendar) return;
+    void markDone("kalender");
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("kalender");
+      // A reload opens this step again, calmly (not the next one the guide would resume at).
+      url.searchParams.set("steg", String(stepNumber("kalender", ctx)));
+      window.history.replaceState(window.history.state, "", url);
+    } catch {
+      /* the URL is a convenience */
+    }
+    // Once, on the load that came back from Google.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const onGo = (s: StepId) => go(s, step === "klart" || ids.indexOf(s) < ids.indexOf(step) ? "back" : "forward");
 
   const editHref = (s: StepId): string | null => {
@@ -171,7 +227,7 @@ export function Onboarding(p: OnboardingProps) {
   };
   // A step done before says where its setting lives now: the same editor, elsewhere.
   const doneNote = (() => {
-    if (step === "klart" || !state.done.includes(step)) return undefined;
+    if (step === "klart" || !state.done.includes(step) || justDone === step) return undefined;
     const href = editHref(step);
     if (!href) return undefined;
     const link = (chunks: ReactNode) => <a href={href}>{chunks}</a>;
@@ -269,76 +325,60 @@ export function Onboarding(p: OnboardingProps) {
       );
     case "kalender": {
       const connected = p.calendar?.connected ?? false;
-      const reasons = company ? [t("calendar.whyGuests"), t("calendar.whyBrief"), t("calendar.whyMeetings")] : [t(team ? "calendar.whyTeam" : "calendar.whyForening"), t("calendar.whyMeetings")];
       return (
         <OnboardingShell {...shell} footer={footer("kalender", () => finish("kalender", "done"))}>
-          <div className="flex flex-col gap-6">
-            <CalendarResultBanner result={p.calendar?.result} />
-            <div className="flex flex-col gap-3">
-              <p className="text-sm font-medium">{t("calendar.why")}</p>
-              <ul className="flex max-w-[34rem] flex-col gap-2 text-sm text-ink-2">
-                {reasons.map((r) => (
-                  <li key={r} className="flex items-start gap-2">
-                    <IconCheck size={16} className="mt-0.5 flex-none text-ink-3" />
-                    <span>{r}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {connected ? (
-              <p className="flex items-center gap-2 text-sm text-green">
-                <IconCheck size={18} /> {t("calendar.connected")}
-              </p>
-            ) : (
-              <div>
-                <ConnectCalendarButton action={requestCalendarAccess} back={`/orgs/${orgId}/kom-igang`} variant="primary" />
-              </div>
-            )}
-            {!company && connected && (
-              <p className="text-sm text-ink-3">{t.rich("calendar.orgCalendar", { link: (chunks) => <a href={settingsHref(orgId, "moten")}>{chunks}</a> })}</p>
-            )}
-          </div>
+          <CalendarMomentStep
+            connected={connected}
+            celebrate={celebrateCalendar}
+            result={calendarResult}
+            weekCount={p.calendar?.weekCount}
+            action={requestCalendarAccess}
+            back={`/orgs/${orgId}/kom-igang`}
+            extra={!company && <p className="max-w-[34rem] text-sm text-ink-3">{t.rich("calendar.orgCalendar", { link: (chunks) => <a href={settingsHref(orgId, "moten")}>{chunks}</a> })}</p>}
+          />
         </OnboardingShell>
       );
     }
-    case "mapp":
+    case "mapp": {
+      const account = p.driveAccount ?? null;
+      // "Hur funkar det?" opens by itself when something there needs to be seen.
+      const howOpen = !upload && !company && Boolean(p.driveResult || p.org.folderSet || account?.lost || account?.replaced || (p.stuckShares ?? 0) > 0);
       return (
         <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", "done"))}>
-          {company ? (
-            // A Företag's Docs go in the starter's own folder, never a shared one (it would step around
-            // who may see the meeting, spec 2026-11-27): Google Drive explains, there is nothing to pick.
-            <div className="flex flex-col gap-6">
-              <div className="flex flex-col gap-2">
-                <DocPlaceTiles value={docPlace.place} onChange={docPlace.choose} uploadEnabled label={t("place.label")} />
-                <SaveState status={docPlace.status} />
-              </div>
-              {upload ? (
-                <div key="upload" className={docPlace.moved ? "animate-step-in" : undefined}>
-                  <NoDriveStart />
-                </div>
+          <DocPlaceMomentStep
+            value={docPlace.place}
+            onPick={pickPlace}
+            status={docPlace.status}
+            moment={placeMoment}
+            folderName={!company && p.org.folderSet ? (p.org.folderName ?? null) : null}
+            label={t("place.label")}
+            howOpen={howOpen}
+            how={
+              upload ? (
+                <NoDriveStart />
+              ) : company ? (
+                // A Företag's Docs go in the starter's own folder, never a shared one (it would step
+                // around who may see the meeting, spec 2026-11-27): nothing to pick.
+                <AutoDocs title={t("folder.autoTitle")} text={t("place.ownText", { org: shell.orgName })} />
               ) : (
-                <AutoDocs key="drive" className={docPlace.moved ? "animate-step-in" : undefined} title={t("folder.autoTitle")} text={t("place.ownText", { org: shell.orgName })} />
-              )}
-            </div>
-          ) : (
-            <MeetingFolderSetting
-              orgId={orgId}
-              orgName={shell.orgName}
-              folderName={p.org.folderName}
-              folderSet={p.org.folderSet}
-              pickerEnabled={p.pickerEnabled}
-              driveAccount={p.driveAccount ?? null}
-              driveResult={p.driveResult ?? null}
-              stuckShares={p.stuckShares ?? 0}
-              from="kom-igang"
-              team={team}
-              docMode={p.org.docMode ?? "drive"}
-              docPlace={docPlace}
-              uploadPanel={<NoDriveStart />}
-            />
-          )}
+                <MeetingFolderDetails
+                  orgId={orgId}
+                  orgName={shell.orgName}
+                  folderName={p.org.folderName}
+                  folderSet={p.org.folderSet}
+                  pickerEnabled={p.pickerEnabled}
+                  driveAccount={account}
+                  driveResult={p.driveResult ?? null}
+                  stuckShares={p.stuckShares ?? 0}
+                  from="kom-igang"
+                  team={team}
+                />
+              )
+            }
+          />
         </OnboardingShell>
       );
+    }
     case "protokoll":
       return (
         <OnboardingShell {...shell} footer={footer("protokoll", () => finish("protokoll", "done"))}>

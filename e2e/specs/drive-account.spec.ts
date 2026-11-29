@@ -15,7 +15,9 @@ const noDoubleBorders = async (page: Page, where: string) => expect(formatOffend
 test("folder step: connect the förening's Google account, pick its folder, disconnect @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   await page.goto(`${org.url}/kom-igang?steg=mapp`);
-  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
+  // The shared folder and the förening's own account are under "Hur funkar det?" (one tap away).
+  await page.getByRole("button", { name: "Hur funkar det?" }).click();
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
   await expectAccessible(page);
 

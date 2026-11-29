@@ -10,9 +10,9 @@ import { cn } from "@/lib/utils";
 import { OrgIcon } from "./OrgIcon";
 
 // Kom igång (todo #5): the calm frame around one step at a time. A thin progress rail, one part per
-// step (done = ink, skipped = grey, here = blue; never dots) with each step's short name under it
+// step (done = ink, skipped = grey, here = blue, springing to ink when it gets done right here; never dots) with each step's short name under it
 // (whole words, wrapping to a second line on a phone, never cut), the step's title, its content sliding in
-// (from the right going forward, from the left going back; off with reduced motion) and one footer:
+// (from the right going forward, from the left going back; never on a page load; off with reduced motion) and one footer:
 // Tillbaka · Hoppa över · the step's primary action.
 
 export type ShellStep = StepId | "klart";
@@ -53,6 +53,11 @@ export function OnboardingShell(p: OnboardingShellProps) {
   }, [p.step]);
   const ids = stepIdsFor(p.ctx);
   const index = p.step === "klart" ? ids.length : ids.indexOf(p.step);
+  // The step a page load opens on is there at first paint (no slide); only a move between steps
+  // slides. Back from Google's consent, the step's own moment then plays on a still page.
+  const firstStep = useRef(p.step);
+  const moved = useRef(false);
+  if (p.step !== firstStep.current) moved.current = true;
 
   return (
     <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-8 px-gutter">
@@ -69,7 +74,7 @@ export function OnboardingShell(p: OnboardingShellProps) {
         <Progress ctx={p.ctx} step={p.step} done={p.done} skipped={p.skipped} onGo={p.onGo} />
       </header>
 
-      <div key={p.step} className={cn("flex flex-col gap-8", p.direction === "back" ? "animate-step-back" : "animate-step-in")}>
+      <div key={p.step} className={cn("flex flex-col gap-8", moved.current && (p.direction === "back" ? "animate-step-back" : "animate-step-in"))}>
         <div className="flex flex-col gap-2">
           {p.step !== "klart" && (
             <p className="text-sm text-ink-3" aria-hidden="true">
@@ -111,10 +116,20 @@ function Progress({ ctx, step, done, skipped, onGo }: { ctx?: GuideContext; step
             <span
               aria-hidden="true"
               className={cn(
-                "block h-1 w-full rounded-full transition-colors duration-200 ease-out",
+                "relative block h-1 w-full overflow-hidden rounded-full transition-colors duration-200 ease-out",
                 here ? "bg-blue" : isDone ? "bg-ink" : isSkipped ? "bg-rail" : "bg-line",
               )}
-            />
+            >
+              {/* Ink over every done part (unseen on the ink of a done part): a step that gets done
+                  while here (connected, saved) springs to done; a done step visited again just is. */}
+              <span
+                data-done-fill={isDone ? "" : undefined}
+                className={cn(
+                  "absolute inset-0 origin-left rounded-full bg-ink transition-transform duration-(--dur-press) ease-(--ease-press) motion-reduce:transition-none",
+                  isDone ? "scale-x-100" : "scale-x-0",
+                )}
+              />
+            </span>
             <span className={cn("mt-2 block min-h-[2lh] text-left text-2xs leading-tight hyphens-auto wrap-break-word md:min-h-0", here ? "font-medium text-ink" : "text-ink-3")}>
               {t(`steps.${copy}.short`)}
             </span>

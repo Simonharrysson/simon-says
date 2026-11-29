@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -15,13 +16,27 @@ export function CalendarResultBanner({ result }: { result?: CalendarResult }) {
   return <Banner tone={tone}>{t(`result.${result}`)}</Banner>;
 }
 
-/** "Koppla kalender": one button, the consent at Google; `back` is where it returns. */
-export function ConnectCalendarButton({ action, back, variant = "secondary" }: { action: FormAction; back: string; variant?: "primary" | "secondary" | "ghost" }) {
+/** "Koppla kalender": one button, the consent at Google; `back` is where it returns. `label`/`icon`: Kom igång's own wording. */
+export function ConnectCalendarButton({
+  action,
+  back,
+  variant = "secondary",
+  label,
+  icon,
+}: {
+  action: FormAction;
+  back: string;
+  variant?: "primary" | "secondary" | "ghost";
+  label?: string;
+  icon?: ReactNode;
+}) {
   const t = useTranslations("calendar");
   return (
     <form action={action}>
       <input type="hidden" name="back" value={back} />
-      <SubmitButton variant={variant}>{t("connect")}</SubmitButton>
+      <SubmitButton variant={variant} icon={icon}>
+        {label ?? t("connect")}
+      </SubmitButton>
     </form>
   );
 }

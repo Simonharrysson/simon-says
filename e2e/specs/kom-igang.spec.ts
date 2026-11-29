@@ -37,6 +37,39 @@ async function shoot(page: Page, info: TestInfo, name: string) {
   expect(formatOffenders(name, await auditBorders(page)), "double borders").toEqual([]);
 }
 
+/**
+ * A moment's animation as a strip of frames (the PR's before/after evidence): every running
+ * animation is paused and sought to the same times, so each frame is exact, not a timing guess.
+ * Written next to the screenshots; the animations then finish.
+ */
+async function frames(page: Page, info: TestInfo, name: string) {
+  const width = page.viewportSize()?.width ?? 0;
+  if (info.project.name !== "desktop") return;
+  for (const ms of [0, 120, 200, 280, 360, 440, 520, 700]) {
+    await page.evaluate((t) => document.getAnimations().forEach((a) => (a.pause(), (a.currentTime = t))), ms);
+    const body = await page.locator("main").screenshot();
+    for (const dir of [info.outputPath("shots"), process.env.SHOTS_DIR].filter((d): d is string => Boolean(d))) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${name}-${String(ms).padStart(3, "0")}ms-${width}.png`), body);
+    }
+  }
+  await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+}
+
+/** The page's layout shifts so far (Chromium's layout-shift entries, as CLS counts them). */
+async function layoutShift(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let sum = 0;
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!e.hadRecentInput) sum += e.value;
+        }).observe({ type: "layout-shift", buffered: true });
+        setTimeout(() => resolve(Math.round(sum * 1000) / 1000), 200);
+      }),
+  );
+}
+
 // The whole guide, step by step, each saved on the server: longer than one page's default.
 test.describe.configure({ timeout: 180_000 });
 
@@ -83,11 +116,12 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await shoot(page, info, "2-personer");
   await next(page);
 
-  // 3. Kalender: why (customers from guests, the brief) and Koppla kalender. Leave for later here.
-  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
-  await expect(page.getByText(/gästerna i ett möte i kalendern blir kunder/)).toBeVisible();
-  await expect(page.getByText(/Inför ett kundmöte/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Koppla kalender" })).toBeVisible();
+  // 3. Kalender: one question in a company's words (your own calendar; guests become customers),
+  // Simon Says only reads, and one button. Leave for later here.
+  await expect(page.getByRole("heading", { name: "Ska vi hålla koll på dina möten?" })).toBeVisible();
+  await expect(page.getByText(/läser bara kalendern och ändrar aldrig något i den/)).toBeVisible();
+  await expect(page.getByText(/Gästerna blir kunder av sig själva/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
   await expectAccessible(page);
   await shoot(page, info, "3-kalender");
   await page.getByRole("link", { name: "Fortsätt senare" }).click();
@@ -101,18 +135,21 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await expect(card.getByText("Nästa: Kalender")).toBeVisible();
   await shoot(page, info, "kort-foretag");
   await card.getByRole("link", { name: "Fortsätt" }).click();
-  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ska vi hålla koll på dina möten?" })).toBeVisible();
   // Fortsätt without connecting: recorded as skipped, never klart (bug 2).
   await next(page);
 
   // 4. Mötesdokument: three tiles; a company's Docs stay in each starter's own Drive (no folder).
-  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
   await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
   await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
   await places.getByRole("radio", { name: /OneDrive/ }).click({ force: true });
   await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
+  // OneDrive chose nothing: no check, no line.
+  await expect(page.locator("[data-place-line]")).toHaveCount(0);
+  await page.getByRole("button", { name: "Hur funkar det?" }).click();
   await expect(page.getByText("Automatiskt i Google Drive")).toBeVisible();
   await expect(page.getByText(`Simon Says – ${name}`, { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
@@ -158,7 +195,15 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   const org = await seedOrg({ admin });
   // Chosen in the old "Vad är ni?" step (0073): the guide keeps honouring it.
   await db.from("org_onboarding").update({ preset: "annat" }).eq("org_id", org.id);
-  await fake.calendar(admin, { id: admin, summary: "Min kalender", primary: true });
+  // Three meetings in the coming week (relative to now, so the test never depends on the weekday),
+  // and one further out that is not counted.
+  const at = (days: number) => ({ start: new Date(Date.now() + days * 86_400_000).toISOString(), end: new Date(Date.now() + days * 86_400_000 + 3_600_000).toISOString() });
+  await fake.calendar(admin, { id: admin, summary: "Min kalender", primary: true }, [
+    { id: "e2e-vecka-1", summary: "Styrelsemöte", ...at(1) },
+    { id: "e2e-vecka-2", summary: "Planering", ...at(3) },
+    { id: "e2e-vecka-3", summary: "Fika med kassören", ...at(5) },
+    { id: "e2e-senare", summary: "Årsmöte", ...at(20) },
+  ]);
   const { page } = await signedIn(admin, `${org.url}/kom-igang`);
   await sizeFor(page, info);
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?", level: 1 })).toBeVisible();
@@ -172,17 +217,39 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-personer");
   await skip(page);
-  // Koppla kalender: Google's consent (faked) comes back to this very step, connected.
-  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
-  await page.getByRole("button", { name: "Koppla kalender" }).click();
-  await expect(page).toHaveURL(/\/kom-igang\?kalender=ok/);
-  await expect(page.getByRole("heading", { name: "Koppla din kalender" })).toBeVisible();
-  await expect(page.getByText("Kalendern är kopplad.")).toBeVisible();
-  await expect(page.getByText("Kopplad. Simon Says ser dina kommande möten.")).toBeVisible();
+  // Koppla Google-kalendern: Google's consent (faked) comes back to this very step, connected. The
+  // button morphs into a check, the line says what we see (the real count), and the step's part of
+  // the rail is done at once (the server checked the connection), without waiting for Fortsätt.
+  await expect(page.getByRole("heading", { name: "Ska vi hålla koll på era möten?" })).toBeVisible();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: "Koppla Google-kalendern" }).click();
+  await expect(page.getByRole("heading", { name: "Ska vi hålla koll på era möten?" })).toBeVisible();
+  const moment = page.locator("[data-week-line]");
+  await expect(moment).toHaveText("Klart! Vi ser 3 möten den närmaste veckan.");
+  await expect(page.locator("[data-morph]")).toHaveCount(1);
+  await frames(page, info, "kalender-moment");
+  await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toHaveCount(0);
+  // Announced once to screen readers (a polite live region, filled after the page is there).
+  await expect(page.locator("[aria-live=polite]").filter({ hasText: "Klart! Vi ser 3 möten den närmaste veckan." })).toHaveCount(1);
+  // The result leaves the URL (a reload is calm), and the rail's part is done.
+  await expect(page).not.toHaveURL(/kalender=ok/);
+  const rail = page.getByRole("list", { name: "Kom igång" });
+  await expect(rail.locator("li").nth(3).locator("[data-done-fill]")).toHaveCount(1);
+  await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("kalender");
+  // Nothing moved while the moment played (CLS 0 on this page).
+  expect(await layoutShift(page)).toBe(0);
+  await expectAccessible(page);
   await shoot(page, info, "forening-annat-kalender");
+
+  // Arriving connected (a reload): the done state, calmly, with no celebration replayed.
+  await page.reload();
+  await expect(moment).toHaveText("Kalendern är kopplad. Vi ser 3 möten den närmaste veckan.");
+  await expect(page.locator("[data-morph]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toHaveCount(0);
   await next(page);
-  // Mötesdokument: automatic by default, a shared folder as the quiet second choice.
-  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  // Mötesdokument: automatic by default, a shared folder as the quiet second choice (Hur funkar det?).
+  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
+  await page.getByRole("button", { name: "Hur funkar det?" }).click();
   await expect(page.getByText("Automatiskt i Google Drive")).toBeVisible();
   await expect(page.getByText(/delas med dem som får se mötet/)).toBeVisible();
   await expect(page.getByText("Har ni redan en delad mapp?")).toBeVisible();
@@ -210,15 +277,28 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   await sizeFor(page, info);
   const org = await seedOrg();
   await page.goto(`${org.url}/kom-igang?steg=mapp`);
-  await expect(page.getByRole("heading", { name: "Var ska mötesdokumenten ligga?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
   // The heading's lead never names Google, whichever tile is chosen (bug 4).
   await expect(page.getByText(/Google-dokument/)).toHaveCount(0);
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
+  const footerBefore = await page.getByRole("button", { name: "Fortsätt", exact: true }).boundingBox();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(async () => {
     await places.getByRole("radio", { name: /Ladda upp/ }).click({ timeout: 2000 });
     await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "true", { timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
+  // Saved: the tile's check draws itself and one line reassures (announced); the step is klart.
+  const line = page.locator("[data-place-line]");
+  await expect(line).toHaveText("Toppen! Anteckningarna sparas i Simon Says, och ni laddar ner dem som Word eller PDF.");
+  await expect(places.getByRole("radio", { name: /Ladda upp/ }).locator(".bg-green")).toHaveCount(1);
+  await frames(page, info, "ladda-upp-moment");
+  await expect(page.locator("[aria-live=polite]").filter({ hasText: "Toppen! Anteckningarna sparas i Simon Says" })).toHaveCount(1);
+  await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("mapp");
+  // The line had its place kept: the footer never moved, at 390 and 1440 px.
+  expect(await page.getByRole("button", { name: "Fortsätt", exact: true }).boundingBox()).toEqual(footerBefore);
+  // What it means, one tap away.
+  await page.getByRole("button", { name: "Hur funkar det?" }).click();
   await expect(page.getByText(/Inget Google-konto behövs/)).toBeVisible();
   // Old notes are offered once, in the next step: not here.
   await expect(page.getByRole("button", { name: /gamla protokoll/ })).toHaveCount(0);
