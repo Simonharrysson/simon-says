@@ -384,7 +384,9 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
               ? t("refusedCoHead.cycle", { child: person.name, name })
               : reason === "not_placed"
                 ? t("refusedCoHead.notPlaced", { name })
-                : t("failed"),
+                : reason === "bad_team"
+                  ? t("refusedCoHead.badTeam")
+                  : t("failed"),
           "error",
         );
         return false;

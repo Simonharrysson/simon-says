@@ -171,6 +171,9 @@
     },
     "leder-har-team": {
       "text": "Personen har personer under sig. Flytta dem först för att leda tillsammans med någon."
+    },
+    "leder-flytta": {
+      "text": "Personen leder tillsammans med andra. Välj Lämna först."
     }
   }
 }

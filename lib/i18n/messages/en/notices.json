@@ -171,6 +171,9 @@
     },
     "leder-har-team": {
       "text": "The person has people under them. Move them first to lead together with someone."
+    },
+    "leder-flytta": {
+      "text": "The person leads together with others. Choose Leave first."
     }
   }
 }

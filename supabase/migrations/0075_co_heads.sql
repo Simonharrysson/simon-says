@@ -132,18 +132,42 @@ create trigger groups_archive_heads
   execute function public.groups_archive_heads();
 
 -- The invariant, whoever writes people.group_id: a head of a box who no longer sits in the team's
--- parent group leaves the box (the others keep it). A single head is left as today (their team
--- moves with them in the functions; an unlink leaves it as 0054 did).
+-- parent group leaves the box (the others keep it), and the team is tidied as when any head goes
+-- (an empty team with one head left is archived). A single head is left as today (their team moves
+-- with them in the functions; an unlink leaves it as 0054 did).
+--
+-- Concurrency: the tree functions hold lock_people_tree; this trigger takes the same per-org lock
+-- before it reads anything, then reads again (fresh snapshot), so it never acts on a head count
+-- that a concurrent set_co_head / leave_co_head / box move has changed. Inside the functions the
+-- lock is already held (re-entrant). A plain UPDATE (an unlink, an account deletion) holds the
+-- person's row before the trigger can lock: should a tree function then wait for that same row,
+-- Postgres detects the deadlock and aborts one side (nothing half-written; the caller retries).
+-- Only rows of people who head a team lock at all.
 create function public.people_leave_box_on_move()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_team uuid;
+  v_parent uuid;
+  v_now uuid;
 begin
-  delete from public.group_heads h
-  using public.groups t
-  where h.person_id = new.id and t.id = h.group_id
-    and t.parent_group_id is distinct from new.group_id
-    and (select count(*) from public.group_heads o where o.group_id = h.group_id) >= 2;
+  if not exists (select 1 from public.group_heads h where h.person_id = new.id) then
+    return null;
+  end if;
+  perform public.lock_people_tree(new.org_id);
+  -- Again, under the lock.
+  select h.group_id, t.parent_group_id into v_team, v_parent
+  from public.group_heads h join public.groups t on t.id = h.group_id
+  where h.person_id = new.id;
+  if v_team is null then
+    return null;
+  end if;
+  select p.group_id into v_now from public.people p where p.id = new.id;
+  if v_parent is distinct from v_now and public.team_head_count(v_team) >= 2 then
+    delete from public.group_heads h where h.person_id = new.id and h.group_id = v_team;
+    perform public.tidy_team(v_team);
+  end if;
   return null;
 end;
 $$;
@@ -296,6 +320,8 @@ begin
       -- One head of a box goes out of the tree: they leave the box, the others keep it.
       delete from public.group_heads h where h.person_id = p_person_id;
       update public.people set group_id = null where id = p_person_id;
+      -- As when any head goes: one head left and nobody to lead is an empty team, tidied.
+      perform public.tidy_team(v_team);
       perform public.tidy_team(v_old);
       return 'ok';
     end if;
@@ -313,7 +339,10 @@ begin
   if v_team is not null and v_target is not null and coalesce(array_length(v_heads, 1), 0) >= 2 then
     -- The box moves as one: the team first, then every head to where it now hangs.
     update public.groups set parent_group_id = v_target where id = v_team;
-    update public.people set group_id = v_target where id = any(v_heads);
+    -- Only heads that are still heads of this box and still where the box was (read under the lock).
+    update public.people p set group_id = v_target
+    where p.id = any(v_heads) and p.group_id is not distinct from v_old
+      and exists (select 1 from public.group_heads h where h.person_id = p.id and h.group_id = v_team);
     perform public.tidy_team(v_old);
     return 'ok';
   end if;

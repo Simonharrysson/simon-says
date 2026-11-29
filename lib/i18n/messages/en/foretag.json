@@ -260,7 +260,8 @@
       "hasReports": "{child} has people under them. Move them first.",
       "cycle": "{child} can't lead together with {name}: {name} is below {child}.",
       "notPlaced": "{name} has no place in the tree yet.",
-      "lastHead": "{name} is the only one leading. No one to leave."
+      "lastHead": "{name} is the only one leading. No one to leave.",
+      "badTeam": "Couldn't: the people aren't in the same organisation, or the team no longer exists. Reload the page."
     }
   },
   "teams": {

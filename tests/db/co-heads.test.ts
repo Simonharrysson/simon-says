@@ -238,4 +238,33 @@ describe.skipIf(!hasLocalSupabase)("co-heads (0075)", () => {
       await invariant();
     }
   });
+
+  it("an unlink (a plain UPDATE, its trigger takes the tree lock) racing the tree functions never breaks the box", async () => {
+    // Each Promise.all runs two sessions at once: the service role's unlink and an admin's RPC.
+    const placedHeads = async (team: string) => {
+      const ids = await heads(team);
+      const rows = must("p", await db().from("people").select("id, group_id").in("id", ids.length ? ids : [p.xa])) as { id: string; group_id: string | null }[];
+      return rows.filter((r) => ids.includes(r.id));
+    };
+    for (let round = 0; round < 4; round++) {
+      // xa and xb lead together at the top, nobody under them.
+      must("xa", await manage(admin, "xa", "top"));
+      if (!(await headedBy("xb")) || (await headedBy("xb")) !== (await headedBy("xa"))) must("xb", await together(admin, "xb", "xa"));
+      const box = (await headedBy("xa"))!;
+      const unlink = db().from("people").update({ member_user_id: null }).eq("id", p.xa);
+      const rpc = round % 2 ? leave(admin, "xb") : manage(second, "xb", "manager", "simon");
+      const [a, b] = await Promise.all([unlink, rpc]);
+      // A detected deadlock may abort one side; nothing is ever half-written.
+      for (const r of [a, b]) if (r.error) expect(r.error.code).toBe("40P01");
+      await invariant();
+      // Never an active box without a placed head.
+      const g = await group(box);
+      if (!g.archived_at && (await heads(box)).length) for (const h of await placedHeads(box)) expect(h.group_id).toBe(g.parent_group_id);
+      // Back as before.
+      must("relink xa", await db().from("people").update({ member_user_id: u.xa.id }).eq("id", p.xa));
+      if (await headedBy("xb")) await leave(admin, "xb");
+      if (await headedBy("xa")) await leave(admin, "xa");
+      must("xb top", await manage(admin, "xb", "top"));
+    }
+  });
 });

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
-import { addPerson, archiveGroup, createForetag, leaveCoHead, placeMember, placePerson, saveGroup, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
+import { addPerson, archiveGroup, createForetag, isCoHead, leaveCoHead, placeMember, placePerson, saveGroup, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
 import { canCreateForetag } from "@/lib/foretag/gate";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -98,7 +98,11 @@ export async function placeAction(form: FormData): Promise<void> {
     : isUuid(userId)
       ? await placeMember(db, orgId, userId, target, field(form, "name"))
       : false;
-  if (!ok) redirect(back(orgId, "placering", form));
+  if (!ok) {
+    // One head of a box is never moved alone (0075): say so, and what to do.
+    const coHead = isUuid(personId) && (await isCoHead(db, personId));
+    redirect(back(orgId, coHead ? "leder-flytta" : "placering", form));
+  }
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
   reconcileAfter(orgId);
   refresh(orgId);

@@ -54,13 +54,23 @@ export async function setManager(db: Db, personId: string, to: ManagerTo): Promi
   return managerResult("set_manager", data, error);
 }
 
-export type CoHeadResult = "ok" | "forbidden" | "invalid" | "not_placed" | "cycle" | "has_reports" | "last_head";
+export type CoHeadResult = "ok" | "forbidden" | "invalid" | "not_placed" | "cycle" | "has_reports" | "last_head" | "bad_team";
 function coHeadResult(what: string, data: unknown, error: { code?: string; message: string } | null): CoHeadResult {
   if (error) {
-    if (error.code === "22023") return "cycle";
+    // group_heads_check (0075): not a person of the team's org, or the team is archived.
+    if (error.code === "22023") return "bad_team";
     fail(what, error);
   }
   return (["ok", "forbidden", "invalid", "not_placed", "cycle", "has_reports", "last_head"] as const).find((r) => r === data) ?? "invalid";
+}
+
+/** Does this person co-lead a box (0075)? Read as the caller (RLS: the org's members). */
+export async function isCoHead(db: Db, personId: string): Promise<boolean> {
+  const { data } = await db.from("group_heads").select("group_id").eq("person_id", personId).maybeSingle();
+  const team = (data as { group_id: string } | null)?.group_id;
+  if (!team) return false;
+  const { count } = await db.from("group_heads").select("person_id", { count: "exact", head: true }).eq("group_id", team);
+  return (count ?? 0) >= 2;
 }
 
 /** 0075 "Leder tillsammans med": `personId` co-leads with `withId` (one box, one team). */
