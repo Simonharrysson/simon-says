@@ -81,6 +81,8 @@ export interface LayoutOptions {
   height: number;
   gapX: number;
   gapY: number;
+  /** A card taller than `height` (a box of co-heads, 0075). Each level is as tall as its tallest card. */
+  heightOf?: (id: string) => number;
 }
 
 export const CARD: LayoutOptions = { width: 264, height: 132, gapX: 40, gapY: 96 };
@@ -104,6 +106,17 @@ export function layoutTree<T extends GroupRow>(groups: T[], opts: LayoutOptions 
     span.set(id, w);
     return w;
   };
+  // Each level's top: the levels above, each as tall as its tallest card, plus the gaps.
+  const levelOf = new Map<string, number>();
+  const walk = (id: string, level: number) => {
+    levelOf.set(id, level);
+    for (const k of children.get(id) ?? []) walk(k, level + 1);
+  };
+  for (const root of children.get(null) ?? []) walk(root, 0);
+  const tallest: number[] = [];
+  for (const [id, level] of levelOf) tallest[level] = Math.max(tallest[level] ?? 0, opts.heightOf?.(id) ?? opts.height);
+  const tops: number[] = [];
+  tallest.forEach((_, l) => (tops[l] = l === 0 ? 0 : tops[l - 1] + (tallest[l - 1] ?? opts.height) + opts.gapY));
   const out = new Map<string, XY>();
   const place = (id: string, left: number, level: number) => {
     const w = span.get(id)!;
@@ -115,7 +128,7 @@ export function layoutTree<T extends GroupRow>(groups: T[], opts: LayoutOptions 
       x += span.get(k)! + opts.gapX;
     }
     const centre = kids.length ? (out.get(kids[0])!.x + out.get(kids[kids.length - 1])!.x) / 2 : left + (w - opts.width) / 2;
-    out.set(id, { x: centre, y: level * (opts.height + opts.gapY) });
+    out.set(id, { x: centre, y: tops[level] ?? level * (opts.height + opts.gapY) });
   };
   let left = 0;
   for (const root of children.get(null) ?? []) {
@@ -138,7 +151,7 @@ export function canvasPositions<T extends GroupRow>(groups: T[], opts: LayoutOpt
   const missing = [...layout.keys()].filter((id) => !saved.has(id));
   if (!missing.length) return saved;
   const savedLeft = Math.min(...[...saved.values()].map((p) => p.x));
-  const savedBottom = Math.max(...[...saved.values()].map((p) => p.y)) + opts.height + opts.gapY;
+  const savedBottom = Math.max(...[...saved].map(([id, p]) => p.y + (opts.heightOf?.(id) ?? opts.height))) + opts.gapY;
   const minX = Math.min(...missing.map((id) => layout.get(id)!.x));
   const minY = Math.min(...missing.map((id) => layout.get(id)!.y));
   const out = new Map(saved);

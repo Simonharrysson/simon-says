@@ -74,7 +74,7 @@ import type { PersonRow } from "@/lib/groups/people";
 import { listTeams } from "@/lib/foretag/teams";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
 import type { GroupRow } from "@/lib/foretag/tree";
-import { addTreePersonAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
+import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import {
   addPersonAction,
   changeFormatAction,
@@ -435,7 +435,7 @@ export default async function OrgPage({
             groups={tree.groups}
             people={tree.people}
             members={members ?? []}
-            actions={{ setManager: setManagerAction, addPerson: addTreePersonAction, setGroups: setGroupsAction }}
+            actions={{ setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction, setGroups: setGroupsAction }}
           />
         ) : undefined
       }

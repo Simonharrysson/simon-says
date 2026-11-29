@@ -93,6 +93,22 @@ describe("layoutTree: tidy, top-down", () => {
   });
 });
 
+describe("layoutTree with a taller card (a box of co-heads, 0075)", () => {
+  it("the level under a tall card starts below it, so nothing overlaps", () => {
+    const heightOf = (id: string) => (id === "VD" ? 220 : CARD.height);
+    const pos = layoutTree(tree, { ...CARD, heightOf });
+    expect(pos.get("Ledning")!.y).toBe(220 + CARD.gapY);
+    expect(pos.get("Utveckling")!.y).toBe(220 + CARD.gapY + CARD.height + CARD.gapY);
+    // Ekonomi (a root) still sits at the top.
+    expect(pos.get("Ekonomi")!.y).toBe(0);
+  });
+  it("cards without a saved place go below the tallest saved card", () => {
+    const saved = tree.map((x) => (x.id === "VD" ? { ...x, canvas_x: 0, canvas_y: 0 } : x));
+    const pos = canvasPositions(saved, { ...CARD, heightOf: (id) => (id === "VD" ? 300 : CARD.height) });
+    expect(pos.get("Ledning")!.y).toBeGreaterThanOrEqual(300 + CARD.gapY);
+  });
+});
+
 describe("canvasPositions", () => {
   it("no saved places: the layout", () => {
     expect(canvasPositions(tree)).toEqual(layoutTree(tree));

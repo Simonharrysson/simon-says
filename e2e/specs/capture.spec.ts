@@ -170,7 +170,8 @@ test("capture: surfaces, vitals, switch timings", async ({ browser, db, seedOrg,
     return { visibleMs: Date.now() - t0, ...((await inPage) ?? { fullLoad: true }) };
   };
   report["nav:hem"] = await timeNav("Hem", "Hem");
-  report["nav:foreningar"] = await timeNav("Organisationer", "Organisationer");
+  // Organisationer is the org switcher's button now (org-switcher.spec.ts): time Konto instead.
+  report["nav:konto"] = await timeNav("Konto", "Ditt konto");
 
   writeFileSync(`${OUT}/vitals.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));

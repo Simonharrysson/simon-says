@@ -16,6 +16,11 @@ import { addPerson, createOrg, joinOrg } from "@/lib/db/orgs";
 // server client is that user's client, so RLS decides exactly as in production.
 const current = vi.hoisted(() => ({ db: null as SupabaseClient | null }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => current.db }));
+vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
+// Google is never reached: the Doc's trash (lib/meetings/delete.ts) goes to these.
+const g = vi.hoisted(() => ({ trashDoc: vi.fn(async () => {}), getGoogleAuth: vi.fn(async (id: string) => ({ user: id })) }));
+vi.mock("@/lib/docs/create", async (orig) => ({ ...(await orig<object>()), trashDoc: g.trashDoc }));
+vi.mock("@/lib/google/client", async (orig) => ({ ...(await orig<object>()), getGoogleAuth: g.getGoogleAuth }));
 
 const { DELETE: deleteOrgRoute } = await import("@/app/api/orgs/[id]/route");
 const { DELETE: deleteMeetingRoute } = await import("@/app/api/meetings/[id]/route");
@@ -105,6 +110,22 @@ describe.skipIf(!hasLocalSupabase)("deletion", () => {
         expect(await countRows("el_sessions", "id", sessionId)).toBe(1);
         await adminClient().from("meetings").update({ status: "done" }).eq("id", meetingId);
       }
+    });
+
+    it("moves its own Doc to the Drive trash with the starter's grant, only once the delete went through", async () => {
+      const { meetingId } = await seedMeeting(orgId, member.id);
+      const docId = `doc-${meetingId}`;
+      await adminClient().from("meetings").update({ doc_id: docId }).eq("id", meetingId);
+      g.trashDoc.mockClear();
+      // Someone who may not delete it never trashes its Doc.
+      as(outsider);
+      expect((await callDeleteMeeting(meetingId)).status).toBe(404);
+      expect(g.trashDoc).not.toHaveBeenCalled();
+      // An admin deletes it: the starter's grant trashes the Doc.
+      as(admin);
+      const res = await callDeleteMeeting(meetingId);
+      expect(await res.json()).toEqual({ deleted: true, doc: "trashed" });
+      expect(g.trashDoc).toHaveBeenCalledWith({ user: member.id }, docId);
     });
 
     it("401 without a session, 404 for a malformed id", async () => {

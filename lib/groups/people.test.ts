@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { GroupRow } from "@/lib/foretag/tree";
 import { connectCheck, layoutTree } from "./canvas";
-import { asTreeRows, peopleTree } from "./people";
-import { labelTeams, ownerOf } from "./teams";
+import { asTreeRows, boxMembers, boxName, joinBox, leaveBox, peopleTree } from "./people";
+import { labelTeams, ownerOf, ownersOf } from "./teams";
 
 // Simon at the top (group T); Adam and Eva in Simons team (S, head Simon); Bo in Adams team (A).
 const groups: GroupRow[] = [
@@ -61,5 +61,96 @@ describe("teams: never a group name", () => {
     const words = { team: (o: string) => `${o} team`, top: "Högst upp" };
     const out = labelTeams(groups, new Map([["simon", "Simon Berg"], ["adam", "Adam"]]), words, "sv");
     expect(out.map((g) => g.name)).toEqual(["Högst upp", "Simons team", "Adams team", "old"]);
+  });
+});
+
+// 0075, LiU-like: Simon, Martin and Daniel lead together at the top (one box: team B, first head
+// Simon); Hanna and Ivar report to the box; Mia under Hanna, Noa under Ivar.
+describe("co-heads: one box, one team", () => {
+  const g: GroupRow[] = [
+    { id: "T", name: "top", parent_group_id: null, depth: 0, position: 0 },
+    { id: "B", name: "team b", parent_group_id: "T", depth: 1, position: 0, head_person_id: "simon", head_ids: ["simon", "martin", "daniel"] },
+    { id: "H", name: "team h", parent_group_id: "B", depth: 2, position: 0, head_person_id: "hanna", head_ids: ["hanna"] },
+    { id: "I", name: "team i", parent_group_id: "B", depth: 2, position: 0, head_person_id: "ivar" },
+  ];
+  const ppl = [
+    { id: "simon", name: "Simon", member_user_id: "u1", group_id: "T" },
+    { id: "martin", name: "Martin", member_user_id: null, group_id: "T" },
+    { id: "daniel", name: "Daniel", member_user_id: null, group_id: "T" },
+    { id: "hanna", name: "Hanna", member_user_id: null, group_id: "B" },
+    { id: "ivar", name: "Ivar", member_user_id: null, group_id: "B" },
+    { id: "mia", name: "Mia", member_user_id: null, group_id: "H" },
+    { id: "noa", name: "Noa", member_user_id: null, group_id: "I" },
+    { id: "ute", name: "Ute", member_user_id: null, group_id: null },
+  ];
+  const tree = peopleTree(ppl, g, [], "u1");
+  const by = (id: string) => tree.find((p) => p.personId === id)!;
+
+  it("every head of the box carries the box (its first head); the team's people report to the box", () => {
+    for (const id of ["simon", "martin", "daniel"]) expect(by(id)).toMatchObject({ box: "simon", managerId: null, placed: true });
+    expect(by("hanna")).toMatchObject({ managerId: "simon", box: null });
+    expect(by("ivar")).toMatchObject({ managerId: "simon", box: null });
+    expect(by("mia")).toMatchObject({ managerId: "hanna", box: null });
+    expect(boxMembers(tree, "simon").map((p) => p.personId)).toEqual(["simon", "martin", "daniel"]);
+  });
+
+  it("as tree rows the box is one row, named after every head; the levels below are unchanged", () => {
+    const rows = asTreeRows(tree);
+    expect(rows.map((r) => `${r.id}<${r.parent_group_id ?? "-"}:${r.depth}`).sort()).toEqual(["hanna<simon:1", "ivar<simon:1", "mia<hanna:2", "noa<ivar:2", "simon<-:0"]);
+    expect(rows.find((r) => r.id === "simon")!.name).toBe("Simon · Martin · Daniel");
+    expect(boxName(tree, by("hanna"))).toBe("Hanna");
+    // An arrow into the box from below is a cycle, as for a single head.
+    expect(connectCheck(rows, "mia", "simon")).toEqual({ ok: false, reason: "cycle" });
+  });
+
+  it("a first head who isn't placed hands the box (and the team's people) to the next one", () => {
+    const t2 = peopleTree(
+      ppl.map((p) => (p.id === "simon" ? { ...p, group_id: null } : p)),
+      g,
+      [],
+      "u1",
+    );
+    const b = (id: string) => t2.find((p) => p.personId === id)!;
+    expect(b("martin").box).toBe("martin");
+    expect(b("simon").box).toBeNull();
+    expect(b("hanna").managerId).toBe("martin");
+  });
+
+  it("leaving: the others keep the box; when the first head leaves, the next takes the team's people", () => {
+    const afterDaniel = leaveBox(tree, "daniel");
+    expect(afterDaniel.find((p) => p.personId === "daniel")!.box).toBeNull();
+    expect(boxMembers(afterDaniel, "simon").map((p) => p.personId)).toEqual(["simon", "martin"]);
+    const afterSimon = leaveBox(tree, "simon");
+    expect(afterSimon.find((p) => p.personId === "simon")).toMatchObject({ box: null, managerId: null });
+    expect(boxMembers(afterSimon, "martin").map((p) => p.personId)).toEqual(["martin", "daniel"]);
+    expect(afterSimon.find((p) => p.personId === "hanna")!.managerId).toBe("martin");
+    // Two left, one leaves: no box any more.
+    const two = leaveBox(afterDaniel, "martin");
+    expect(two.find((p) => p.personId === "simon")!.box).toBeNull();
+    // Not in a box: nothing changes.
+    expect(leaveBox(tree, "hanna")).toBe(tree);
+  });
+
+  it("joining: at the other's level and in their box (made when they lead alone)", () => {
+    const joined = joinBox(tree, "ute", "hanna");
+    expect(joined.find((p) => p.personId === "ute")).toMatchObject({ placed: true, managerId: "simon", box: "hanna" });
+    expect(joined.find((p) => p.personId === "hanna")!.box).toBe("hanna");
+    // Joining a box by any of its heads joins the box.
+    const viaMartin = joinBox(tree, "ivar", "martin");
+    expect(viaMartin.find((p) => p.personId === "ivar")).toMatchObject({ box: "simon", managerId: null });
+    // Moving from one box to another leaves the first.
+    const moved = joinBox(viaMartin, "daniel", "hanna");
+    expect(boxMembers(moved, "simon").map((p) => p.personId)).toEqual(["simon", "martin", "ivar"]);
+    expect(boxMembers(moved, "hanna").map((p) => p.personId)).toEqual(["hanna", "daniel"]);
+  });
+
+  it("the team is named after all its heads (Möte för)", () => {
+    const words = { team: (o: string) => `${o} team`, top: "Högst upp" };
+    const names = new Map(ppl.map((p) => [p.id, p.name]));
+    const out = labelTeams(g, names, words, "sv");
+    expect(out.find((x) => x.id === "B")!.name).toBe("Simon, Martin och Daniels team");
+    expect(out.find((x) => x.id === "H")!.name).toBe("Hannas team");
+    expect(labelTeams(g, names, words, "en").find((x) => x.id === "B")!.name).toBe("Simon, Martin, and Daniel's team");
+    expect(ownersOf(["Anna Berg"], "sv")).toBe("Annas");
   });
 });

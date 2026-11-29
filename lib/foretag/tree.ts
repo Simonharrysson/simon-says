@@ -24,6 +24,8 @@ export interface GroupRow {
   canvas_y?: number | null;
   /** 0055: the group's head (chef), display only; visibility follows the tree alone. */
   head_person_id?: string | null;
+  /** 0075: every head of the team, oldest first (a box: "Leder tillsammans"). Display only, like head_person_id. */
+  head_ids?: string[];
 }
 
 /** Active groups depth-first (each parent before its children), siblings by position then name. */

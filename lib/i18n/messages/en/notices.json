@@ -98,7 +98,16 @@
       "text": "The meeting no longer exists."
     },
     "mote": {
-      "text": "The meeting is deleted. The Google Doc stays in Drive."
+      "text": "The meeting is deleted. The Google Doc is in the trash in Drive and can be restored for 30 days."
+    },
+    "mote-utan-dok": {
+      "text": "The meeting is deleted."
+    },
+    "mote-dok-kvar": {
+      "text": "The meeting is deleted. The Google Doc stays in Drive: it is the association's own or used by other meetings."
+    },
+    "mote-dokfel": {
+      "text": "The meeting is deleted. The Doc could not be moved to the trash – remove it in Drive."
     },
     "medlem": {
       "text": "The member is removed. Meeting documents already shared with them stay shared."
@@ -165,6 +174,15 @@
     },
     "chef-utan-plats": {
       "text": "That person has no place in the tree yet and can't be a manager. Give them a place first."
+    },
+    "leder-tillsammans": {
+      "text": "Couldn't change who the person leads together with. The other person needs a place in the tree, and someone who leads alone can't leave."
+    },
+    "leder-har-team": {
+      "text": "The person has people under them. Move them first to lead together with someone."
+    },
+    "leder-flytta": {
+      "text": "The person leads together with others. Choose Leave first."
     }
   }
 }

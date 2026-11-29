@@ -26,7 +26,8 @@ async function navFits(page: Page) {
   const width = page.viewportSize()!.width;
   const right = await page
     .getByRole("navigation", { name: "Huvudmeny" })
-    .getByRole("link")
+    // Links, and Organisationer's switcher button.
+    .locator("a, button")
     .evaluateAll((links) => Math.max(...links.filter((l) => l.getClientRects().length > 0).map((l) => l.getBoundingClientRect().right)));
   expect(right, "top rail's right edge in px").toBeLessThanOrEqual(width);
 }
@@ -49,7 +50,8 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   // This spec drives the list editor's forms (the canvas: group-canvas.spec.ts).
   await treeAsList(page);
   await expect(nav.getByRole("link", { name: "Företag", exact: true })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
+  // The switcher's button once the user has an org, a plain link before (org-switcher.spec.ts).
+  await expect(nav.getByRole("button", { name: "Organisationer" }).or(nav.getByRole("link", { name: "Organisationer", exact: true }))).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
   await expectAccessible(page);
   await navFits(page);
@@ -64,7 +66,7 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await page.goto(`/orgs/${id}`);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   // Every org's pages sit under Organisationer; the back link leads there.
-  await expect(nav.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("href", "/orgs");
   // Listed in the one list with its type label; an old /foretag link lands there.
   await page.goto("/foretag");

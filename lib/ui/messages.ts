@@ -52,6 +52,9 @@ const orgTones: Record<string, Notice["tone"]> = {
   "avsluta-forbidden": "danger",
   "avsluta-not_found": "danger",
   mote: "success",
+  "mote-utan-dok": "success",
+  "mote-dok-kvar": "success",
+  "mote-dokfel": "danger",
   medlem: "success",
   "medlem-last_admin": "danger",
   "medlem-not_member": "danger",
@@ -73,6 +76,10 @@ const orgTones: Record<string, Notice["tone"]> = {
   person: "danger",
   "person-finns": "danger",
   "chef-utan-plats": "danger",
+  // Leder tillsammans (0075)
+  "leder-tillsammans": "danger",
+  "leder-har-team": "danger",
+  "leder-flytta": "danger",
   kundnamn: "danger",
   // A förening's groups (0054)
   grupper: "danger",

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { canvasAddPerson, canvasEditPerson, canvasSavePositions, canvasSetManager } from "@/app/(app)/orgs/canvas-actions";
+import { canvasAddPerson, canvasEditPerson, canvasLeaveCoHead, canvasSavePositions, canvasSetCoHead, canvasSetManager } from "@/app/(app)/orgs/canvas-actions";
 import { cn } from "@/lib/utils";
 import type { CanvasApi, CanvasData } from "./types";
 
@@ -16,6 +16,8 @@ const PeopleCanvas = dynamic(() => import("./PeopleCanvas"), { ssr: false, loadi
 
 const SERVER_API: CanvasApi = {
   setManager: canvasSetManager,
+  setCoHead: canvasSetCoHead,
+  leaveCoHead: canvasLeaveCoHead,
   addPerson: canvasAddPerson,
   editPerson: canvasEditPerson,
   savePositions: canvasSavePositions,

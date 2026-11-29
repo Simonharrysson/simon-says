@@ -77,7 +77,7 @@
   "document": "Document",
   "deleteMeeting": "Delete the meeting {date}",
   "deleteMeetingTitle": "Delete the meeting?",
-  "deleteMeetingText": "The transcript, the notes and the log here are removed. The Google Doc stays in Drive.",
+  "deleteMeetingText": "The transcript, the notes and the log are removed. The Google Doc moves to the trash in Drive (it can be restored for 30 days).",
   "deleteMeetingConfirm": "Delete the meeting",
   "meetingsFootEmail": "Meeting documents are shared with {email}. Open them in Google with that address.",
   "hasAccount": "Has an account",

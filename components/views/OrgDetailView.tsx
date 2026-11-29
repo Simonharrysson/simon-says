@@ -1,4 +1,5 @@
 import { CountUp } from "@/components/motion/CountUp";
+import { OrgHeaderSwitch } from "@/components/orgs/OrgHeaderSwitch";
 import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { AppLink } from "@/components/ui/AppLink";
 import type { ReactNode } from "react";
@@ -359,6 +360,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
             <span className="min-w-0">{org.name}</span>
           </span>
         }
+        titleAside={<OrgHeaderSwitch />}
         meta={
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-3">

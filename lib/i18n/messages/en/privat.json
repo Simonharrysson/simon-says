@@ -71,7 +71,7 @@
     "delete": "Delete recording",
     "deleteTitle": "Delete the recording?",
     "deleteText": "The recording's notes, transcript, summary and tasks are deleted. This can't be undone.",
-    "deleteDocKept": "The Google Doc stays in Drive.",
+    "deleteDocTrashed": "The Google Doc moves to the trash in Drive (it can be restored for 30 days).",
     "deleting": "Deleting…",
     "retry": "Try again",
     "retrying": "Trying…"
@@ -109,7 +109,9 @@
     "leaveText": "The recording doesn't end when you leave the page. You can continue or end it from Personal."
   },
   "notices": {
-    "raderad": "The recording is deleted: notes, transcript and summary. A Google Doc stays in Drive.",
+    "raderad": "The recording is deleted: notes, transcript and summary.",
+    "raderad-dok": "The recording is deleted: notes, transcript and summary. The Google Doc is in the trash in Drive and can be restored for 30 days.",
+    "raderad-dokfel": "The recording is deleted. The Doc could not be moved to the trash – remove it in Drive.",
     "raderat": "The context and all its recordings are deleted.",
     "aktiv": "A recording is in progress. End it first, then you can delete.",
     "active": "The recording is in progress. End it first, then you can delete it.",

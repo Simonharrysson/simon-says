@@ -98,7 +98,16 @@
       "text": "Mötet finns inte längre."
     },
     "mote": {
-      "text": "Mötet är raderat. Google-dokumentet ligger kvar i Drive."
+      "text": "Mötet är raderat. Google-dokumentet ligger i papperskorgen i Drive och kan återställas i 30 dagar."
+    },
+    "mote-utan-dok": {
+      "text": "Mötet är raderat."
+    },
+    "mote-dok-kvar": {
+      "text": "Mötet är raderat. Google-dokumentet ligger kvar i Drive: det är föreningens eget eller används av fler möten."
+    },
+    "mote-dokfel": {
+      "text": "Mötet är raderat. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive."
     },
     "medlem": {
       "text": "Medlemmen är borttagen. Mötesdokument som redan delats med hen är fortfarande delade."
@@ -165,6 +174,15 @@
     },
     "chef-utan-plats": {
       "text": "Den personen har ingen plats i trädet än och kan inte vara chef. Ge hen en plats först."
+    },
+    "leder-tillsammans": {
+      "text": "Det gick inte att ändra vem personen leder tillsammans med. Den andra måste ha en plats i trädet, och den som leder ensam kan inte lämna."
+    },
+    "leder-har-team": {
+      "text": "Personen har personer under sig. Flytta dem först för att leda tillsammans med någon."
+    },
+    "leder-flytta": {
+      "text": "Personen leder tillsammans med andra. Välj Lämna först."
     }
   }
 }
