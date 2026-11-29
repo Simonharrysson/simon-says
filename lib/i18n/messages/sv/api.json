@@ -148,5 +148,11 @@
   "uploadGone": "Filen finns inte längre. Ladda upp den igen.",
   "uploadChanged": "Filen har ändrats sedan den lästes. Ladda upp den igen.",
   "exportFailed": "Vi kunde inte skapa filen. Försök igen om en liten stund.",
-  "uploadRateLimited": "Ni har laddat upp många filer den senaste timmen. Vänta en stund och försök igen."
+  "uploadRateLimited": "Ni har laddat upp många filer den senaste timmen. Vänta en stund och försök igen.",
+  "iconAdminsOnly": "Bara administratörer kan byta ikon.",
+  "iconSaveFailed": "Ikonen kunde inte sparas. Försök igen.",
+  "iconRemoveFailed": "Ikonen kunde inte tas bort. Försök igen.",
+  "iconBadImage": "Bilden gick inte att läsa. Prova en annan.",
+  "iconBadCrop": "Utsnittet kunde inte sparas. Försök igen.",
+  "originalTooLarge": "Originalbilden är för stor (max 3 MB)."
 }

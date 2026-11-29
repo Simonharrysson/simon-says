@@ -59,7 +59,9 @@ export interface OnboardingProps {
     /** orgs.kind: a Företag (0050) or a förening. */
     kind?: OnboardingKind;
     logoUpdatedAt: string | null;
-    logoAspect?: number | null;
+    iconOriginalAt?: string | null;
+    iconCrop?: unknown;
+    iconBg?: string | null;
     folderSet: boolean;
     folderName: string | null;
     profile?: Partial<OrgProfile>;

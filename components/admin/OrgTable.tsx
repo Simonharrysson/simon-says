@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { OrgIcon } from "@/components/onboarding/OrgIcon";
 import { Badge } from "@/components/ui/badge";
 import { IconChevronDown } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
@@ -98,8 +99,12 @@ export function OrgTable({ rows }: { rows: AdminOrgRow[] }) {
             {shown.map((r) => (
               <tr key={r.id} className="transition-colors duration-120 hover:bg-sunk/60">
                 <td className="max-w-80 border-t border-line py-3 pr-3 pl-6 font-medium text-ink max-md:max-w-none max-md:min-w-40">
-                  <span className="block wrap-anywhere md:truncate" title={r.name}>
-                    {r.name}
+                  {/* The monogram only: the admin view reads names and counts, never an org's icon (0064). */}
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <OrgIcon name={r.name} size="xs" />
+                    <span className="block min-w-0 wrap-anywhere md:truncate" title={r.name}>
+                      {r.name}
+                    </span>
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-ink-3 md:hidden">
                     <Badge tone={r.kind === "foretag" ? "info" : "neutral"}>{t(`kind.${r.kind}`)}</Badge>

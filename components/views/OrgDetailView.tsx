@@ -26,7 +26,7 @@ import { OrgSettings } from "@/components/settings/OrgSettings";
 import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
 import { OrgTabsShell } from "./OrgTabsShell";
 import { PersonRow } from "./PersonRow";
-import { OrgLogo } from "@/components/onboarding/OrgLogo";
+import { OrgIcon } from "@/components/onboarding/OrgIcon";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";
@@ -67,8 +67,6 @@ export interface OrgDetailViewProps {
   settingsSection?: SettingsSectionId;
   /** The förening's logo (0035), shown next to its name; null: the first letter. */
   logoUrl?: string | null;
-  /** The logo's width / height (0071): the header tile's width follows it. */
-  logoAspect?: number | null;
   /** The "Kom igång" card (admins, onboarding not done), above everything else. */
   komIgang?: ReactNode;
   /** The viewer's sign-in address: meeting Docs are shared to it. */
@@ -282,7 +280,7 @@ const statusTone: Record<MeetingStatus, BadgeTone> = {
 };
 
 export function OrgDetailView(props: OrgDetailViewProps) {
-  const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, logoAspect, komIgang, inviteByEmail } = props;
+  const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, komIgang, inviteByEmail } = props;
   const t = useTranslations("org");
   const w = useOrgWords(props.wording);
   const tc = useTranslations("common");
@@ -354,7 +352,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
         back={{ href: "/orgs", label: t("back") }}
         title={
           <span className="flex items-center gap-4">
-            <OrgLogo name={org.name} src={logoUrl} aspect={logoAspect} size="md" />
+            <OrgIcon name={org.name} src={logoUrl} size="md" />
             <span className="min-w-0">{org.name}</span>
           </span>
         }

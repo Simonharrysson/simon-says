@@ -717,16 +717,22 @@ uses (`useOrgDetails` + `LogoStep`, `OrgBoard`, `MeetingFolderSetting`, `FormatC
 när som helst under Inställningar → …"), and Klart's done rows link there ("Ändra"). Once an admin
 has hidden the card, `/kom-igang` redirects to Inställningar.
 
-1. **Namn och logga**: the name, and a logo kept whole in the browser (`fitLogo`: never cropped,
-   longest side at most 256 px, aspect and transparency kept), uploaded to `POST /api/orgs/<id>/logo` (bytes checked: PNG/JPEG/WebP, ≤ 1 MB),
-   stored privately in storage `org-logos/<id>/logo`, served member-checked at
-   `GET /api/orgs/<id>/logo?v=…`. `OrgLogo` shows it on the förening page and in the list only,
-   never in the Docs, fitted (object-contain, ~12% inner padding) into its tile, whose width follows the logo's
-   aspect ratio at a fixed height (`orgs.logo_aspect`, 0071, read from the stored bytes; square to
-   at most 3:1 in headers and the Inställningar preview, set in the server HTML; list rows use a
-   fixed 72×36 slot, wide logos filling it, so names align with a modest gap): no border or
-   ring, a quiet tint in light mode and a fixed near-white in dark mode (`--logo-tile`), so dark
-   artwork on a transparent PNG stays readable; without one, the first letter on ink. Behind a quiet disclosure, "Om
+1. **Namn och ikon**: the name, and ONE square icon, Slack-style (0076). Picking or dropping an
+   image opens "Redigera ikon" (`IconEditor`, a Dialog; a bottom sheet on a phone): the image in a
+   square frame with a rounded mask, drag / pinch / wheel / slider / arrows / + − to crop,
+   Återställ, a background (Transparent / Vit / Svart / Egen färg; a new upload starts on the one
+   its pixels call for, `suggestBg`: white behind dark artwork on transparency, near-black behind
+   light, a flat edge colour for opaque images) with a contrast hint, and live previews at 36 and
+   48 px on the light and the dark surface. Spara sends the 512×512 square rendered in the browser,
+   the original (≤ 2048 px, first upload only) and the crop + background to
+   `POST /api/orgs/<id>/logo`, which re-encodes both (sharp: PNG/JPEG/WebP, size and pixel limits,
+   metadata dropped) into `org-logos/<id>/logo` and `org-icon-originals/<id>/original` (members
+   read, admins write) and `orgs.icon_crop` / `icon_bg` / `icon_original_at`; "Redigera ikon"
+   re-opens the original with that crop. Logos from before 0076 are upgraded once, on their first
+   read, to a square on the background their pixels call for (the old file kept as the original).
+   `OrgIcon` draws it everywhere at a fixed square size (24 / 36 / 48 / 112 px, ~22% radius), the
+   name as text beside it: no tile, padding or ring (the icon's own background decides in light
+   and dark); without one, the first letter on a tint. Never in the Docs. Behind a quiet disclosure, "Om
    föreningen och länkar (valfritt)": the same fields as Inställningar → Föreningen, saved on
    Fortsätt only when changed.
 2. **Styrelsen**: ONE list (`boardRows`, `lib/people/board.ts`): people (name, role) plus members

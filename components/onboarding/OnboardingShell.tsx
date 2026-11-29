@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { IconArrowLeft, IconArrowRight, IconCheck } from "@/components/ui/icons";
 import { stepCopy, stepIdsFor, type GuideContext, type StepId } from "@/lib/onboarding/steps";
 import { cn } from "@/lib/utils";
-import { OrgLogo } from "./OrgLogo";
+import { OrgIcon } from "./OrgIcon";
 
 // Kom igång (todo #5): the calm frame around one step at a time. A thin six-part progress rail
 // (done = ink, skipped = grey, here = blue; never dots), the step's title, its content sliding in
@@ -58,7 +58,7 @@ export function OnboardingShell(p: OnboardingShellProps) {
       <header className="flex flex-col gap-5">
         <div className="flex items-center justify-between gap-4">
           <AppLink className="inline-flex min-h-11 items-center gap-2 text-sm text-ink-3 no-underline hover:text-ink md:min-h-0" href={p.orgHref}>
-            <OrgLogo name={p.orgName} src={p.logoUrl} size="sm" className="size-6 rounded-[5px] p-0.5 text-2xs" />
+            <OrgIcon name={p.orgName} src={p.logoUrl} size="xs" />
             <span className="wrap-anywhere">{p.orgName}</span>
           </AppLink>
           <AppLink className="inline-flex min-h-11 items-center text-sm text-ink-3 no-underline hover:text-ink md:min-h-0" href={p.orgHref}>

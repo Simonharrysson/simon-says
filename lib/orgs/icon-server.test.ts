@@ -1,0 +1,78 @@
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { legacyIcon, normalizeIcon, normalizeOriginal } from "./icon-server";
+
+const png = async (width: number, height: number, alpha = 1) =>
+  new Uint8Array(await sharp({ create: { width, height, channels: 4, background: { r: 20, g: 30, b: 40, alpha } } }).png().toBuffer());
+
+describe("icon: server checks and re-encodes", () => {
+  it("the icon is always a 512×512 WebP, whatever square or legacy shape came in", async () => {
+    for (const [w, h] of [[512, 512], [256, 64], [64, 256]]) {
+      const r = await normalizeIcon(await png(w, h, 0.5));
+      expect(r.ok).toBe(true);
+      if (!r.ok) continue;
+      expect(r.type).toBe("image/webp");
+      const m = await sharp(r.bytes).metadata();
+      expect([m.width, m.height, m.format, m.hasAlpha]).toEqual([512, 512, "webp", true]);
+    }
+  });
+
+  it("refuses what isn't an image, and the oversized", async () => {
+    expect(await normalizeIcon(new TextEncoder().encode("<svg/>"))).toEqual({ ok: false, error: "unsupported_type" });
+    // PNG magic bytes, then nothing: sniffs as PNG, doesn't decode.
+    expect(await normalizeIcon(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0, 0, 13]))).toEqual({ ok: false, error: "bad_image" });
+    expect(await normalizeIcon(new Uint8Array(1024 * 1024 + 1))).toEqual({ ok: false, error: "too_large" });
+    expect(await normalizeOriginal(new Uint8Array(3 * 1024 * 1024 + 1))).toEqual({ ok: false, error: "too_large" });
+  });
+
+  it("the original keeps its format, is capped at 2048 px and loses its metadata", async () => {
+    const withExif = new Uint8Array(
+      await sharp({ create: { width: 3000, height: 1000, channels: 3, background: "#123456" } })
+        .jpeg()
+        .withMetadata({ exif: { IFD0: { Copyright: "Fictional" } } })
+        .toBuffer(),
+    );
+    const r = await normalizeOriginal(withExif);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.type).toBe("image/jpeg");
+    const m = await sharp(r.bytes).metadata();
+    expect([m.width, m.height]).toEqual([2048, 683]);
+    expect(m.exif).toBeUndefined();
+    // A small PNG stays as it is, size-wise.
+    const small = await normalizeOriginal(await png(300, 120, 0));
+    expect(small.ok && (await sharp(small.bytes).metadata())).toMatchObject({ width: 300, height: 120, format: "png" });
+  });
+});
+
+describe("icon: a stored logo from before 0076 becomes a square icon with its own background", () => {
+  const corner = async (bytes: Uint8Array) => Array.from((await sharp(bytes).ensureAlpha().raw().toBuffer()).subarray(0, 4));
+  it("dark artwork on transparency → filled white, so it shows in dark mode", async () => {
+    const r = await legacyIcon(new Uint8Array(readFileSync(new URL("../../fixtures/logos/dark-transparent.png", import.meta.url))));
+    expect(r?.bg).toBe("#ffffff");
+    const m = await sharp(r!.icon).metadata();
+    expect([m.width, m.height]).toEqual([512, 512]);
+    const c = await corner(r!.icon);
+    expect(Math.min(...c.slice(0, 3))).toBeGreaterThanOrEqual(248);
+    expect(c[3]).toBe(255);
+  });
+  it("an opaque square-ish logo fills its square edge to edge (no padding)", async () => {
+    const opaque = new Uint8Array(await sharp({ create: { width: 300, height: 280, channels: 3, background: "#1d4d2b" } }).png().toBuffer());
+    const r = await legacyIcon(opaque);
+    expect(r?.crop.zoom).toBeGreaterThan(1);
+    expect((await corner(r!.icon)).slice(0, 3).every((v, i) => Math.abs(v - [0x1d, 0x4d, 0x2b][i]) < 8)).toBe(true);
+  });
+  it("a wide wordmark on a flat band sits whole on that colour", async () => {
+    const band = new Uint8Array(
+      await sharp({ create: { width: 800, height: 200, channels: 3, background: "#f4efe6" } })
+        .composite([{ input: { create: { width: 500, height: 80, channels: 3, background: "#222222" } }, left: 150, top: 60 }])
+        .png()
+        .toBuffer(),
+    );
+    const r = await legacyIcon(band);
+    expect(r?.crop.zoom).toBe(1);
+    expect(r?.bg).toBe("#f4efe6");
+    expect((await corner(r!.icon)).slice(0, 3).every((v, i) => Math.abs(v - [0xf4, 0xef, 0xe6][i]) < 8)).toBe(true);
+  });
+});

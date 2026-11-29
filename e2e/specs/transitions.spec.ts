@@ -102,7 +102,7 @@ test.describe("transitions", () => {
     expect(Math.abs(xs.at(-1)! - to), seen).toBeLessThan(2);
     expect(xs.some((x) => x > from + 4 && x < to - 4), seen).toBe(true);
 
-    await expect(page.getByRole("heading", { name: "Namn, logga och om oss", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Namn, ikon och om oss", exact: true })).toBeVisible();
     await expect.poll(async () => (await motion(page)).enters).toBeGreaterThan(0);
 
     // Back to a kept tab: its cards rise in again (no new server content needed).
