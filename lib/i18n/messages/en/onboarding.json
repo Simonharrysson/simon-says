@@ -56,7 +56,7 @@
   "titles": {
     "namn": {
       "title": "Welcome! What do you look like?",
-      "lead": "Check the name and feel free to add your logo, so everyone recognises the association."
+      "lead": "Check the name and feel free to add an icon, so everyone recognises the association."
     },
     "styrelsen": {
       "title": "Who is on the board?",
@@ -119,7 +119,7 @@
     "title": "Get started",
     "next": "Next: {title}",
     "progress": "{n} of {total} steps",
-    "text": "Logo, the board, meeting folder, how you usually meet, your old meeting notes and voices. Everything is optional and is quick.",
+    "text": "Icon, the board, meeting folder, how you usually meet, your old meeting notes and voices. Everything is optional and is quick.",
     "start": "Start",
     "continue": "Continue",
     "hide": "Hide",

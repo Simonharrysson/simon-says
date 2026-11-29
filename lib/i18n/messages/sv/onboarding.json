@@ -56,7 +56,7 @@
   "titles": {
     "namn": {
       "title": "Välkommen! Hur ser ni ut?",
-      "lead": "Kontrollera namnet och lägg gärna till er logga, så känner alla igen föreningen."
+      "lead": "Kontrollera namnet och lägg gärna till en ikon, så känner alla igen föreningen."
     },
     "styrelsen": {
       "title": "Vilka sitter i styrelsen?",
@@ -119,7 +119,7 @@
     "title": "Kom igång",
     "next": "Nästa: {title}",
     "progress": "{n} av {total} steg",
-    "text": "Logga, styrelsen, mötesmapp, hur ni brukar ha möten, era gamla protokoll och röster. Allt är valfritt och tar några minuter.",
+    "text": "Ikon, styrelsen, mötesmapp, hur ni brukar ha möten, era gamla protokoll och röster. Allt är valfritt och tar några minuter.",
     "start": "Börja",
     "continue": "Fortsätt",
     "hide": "Dölj",

@@ -67,7 +67,7 @@
   "importSubmitFailed": "Simon Says kunde inte skicka protokollen till Claude. Inget har kostat något. Försök igen om en liten stund.",
   "historyDeleteAdminsOnly": "Bara administratörer kan ta bort inlästa protokoll.",
   "historyEditAdminsOnly": "Bara administratörer kan ändra inlästa protokoll.",
-  "logoAdminsOnly": "Bara administratörer kan byta logga.",
+  "logoAdminsOnly": "Bara administratörer kan byta ikon.",
   "pickImage": "Välj en bild.",
   "imageTooLarge": "Bilden är för stor (max 1 MB).",
   "imageType": "Välj en PNG-, JPEG- eller WebP-bild.",
