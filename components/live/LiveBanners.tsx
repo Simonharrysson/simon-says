@@ -65,6 +65,8 @@ export function LiveBanners({
             key="error"
             tone="danger"
             loud
+            // Inside the live surface, which turns red itself: the wash alone, no second red frame.
+            className="in-card:shadow-none"
             title={final ? t("newMeeting") : t("stopped")}
             action={
               onRetry &&

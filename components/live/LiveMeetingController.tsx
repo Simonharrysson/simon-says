@@ -267,8 +267,10 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   useEffect(() => {
     const m = props.meeting;
     if (!m) return;
-    setMeeting((cur) => (cur && cur.id === m.id ? { ...cur, status: m.status, durationSeconds: m.durationSeconds } : cur));
-    if (m.status !== "ending") setPhase((p) => (p === "ending" ? initialPhase(m) : p));
+    setMeeting((cur) => (cur && cur.id === m.id ? { ...cur, status: m.status, resumable: m.resumable, durationSeconds: m.durationSeconds } : cur));
+    // Ending, or a resume screen whose meeting finished meanwhile (a Testmöte's playback ended):
+    // move on to what the meeting is now, never offer to continue a finished one.
+    if (m.status !== "ending") setPhase((p) => (p === "ending" || (p === "resume" && !m.resumable) ? initialPhase(m) : p));
   }, [props.meeting]);
 
   // Signed in again in the other tab (/inloggad): send what waits now (U8).
