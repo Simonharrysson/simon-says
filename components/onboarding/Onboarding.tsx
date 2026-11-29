@@ -134,7 +134,7 @@ export function Onboarding(p: OnboardingProps) {
   const upload = docPlace.place === "upload";
   // Back from Google's calendar consent, connected: the calendar's moment plays once (not again on
   // a later visit to the step, nor on a reload: the result leaves the URL).
-  const [celebrateCalendar, setCelebrateCalendar] = useState(() => p.initialStep === "kalender" && p.calendar?.result === "ok" && Boolean(p.calendar?.connected));
+  const [celebrateCalendar, setCelebrateCalendar] = useState(() => p.initialStep === "kalender" && p.calendar?.result === "ok" && Boolean(p.calendar?.connected) && !p.state.done.includes("kalender"));
   const [calendarResult, setCalendarResult] = useState(p.calendar?.result);
   // A step done right here keeps its moment's line and no "where it lives" note (nothing moves).
   const [justDone, setJustDone] = useState<StepId | null>(celebrateCalendar ? "kalender" : null);
@@ -204,16 +204,20 @@ export function Onboarding(p: OnboardingProps) {
 
   useEffect(() => {
     if (!celebrateCalendar) return;
-    void markDone("kalender");
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("kalender");
-      // A reload opens this step again, calmly (not the next one the guide would resume at).
-      url.searchParams.set("steg", String(stepNumber("kalender", ctx)));
-      window.history.replaceState(window.history.state, "", url);
-    } catch {
-      /* the URL is a convenience */
-    }
+    const strip = () => {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete("kalender");
+        // A reload opens this step again, calmly (not the next one the guide would resume at).
+        url.searchParams.set("steg", String(stepNumber("kalender", ctx)));
+        window.history.replaceState(window.history.state, "", url);
+      } catch {
+        /* the URL is a convenience */
+      }
+    };
+    strip();
+    // Again once the step is saved: the server action's answer can put the router's URL back.
+    void markDone("kalender").finally(strip);
     // Once, on the load that came back from Google.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
