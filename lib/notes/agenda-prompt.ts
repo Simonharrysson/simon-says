@@ -92,7 +92,6 @@ function agendaItemLine(item: NotesItem): string {
     ...(item.doneWhen ? { done_when: item.doneWhen } : {}),
     ...(item.done ? { done: true } : {}),
     ...(item.carried ? { carried: true } : {}),
-    ...(item.noSrc ? { no_src: true } : {}),
   });
 }
 

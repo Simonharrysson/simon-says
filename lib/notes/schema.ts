@@ -29,8 +29,6 @@ export interface NotesItem {
   placeholders?: boolean;
   /** 0069: the transcript segments it was said in (segment keys, lib/notes/sources.ts). Decisions and tasks only. */
   sources?: string[];
-  /** Tail only (lib/notes/prompt.ts markMissingSources): a decision or task with no moment yet. Never stored. */
-  noSrc?: boolean;
   /** 0069: the first source's meeting-relative start; rendered as " (41:52)". */
   saidAtMs?: number;
 }
