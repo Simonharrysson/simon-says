@@ -8,6 +8,7 @@ import { NoticeBanner } from "@/components/views/NoticeBanner";
 import { isUuid } from "@/lib/db/ids";
 import { docModeOf } from "@/lib/orgs/doc-mode";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
+import { upgradeLegacyIcons } from "@/lib/orgs/icon-upgrade";
 import { getOrg, listPeople, myRole } from "@/lib/db/orgs";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { FormatCard } from "@/components/views/FormatCard";
@@ -70,8 +71,10 @@ export default async function OnboardingPage({ params, searchParams }: { params:
   const { steg, drivekonto, kalender, fel } = await searchParams;
   if (!isUuid(id)) notFound();
   const db = await createSupabaseServerClient();
-  const org = await getOrg(db, id);
-  if (!org) notFound();
+  const found = await getOrg(db, id);
+  if (!found) notFound();
+  // A logo from before 0076 becomes a square icon once, before the HTML carries its URL.
+  const [org] = await upgradeLegacyIcons([found]);
   if (org.kind === "privat") redirect("/privat");
   const role = await myRole(db, id);
   if (role === null) notFound();

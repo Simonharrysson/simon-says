@@ -22,6 +22,7 @@ import { isUuid } from "@/lib/db/ids";
 import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
+import { upgradeLegacyIcons } from "@/lib/orgs/icon-upgrade";
 import { getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
 import { formatName } from "@/lib/formats/standard";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
@@ -225,8 +226,10 @@ export default async function OrgPage({
   const { fel, klart, flik, import: openImport, drive, kalender, valkommen, drivekonto } = await searchParams;
   if (!isUuid(id)) notFound();
   const db = await createSupabaseServerClient();
-  const org = await getOrg(db, id);
-  if (!org) notFound();
+  const found = await getOrg(db, id);
+  if (!found) notFound();
+  // A logo from before 0076 becomes a square icon once, before the HTML carries its URL.
+  const [org] = await upgradeLegacyIcons([found]);
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
   const role = await myRole(db, id);

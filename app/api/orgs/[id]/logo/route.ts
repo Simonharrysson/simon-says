@@ -4,8 +4,8 @@ import type { Translator } from "@/lib/i18n/translator";
 import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { ORIGINAL_BUCKET, cropJson, originalPath, parseBg, parseCrop } from "@/lib/orgs/icon";
-import { legacyIcon, normalizeIcon, normalizeOriginal, type Normalized } from "@/lib/orgs/icon-server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { normalizeIcon, normalizeOriginal, type Normalized } from "@/lib/orgs/icon-server";
+import { upgradeLegacyIcon } from "@/lib/orgs/icon-upgrade";
 import { LOGO_BUCKET, logoPath, sniffImage } from "@/lib/orgs/logo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -19,36 +19,6 @@ export const dynamic = "force-dynamic";
 
 const noStore = { "cache-control": "no-store" };
 
-/**
- * The once-only upgrade of a pre-0076 logo, with the service role: the member reading it may not
- * write, and the result only re-renders the org's own stored image. The org row is claimed first
- * (only while it still has no background and the same logo version), so of two concurrent reads
- * one upgrades and the other serves the old bytes; the claimed one then stores the original and
- * the new icon. Returns the new icon's bytes, or null to serve the stored ones.
- */
-async function upgradeLegacyIcon(id: string, stored: Uint8Array, version: string): Promise<Uint8Array | null> {
-  const r = await legacyIcon(stored);
-  if (!r || !r.original.ok) return null;
-  const admin = supabaseAdmin();
-  const now = new Date().toISOString();
-  const { data: claimed, error } = await admin
-    .from("orgs")
-    .update({ icon_bg: r.bg, icon_crop: cropJson(r.crop), icon_original_at: now, logo_updated_at: now })
-    .eq("id", id)
-    .is("icon_bg", null)
-    .eq("logo_updated_at", version)
-    .select("id");
-  if (error || !claimed?.length) return null;
-  const up1 = await admin.storage.from(ORIGINAL_BUCKET).upload(originalPath(id), r.original.bytes, { contentType: r.original.type, upsert: true, cacheControl: "60" });
-  const up2 = await admin.storage.from(LOGO_BUCKET).upload(logoPath(id), r.icon, { contentType: "image/webp", upsert: true, cacheControl: "60" });
-  if (up1.error || up2.error) {
-    console.error(`icon: legacy upgrade: ${(up1.error ?? up2.error)!.message}`.slice(0, 200));
-    // Put the row back so the next read tries again; the old logo is still in place if the icon failed.
-    if (up2.error) await admin.from("orgs").update({ icon_bg: null, icon_crop: null, icon_original_at: null, logo_updated_at: version }).eq("id", id);
-    return up2.error ? null : r.icon;
-  }
-  return r.icon;
-}
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
 
 async function admin(id: string, t: Translator) {
@@ -76,14 +46,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!type) return new NextResponse(null, { status: 404, headers: noStore });
   // A logo from before 0076 (no background chosen yet): upgraded once, here, to a square icon
   // with a background from its own pixels, so dark artwork on transparency shows in dark mode.
+  // (Pages upgrade it before they render, lib/orgs/icon-upgrade.ts; this is the backstop.)
   const { data: org } = await db.from("orgs").select("logo_updated_at, icon_bg").eq("id", id).maybeSingle();
+  let legacy = false;
   if (org?.logo_updated_at && org.icon_bg == null) {
     const upgraded = await upgradeLegacyIcon(id, bytes, org.logo_updated_at as string).catch(() => null);
     if (upgraded) {
-      bytes = new Uint8Array(upgraded);
+      bytes = new Uint8Array(upgraded.icon);
       type = "image/webp";
-    }
+    } else legacy = true;
   }
+  if (legacy) return new NextResponse(bytes, { headers: { "content-type": type, "x-content-type-options": "nosniff", ...noStore } });
   return new NextResponse(bytes, {
     headers: {
       "content-type": type,

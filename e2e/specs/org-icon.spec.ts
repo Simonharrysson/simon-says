@@ -237,11 +237,13 @@ test("org icon: a wide wordmark opens whole; zoom with the slider, black backgro
 
 /** Stores a logo the way PR #67 did (the whole image, aspect kept, at most 256 px; no background chosen). */
 async function seedLegacy(db: import("@supabase/supabase-js").SupabaseClient, orgId: string, bytes: Buffer) {
-  const legacy = await sharp(bytes).resize(256, 256, { fit: "inside" }).webp().toBuffer();
-  expect((await db.storage.from("org-logos").upload(`${orgId}/logo`, legacy, { contentType: "image/webp", upsert: true })).error).toBeNull();
+  // Lossless, so a flat colour stays exactly that colour.
+  const legacy = await sharp(bytes).resize(256, 256, { fit: "inside" }).png().toBuffer();
+  expect((await db.storage.from("org-logos").upload(`${orgId}/logo`, legacy, { contentType: "image/png", upsert: true })).error).toBeNull();
   const meta = await sharp(legacy).metadata();
-  expect((await db.from("orgs").update({ logo_updated_at: new Date().toISOString(), logo_aspect: meta.width! / meta.height! }).eq("id", orgId)).error).toBeNull();
-  return [meta.width!, meta.height!];
+  const version = new Date().toISOString();
+  expect((await db.from("orgs").update({ logo_updated_at: version, logo_aspect: meta.width! / meta.height! }).eq("id", orgId)).error).toBeNull();
+  return { size: [meta.width!, meta.height!], oldV: Date.parse(version).toString(36) };
 }
 
 /** A fictional opaque badge: a cream disc and a bar on a dark green square (like a club crest). */
@@ -262,14 +264,17 @@ test("org icon: logos from before 0076 become square icons on their own backgrou
   const orgs = [];
   for (const c of cases) {
     const org = await seedOrg({ name: `Ikon ${c.key} ${Date.now().toString(36)}` });
-    const size = await seedLegacy(db, org.id, c.file);
-    orgs.push({ ...c, org, size });
+    const { size, oldV } = await seedLegacy(db, org.id, c.file);
+    orgs.push({ ...c, org, size, oldV });
   }
   const offenders: string[] = [];
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    for (const { key, org } of orgs) {
+    for (const { key, org, oldV } of orgs) {
       await page.goto(org.url);
+      // Upgraded before the page rendered: the very first HTML already points at the new icon.
+      await expect(headerIcon(page)).toHaveAttribute("src", /\/logo\?v=/);
+      expect(await headerIcon(page).getAttribute("src"), key).not.toContain(`v=${oldV}`);
       const h = await icon(headerIcon(page));
       expect(h.box).toEqual([48, 48]); // square, never the old 144×48 slot
       expect([h.padding, h.border, h.background]).toEqual([0, 0, "rgba(0, 0, 0, 0)"]); // no tile around it
