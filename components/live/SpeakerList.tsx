@@ -22,18 +22,24 @@ export function SpeakerList({
   speakers,
   people,
   onAssign,
+  bare,
+  divided,
 }: {
   speakers: Speaker[];
   /** Names to offer: the org's person list (meeting attendees first is a good order). */
   people: PersonOption[];
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void;
+  /** Inside the live surface: no frame of its own. */
+  bare?: boolean;
+  /** Below another section in the surface: a hairline above. */
+  divided?: boolean;
 }) {
   const t = useTranslations("live.speakers");
   const [editing, setEditing] = useState<string | null>(null);
   const unknown = speakers.filter((s) => !s.displayName || s.needsConfirm).length;
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-lg bg-surface shadow-panel" aria-labelledby="speakers-title">
+    <section className={cn("flex flex-col", !bare && "overflow-hidden rounded-lg bg-surface shadow-panel", divided && "border-t border-line")} aria-labelledby="speakers-title">
       <div className="flex items-center justify-between gap-3 px-6 py-4">
         <h2 id="speakers-title" className="text-lg tracking-[-0.02em]">
           {t("title")}

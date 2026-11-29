@@ -14,12 +14,15 @@ export function PartialStrip({
   speaker,
   mode = "live",
   level,
+  bare,
 }: {
   text: string;
   speaker?: string | null;
   mode?: PartialMode;
   /** Mic level 0–1: drives the ring, so a dead mic shows a still ring (C4). */
   level?: number | null;
+  /** Inside the live surface: a quiet tinted row, no frame of its own. */
+  bare?: boolean;
 }) {
   // rms of speech is roughly 0.05–0.3: stretch it so normal talk fills the ring.
   const t = useTranslations("live.partial");
@@ -30,13 +33,17 @@ export function PartialStrip({
     mode === "paused" ? t("paused") : mode === "silent" ? t("silent") : !text ? t("listening") : null;
   return (
     <section
-      className="grid grid-cols-[auto_1fr] items-center gap-4 rounded-lg bg-board px-4 py-3 shadow-[inset_0_0_0_1px_var(--line)]"
+      className={cn(
+        "grid grid-cols-[auto_1fr] items-center gap-4",
+        bare ? "border-t border-line bg-board px-6 py-3" : "rounded-lg bg-board px-4 py-3 shadow-[inset_0_0_0_1px_var(--line)]",
+      )}
       data-mode={mode}
       aria-label={t("label")}
     >
       <span
         className={cn(
-          "relative grid size-11 place-items-center rounded-full bg-surface shadow-panel",
+          "relative grid size-11 place-items-center rounded-full bg-surface",
+          !bare && "shadow-panel",
           mode === "live" ? "text-red" : "text-ink-3",
         )}
         aria-hidden="true"

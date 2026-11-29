@@ -63,6 +63,10 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
   await expectNotesInDoc(docId);
+  // One calm surface: the running notes (with the way to the Doc) beside the tasks.
+  const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
+  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 60_000 });
+  await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole("button", { name: "Avsluta", exact: true }).click();

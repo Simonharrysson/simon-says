@@ -8,6 +8,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { AgendaStepView, type AgendaFormatOption, type AgendaStepViewProps, type AgendaViewState, type GoalOption } from "@/components/live/AgendaStep";
 import { LiveMeeting, type LiveMeetingProps } from "@/components/live/LiveMeeting";
 import type { TaskView } from "@/lib/notes/tasks";
+import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { Speaker } from "@/components/live/types";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/Banner";
@@ -135,6 +136,17 @@ const demoTasks: TaskView[] = [
   { id: "n7", text: "Sätta upp affischer", owner: null, due: "nästa vecka", doneWhen: null, missing: ["owner", "doneWhen"], locked: false },
 ];
 
+/** The running notes of a meeting without a Google Doc (0074), fictional. */
+const demoLiveNotes: LiveNotesData = {
+  now: "Hur hackathonet ska finansieras",
+  decisions: [
+    { id: "n2", text: "Hackathonet hålls 14 mars i Kårallen" },
+    { id: "n4", text: "Inträdet blir 50 kr" },
+  ],
+  points: [{ id: "n6", text: "Kåren har ett bidrag för arrangemang som kan sökas" }],
+  attendees: ["Anna Berg", "Erik Lund", "Sara Nyström"],
+};
+
 const liveBase: LiveMeetingProps = {
   phase: "live",
   orgName: "Exempelföreningen",
@@ -164,6 +176,7 @@ const liveBase: LiveMeetingProps = {
   onEndUnfinished: noop,
   onRetry: noop,
   tasks: demoTasks,
+  liveNotes: { notes: demoLiveNotes },
   askTasks: async () => ({ tasks: demoTasks.filter((t) => t.missing.length > 0), owners: ["Anna Berg", "Erik Lund"], setAsking: async () => true }),
 };
 
@@ -1316,6 +1329,20 @@ const render: Record<string, () => ReactNode> = {
     />
   ),
   live: () => <LiveDemo />,
+  "live-folder-notice": () => (
+    <LiveDemo
+      notice={{
+        tone: "info",
+        title: "Dokumentet sparas i din Drive",
+        text: "Det ligger i mappen ”Simon Says – Exempelföreningen”, eftersom ditt Google-konto inte har öppnat föreningens mötesmapp. Medlemmarna har fått det. Nästa gång: tryck ”Använd mötesmappen” före start.",
+        action: { label: "Okej", onClick: noop },
+      }}
+    />
+  ),
+  "live-docless": () => <LiveDemo docUrl={null} liveNotes={{ notes: demoLiveNotes }} />,
+  "live-mic-lost": () => (
+    <LiveDemo notice={{ tone: "danger", title: "Inget ljud från mikrofonen", text: "Datorn kan ha somnat eller mikrofonen kopplats bort. Vi försöker starta den igen. Hjälper det inte: ladda om sidan och tryck Fortsätt mötet." }} />
+  ),
   "live-reconnecting": () => <LiveDemo connection="reconnecting" staleMinutes={4} lastUpdatedAt={ago(4)} updatedMinutesAgo={4} />,
   "live-doc-paused": () => <LiveDemo docPaused lastUpdatedAt={ago(6)} updatedMinutesAgo={6} />,
   "live-doc-paused-forening": () => <LiveDemo docPaused docPausedForening lastUpdatedAt={ago(6)} updatedMinutesAgo={6} />,
@@ -1328,6 +1355,8 @@ const render: Record<string, () => ReactNode> = {
   "live-ending": () => <LiveDemo phase="ending" elapsedMs={84 * 60_000} />,
   "live-ended": () => <LiveDemo phase="ended" elapsedMs={84 * 60_000} />,
   "live-resume": () => <LiveDemo phase="resume" />,
+  "live-resume-elsewhere": () => <LiveDemo phase="resume" connectedElsewhere />,
+  "live-test-playback": () => <LiveDemo phase="resume" connectedElsewhere testPlayback />,
   ...Object.fromEntries(Object.entries(onboardingRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   ...Object.fromEntries(
     Object.entries(summaryRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>]),

@@ -36,11 +36,14 @@
     "now": "Just nu",
     "decisions": "Beslut",
     "noDecisions": "Inga beslut än.",
-    "points": "Anteckningar",
+    "points": "Övrigt",
     "attended": "Närvarande: {names}",
     "startTitle": "Anteckningarna skrivs i Simon Says",
     "startText": "Mötet körs i formatet Enkel och syns live här och på mötessidan efteråt, där ni kan ladda ner det som Word eller PDF.",
-    "startFormat": "Ert eget format och er dagordning kräver Google Drive just nu."
+    "startFormat": "Ert eget format och er dagordning kräver Google Drive just nu.",
+    "title": "Anteckningar",
+    "whereDoc": "Skrivs i Google-dokumentet",
+    "openDoc": "Öppna dokumentet"
   },
   "controls": {
     "resume": "Fortsätt",
@@ -61,7 +64,11 @@
     "autoEnd": " Fortsätter ingen inom några minuter avslutas mötet av sig självt och anteckningarna görs klara.",
     "takeOver": "Ta över här",
     "resume": "Fortsätt mötet",
-    "end": "Avsluta mötet"
+    "end": "Avsluta mötet",
+    "testLabel": "Testmöte",
+    "testTitle": "Testmötet spelas upp",
+    "testText": "Ett påhittat möte i {org} spelas upp sedan kl. {time}, ungefär fyra gånger snabbare än ett riktigt möte. Ingen behöver spela in det. Anteckningarna skrivs i dokumentet medan det pågår, och mötets sida öppnas här när det är klart.",
+    "openDoc": "Öppna dokumentet"
   },
   "banners": {
     "mintCap": "Anslutningen till transkriberingen har brutits för många gånger i det här mötet. Avsluta och starta ett nytt möte. Det som redan sagts finns kvar i dokumentet.",
@@ -288,8 +295,8 @@
     "quietText": "Kontrollera att mikrofonen inte är avstängd eller täckt och att laptopen står mitt på bordet. Är det bara tyst i rummet kan du strunta i det här.",
     "shareTitle": "{count, plural, one {En medlem} other {# medlemmar}} fick inte åtkomst – dela dokumentet manuellt",
     "shareText": "Google lät oss inte dela mötesdokumentet med alla i föreningen. Öppna dokumentet och dela det med dem via Dela-knappen.",
-    "folderTitle": "Dokumentet hamnade i din Drive",
-    "folderText": "Ditt Google-konto har inte öppnat föreningens mötesmapp, så dokumentet ligger i ”Simon Says – {org}”. Medlemmarna har fått det. Nästa gång: tryck ”Använd mötesmappen” före start.",
+    "folderTitle": "Dokumentet sparas i din Drive",
+    "folderText": "Det ligger i mappen ”Simon Says – {org}”, eftersom ditt Google-konto inte har öppnat föreningens mötesmapp. Medlemmarna har fått det. Nästa gång: tryck ”Använd mötesmappen” före start.",
     "ok": "Okej",
     "missingTitle": "Punkter som stadgarna kräver saknas",
     "supersededTitle": "Mötet körs i en annan flik",

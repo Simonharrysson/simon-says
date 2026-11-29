@@ -36,11 +36,14 @@
     "now": "Right now",
     "decisions": "Decisions",
     "noDecisions": "No decisions yet.",
-    "points": "Notes",
+    "points": "Other points",
     "attended": "Present: {names}",
     "startTitle": "The notes are written in Simon Says",
     "startText": "The meeting runs in the Simple format and shows live here, and on the meeting page afterwards, where you can download it as Word or PDF.",
-    "startFormat": "Your own format and agenda need Google Drive for now."
+    "startFormat": "Your own format and agenda need Google Drive for now.",
+    "title": "Notes",
+    "whereDoc": "Written in the Google Doc",
+    "openDoc": "Open the document"
   },
   "controls": {
     "resume": "Resume",
@@ -61,7 +64,11 @@
     "autoEnd": " If nobody continues within a few minutes, the meeting ends by itself and the notes are finished.",
     "takeOver": "Take over here",
     "resume": "Resume the meeting",
-    "end": "End the meeting"
+    "end": "End the meeting",
+    "testLabel": "Test meeting",
+    "testTitle": "The test meeting is playing",
+    "testText": "A made-up meeting in {org} has been playing since {time}, about four times faster than a real one. Nobody needs to record it. The notes are written in the document as it goes, and the meeting’s page opens here when it is done.",
+    "openDoc": "Open the document"
   },
   "banners": {
     "mintCap": "The connection to the transcription has broken too many times in this meeting. End it and start a new meeting. What has already been said stays in the document.",
@@ -288,8 +295,8 @@
     "quietText": "Check that the microphone isn't muted or covered and that the laptop is in the middle of the table. If the room is just quiet, you can ignore this.",
     "shareTitle": "{count, plural, one {One member} other {# members}} didn't get access – share the document manually",
     "shareText": "Google didn't let us share the meeting document with everyone in the association. Open the document and share it with them using the Share button.",
-    "folderTitle": "The document ended up in your Drive",
-    "folderText": "Your Google account hasn't opened the association's meeting folder, so the document is in “Simon Says – {org}”. The members have got it. Next time: press “Use the meeting folder” before starting.",
+    "folderTitle": "The document is saved in your Drive",
+    "folderText": "It is in the folder “Simon Says – {org}”, because your Google account hasn't opened the association's meeting folder. The members have got it. Next time: press “Use the meeting folder” before starting.",
     "ok": "OK",
     "missingTitle": "Items the statutes require are missing",
     "supersededTitle": "The meeting is running in another tab",

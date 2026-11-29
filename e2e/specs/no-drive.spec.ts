@@ -77,9 +77,10 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
 
-  // The running notes on the live page, in the Doc card's place.
-  const notes = page.getByRole("region", { name: /Mötesprotokoll/ });
+  // The running notes, the live surface's main content (no Doc to link to).
+  const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   await expect(notes.getByText(/^Skrivs i Simon Says/)).toBeVisible();
+  await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toHaveCount(0);
   await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 90_000 });
   await expectAccessible(page);
   await shot(page, info, "live", offenders);
