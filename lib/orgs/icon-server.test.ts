@@ -87,9 +87,12 @@ describe("icon: a stored logo from before 0076 becomes a square icon that fills 
     );
     const r = await legacyIcon(band);
     expect(r?.bg).toBe("#f4efe6");
-    // The 500×80 bar is the artwork: it spans the square's width, both ends inside, band colour above.
-    expect(near(await px(r!.icon, 4, 256), [0x22, 0x22, 0x22])).toBe(true);
-    expect(near(await px(r!.icon, 507, 256), [0x22, 0x22, 0x22])).toBe(true);
+    // The 500×80 bar is the artwork: it spans 84% of the square (8% air each side, so the rounded
+    // corners never cut it), both ends inside, band colour above and at the edges.
+    expect(near(await px(r!.icon, 50, 256), [0x22, 0x22, 0x22])).toBe(true);
+    expect(near(await px(r!.icon, 461, 256), [0x22, 0x22, 0x22])).toBe(true);
+    expect(near(await px(r!.icon, 4, 256), [0xf4, 0xef, 0xe6])).toBe(true);
+    expect(near(await px(r!.icon, 507, 256), [0xf4, 0xef, 0xe6])).toBe(true);
     expect(near(await px(r!.icon, 256, 40), [0xf4, 0xef, 0xe6])).toBe(true);
   });
 
