@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, anonClient, countRows, createTestUser, hasLocalSupabase, seedMeeting, type TestUser } from "@/test/local-supabase";
@@ -69,6 +69,19 @@ async function inviteCode(orgId: string): Promise<string> {
   return data!.invite_code as string;
 }
 
+/** A meeting that started an hour ago, so its chunks fit the wall-clock check. */
+async function liveMeeting(org: string, by: string): Promise<string> {
+  const { meetingId } = await seedMeeting(org, by, "live");
+  await setMeeting(meetingId, { started_at: new Date(Date.now() - 3_600_000).toISOString() });
+  return meetingId;
+}
+
+/** Move every chunk out of the last minute, so each test starts with a fresh rate window. */
+async function clearRateWindow() {
+  const { error } = await adminClient().from("meeting_audio_chunks").update({ created_at: new Date(Date.now() - 120_000).toISOString() }).gt("created_at", new Date(Date.now() - 120_000).toISOString());
+  if (error) throw new Error(error.message);
+}
+
 async function setMeeting(meetingId: string, patch: Record<string, unknown>) {
   const { error } = await adminClient().from("meetings").update(patch).eq("id", meetingId);
   if (error) throw new Error(error.message);
@@ -96,9 +109,11 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
     expect(await joinOrg(member.db, code)).toBe(orgId);
   });
 
+  beforeEach(clearRateWindow);
+
   describe("upload", () => {
     it("the starter's chunks land at <org>/<meeting>/<seq>.webm, in order, and a retry keeps its seq", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(starter);
       const first = randomUUID();
       const r0 = await upload(meetingId, { chunkId: first });
@@ -116,7 +131,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
     });
 
     it("only the starter: not an org admin, not a member, not an outsider, not signed out", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(orgAdmin);
       expect((await upload(meetingId)).status).toBe(403);
       as(member);
@@ -130,7 +145,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
     });
 
     it("only while the meeting runs (plus a short grace for the last chunk), never a Testmöte", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(starter);
       await setMeeting(meetingId, { status: "ending" });
       expect((await upload(meetingId)).status).toBe(200);
@@ -139,14 +154,50 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
       await setMeeting(meetingId, { ended_at: new Date(Date.now() - 60 * 60_000).toISOString() });
       expect((await upload(meetingId)).status).toBe(409);
 
-      const { meetingId: test } = await seedMeeting(orgId, starter.id, "live");
+      const test = await liveMeeting(orgId, starter.id);
       await setMeeting(test, { is_test: true });
       expect((await upload(test)).status).toBe(409);
       expect(await objects(orgId, test)).toEqual([]);
     });
 
+    it("limits: 6 new chunks a minute per user, 4 h 15 min and 70 MB a meeting, never more audio than time passed", async () => {
+      as(starter);
+      const a = await liveMeeting(orgId, starter.id);
+      for (let i = 0; i < 6; i++) expect((await upload(a, { durationMs: 1000 })).status, `chunk ${i}`).toBe(200);
+      const seventh = await upload(a, { durationMs: 1000 });
+      expect(seventh.status).toBe(429);
+      expect(await seventh.json()).toMatchObject({ error: "rate" });
+      // A retry of a known chunk is never rate limited (it keeps its seq).
+      const known = (await adminClient().from("meeting_audio_chunks").select("chunk_id").eq("meeting_id", a).eq("seq", 0).single()).data!.chunk_id as string;
+      expect((await upload(a, { chunkId: known, durationMs: 1000 })).status).toBe(200);
+      await clearRateWindow();
+
+      // Near the caps (seeded rows): over 4 h 15 min of audio, or over 70 MB, is refused for good.
+      const b = await liveMeeting(orgId, starter.id);
+      await setMeeting(b, { started_at: new Date(Date.now() - 6 * 3_600_000).toISOString() });
+      const seed = (seq: number, durationMs: number, bytes: number) =>
+        adminClient().from("meeting_audio_chunks").insert({ meeting_id: b, org_id: orgId, seq, chunk_id: randomUUID(), uploaded_by: starter.id, started_at: new Date(Date.now() - 5 * 3_600_000).toISOString(), duration_ms: durationMs, bytes, created_at: new Date(Date.now() - 3_600_000).toISOString() });
+      for (let i = 0; i < 26; i++) expect((await seed(i, 600_000, 1000)).error).toBeNull(); // 4 h 20 min
+      const long = await upload(b, { durationMs: 1000 });
+      expect(long.status).toBe(409);
+      expect(await long.json()).toMatchObject({ error: "too_long" });
+
+      const c = await liveMeeting(orgId, starter.id);
+      expect((await adminClient().from("meeting_audio_chunks").insert({ meeting_id: c, org_id: orgId, seq: 0, chunk_id: randomUUID(), uploaded_by: starter.id, started_at: new Date().toISOString(), duration_ms: 1000, bytes: 69_999_000, created_at: new Date(Date.now() - 3_600_000).toISOString() })).error).toBeNull();
+      const big = await upload(c, { durationMs: 1000 });
+      expect(big.status).toBe(409);
+      expect(await big.json()).toMatchObject({ error: "too_large" });
+
+      // A meeting that started just now can't have 10 minutes of audio yet.
+      const { meetingId: d } = await seedMeeting(orgId, starter.id, "live");
+      const early = await upload(d, { durationMs: 600_000 });
+      expect(early.status).toBe(409);
+      expect(await early.json()).toMatchObject({ error: "wall_clock" });
+      expect((await upload(d, { durationMs: 20_000 })).status).toBe(200);
+    });
+
     it("checks the type and the size, and that it really is WebM", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(starter);
       expect((await upload(meetingId, { type: "audio/mpeg" })).status).toBe(415);
       expect((await upload(meetingId, { body: new TextEncoder().encode("not audio at all") })).status).toBe(415);
@@ -159,7 +210,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
 
   describe("nobody but the service role reads it", () => {
     it("no signed-in user can read, list, sign or write the objects, or see the rows", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(starter);
       expect((await upload(meetingId)).status).toBe(200);
       const path = `${orgId}/${meetingId}/0.webm`;
@@ -173,7 +224,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
         await storage.remove([path]);
         const { data: rows } = await u.db.from("meeting_audio_chunks").select("seq").eq("meeting_id", meetingId);
         expect(rows ?? [], u.email).toHaveLength(0);
-        expect((await u.db.rpc("reserve_audio_chunk", { p_meeting_id: meetingId, p_chunk_id: randomUUID(), p_started_at: new Date().toISOString(), p_duration_ms: 1, p_bytes: 1 })).error, u.email).not.toBeNull();
+        expect((await u.db.rpc("reserve_audio_chunk", { p_meeting_id: meetingId, p_user_id: u.id, p_chunk_id: randomUUID(), p_started_at: new Date().toISOString(), p_duration_ms: 1, p_bytes: 1 })).error, u.email).not.toBeNull();
         expect((await u.db.rpc("audio_expired_objects")).error, u.email).not.toBeNull();
         expect((await u.db.rpc("audio_object_names", { p_org_id: orgId })).error, u.email).not.toBeNull();
         expect((await u.db.rpc("admin_audio_meetings")).error, u.email).not.toBeNull();
@@ -187,7 +238,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
     });
 
     it("the admin route plays a chunk for ADMIN_EMAILS only; everyone else gets a 404", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(starter);
       expect((await upload(meetingId)).status).toBe(200);
       const get = (seq: string) =>
@@ -215,7 +266,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
 
   describe("retention", () => {
     it("Radera mötet removes its audio at once", async () => {
-      const { meetingId } = await seedMeeting(orgId, starter.id, "live");
+      const meetingId = await liveMeeting(orgId, starter.id);
       as(starter);
       expect((await upload(meetingId)).status).toBe(200);
       expect((await upload(meetingId)).status).toBe(200);
@@ -233,7 +284,7 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
       const owner = await createTestUser("au-own");
       const r = await createOrg(owner.db, "Kortlivade föreningen");
       if (!r.ok) throw new Error("org");
-      const { meetingId } = await seedMeeting(r.id, owner.id, "live");
+      const meetingId = await liveMeeting(r.id, owner.id);
       as(owner);
       expect((await upload(meetingId)).status).toBe(200);
       await setMeeting(meetingId, { status: "done", ended_at: new Date().toISOString() });
@@ -262,11 +313,18 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
       const { meetingId: abandoned } = await seedMeeting(orgId, starter.id, "abandoned");
       await setMeeting(old, { ended_at: new Date(Date.now() - 91 * day).toISOString() });
       await setMeeting(recent, { ended_at: new Date(Date.now() - 89 * day).toISOString() });
-      // A meeting that runs (on paper) since long ago is never cut.
+      // A meeting that runs (on paper) since long ago keeps its audio…
       await setMeeting(live, { started_at: new Date(Date.now() - 120 * day).toISOString() });
+      // …as long as it recorded something within 90 days (here: yesterday).
+      expect((await admin.from("meeting_audio_chunks").insert({ meeting_id: live, org_id: orgId, seq: 0, chunk_id: randomUUID(), uploaded_by: starter.id, started_at: new Date(Date.now() - day).toISOString(), duration_ms: 1000, bytes: 10, created_at: new Date(Date.now() - day).toISOString() })).error).toBeNull();
+      // Stuck in live for days (past 4 h + 24 h): 90 days from its last chunk.
+      const { meetingId: stuck } = await seedMeeting(orgId, starter.id, "live");
+      await setMeeting(stuck, { started_at: new Date(Date.now() - 100 * day).toISOString() });
+      const { error: stuckRow } = await admin.from("meeting_audio_chunks").insert({ meeting_id: stuck, org_id: orgId, seq: 0, chunk_id: randomUUID(), uploaded_by: starter.id, started_at: new Date(Date.now() - 100 * day).toISOString(), duration_ms: 1000, bytes: 10, created_at: new Date(Date.now() - 91 * day).toISOString() });
+      expect(stuckRow).toBeNull();
       // Abandoned without an end: counted from its last heartbeat.
       await setMeeting(abandoned, { started_at: new Date(Date.now() - 100 * day).toISOString(), last_heartbeat_at: new Date(Date.now() - 95 * day).toISOString() });
-      for (const m of [old, live, abandoned]) await put(orgId, m, 0);
+      for (const m of [old, live, abandoned, stuck]) await put(orgId, m, 0);
       as(starter);
       await setMeeting(recent, { status: "live" });
       expect((await upload(recent)).status).toBe(200); // a row too, for the row cleanup
@@ -276,10 +334,12 @@ describe.skipIf(!hasLocalSupabase)("meeting audio (0079)", () => {
       await put(orgId, orphan, 0);
 
       const result = await cleanupExpiredAudio();
-      expect(result.objectsDeleted).toBeGreaterThanOrEqual(3);
+      expect(result.objectsDeleted).toBeGreaterThanOrEqual(4);
       expect(await objects(orgId, old)).toEqual([]);
       expect(await objects(orgId, abandoned)).toEqual([]);
       expect(await objects(orgId, orphan)).toEqual([]);
+      expect(await objects(orgId, stuck)).toEqual([]);
+      expect(await countRows("meeting_audio_chunks", "meeting_id", stuck)).toBe(0);
       expect(await objects(orgId, recent)).toEqual(["0.webm"]);
       expect(await objects(orgId, live)).toEqual(["0.webm"]);
 

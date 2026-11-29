@@ -130,7 +130,7 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   await expect(dev.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   await expect(dev.getByLabel("Möte för")).toHaveValue(company.groups.dev);
   await expect(dev.getByText(`Ser mötet: ${headsTeam}, cheferna ovanför och admins.`)).toBeVisible();
-  const consent = dev.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  const consent = dev.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
@@ -357,7 +357,7 @@ test("Företag: the calendar event attaches only when the starter confirms it, w
   await expectAccessible(page);
   await snap(page, "starta-mote-kalender");
 
-  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });

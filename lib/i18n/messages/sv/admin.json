@@ -1,7 +1,7 @@
 {
   "metaTitle": "Insikter",
   "title": "Insikter",
-  "intro": "Internt för Simon Says-teamet. Antal och namn på organisationer, och mötesljudet som sparas i 90 dagar för att jämföra med anteckningarna. Inga e-postadresser.",
+  "intro": "Internt för Simon Says-teamet. Här ser ni antal och namn på organisationer, och för möten de senaste 90 dagarna titel, förening, ljud och transkription (ett möte i taget) för kvalitetsarbete. Inga e-postadresser och inga anteckningar.",
   "updated": "Uppdaterad {time}",
   "kpis": "Nyckeltal",
   "users": "Konton",

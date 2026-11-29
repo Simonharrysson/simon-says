@@ -312,7 +312,8 @@ by default; owned named range + keep-human-edits rule; ~45 s tick; usage caps;
   WebM, 24 kbit/s, about 11 MB an hour), as standalone ~30 s files uploaded while
   the meeting runs (`lib/audio/recorder.ts`). Pausa stops the recording. Upload:
   `POST /api/meetings/[id]/audio`, the starter only, while live (plus a 10 min
-  grace for the last file), never Testmöte; the server puts it with the service
+  grace for the last file), never Testmöte; at most 6 new files a minute per user,
+  4 h 15 min and 70 MB a meeting, never more audio than wall-clock time; the server puts it with the service
   role into the private bucket `meeting-audio` (`<org>/<meeting>/<seq>.webm`,
   no storage policies at all). Only ADMIN_EMAILS can listen (/admin/ljud). Deleted
   90 days after the meeting ends (cron `/api/cron/audio`), at once on "Radera

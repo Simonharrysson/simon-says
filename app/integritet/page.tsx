@@ -135,6 +135,7 @@ export default async function PrivacyPage() {
           <ul>
             <li>{t.rich("legal.account", { strong })}</li>
             <li>{t.rich("legal.room", { strong })}</li>
+            <li>{t.rich("legal.audio", { strong })}</li>
           </ul>
 
           <h2 id="rattigheter">{t("toc.rattigheter")}</h2>

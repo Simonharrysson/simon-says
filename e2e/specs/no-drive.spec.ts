@@ -60,7 +60,7 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Anteckningarna skrivs i Simon Says" })).toBeVisible();
   await expect(page.getByText(/^Nytt dokument i /)).toHaveCount(0);
-  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });

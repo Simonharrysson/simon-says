@@ -80,7 +80,7 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await expect(dev.getByText("Ser mötet: Heddas team, cheferna ovanför och admins.")).toBeVisible();
   await expect(dev.getByRole("option", { name: "Hela föreningen" })).toHaveCount(1);
   await expect(dev.locator("p").filter({ hasText: /^Nytt dokument i / })).toBeVisible();
-  const consent = dev.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  const consent = dev.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });

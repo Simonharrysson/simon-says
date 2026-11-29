@@ -26,7 +26,7 @@
     "controller": "The data controller is <strong>Harrysson & Company AB</strong>."
   },
   "room": {
-    "consent": "Before a meeting can start, the person running it confirms that everyone in the room knows the meeting is transcribed and can ask for a pause. The confirmation is stored with the meeting. The Pause button stops the audio at once; nothing is sent or kept until someone presses Resume.",
+    "consent": "Before a meeting can start, the person running it confirms that everyone in the room knows the meeting is recorded and transcribed, that the audio is kept for up to 90 days, and that they can ask for a pause. The confirmation is stored with the meeting. The Pause button stops the audio and the recording at once; nothing is sent or kept until someone presses Resume.",
     "transcript": "The association's admin chooses whether the full transcript is shared in the document (in a tab of its own) or only the notes."
   },
   "stored": {
@@ -51,7 +51,7 @@
     "notCalendar": "Anything else from your calendar: other calendars, events that don't become meetings, descriptions and locations.",
     "notVoice": "Voiceprints. They don't exist in this version. Should they come, we will ask for explicit consent first.",
     "foretag": "Business (in testing, invite only): a company's meetings are seen only by those the company's tree of groups allows (your own group, the groups below it and admins). When a meeting starts, the event happening now in the starter's own calendar is read: invited colleagues are stored as attendees (as ids), and for guests from other companies only the e-mail domain (for example acme.se) is stored as the customer, never addresses or names. A task for someone who may not see the meeting is sent only after the meeting's starter or an admin has approved its wording.",
-    "audio": "Meeting audio: the audio of every meeting, exactly what goes to the transcription (in a video call, the call tab and the microphone), in files of about 30 seconds. Purpose: to compare the audio with the transcript and the notes so we can improve quality. Only the Simon Says team can listen to it, not the association's or company's members or admins. It is stored in Supabase within the EU and deleted automatically 90 days after the meeting ends, at once when the meeting is deleted, and when the association is deleted (in Personal: when the recording or the context is deleted). Nothing is recorded during a pause. Test meetings never record."
+    "audio": "Meeting audio: the audio of every meeting, exactly what goes to the transcription (in a video call, the call tab and the microphone), in files of about 30 seconds. Purpose: to compare the audio with the transcript and the notes so we can improve quality. Only the Simon Says team can listen to the audio and read the transcript beside it, for quality work; not the association's or company's members or admins. It is stored in Supabase within the EU and deleted automatically 90 days after the meeting ends, at once when the meeting is deleted, and when the association is deleted (in Personal: when the recording or the context is deleted). Nothing is recorded during a pause. Test meetings never record."
   },
   "mail": "You decide which e-mails Simon Says sends you. Under Account you can turn off each kind of e-mail separately, or choose No e-mail at all. At the bottom of every e-mail there is a link to the same choices that works without signing in, even if you don't have an account. We only store your choices (and, if you have no account, the address they apply to) as long as the service runs, so that a no keeps applying. E-mail us if you want us to delete them.",
   "processors": {
@@ -86,7 +86,8 @@
   "legal": {
     "intro": "This is our current assessment. A legal review is still pending.",
     "account": "<strong>You, with an account:</strong> contract (GDPR art. 6.1 b). We need your details to run the service for you.",
-    "room": "<strong>Everyone in the room who is transcribed:</strong> legitimate interest (art. 6.1 f). The association has an interest in documenting its meetings. We weigh that against your privacy through the announcement in the room and the Pause button. You can object to the person running the meeting, or to us."
+    "room": "<strong>Everyone in the room who is transcribed:</strong> legitimate interest (art. 6.1 f). The association has an interest in documenting its meetings. We weigh that against your privacy through the announcement in the room and the Pause button. You can object to the person running the meeting, or to us.",
+    "audio": "<strong>The audio kept for 90 days:</strong> a purpose of its own, separate from the association's. The association documents its meeting; Simon Says keeps the audio to check and improve the quality of the transcript and the notes. The basis is Simon Says' legitimate interest (art. 6.1 f) in a service that works. We weigh it against your privacy: everyone is told before the start, Pause stops the recording, only the Simon Says team can access the audio, and everything is deleted after 90 days. You can object to us."
   },
   "rights": "You can request access to data about you, rectification, erasure, restriction of processing and data portability where it applies, and you can object to the processing. E-mail <mail>simon@harrysson.co</mail>. You can also complain to the Swedish Authority for Privacy Protection (IMY), <imy>imy.se</imy>.",
   "transferTitle": "Transfers outside the EU",

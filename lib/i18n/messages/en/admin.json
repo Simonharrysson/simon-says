@@ -1,7 +1,7 @@
 {
   "metaTitle": "Insights",
   "title": "Insights",
-  "intro": "Internal, for the Simon Says team. Counts and organisation names, and the meeting audio saved for 90 days to compare with the notes. No e-mail addresses.",
+  "intro": "Internal, for the Simon Says team. You see counts and organisation names, and for meetings of the last 90 days their title, organisation, audio and transcript (one meeting at a time) for quality work. No e-mail addresses and no notes.",
   "updated": "Updated {time}",
   "kpis": "Key figures",
   "users": "Accounts",

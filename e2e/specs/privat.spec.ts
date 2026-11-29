@@ -15,7 +15,7 @@ async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Prom
   await expect(page.getByText("Anteckningarna sparas bara hos dig i Privat.")).toBeVisible();
   // The consent tick first, retried until it sticks: a click before hydration does nothing, and once
   // it holds the page is hydrated (a value typed before that would be reset).
-  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });

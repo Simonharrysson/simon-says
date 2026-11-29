@@ -4,6 +4,7 @@ import {
   DURATION_HEADER,
   MAX_QUEUE,
   MeetingRecorder,
+  RATE_WAIT_MS,
   UPLOAD_BACKOFF_MS,
   type RecorderLike,
 } from "./recorder";
@@ -198,6 +199,20 @@ describe("MeetingRecorder upload failures", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     await vi.advanceTimersByTimeAsync(UPLOAD_BACKOFF_MS[0]);
     expect(posts.map((p) => p.headers[CHUNK_ID_HEADER])).toEqual(["chunk-0", "chunk-0"]);
+  });
+
+  it("a 429 (rate limit) waits and tries again without using up its attempts", async () => {
+    let calls = 0;
+    const { rec, posts } = setup(async () => (++calls <= 8 ? new Response("", { status: 429 }) : new Response("{}", { status: 200 })));
+    rec.setStream(streamA);
+    rec.setActive(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    rec.setActive(false);
+    for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(RATE_WAIT_MS);
+    // More tries than the backoff allows, and the chunk still landed.
+    const first = posts.filter((p) => p.headers[CHUNK_ID_HEADER] === "chunk-0");
+    expect(first.length).toBe(9);
+    expect(rec.pending).toBe(0);
   });
 
   it("keeps at most MAX_QUEUE chunks while the net is gone", async () => {

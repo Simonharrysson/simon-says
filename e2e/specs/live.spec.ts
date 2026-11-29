@@ -15,7 +15,7 @@ async function startMeeting(page: Page, org: SeededOrg): Promise<{ meetingId: st
   // No agenda in the folder: a new Doc in the förening's format, chosen without a click.
   await expect(page.locator("p").filter({ hasText: /^Nytt dokument i / })).toBeVisible();
   // The tick, retried until it sticks: a click before hydration does nothing.
-  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet transkriberas och kan be om paus" });
+  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });

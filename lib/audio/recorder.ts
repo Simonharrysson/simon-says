@@ -23,6 +23,8 @@ export const AUDIO_BITS_PER_SECOND = 24_000;
 /** Waits between upload attempts; after the last one the chunk is dropped. */
 export const UPLOAD_BACKOFF_MS = [2000, 5000, 15_000, 30_000, 60_000] as const;
 export const UPLOAD_TIMEOUT_MS = 20_000;
+/** The server's rate limit answered (429): try again after this, the attempt not counted. */
+export const RATE_WAIT_MS = 15_000;
 /** At most this many chunks wait for the net (about 10 minutes); the oldest goes first. */
 export const MAX_QUEUE = 20;
 /** Shorter than this is not worth a file (a pause right after a rotation). */
@@ -272,8 +274,8 @@ export class MeetingRecorder {
         this.pump();
         return;
       }
-      const wait = UPLOAD_BACKOFF_MS[next.attempt];
-      next.attempt++;
+      const wait = outcome === "wait" ? RATE_WAIT_MS : UPLOAD_BACKOFF_MS[next.attempt];
+      if (outcome !== "wait") next.attempt++;
       if (wait === undefined) {
         this.log("audio: chunk dropped after retries");
         this.queue.shift();
@@ -288,7 +290,7 @@ export class MeetingRecorder {
     });
   }
 
-  private async upload(c: QueuedChunk): Promise<"done" | "retry" | "drop"> {
+  private async upload(c: QueuedChunk): Promise<"done" | "retry" | "drop" | "wait"> {
     try {
       const res = await this.fetch(`/api/meetings/${this.o.meetingId}/audio`, {
         method: "POST",
@@ -302,6 +304,8 @@ export class MeetingRecorder {
         signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
       });
       if (res.ok) return "done";
+      // Rate limited (6 a minute): wait, without using up an attempt. MAX_QUEUE still bounds it.
+      if (res.status === 429) return "wait";
       if (PERMANENT.has(res.status)) {
         this.log(`audio: chunk refused (${res.status}), dropped`);
         return "drop";

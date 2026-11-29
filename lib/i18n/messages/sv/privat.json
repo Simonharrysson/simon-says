@@ -94,7 +94,7 @@
     "offline": "Det gick inte att spara. Kontrollera nätet och försök igen."
   },
   "live": {
-    "consentFact": "Anteckningarna sparas bara hos dig i Privat. Efter inspelningen får du en sammanfattning på mejlen.",
+    "consentFact": "Anteckningarna sparas bara hos dig i Privat. Ljudet sparas i upp till 90 dagar så att Simon Says kan förbättra kvaliteten; bara Simon Says-teamet kan lyssna. Efter inspelningen får du en sammanfattning på mejlen.",
     "consentTitle": "Ny inspelning",
     "start": "Spela in",
     "settings": "Mikrofon och inställningar",

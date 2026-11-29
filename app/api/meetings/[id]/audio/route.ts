@@ -48,6 +48,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: reserved, error: reserveError } = await admin.rpc("reserve_audio_chunk", {
     p_meeting_id: meeting.id,
+    p_user_id: user.id,
     p_chunk_id: meta.chunkId,
     p_started_at: meta.startedAt.toISOString(),
     p_duration_ms: meta.durationMs,
@@ -56,8 +57,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // 23514: the seq cap (5000 chunks a meeting) or a bad value; never worth a retry.
   if (reserveError?.code === "23514") return fail("too_many", 409);
   if (reserveError) throw new Error(`audio: reserve: ${reserveError.message}`);
-  const row = (Array.isArray(reserved) ? reserved[0] : reserved) as { seq: number; org_id: string; uploaded: boolean } | undefined;
+  const row = (Array.isArray(reserved) ? reserved[0] : reserved) as { seq: number | null; org_id: string; uploaded: boolean; refusal: string | null } | undefined;
   if (!row) throw new Error("audio: reserve returned nothing");
+  // 6 new chunks a minute per user (the browser waits and retries); a meeting's audio caps out at
+  // 4 h 15 min and 70 MB, and never adds up to more than the time since the meeting started.
+  if (row.refusal === "rate") return fail("rate", 429);
+  if (row.refusal) return fail(row.refusal, 409);
+  if (row.seq === null) throw new Error("audio: reserve gave no seq");
   if (row.uploaded) return NextResponse.json({ ok: true, seq: row.seq }, { headers: noStore });
 
   const path = audioPath(row.org_id, meeting.id, row.seq);
