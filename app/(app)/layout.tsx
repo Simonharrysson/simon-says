@@ -10,6 +10,8 @@ import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { markInviteReturn, RETURN_COOKIE } from "@/lib/growth/claim";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { OrgSwitcherProvider } from "@/components/orgs/OrgSwitcher";
+import { loadSwitcherOrgs } from "@/lib/orgs/switcher-data";
 
 export const dynamic = "force-dynamic";
 
@@ -22,9 +24,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!user) redirect("/login");
   // The growth loop's "came back within 7 days" (0067): only for a browser that claimed an invite.
   if ((await cookies()).has(RETURN_COOKIE)) after(() => markInviteReturn(user.id).catch(() => {}));
+  // The organisation switcher's list (top rail and org header), once per layout render: the layout
+  // stays mounted across client navigations, so pages never read it again.
+  const orgs = await loadSwitcherOrgs(supabase, user.id);
 
   return (
-    <>
+    <OrgSwitcherProvider orgs={orgs}>
       <SiteHeader
         homeHref="/hem"
         // Hem · Privat · Organisationer · Konto: its own row on a phone (0072).
@@ -43,6 +48,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <SiteFooter />
       <RefreshOnBack />
       <ViewTransitionGuard />
-    </>
+    </OrgSwitcherProvider>
   );
 }

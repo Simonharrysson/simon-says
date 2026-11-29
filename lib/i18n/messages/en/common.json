@@ -48,5 +48,14 @@
   "metaKomIgang": "Get started",
   "close": "Close",
   "copiedToClipboard": "Copied to the clipboard",
-  "copyFailed": "Couldn't copy. Click the text to select it and copy it yourself."
+  "copyFailed": "Couldn't copy. Click the text to select it and copy it yourself.",
+  "switcher": {
+    "label": "Switch organisation",
+    "listLabel": "Your organisations",
+    "all": "All organisations",
+    "create": "Create organisation",
+    "search": "Search organisations",
+    "empty": "No organisation matches",
+    "current": "(current)"
+  }
 }

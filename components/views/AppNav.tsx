@@ -7,7 +7,8 @@ import { useTranslations } from "next-intl";
 import { useSlider } from "@/components/motion/Slider";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { FormAction } from "@/components/ui/ConfirmAction";
-import { IconUser } from "@/components/ui/icons";
+import { IconChevronDown, IconUser } from "@/components/ui/icons";
+import { OrgSwitcher, useSwitcherOrgs } from "@/components/orgs/OrgSwitcher";
 import { navLinkClass as baseLinkClass } from "@/components/ui/SiteHeader";
 import { navSection, type NavSection } from "@/lib/nav/section";
 
@@ -27,7 +28,9 @@ const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" 
  * the email and Logga ut drop out (Logga ut is also on the Konto page), so the rail never scrolls
  * sideways. The current section's pill slides to a clicked link at once (optimistic, like the
  * förening tabs), and a hover pill follows the mouse (components/motion/Slider.tsx).
- * Organisationer (0072) holds every org, föreningar and företag alike.
+ * Organisationer (0072) holds every org, föreningar and företag alike. With at least one org it
+ * is the organisation switcher's trigger (a chevron; components/orgs/OrgSwitcher.tsx), whose menu
+ * also leads to the list ("Alla organisationer"); with none it stays a plain link to /orgs.
  */
 export function AppNav({ email, signOut }: { email: string; signOut: FormAction }) {
   const t = useTranslations("common");
@@ -35,6 +38,7 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
   const [shownPath, setShownPath] = useOptimistic(path);
   const current = navSection(shownPath);
   const slider = useSlider<HTMLSpanElement>(current);
+  const orgs = useSwitcherOrgs();
   return (
     <>
       <span
@@ -45,7 +49,24 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
       >
         <span aria-hidden="true" data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.activeStyle} />
-        {SECTIONS.map((s) => (
+        {SECTIONS.map((s) =>
+          s.key === "orgs" && orgs.length > 0 ? (
+            <OrgSwitcher
+              key={s.href}
+              align="center"
+              onNavigate={() => startTransition(() => setShownPath(s.href))}
+              trigger={(open) => (
+                <button type="button" className={`${linkClass} gap-1 max-[30rem]:gap-0.5`} data-slider-key={s.href} aria-current={current === s.href ? "page" : undefined}>
+                  {t(s.key)}
+                  <IconChevronDown
+                    size={14}
+                    aria-hidden="true"
+                    className={`flex-none text-ink-3 motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out ${open ? "rotate-180" : ""}`}
+                  />
+                </button>
+              )}
+            />
+          ) : (
           <AppLink
             key={s.href}
             className={linkClass}
@@ -64,7 +85,8 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
               t(s.key)
             )}
           </AppLink>
-        ))}
+          ),
+        )}
       </span>
       {email && (
         <span className="max-w-[14rem] truncate text-xs text-ink-3 max-md:hidden" title={email}>

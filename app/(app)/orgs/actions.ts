@@ -65,6 +65,8 @@ async function isCompany(db: Awaited<ReturnType<typeof createSupabaseServerClien
  * lib/foretag/gate.ts, until a DPA exists). Then the setup guide.
  */
 export async function createOrgAction(form: FormData): Promise<void> {
+  // The organisation switcher (app layout) lists the user's orgs: re-read it after this.
+  revalidatePath("/", "layout");
   const kind = field(form, "kind");
   if (kind === "foretag") return createForetagAction(form);
   const db = await createSupabaseServerClient();
@@ -89,6 +91,8 @@ export async function createOrgAction(form: FormData): Promise<void> {
 }
 
 export async function joinOrgAction(form: FormData): Promise<void> {
+  // The organisation switcher (app layout) lists the user's orgs: re-read it after this.
+  revalidatePath("/", "layout");
   const db = await createSupabaseServerClient();
   const code = field(form, "code");
   // Already a member (RLS shows a förening's row to its members only): reopening the invite
@@ -143,6 +147,8 @@ export async function addSelfAction(form: FormData): Promise<void> {
 }
 
 export async function updateOrgAction(form: FormData): Promise<void> {
+  // The organisation switcher (app layout) lists the user's orgs: re-read it after this.
+  revalidatePath("/", "layout");
   const orgId = orgIdFrom(form);
   const db = await createSupabaseServerClient();
   const name = field(form, "name").trim();
@@ -303,6 +309,8 @@ export async function leaveOrgAction(form: FormData): Promise<void> {
 
 /** Admins: make a member admin (`role=admin`) or take admin away (`role=member`). The DB keeps the last admin. */
 export async function setMemberRoleAction(form: FormData): Promise<void> {
+  // The organisation switcher (app layout) lists the user's orgs: re-read it after this.
+  revalidatePath("/", "layout");
   const orgId = orgIdFrom(form);
   const userId = field(form, "userId");
   const role = field(form, "role");

@@ -63,7 +63,7 @@ export function OrgsView({ orgs, notice, createOrg, kinds = ["forening", "annat"
         </Panel>
       )}
 
-      <Panel title={t("createTitle")} titleId="create-title">
+      <Panel title={t("createTitle")} titleId="create-title" id="skapa" className="scroll-mt-24">
         <form action={createOrg} className="flex flex-col gap-6">
           {kinds.length > 1 && (
             <fieldset className="flex flex-col gap-2">

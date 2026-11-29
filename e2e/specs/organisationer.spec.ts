@@ -24,9 +24,12 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   const { page } = await signedIn(email, "/hem");
 
   const rail = page.getByRole("navigation", { name: "Huvudmeny" });
-  await expect(rail.getByRole("link")).toHaveText(["Hem", "Privat", "Organisationer", "Konto"]);
+  // With orgs, Organisationer is the organisation switcher (org-switcher.spec.ts); its menu leads to the list.
+  await expect(rail.locator("[data-slider-key]")).toHaveText(["Hem", "Privat", "Organisationer", "Konto"]);
+  await expect(rail.getByRole("button", { name: "Organisationer" })).toBeVisible();
   await expect(rail.getByRole("link", { name: "Företag", exact: true })).toHaveCount(0);
-  await rail.getByRole("link", { name: "Organisationer", exact: true }).click();
+  await rail.getByRole("button", { name: "Organisationer" }).click();
+  await page.getByRole("dialog", { name: "Byt organisation" }).or(page.getByRole("menu")).getByText("Alla organisationer").click();
   await expect(page).toHaveURL(/\/orgs$/);
   await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
 
@@ -45,7 +48,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   // A company's page sits under Organisationer too.
   await list.getByRole("link", { name: company }).click();
   await expect(page.getByRole("heading", { name: company, level: 1 })).toBeVisible();
-  await expect(rail.getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(rail.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
 });
 
 test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
