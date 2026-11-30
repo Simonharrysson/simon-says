@@ -21,7 +21,7 @@ export function classifyNotesError(err: unknown): NotesFailureKind {
 
   if (
     type === "billing_error" ||
-    /usage limits?|spend(ing)? limit|credit balance|billing|insufficient (credit|funds)|quota/.test(text)
+    /usage limits?|spend(ing)? limit|credit balance|billing|insufficient (credit|funds)/.test(text)
   ) {
     return "usage_limit";
   }
@@ -39,8 +39,9 @@ export function classifyNotesError(err: unknown): NotesFailureKind {
 }
 
 /** The admin alarm's subject and text for `failed` failed writes in a row (Swedish, plain). */
-export function alarmText(kind: NotesFailureKind, failed: number, meeting: { id: string; title?: string | null }): { subject: string; text: string } {
-  const which = meeting.title ? `”${meeting.title}”` : "ett pågående möte";
+export function alarmText(kind: NotesFailureKind, failed: number, meeting: { id: string }): { subject: string; text: string } {
+  // No meeting content in mail (the title is the notes engine's words): the id finds it.
+  const which = "ett pågående möte";
   const id = `\n\nMötets id: ${meeting.id}`;
   switch (kind) {
     case "usage_limit":

@@ -1,5 +1,5 @@
 import "server-only";
-import { alarmText, classifyNotesError, type NotesFailureKind } from "@/lib/notes/failure";
+import { alarmText, type NotesFailureKind } from "@/lib/notes/failure";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import Anthropic from "@anthropic-ai/sdk";
 import type { OAuth2Client } from "google-auth-library";
@@ -1206,7 +1206,8 @@ export async function runTick(
     console.error(`tick ${meetingId} failed: ${errorText(err)}`);
     const failed = (meeting?.failed_ticks ?? 0) + 1;
     // What kind of failure, for the live page ("the AI's monthly limit is reached") and the alarm.
-    const cause: NotesFailureKind = err instanceof NotesEngineError ? err.kind : classifyNotesError(err);
+    // Only the Claude call's own error says "usage limit": a Docs quota or any other failure is "other".
+    const cause: NotesFailureKind = err instanceof NotesEngineError ? err.kind : "other";
     try {
       await updateMeeting(meetingId, { failed_ticks: failed });
       await logEvent(meetingId, "tick_failed", { final, error: errorText(err), cause });

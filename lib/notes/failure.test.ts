@@ -27,13 +27,15 @@ describe("why a notes write failed", () => {
     expect(classifyNotesError(apiError(400, "invalid_request_error", "messages: text content blocks must be non-empty"))).toBe("other");
     expect(classifyNotesError(new Error("Docs batchUpdate: 500"))).toBe("other");
     expect(classifyNotesError(undefined)).toBe("other");
+    // A Google quota is not the AI's limit (and tick.ts only classifies the Claude call's own error).
+    expect(classifyNotesError(new Error("Quota exceeded for quota metric 'Write requests' of service docs.googleapis.com"))).toBe("other");
   });
 
   it("the alarm names the cause and what to do, not a meeting id and 'see meeting_events'", () => {
-    const limit = alarmText("usage_limit", 3, { id: "m-1", title: "Styrelsemöte" });
+    const limit = alarmText("usage_limit", 3, { id: "m-1" });
     expect(limit.subject).toContain("månadsgräns");
     expect(limit.text).toContain("Anthropic Console");
-    expect(limit.text).toContain("”Styrelsemöte”");
+    expect(limit.text).toContain("m-1");
     expect(limit.text).not.toContain("Se meeting_events");
     const other = alarmText("other", 3, { id: "m-1" });
     expect(other.text).toContain("3 gånger i rad");

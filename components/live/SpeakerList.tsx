@@ -48,18 +48,30 @@ export function SpeakerList({
   const t = useTranslations("live.speakers");
   const [editing, setEditing] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  /** Voices named here this session stay in view (they would drop below the ones still to name). */
+  const [namedHere, setNamedHere] = useState<Set<string>>(() => new Set());
+  const assign = (speaker: SpeakerKey, choice: SpeakerChoice) => {
+    const key = speakerKeyString(speaker);
+    setNamedHere((s) => (s.has(key) ? s : new Set(s).add(key)));
+    return onAssign(speaker, choice);
+  };
   const unknown = speakers.filter((s) => !s.displayName || s.needsConfirm).length;
 
   // The voices shown at first: up to three that talked more than a word, in the order heard.
   // Voices still to name (or confirm) come first: they are what the list is for.
   const todo = (s: Speaker) => Number(!s.displayName || s.needsConfirm);
-  const ranked = [...speakers]
-    .filter((s) => (s.talkSeconds ?? MIN_TALK_SECONDS) >= MIN_TALK_SECONDS)
-    .sort((a, b) => todo(b) - todo(a) || (b.talkSeconds ?? 0) - (a.talkSeconds ?? 0))
-    .slice(0, TOP);
+  const byRank = (a: Speaker, b: Speaker) => todo(b) - todo(a) || (b.talkSeconds ?? 0) - (a.talkSeconds ?? 0);
+  const talked = speakers.filter((s) => (s.talkSeconds ?? MIN_TALK_SECONDS) >= MIN_TALK_SECONDS);
+  // Early on nobody has talked 4 s yet: then the ones that talked most anyway, never an empty list.
+  const ranked = [...(talked.length ? talked : speakers)].sort(byRank).slice(0, TOP);
   const top = new Set(ranked.map(speakerKeyString));
   const requested = focusRequest?.key ?? null;
-  const shown = all ? speakers : speakers.filter((s) => top.has(speakerKeyString(s)) || speakerKeyString(s) === requested || speakerKeyString(s) === editing);
+  const shown = all
+    ? speakers
+    : speakers.filter((s) => {
+        const key = speakerKeyString(s);
+        return top.has(key) || key === requested || key === editing || namedHere.has(key);
+      });
   const hidden = speakers.length - shown.length;
 
   useEffect(() => {
@@ -97,14 +109,14 @@ export function SpeakerList({
                       quotes={quotes?.get(key) ?? []}
                       editing={editing === key}
                       onEdit={(on) => setEditing(on ? key : null)}
-                      onAssign={onAssign}
+                      onAssign={assign}
                     />
                   </PresenceLi>
                 );
               })}
             </Presence>
           </ul>
-          {(hidden > 0 || all) && speakers.length > TOP && (
+          {(hidden > 0 || (all && speakers.length > TOP)) && (
             <button
               type="button"
               className="mx-4 mb-3 inline-flex min-h-11 cursor-pointer items-center self-start rounded-md px-2 text-sm font-semibold text-ink-2 transition-[color,background-color,scale] duration-120 hover:bg-sunk hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100"
