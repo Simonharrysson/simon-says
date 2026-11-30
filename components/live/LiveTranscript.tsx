@@ -132,7 +132,8 @@ export function LiveTranscript({
               <p className="pb-1 text-ink-3">{status ?? t("listening")}</p>
             ) : (
               <>
-                <ul role="log" aria-label={tt("turns")} className="flex flex-col gap-1.5">
+                <div role="log" aria-label={tt("turns")}>
+                <ul className="flex flex-col gap-1.5">
                   <Presence>
                     {turns.map((turn) => (
                       <PresenceLi key={turn.key} className="text-ink-2 wrap-anywhere">
@@ -153,6 +154,7 @@ export function LiveTranscript({
                     ))}
                   </Presence>
                 </ul>
+                </div>
                 {/* The half-heard line: display only, so screen readers get the turns, not every word. */}
                 <p className={cn("min-h-[1.45em] pt-1.5 text-ink-3", mode === "last-heard" && "italic")} aria-hidden="true">
                   {status ?? (line ? tailText(line, 160) : "")}

@@ -162,7 +162,7 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
     expect((await GET(req("nope", "GET"), ctx("nope"))).status).toBe(404);
   });
 
-  it("GET also gives the recent transcript runs, oldest first, merged labels resolved (PATCH does not)", async () => {
+  it("GET also gives the recent transcript runs, oldest first, merged labels resolved; only to who may see the transcript", async () => {
     const { id, session } = await meeting();
     const s = await session(600);
     await say(id, s, "speaker_0", "Hej allihop", 1000);
@@ -170,15 +170,23 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
     await adminClient()
       .from("speaker_map")
       .insert({ meeting_id: id, el_session_id: s, speaker_label: "speaker_3", display_name: "speaker_3", merged_into_label: "speaker_1" });
-    current.db = member.db;
+    current.db = starter.db;
     const view = await get(id);
     expect(view.recent).toEqual([
       expect.objectContaining({ elSessionId: s, speaker: "speaker_0", text: "Hej allihop" }),
       expect.objectContaining({ elSessionId: s, speaker: "speaker_1", text: "Ska vi börja" }),
     ]);
-    current.db = starter.db;
     const named = await (await patch(id, { elSessionId: s, speakerLabel: "speaker_0", displayName: "Anna" })).json();
     expect(named.recent).toBeUndefined();
+    // Another member: only while the org shares its transcript.
+    current.db = member.db;
+    await adminClient().from("orgs").update({ share_transcript: false }).eq("id", orgId);
+    try {
+      expect((await get(id)).recent).toBeUndefined();
+    } finally {
+      await adminClient().from("orgs").update({ share_transcript: true }).eq("id", orgId);
+    }
+    expect((await get(id)).recent).toHaveLength(2);
   });
 
   it("rename persists (person added to the org, needs_confirm cleared); bad input refused", async () => {

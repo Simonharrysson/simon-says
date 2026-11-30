@@ -1,6 +1,5 @@
 import "server-only";
 import type { PersonOption, Speaker } from "@/components/live/types";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { speakerLabelText, type RecentRun } from "@/lib/live/turns";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -70,7 +69,8 @@ export interface SpeakerView {
   people: PersonOption[];
   /**
    * GET only: the last RECENT_RUNS diarized runs, oldest first, speakers resolved through merges,
-   * so a reloaded page has its transcript turns and quotes back. Read as the viewer (RLS).
+   * so a reloaded page has its transcript turns and quotes back. Only for whoever may see the
+   * transcript (see the route).
    */
   recent?: RecentRun[];
 }
@@ -84,8 +84,11 @@ export async function loadSpeakerView(
     org_id: string;
     current_el_session_id: string | null;
   },
-  /** The viewer's client: also read the recent transcript runs, as them (segments_select RLS). */
-  recentAs?: SupabaseClient,
+  /**
+   * Also read the recent transcript runs (server-only table, 0019). The caller decides who may see
+   * them: the person recording the meeting, or any member when the org shares its transcript.
+   */
+  withRecent = false,
 ): Promise<SpeakerView> {
   const db = supabaseAdmin();
   const [heard, sessions, rows, people, recent] = await Promise.all([
@@ -96,8 +99,8 @@ export async function loadSpeakerView(
       .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm")
       .eq("meeting_id", meeting.id),
     db.from("people").select("id, name").eq("org_id", meeting.org_id),
-    recentAs
-      ? recentAs
+    withRecent
+      ? db
           .from("segments")
           .select("el_session_id, segment_index, run_index, speaker, text")
           .eq("meeting_id", meeting.id)
@@ -118,7 +121,7 @@ export async function loadSpeakerView(
   );
   const bySession = new Map<string, SpeakerRow[]>();
   for (const r of mapRows) bySession.set(r.el_session_id, [...(bySession.get(r.el_session_id) ?? []), r]);
-  const recentRuns = recentAs
+  const recentRuns = withRecent
     ? ((recent.data ?? []) as { el_session_id: string; segment_index: number; run_index: number; speaker: string; text: string }[])
         .reverse()
         .map((r) => ({
