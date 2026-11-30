@@ -302,8 +302,10 @@ function Recorder({ onDone, onCancel, preview }: { onDone: (blob: Blob, ms: numb
             key={SENTENCES[i]}
             aria-current={i === active ? "step" : undefined}
             className={cn(
-              "text-balance transition-[color,opacity,font-size] duration-300 ease-out motion-reduce:transition-none",
-              i === active ? "text-xl leading-snug font-semibold text-ink min-[40rem]:text-2xl" : i < active ? "text-base text-ink-3 opacity-70" : "text-base text-ink-3",
+              // One size for all: the active sentence stands out by colour and weight, so nothing
+              // below it moves while the person reads.
+              "text-lg leading-snug text-balance transition-[color,opacity] duration-300 ease-out motion-reduce:transition-none min-[40rem]:text-xl",
+              i === active ? "font-semibold text-ink" : i < active ? "text-ink-3 opacity-60" : "text-ink-3",
             )}
           >
             <span className="sr-only">{t("sentence", { n: i + 1, total: texts.length })}: </span>

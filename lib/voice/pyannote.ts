@@ -59,14 +59,15 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
  * `media://` url to use in a job. Used for the enrolment sample only: meeting chunks go by a signed
  * URL of our own private bucket, so they are never re-uploaded.
  */
-export async function uploadMedia(key: string, bytes: Uint8Array, contentType: string): Promise<string> {
+export async function uploadMedia(key: string, bytes: Uint8Array, _contentType?: string): Promise<string> {
   if (!/^[A-Za-z0-9._-]{1,100}$/.test(key)) throw new PyannoteError("pyannote: bad media key", 0);
   const url = `media://${key}`;
   const { url: put } = await call<{ url?: unknown }>("POST", "/media/input", { url });
   if (typeof put !== "string" || (!/^https:\/\//.test(put) && !put.startsWith(config().base))) throw new PyannoteError("pyannote: no upload url", 0);
   const res = await fetch(put, {
     method: "PUT",
-    headers: { "content-type": contentType || "application/octet-stream" },
+    // As verified against the API (2026-11-30): the presigned URL is for raw octet-stream.
+    headers: { "content-type": "application/octet-stream" },
     body: bytes as BodyInit,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });

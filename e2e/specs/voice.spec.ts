@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { auditBorders, formatOffenders } from "../border-audit";
 import { APP_URL, FAKE_URL } from "../env";
 import { expect, expectAccessible, test } from "../fixtures";
 
@@ -16,15 +17,18 @@ async function enrol(page: Page) {
   await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
   const start = s.getByRole("button", { name: "Spela in min röst" });
   await expect(start).toBeDisabled();
+  expect(formatOffenders("Din röst (none)", await auditBorders(page)), "double borders").toEqual([]);
   await s.getByRole("checkbox", { name: /Jag samtycker till att Simon Says sparar ett röstavtryck av mig/ }).check();
   await start.click();
   await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
   await expect(s.locator('li[aria-current="step"]')).toContainText("Simon Says lyssnar på mötet");
   const done = s.getByRole("button", { name: "Klar", exact: true });
   await expect(done).toBeDisabled();
+  expect(formatOffenders("Din röst (recording)", await auditBorders(page)), "double borders").toEqual([]);
   await expect(done).toBeEnabled({ timeout: 15_000 });
   await done.click();
   await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
+  expect(formatOffenders("Din röst (done)", await auditBorders(page)), "double borders").toEqual([]);
 }
 
 test("Konto: Din röst — consent first, read the sentences, recognised, then Ta bort min röst @phone", async ({ signedIn, newEmail, db }, info) => {
@@ -44,8 +48,8 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
   const me = users.users.find((u) => u.email === email)!;
   const { data: row } = await db.from("voice_profiles").select("voiceprint_enc, consent_version").eq("user_id", me.id).single();
   expect(row!.voiceprint_enc).toMatch(/^v1:/);
+  // The URL still has #rost: the reload opens the section again.
   await page.reload();
-  await page.getByRole("button", { name: "Din röst", exact: true }).click();
   await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
   await expect(section(page).getByText("Simon Says känner igen din röst")).toBeVisible();
 
