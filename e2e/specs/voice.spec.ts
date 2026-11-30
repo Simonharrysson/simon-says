@@ -61,11 +61,16 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
   expect((await db.from("voice_profiles").select("user_id").eq("user_id", me.id)).data).toHaveLength(0);
 });
 
-test("a live meeting names a speaker by their recognised voice", async ({ seedOrg, signedIn, newEmail, request }) => {
+test("a live meeting names a speaker by their recognised voice", async ({ seedOrg, signedIn, newEmail, request, db }) => {
   test.setTimeout(150_000);
   const email = newEmail("rost-live");
   const org = await seedOrg({ admin: email });
   const { page } = await signedIn(email, "/installningar");
+  // The name a recognised voice gets is the person's in the förening (never the e-mail address).
+  const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const me = users.users.find((u) => u.email === email)!;
+  const { data: linked } = await db.from("people").update({ name: "Rut Röst" }).eq("org_id", org.id).eq("member_user_id", me.id).select("id");
+  if (!linked?.length) await db.from("people").insert({ org_id: org.id, name: "Rut Röst", member_user_id: me.id });
   await enrol(page);
 
   await page.goto(org.url);
@@ -91,4 +96,5 @@ test("a live meeting names a speaker by their recognised voice", async ({ seedOr
   const cron = await request.get(`${APP_URL}/api/cron/finalize`, { headers: { authorization: `Bearer ${process.env.E2E_CRON_SECRET}` } });
   expect(cron.status()).toBe(200);
   await expect(page.getByText("känd röst").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Rut Röst").first()).toBeVisible();
 });
