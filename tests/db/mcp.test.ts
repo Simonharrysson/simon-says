@@ -216,7 +216,7 @@ describe.skipIf(!hasLocalSupabase)("MCP tools as the user (0060)", () => {
     const course = (must("ctx", await admin.from("contexts").insert({ org_id: priv, name: "Kurs TDDE15" }).select("id").single()) as { id: string }).id;
     const rec = (must("rec", await admin.from("meetings").insert({ org_id: priv, started_by: anna.id, doc_id: "doc", notes_tab_id: "t.0", status: "done", context_id: course }).select("id").single()) as { id: string }).id;
     must("sum", await admin.from("private_summaries").insert({ meeting_id: rec, context_id: course, summary: "Föreläsning om bayesiska nätverk", decisions: ["Läs kapitel 4"], people: ["Anna"] }));
-    const task = (must("task", await admin.from("context_tasks").insert({ context_id: course, meeting_id: rec, text: "Gör labb 2", owner: "Anna", mine: true }).select("id").single()) as { id: string }).id;
+    const task = (must("task", await admin.from("context_tasks").insert({ context_id: course, meeting_id: rec, text: "Gör labb 2", mine: true }).select("id").single()) as { id: string }).id;
     // Said generally in the recording (no owner): on the recording, never in my_tasks (0080).
     const general = (must("general", await admin.from("context_tasks").insert({ context_id: course, meeting_id: rec, text: "Föreslå teman", position: 1 }).select("id").single()) as { id: string }).id;
 

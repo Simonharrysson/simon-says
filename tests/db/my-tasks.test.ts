@@ -225,7 +225,7 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
       "privat meeting",
       await adminClient().from("meetings").insert({ org_id: space, started_by: simon.id, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single(),
     ) as { id: string };
-    const t = must("task", await adminClient().from("context_tasks").insert({ context_id: ctx.id, meeting_id: pm.id, text: "Läsa kap 4", owner: "Simon", mine: true }).select("id").single()) as { id: string };
+    const t = must("task", await adminClient().from("context_tasks").insert({ context_id: ctx.id, meeting_id: pm.id, text: "Läsa kap 4", mine: true }).select("id").single()) as { id: string };
     expect((await loadHome(simon.db, simon.id)).tasks.find((x) => x.kind === "privat")).toMatchObject({ itemId: t.id, contextName: "TDDE15" });
     expect((await loadHome(outsider.db, outsider.id)).tasks.some((x) => x.kind === "privat")).toBe(false);
     expect(await setPrivatTaskDone(outsider.db, t.id, true)).toEqual({ ok: false, error: "not_found" });
@@ -244,7 +244,7 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
       await adminClient()
         .from("context_tasks")
         .insert([
-          { context_id: ctx.id, meeting_id: pm.id, text: "Boka lokalen", owner: "Simon", mine: true, position: 0 },
+          { context_id: ctx.id, meeting_id: pm.id, text: "Boka lokalen", mine: true, position: 0 },
           { context_id: ctx.id, meeting_id: pm.id, text: "Skicka formuläret", owner: "Martin", position: 1 },
           // Said generally ("vi borde…"), stored without an owner: nobody's.
           { context_id: ctx.id, meeting_id: pm.id, text: "Föreslå aktiviteter", position: 2 },
@@ -258,7 +258,7 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
     expect((await loadSpace(simon.db, space)).contexts.find((c) => c.id === ctx.id)?.openTasks).toBe(1);
     const page = await loadMeetingPage(simon.db, pm.id);
     expect(page?.tasks.map((x) => [x.text, x.owner, x.mine])).toEqual([
-      ["Boka lokalen", "Simon", true],
+      ["Boka lokalen", null, true],
       ["Skicka formuläret", "Martin", false],
       ["Föreslå aktiviteter", null, false],
     ]);

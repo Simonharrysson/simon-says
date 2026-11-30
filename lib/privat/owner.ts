@@ -19,14 +19,3 @@ export function isUserOwner(owner: string | null | undefined, userName: string |
   if (!u) return false;
   return o === u || o === u.split(" ")[0];
 }
-
-/**
- * The owner text stored with a task: the user's name for "jag"/"me" (so the page never shows
- * "jag"), otherwise as written.
- */
-export function storedOwner(owner: string | null | undefined, userName: string | null | undefined): string | null {
-  const o = (owner ?? "").trim();
-  if (!o) return null;
-  if (SELF.has(norm(o))) return userName?.trim() ? userName.trim().slice(0, 100) : null;
-  return o;
-}

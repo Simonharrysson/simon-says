@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isUserOwner, storedOwner } from "./owner";
+import { isUserOwner } from "./owner";
 
 describe("isUserOwner: is a Privat task the recording user's own", () => {
   it("no owner is never mine (a task said generally, 'vi borde…')", () => {
@@ -20,14 +20,5 @@ describe("isUserOwner: is a Privat task the recording user's own", () => {
   it("'jag' / 'me' means the user, also without a known name", () => {
     expect(isUserOwner("jag", null)).toBe(true);
     expect(isUserOwner("Me", "Kim Testsson")).toBe(true);
-  });
-});
-
-describe("storedOwner", () => {
-  it("'jag' is stored as the user's name; others as written; none as null", () => {
-    expect(storedOwner("jag", "Kim Testsson")).toBe("Kim Testsson");
-    expect(storedOwner("jag", null)).toBeNull();
-    expect(storedOwner("Martin", "Kim Testsson")).toBe("Martin");
-    expect(storedOwner(null, "Kim Testsson")).toBeNull();
   });
 });

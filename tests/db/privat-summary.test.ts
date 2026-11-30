@@ -98,7 +98,7 @@ describe.skipIf(!hasLocalSupabase)("Privat summary (0045)", () => {
     expect(s).toMatchObject({ summary: "Vi gick igenom labb 2.", decisions: ["Labb 2 lämnas in på fredag"], context_id: context, mailed: true });
     const { data: tasks } = await user.db.from("context_tasks").select("text, owner, done, mine").eq("meeting_id", meetingId).order("position");
     expect(tasks).toEqual([
-      { text: "Skriv inledningen (torsdag)", owner: "Kim", done: false, mine: true },
+      { text: "Skriv inledningen (torsdag)", owner: null, done: false, mine: true },
       { text: "Fixa figurerna", owner: "Anna", done: false, mine: false },
     ]);
     expect(mail.sent).toHaveLength(1);

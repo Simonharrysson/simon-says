@@ -9,7 +9,7 @@ import { claudeAllowed } from "@/lib/notes/oneshot";
 import { appOrigin } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { renderPrivatEmail } from "./email";
-import { isUserOwner, storedOwner } from "./owner";
+import { isUserOwner } from "./owner";
 import type { PrivatLocale } from "./format";
 import { doneTaskIds, sinceLast, taskKeys, type OpenTask, type SinceLastItem } from "./since-last";
 import { summarizePrivat, type PrivatSummaryAnswer, type SummarizeFn } from "./summary";
@@ -277,9 +277,16 @@ export function taskTextWithDue(text: string, due: string | null, max = 500): st
   return `${text.slice(0, Math.max(1, max - suffix.length)).trimEnd()}${suffix}`;
 }
 
-/** The tasks save_private_summary stores: due kept in the text, the owner as shown, and whether the task is the user's (0080). */
+/**
+ * The tasks save_private_summary stores: due kept in the text, and whether the task is the user's
+ * (0080). The user's own task keeps no owner text (`mine` says it), so their own name never shows
+ * after it ("Sedan sist", the context's list); someone else's keeps the name.
+ */
 export function privatTaskRows(tasks: PrivatSummaryAnswer["tasks"], userName: string | null): { text: string; owner: string | null; mine: boolean }[] {
-  return tasks.map((t) => ({ text: taskTextWithDue(t.text, t.due), owner: storedOwner(t.owner, userName), mine: isUserOwner(t.owner, userName) }));
+  return tasks.map((t) => {
+    const mine = isUserOwner(t.owner, userName);
+    return { text: taskTextWithDue(t.text, t.due), owner: mine ? null : t.owner?.trim() || null, mine };
+  });
 }
 
 async function saveSummary(

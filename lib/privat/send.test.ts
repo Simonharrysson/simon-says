@@ -24,10 +24,11 @@ describe("privatTaskRows: what save_private_summary stores", () => {
       "Kim Testsson",
     );
     expect(rows).toEqual([
-      { text: "Läsa kap 4 (fredag)", owner: "Kim Testsson", mine: true },
+      // The user's own: no owner text (their name would show after it in Sedan sist).
+      { text: "Läsa kap 4 (fredag)", owner: null, mine: true },
       { text: "Skicka formuläret", owner: "Martin", mine: false },
       { text: "Föreslå aktiviteter", owner: null, mine: false },
-      { text: "Boka rum", owner: "Kim Testsson", mine: true },
+      { text: "Boka rum", owner: null, mine: true },
     ]);
   });
 });
