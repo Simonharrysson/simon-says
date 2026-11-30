@@ -191,7 +191,7 @@ function SpeakerRow({
             )}
           </span>
           {named && <span className="font-mono text-xs whitespace-nowrap text-ink-3">{speaker.label}</span>}
-          {speaker.byVoice && speaker.displayName && (
+          {speaker.byVoice && named && (
             // Röster: named by a recognised voice (Konto → Din röst), not by a person.
             <span className="flex flex-none items-center gap-1 text-xs whitespace-nowrap text-ink-3">
               <IconMic size={12} aria-hidden="true" />

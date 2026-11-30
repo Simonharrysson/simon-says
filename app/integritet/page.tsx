@@ -113,7 +113,7 @@ export default async function PrivacyPage() {
           <p>{t("mail")}</p>
 
           <h2 id="vem">{t("toc.vem")}</h2>
-          <table className="w-full border-collapse text-sm [&_td]:border-b [&_td]:border-line [&_td]:py-3 [&_td]:pr-3 [&_td]:text-left [&_td]:align-top [&_th]:border-b [&_th]:border-line [&_th]:py-3 [&_th]:pr-3 [&_th]:text-left [&_th]:align-top [&_th]:text-xs [&_th]:font-semibold [&_th]:text-ink-3">
+          <table className="w-full border-collapse text-sm [&_td]:wrap-anywhere [&_th]:wrap-anywhere [&_td]:border-b [&_td]:border-line [&_td]:py-3 [&_td]:pr-3 [&_td]:text-left [&_td]:align-top [&_th]:border-b [&_th]:border-line [&_th]:py-3 [&_th]:pr-3 [&_th]:text-left [&_th]:align-top [&_th]:text-xs [&_th]:font-semibold [&_th]:text-ink-3">
             <thead>
               <tr>
                 <th scope="col">{t("processors.service")}</th>
