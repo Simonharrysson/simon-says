@@ -66,6 +66,10 @@ export async function startFakes(port: number, opts: { segmentSeconds?: number; 
         google.unshareable.add(String(body.email).toLowerCase());
         return send(res, 200, { ok: true });
       }
+      if (path === "google/requests") {
+        const user = (url.searchParams.get("user") ?? "").toLowerCase();
+        return send(res, 200, google.requests.filter((r) => r.user.toLowerCase() === user));
+      }
       if (path === "claude/calls") {
         const kind = url.searchParams.get("kind");
         const contains = url.searchParams.get("contains");

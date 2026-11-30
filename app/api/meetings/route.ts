@@ -48,10 +48,14 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
   // The growth loop (0067): the starter's "Gäster utan konto får en sammanfattning från dig" toggle.
   const inviteAttendees = opt("inviteAttendees");
   if (inviteAttendees !== undefined && typeof inviteAttendees !== "boolean") return null;
+  // "Skriv inte i protokollet": no Google Doc for this meeting. Only "none" is a value.
+  const docMode = opt("docMode");
+  if (docMode !== undefined && docMode !== "none") return null;
   const attendeeIds = opt("attendeeIds");
   if (attendeeIds !== undefined && (!Array.isArray(attendeeIds) || attendeeIds.length > 100 || !attendeeIds.every((a) => typeof a === "string" && isUuid(a)))) return null;
   return {
     ...(captureSource === "call" ? { captureSource: "call" as const } : {}),
+    ...(docMode === "none" ? { docMode: "none" as const } : {}),
     ...(inviteAttendees === false ? { inviteAttendees: false } : {}),
     ...(attendeeIds !== undefined ? { attendeeIds: attendeeIds as string[] } : {}),
     ...(groupId !== undefined ? { groupId: groupId as string | null } : {}),
@@ -71,7 +75,8 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
  * Start a meeting. Body: `{ "orgId": string, "consent": true, "agendaDocId"?: string,
  * "formatProfileId"?: uuid, "formatKind"?: "veckomote"|"styrelseprotokoll"|"enkel",
  * "transcriptInDoc"?: boolean, "goalIds"?: uuid[], "contextId"?: uuid, "withDoc"?: boolean,
- * "calendarEventId"?: string, "groupId"?: uuid|null, "private"?: boolean }` (groupId and private: a Företag, 0050, or a förening with groups, 0054; calendarEventId: "Starta" on a calendar event, todo #14; contextId and
+ * "calendarEventId"?: string, "groupId"?: uuid|null, "private"?: boolean, "docMode"?: "none" }` (docMode: "Skriv inte i
+ * protokollet", no Google Doc for this meeting, any member) (groupId and private: a Företag, 0050, or a förening with groups, 0054; calendarEventId: "Starta" on a calendar event, todo #14; contextId and
  * withDoc: a Privat space only, 0045; goalIds: at most two goals ticked under "Mål att
  * ta upp", added as topic items to a new Doc in a format; todo #12) (consent: everyone in the room knows the meeting is
  * transcribed). With `agendaDocId` the meeting runs in the förening's own agenda Doc; without it

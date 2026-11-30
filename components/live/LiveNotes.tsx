@@ -27,6 +27,7 @@ export function LiveNotes({
   health = "ok",
   pausedForening,
   failure,
+  untouched,
   bare,
 }: {
   /** Undefined: not read yet. */
@@ -40,6 +41,8 @@ export function LiveNotes({
   pausedForening?: boolean;
   /** Notes writes are failing: why, said plainly (a usage limit by name), with what is still kept. */
   failure?: "usage_limit" | "failing" | null;
+  /** "Skriv inte i protokollet": a förening's meeting that writes no Doc; said instead of "Skrivs i Simon Says". */
+  untouched?: boolean;
   /** Inside the live surface: no frame of its own. */
   bare?: boolean;
 }) {
@@ -72,7 +75,7 @@ export function LiveNotes({
             className={cn("text-sm text-ink-2", health === "ok" && lastUpdatedAt && !failure && "text-green", health === "paused" && "font-semibold text-red")}
             aria-live="polite"
           >
-            {docUrl ? t("whereDoc") : t("where")} · {meta}
+            {docUrl ? t("whereDoc") : untouched ? t("untouched") : t("where")} · {meta}
           </p>
         </div>
         {docUrl && (

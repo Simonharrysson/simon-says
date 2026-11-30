@@ -80,6 +80,11 @@ export class GoogleFake {
   readonly files = new Map<string, FakeFile>();
   readonly docs = new Map<string, FakeDoc>();
   readonly problems: FakeProblem[] = [];
+  /**
+   * Docs and Drive calls per account (the bearer token's address): a spec asserts an account made
+   * none ("Skriv inte i protokollet"). Workers share this fake, so it is read per account only.
+   */
+  readonly requests: { at: string; user: string; method: string; path: string }[] = [];
   /** Emails a share (permissions.create) fails for, like an address without a Google account. */
   readonly unshareable = new Set<string>();
   /** The read-only Calendar API (calendarList, events), per user e-mail. */
@@ -149,6 +154,10 @@ export class GoogleFake {
       if (path === "o/oauth2/v2/auth" && method === "GET") return this.authorize(res, url);
       if (path === "tokeninfo" && method === "POST") return send(res, 200, this.tokeninfo(body?.toString() ?? ""));
       const user = this.user(req);
+      if (path.startsWith("v1/documents") || path.startsWith("drive/")) {
+        this.requests.push({ at: new Date().toISOString(), user, method, path });
+        if (this.requests.length > 20_000) this.requests.splice(0, 10_000);
+      }
       const json = () => (body && body.length ? (JSON.parse(body.toString()) as Record<string, unknown>) : {});
 
       const cal = this.calendar.handle(method, path, url, user);

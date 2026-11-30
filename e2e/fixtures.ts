@@ -176,6 +176,10 @@ export const fake = {
     const res = await fetch(`${FAKE_URL}/__e2e/google/files?nameContains=${encodeURIComponent(nameContains)}`);
     return (await res.json()) as { id: string; name: string; mimeType: string; parents: string[]; owner: string; trashed: boolean }[];
   },
+  /** The Google Docs and Drive calls made with `email`'s grant (method and path only). */
+  async googleRequests(email: string) {
+    return (await (await fetch(`${FAKE_URL}/__e2e/google/requests?user=${encodeURIComponent(email)}`)).json()) as { at: string; user: string; method: string; path: string }[];
+  },
   async claudeCalls(kind?: string, contains?: string) {
     const q = new URLSearchParams({ ...(kind ? { kind } : {}), ...(contains ? { contains } : {}) });
     return (await (await fetch(`${FAKE_URL}/__e2e/claude/calls?${q}`)).json()) as { kind: string; text: string }[];

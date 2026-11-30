@@ -93,6 +93,13 @@ export interface StartOptions {
   private?: boolean;
   /** A Företag only: colleagues the starter ticked as attending the confirmed calendar event (`calendarEventId`). */
   attendeeIds?: string[];
+  /**
+   * "Skriv inte i protokollet": this meeting only, no Google Doc is created or written (someone
+   * else keeps the protokoll by hand). The notes, transcript, tasks and summary live in Simon Says,
+   * like a meeting of a förening without Drive (0074), and follow the meeting's audience as usual.
+   * Absent: the org's own mode. Ignored in a Privat space (it has `withDoc`).
+   */
+  docMode?: "none";
 }
 
 export type StartResult =
@@ -222,8 +229,11 @@ export async function startMeeting(
   // Doc, in Enkel (the Privat path). Everything that needs a Doc is dropped here, never trusted
   // from the page; who the meeting is for (group, Privat möte, attendees, the event) stays.
   const orgDocless = !privat && startsDocless(org);
-  if (orgDocless) opts = doclessStartOptions(opts);
-  const docless = (privat !== null && !opts.withDoc) || orgDocless;
+  // "Skriv inte i protokollet" (any member, any meeting): the same Doc-less start for this meeting
+  // only, decided before the tree below so an agenda Doc a stale page sends is dropped, not refused.
+  const meetingDocless = !privat && !orgDocless && opts.docMode === "none";
+  if (orgDocless || meetingDocless) opts = doclessStartOptions(opts);
+  const docless = (privat !== null && !opts.withDoc) || orgDocless || meetingDocless;
   // The tree (Företag 0050, a förening with groups 0054): the group, Privat möte, attendees, the
   // Doc's share list; a Företag also its customer. A förening keeps its formats and agenda Docs,
   // but a Doc shared outside Simon Says (its own agenda, a prepared one) only for a meeting of the
@@ -489,6 +499,8 @@ export async function startMeeting(
     transcriptTab: transcriptTabId !== null,
     agenda: agendaMode,
     layout,
+    // "Skriv inte i protokollet": the live page says the protokoll is left alone, also after a reload.
+    ...(meetingDocless ? { docMode: "none" } : {}),
     // Counts only: never the event's title or guests.
     ...(calendarEvent ? { calendar: { expected: calendarEvent.expected.length, declined: calendarEvent.declined.length } } : {}),
   });

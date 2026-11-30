@@ -47,7 +47,8 @@
     "earlier": "So far",
     "earlierLabel": "What you have talked about so far",
     "failureLimit": "The notes are paused – the AI service's monthly limit is reached. The transcript and audio are kept, and the notes catch up once the limit is raised.",
-    "failureOther": "The notes haven't been updated for a while. The transcript and audio are kept, and the notes catch up once it works again."
+    "failureOther": "The notes haven't been updated for a while. The transcript and audio are kept, and the notes catch up once it works again.",
+    "untouched": "The meeting document is left untouched – the notes are here in Simon Says"
   },
   "controls": {
     "resume": "Resume",
@@ -387,5 +388,20 @@
     "turns": "What was said",
     "nameThis": "Say who {label} is",
     "toLatest": "To latest"
+  },
+  "protocol": {
+    "label": "Don't write in the meeting document",
+    "on": "The meeting document is left untouched – the notes are here in Simon Says",
+    "onText": "No Google Doc is created or changed. Notes, tasks and the summary show here and on the meeting page, for the people the meeting is for.",
+    "member": "Useful when someone else writes the meeting document. Turn it off if Simon Says should write in a Google Doc.",
+    "humanDoc": "The association already has a document for today ({name}). It is left as it is.",
+    "off": "Simon Says writes the notes in a Google Doc."
+  },
+  "running": {
+    "title": "{name} is already recording the meeting",
+    "titleUnknown": "The meeting is already being recorded",
+    "text": "A meeting in {org} has been running since {time}. Join to see the notes. If nobody is recording any more, you can continue the meeting from there.",
+    "join": "Join",
+    "back": "Back to {org}"
   }
 }

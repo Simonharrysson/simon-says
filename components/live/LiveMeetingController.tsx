@@ -17,6 +17,7 @@ import { SIGNED_IN_CHANNEL, SIGNED_IN_PATH } from "@/lib/live/signed-in";
 import { stopParam } from "@/lib/ui/limit-copy";
 import { ContextPicker, type CreateContext, type PrivatChoice } from "@/components/privat/ContextPicker";
 import { GroupPicker, type ForetagChoice, type ForetagEventOffer } from "@/components/foretag/GroupPicker";
+import { humanDocTurnsOn, ProtocolChoice, protocolDefaultOn, ProtocolSwitchRow, type ProtocolReason } from "./ProtocolChoice";
 import { AgendaStep, missingItemsText, type AgendaChoice, type AgendaFormatOption, type GoalOption } from "./AgendaStep";
 import { CallSetup, type CallShareError } from "./CallSetup";
 import type { StartError } from "./ConsentStep";
@@ -78,6 +79,8 @@ export interface LiveMeetingInfo {
   captureSource?: CaptureSource;
   /** A Testmöte: the server plays a fictional meeting back; nobody records it from a tab. */
   isTest?: boolean;
+  /** Started with "Skriv inte i protokollet": no Doc, and the notes say the protokoll is left alone. */
+  protocolUntouched?: boolean;
 }
 
 export interface LiveMeetingControllerProps {
@@ -138,6 +141,12 @@ export interface LiveMeetingControllerProps {
    * Doc, no learned format): the meeting runs in Enkel and its notes show on the live page.
    */
   docless?: boolean;
+  /**
+   * A new meeting of a förening that writes Google Docs: offer "Skriv inte i protokollet" (this
+   * meeting writes no Doc). On by default for a member who isn't an admin, and when the förening's
+   * folder already has today's Doc written by a person (found by the agenda step).
+   */
+  protocol?: { isAdmin: boolean };
 }
 
 function initialPhase(m: LiveMeetingInfo | null): LivePhase {
@@ -188,6 +197,28 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   const [inviteGuests, setInviteGuests] = useState(true);
   /** Remounts the AgendaStep on "new Doc", confirmed (after an agenda_* error). */
   const [agendaKey, setAgendaKey] = useState(0);
+  /** "Skriv inte i protokollet" (offered with `protocol`): this meeting writes no Doc. */
+  const [noDoc, setNoDoc] = useState(() => (props.protocol ? protocolDefaultOn(props.protocol.isAdmin) : false));
+  const [noDocReason, setNoDocReason] = useState<ProtocolReason>(() => (props.protocol && protocolDefaultOn(props.protocol.isAdmin) ? { kind: "member" } : null));
+  /** The starter used the switch: nothing found later changes it. */
+  const noDocTouched = useRef(false);
+  /** The agenda step is mounted once shown, and kept (hidden) under the switch: its choice survives. */
+  const [agendaShown, setAgendaShown] = useState(!noDoc);
+  /** Bumped on each flip: the switch moves between the tile and the agenda step's row, focus follows. */
+  const [noDocFlips, setNoDocFlips] = useState(0);
+  const onNoDocChange = (on: boolean) => {
+    noDocTouched.current = true;
+    setNoDocFlips((n) => n + 1);
+    setNoDoc(on);
+    if (!on) setAgendaShown(true);
+  };
+  const onHumanDoc = useCallback((doc: { name: string }) => {
+    if (!humanDocTurnsOn(noDocTouched.current, { prepared: false })) return;
+    setNoDoc(true);
+    setNoDocReason({ kind: "human-doc", name: doc.name });
+  }, []);
+  /** The running meeting writes no Doc by the starter's choice (the notes say so). */
+  const [protocolUntouched, setProtocolUntouched] = useState(props.meeting?.protocolUntouched ?? false);
   /** The format override kept across that remount. */
   const [keptFormat, setKeptFormat] = useState<Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null>(null);
   const [connection, setConnection] = useState<ConnectionState>("ok");
@@ -629,6 +660,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const privatStart = props.privat ? privatChoice : null;
     const foretagStart = props.foretag ? foretagChoice : null;
     const groupStart = props.groups ? groupChoice : null;
+    const noDocStart = Boolean(props.protocol) && noDoc && !privatStart && !foretagStart;
     void (async () => {
       try {
         await opened;
@@ -653,7 +685,15 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           body: JSON.stringify({
             // Which consent was given: a video call (0058) is recorded as such.
             ...(source === "call" ? { captureSource: "call" } : {}),
-            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}) } : {
+            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}) } : noDocStart ? {
+            // "Skriv inte i protokollet": nothing about a Doc is sent; who the meeting is for stays.
+            orgId: props.orgId,
+            consent: true,
+            docMode: "none",
+            ...(props.calendarEvent ? { calendarEventId: props.calendarEvent.id } : {}),
+            ...(groupStart ? { groupId: groupStart.groupId, private: groupStart.private } : {}),
+            ...(inviteGuests ? {} : { inviteAttendees: false }),
+          } : {
             orgId: props.orgId,
             consent: true,
             agendaDocId: choice?.agendaDocId ?? null,
@@ -705,6 +745,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       };
       setMeeting(m);
       if (privatStart) privatMeetingId.current = m.id;
+      if (noDocStart) setProtocolUntouched(true);
       setShareFailed(typeof created.shareFailed === "number" ? created.shareFailed : null);
       setMissingItems(missingItemsText(Array.isArray(created.warnings) ? created.warnings : null, locale));
       setMissedFolder(created.missedMeetingFolder === true);
@@ -1175,24 +1216,31 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
                 disabled={phase === "starting"}
               />
             )}
-            <AgendaStep
-              key={agendaKey}
-              orgId={props.orgId}
-              formats={props.formats ?? NO_FORMATS}
-              pickerEnabled={props.pickerEnabled ?? false}
-              shareTranscript={props.shareTranscript}
-              startWithNewDoc={agendaKey > 0}
-              initialFormat={keptFormat}
-              disabled={phase === "starting"}
-              onChange={setAgenda}
-              goals={props.goals}
-              eventTitle={props.calendarEvent?.title ?? null}
-            />
+            {props.protocol && noDoc && <ProtocolChoice on onChange={onNoDocChange} reason={noDocReason} disabled={phase === "starting"} focusKey={noDocFlips} />}
+            {agendaShown && (
+              <div className={noDoc ? "hidden" : "contents"}>
+                <AgendaStep
+                  key={agendaKey}
+                  orgId={props.orgId}
+                  formats={props.formats ?? NO_FORMATS}
+                  pickerEnabled={props.pickerEnabled ?? false}
+                  shareTranscript={props.shareTranscript}
+                  startWithNewDoc={agendaKey > 0}
+                  initialFormat={keptFormat}
+                  disabled={phase === "starting"}
+                  onChange={setAgenda}
+                  goals={props.goals}
+                  eventTitle={props.calendarEvent?.title ?? null}
+                  onHumanDoc={props.protocol ? onHumanDoc : undefined}
+                  footer={props.protocol ? <ProtocolSwitchRow on={false} onChange={onNoDocChange} disabled={phase === "starting"} focusKey={noDocFlips} /> : undefined}
+                />
+              </div>
+            )}
           </div>
         ) : undefined
       }
-      agendaConfirmed={props.meeting === null ? (props.foretag ? foretagChoice !== null : props.privat ? privatChoice !== null : props.docless ? !props.groups || groupChoice !== null : agenda?.confirmed === true && (!props.groups || groupChoice !== null)) : true}
-      agendaDoc={agenda?.agendaDocId ? { transcriptInDoc: agenda.transcriptInDoc } : null}
+      agendaConfirmed={props.meeting === null ? (props.foretag ? foretagChoice !== null : props.privat ? privatChoice !== null : props.docless ? !props.groups || groupChoice !== null : ((props.protocol && noDoc) || agenda?.confirmed === true) && (!props.groups || groupChoice !== null)) : true}
+      agendaDoc={agenda?.agendaDocId && !(props.protocol && noDoc) ? { transcriptInDoc: agenda.transcriptInDoc } : null}
       onNewDocInstead={
         startError === "start-failed" && startErrorCode?.startsWith("agenda_")
           ? () => {
@@ -1264,6 +1312,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       answersLost={props.answersLost}
       tasks={tasks}
       liveNotes={meeting ? { notes } : undefined}
+      protocolUntouched={protocolUntouched}
       askTasks={askTasks}
       onReLogin={reLogin}
       onAssignSpeaker={onAssignSpeaker}
