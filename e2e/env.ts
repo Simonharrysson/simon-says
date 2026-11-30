@@ -73,6 +73,8 @@ export function e2eEnv(): Record<string, string> {
     PYANNOTE_API_KEY: "e2e",
     PYANNOTE_API_URL: `${FAKE_URL}/pyannote`,
     VOICE_ID_ENABLED: "1",
+    PYANNOTE_USD_PER_HOUR: "0.16",
+    PYANNOTE_USD_PER_VOICEPRINT: "0.017",
     ALARM_EMAIL: "alarm@e2e.test",
     ADMIN_EMAILS: [ADMIN_EMAIL, ...OPERATORS].join(","),
     CRON_SECRET: runSecret("E2E_CRON_SECRET", () => randomBytes(16).toString("hex")),

@@ -115,7 +115,8 @@ revoke all on function public.voice_candidate_count(uuid) from public, anon, aut
 grant execute on function public.voice_candidate_count(uuid) to service_role;
 
 -- The names a matched user goes by in a meeting's org: their person in it (linked), else their
--- account's name. person_id for the live page's "Stämmer".
+-- account's name; never derived from the e-mail address (null: no voice name, the label stays).
+-- person_id for the live page's "Stämmer".
 create function public.voice_names(p_meeting_id uuid, p_user_ids uuid[])
 returns table (user_id uuid, name text, person_id uuid)
 language sql stable security definer set search_path = ''
@@ -124,8 +125,7 @@ as $$
     coalesce(
       (select p.name from public.people p where p.org_id = mt.org_id and p.member_user_id = u.id order by p.id limit 1),
       nullif(btrim(u.raw_user_meta_data ->> 'full_name'), ''),
-      nullif(btrim(u.raw_user_meta_data ->> 'name'), ''),
-      split_part(u.email, '@', 1)
+      nullif(btrim(u.raw_user_meta_data ->> 'name'), '')
     ),
     (select p.id from public.people p where p.org_id = mt.org_id and p.member_user_id = u.id order by p.id limit 1)
   from public.meetings mt
@@ -232,17 +232,62 @@ grant execute on function public.apply_voice_result(uuid, int, text, int, int, j
 
 alter table public.usage_daily add column voice_usd numeric(12, 6) not null default 0;
 
-create function public.record_voice_usage(p_org_id uuid, p_usd numeric)
-returns void
-language sql volatile security definer set search_path = ''
+-- Check and book in one step, under one lock, so concurrent submits can't overshoot either cap:
+-- true (and booked) when today's total plus p_usd stays within p_global_cap and pyannote's share
+-- within p_voice_cap. False: nothing booked, nothing to send.
+create function public.reserve_voice_spend(p_org_id uuid, p_usd numeric, p_voice_cap numeric, p_global_cap numeric)
+returns boolean
+language plpgsql volatile security definer set search_path = ''
 as $$
+declare
+  v_day date := (now() at time zone 'utc')::date;
+  v_all numeric;
+  v_voice numeric;
+begin
+  if p_usd is null or p_usd < 0 then return false; end if;
+  perform pg_advisory_xact_lock(hashtext('voice_spend'));
+  select coalesce(sum(u.usd), 0), coalesce(sum(u.voice_usd), 0) into v_all, v_voice
+  from public.usage_daily u where u.day = v_day;
+  if v_all + p_usd > p_global_cap or v_voice + p_usd > p_voice_cap then
+    return false;
+  end if;
   insert into public.usage_daily as u (org_id, day, usd, voice_usd)
-  values (p_org_id, (now() at time zone 'utc')::date, greatest(p_usd, 0), greatest(p_usd, 0))
+  values (p_org_id, v_day, p_usd, p_usd)
   on conflict (org_id, day) do update
     set usd = u.usd + excluded.usd, voice_usd = u.voice_usd + excluded.voice_usd;
+  return true;
+end;
 $$;
-revoke all on function public.record_voice_usage(uuid, numeric) from public, anon, authenticated;
-grant execute on function public.record_voice_usage(uuid, numeric) to service_role;
+revoke all on function public.reserve_voice_spend(uuid, numeric, numeric, numeric) from public, anon, authenticated;
+grant execute on function public.reserve_voice_spend(uuid, numeric, numeric, numeric) to service_role;
+
+-- pyannote refusing us (402/403: the trial or plan ended, a revoked key): one alert a day, and no
+-- further calls that day (no retry storm). The meetings carry on with ElevenLabs' labels.
+create table public.voice_alerts (
+  day date not null,
+  kind text not null check (kind in ('access')),
+  at timestamptz not null default now(),
+  primary key (day, kind)
+);
+alter table public.voice_alerts enable row level security;
+revoke all on table public.voice_alerts from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.voice_alerts to service_role;
+
+-- True the first time today (the caller then sends the alert).
+create function public.claim_voice_alert(p_kind text)
+returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_n int;
+begin
+  insert into public.voice_alerts (day, kind) values ((now() at time zone 'utc')::date, p_kind) on conflict do nothing;
+  get diagnostics v_n = row_count;
+  return v_n > 0;
+end;
+$$;
+revoke all on function public.claim_voice_alert(text) from public, anon, authenticated;
+grant execute on function public.claim_voice_alert(text) to service_role;
 
 -- Today's (UTC) pyannote spend across all orgs.
 create function public.voice_day_usd()

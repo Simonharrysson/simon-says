@@ -85,7 +85,7 @@
     "pyannote": {
       "purpose": "Recognises who is speaking, among those who added their own voice.",
       "data": "The recording when someone adds their voice (pyannoteAI deletes it within 48 hours), the voiceprints and the meeting audio in 30-second files, only in meetings where someone in the association added their voice. Results are deleted there after 24 hours.",
-      "region": "The company is in France. Where the processing happens is not confirmed: pyannoteAI promises EU storage to Enterprise customers only."
+      "region": "Servers and storage in the EEA. According to pyannoteAI, the processing itself may happen outside the EEA unless the EU setting is chosen in their settings."
     }
   },
   "who": {
@@ -105,7 +105,7 @@
     "org": "<strong>Delete the association:</strong> meetings, audio, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
     "account": "<strong>Your account:</strong> there is no button for it yet. E-mail us and we will delete it.",
     "google": "<strong>The Google access</strong> can be removed at any time at <link>myaccount.google.com/connections</link>.",
-    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too."
+    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too. pyannoteAI offers no way to delete anything earlier: their copies of audio and results expire on their own within 24–48 hours."
   },
   "retention": {
     "caption": "How long data is kept today",
@@ -140,7 +140,7 @@
     "anthropic": "<strong>Anthropic</strong> may not, under its <link>commercial terms</link>, train models on what we send.",
     "elevenlabs": "<strong>ElevenLabs</strong> promises no training for its Enterprise customers. For other accounts a setting decides, and it has been off for our account since 29 November 2026 (it applies to data from then on). ElevenLabs does not say clearly whether the setting also covers speech-to-text through its API, so we promise no more than that.",
     "pilot": "<strong>In a pilot</strong> the association can approve, in the pilot agreement, that we use transcripts and notes to measure and improve Simon Says. Only with the association's written approval.",
-    "pyannote": "<strong>pyannoteAI</strong> only gets audio and voiceprints from meetings where someone added their voice. We have not yet had it confirmed that they refrain from training on it, so we don't promise that."
+    "pyannote": "<strong>pyannoteAI</strong> promises in its terms (22 October 2026) not to use audio or results to train or improve its models without explicit consent, and we don't give that consent."
   },
   "contact": "Questions, or want to go through this before a pilot? E-mail Simon Harrysson at <mail>simon@harrysson.co</mail>. The service is run by Harrysson & Company AB."
 }

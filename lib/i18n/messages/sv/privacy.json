@@ -85,7 +85,7 @@
     },
     "pyannote": {
       "what": "Känner igen vem som pratar, bland dem som själva har lagt in sin röst.",
-      "note": "Får inspelningen när någon lägger in sin röst och mötesljudet i filer på 30 sekunder, bara i möten där någon i föreningen har lagt in sin röst. Raderar resultaten efter 24 timmar och ljudet efter 48. Företaget finns i Frankrike; var beräkningen sker är inte bekräftat (lagring i EU erbjuds bara Enterprise-kunder)."
+      "note": "Får inspelningen när någon lägger in sin röst och mötesljudet i filer på 30 sekunder, bara i möten där någon i föreningen har lagt in sin röst. Raderar resultaten efter 24 timmar och ljudet inom 48; det finns inget sätt att radera tidigare. Lovar i sina villkor att inte träna på det. Servrar i EES; beräkningen kan ske utanför EES om inte EU-läget är valt."
     }
   },
   "legal": {
@@ -106,7 +106,7 @@
     "account": "<strong>Ditt konto, namn, e-postadress och den krypterade Google-nyckeln:</strong> det finns ingen funktion för det i tjänsten ännu. Mejla <mail>simon@harrysson.co</mail> så raderar vi dem.",
     "google": "<strong>Koppla bort Simon Says i Google:</strong> ta bort åtkomsten på <link>myaccount.google.com/connections</link>. Då slutar nyckeln fungera.",
     "docs": "<strong>Google-dokumenten</strong> ligger kvar i Drive. De är era, och ni tar bort dem i Drive som vanligt. Varje medlem får redigeringsåtkomst till dokumenten för möten som startas medan hen är medlem. Tas en medlem bort ur föreningen, eller lämnar den, tar Simon Says bort den åtkomst till dokumenten som Simon Says gav hen. En delning som någon lagt till själv i Drive tas bort av dokumentets ägare.",
-    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och vem som pratade när utifrån din röst, även i tidigare möten. Det som redan står i anteckningarna ändras inte."
+    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och vem som pratade när utifrån din röst, även i tidigare möten. Det som redan står i anteckningarna ändras inte. Hos pyannoteAI går det inte att radera något i förväg: deras kopior av ljud och resultat försvinner av sig själva inom 24–48 timmar."
   },
   "statusTitle": "Statussidan",
   "status": "Den offentliga statussidan visar antal möten som pågår, antal möten och minuter transkriberade den senaste veckan, och om tjänsten fungerar. En förening syns med namn bara om en admin kryssat i det i inställningarna.",

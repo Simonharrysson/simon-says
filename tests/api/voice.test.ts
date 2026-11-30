@@ -10,7 +10,7 @@ import { createOrg, joinOrg } from "@/lib/db/orgs";
 
 const current = vi.hoisted(() => ({ db: null as SupabaseClient | null }));
 const scheduled = vi.hoisted(() => [] as (() => unknown)[]);
-const envState = vi.hoisted(() => ({ voiceOn: true, key: "pyannote-test-key" as string | undefined }));
+const envState = vi.hoisted(() => ({ voiceOn: true, key: "pyannote-test-key" as string | undefined, price: 0.16 as number | undefined }));
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
   after: (fn: () => unknown) => void scheduled.push(fn),
@@ -22,7 +22,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
   const { testEnv } = await import("@/test/env");
   const base = mod.parseEnv({ ...testEnv, APP_URL: "https://simonsays.test" });
   // The shared test database holds other tests' spend: only the voice cap is under test here.
-  return { ...mod, getEnv: () => ({ ...base, GLOBAL_DAILY_USD: 1_000_000, VOICE_ID_ENABLED: envState.voiceOn, PYANNOTE_API_KEY: envState.key }) };
+  return { ...mod, getEnv: () => ({ ...base, GLOBAL_DAILY_USD: 1_000_000, VOICE_ID_ENABLED: envState.voiceOn, PYANNOTE_API_KEY: envState.key, PYANNOTE_USD_PER_HOUR: envState.price, PYANNOTE_USD_PER_VOICEPRINT: envState.price === undefined ? undefined : 0.017 }) };
 });
 const py = vi.hoisted(() => ({
   uploadMedia: vi.fn(async (key: string) => `media://${key}`),
@@ -118,6 +118,8 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
     await adminClient().from("meeting_audio_chunks").update({ created_at: new Date(Date.now() - 120_000).toISOString() }).gt("created_at", new Date(Date.now() - 120_000).toISOString());
     envState.voiceOn = true;
     envState.key = "pyannote-test-key";
+    envState.price = 0.16;
+    await adminClient().from("voice_alerts").delete().gte("day", "2000-01-01");
     scheduled.length = 0;
     for (const f of Object.values(py)) f.mockClear();
   });
@@ -125,7 +127,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
   describe("data and access", () => {
     it("no signed-in user (not even the owner) and no visitor reads or writes the voice tables", async () => {
       await enrolDirect(simon.id, 3);
-      for (const table of ["voice_profiles", "voice_turns", "audio_voice_jobs", "voice_enrolments"]) {
+      for (const table of ["voice_profiles", "voice_turns", "audio_voice_jobs", "voice_enrolments", "voice_alerts"]) {
         for (const db of [simon.db, anna.db, anonClient()]) {
           const { error } = await db.from(table).select("*").limit(1);
           expect(isPermissionDenied(error), `select ${table}: ${error?.message}`).toBe(true);
@@ -138,7 +140,8 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
         ["voice_candidates", { p_meeting_id: randomUUID() }],
         ["voice_names", { p_meeting_id: randomUUID(), p_user_ids: [simon.id] }],
         ["apply_voice_result", { p_meeting_id: randomUUID(), p_seq: 0, p_job_id: "x", p_offset_ms: 0, p_billed_seconds: 0, p_turns: [] }],
-        ["record_voice_usage", { p_org_id: orgId, p_usd: 1 }],
+        ["reserve_voice_spend", { p_org_id: orgId, p_usd: 1, p_voice_cap: 1000, p_global_cap: 1000 }],
+        ["claim_voice_alert", { p_kind: "access" }],
         ["claim_voice_enrolment", { p_user_id: simon.id, p_max: 99 }],
       ] as const) {
         const { error } = await simon.db.rpc(fn, args);
@@ -265,7 +268,8 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect(req.url).toMatch(/\/storage\/v1\/object\/sign\/meeting-audio\//);
       expect(req.webhook).toContain("https://simonsays.test/api/webhooks/pyannote?");
       const { data: job1 } = await adminClient().from("audio_voice_jobs").select("*").eq("meeting_id", meetingId).single();
-      expect(job1).toMatchObject({ status: "submitted", billed_seconds: 30 });
+      // A 4 KB fictional chunk can't hold 30 s even at 16 kbit/s: pyannote's 20 s minimum is budgeted.
+      expect(job1).toMatchObject({ status: "submitted", billed_seconds: 20 });
       const jobId = job1!.job_id as string;
 
       // A line Anna said 5–15 s into the chunk (the browser's clock), under a drifting label.
@@ -344,6 +348,74 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect(py.startIdentify).not.toHaveBeenCalled();
       expect((await adminClient().from("audio_voice_jobs").select("status").eq("meeting_id", meetingId).eq("seq", 1).single()).data!.status).toBe("skipped");
       await adminClient().from("usage_daily").update({ voice_usd: 0 }).eq("org_id", "00000000-0000-0000-0000-000000000000").eq("day", day);
+    });
+
+    it("no price configured: no job, no enrolment (fail-safe)", async () => {
+      await enrolDirect(anna.id, 5);
+      envState.price = undefined;
+      const { meetingId } = await liveMeeting(orgId, simon.id);
+      as(simon);
+      expect((await upload(meetingId)).status).toBe(200);
+      expect(await countRows("audio_voice_jobs", "meeting_id", meetingId)).toBe(0);
+      expect(await enrolVoice(simon.id, webm(), VOICE_CONSENT_VERSION, { sleep: async () => {} })).toEqual({ ok: false, reason: "off" });
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+    });
+
+    it("a lying duration is budgeted by the bytes, not the claim", async () => {
+      await enrolDirect(anna.id, 5);
+      const { meetingId } = await liveMeeting(orgId, simon.id);
+      as(simon);
+      const res = await uploadRoute(
+        new NextRequest(`https://x.test/api/meetings/${meetingId}/audio`, {
+          method: "POST",
+          body: webm() as BodyInit,
+          headers: { "content-type": "audio/webm", "x-audio-chunk-id": randomUUID(), "x-audio-started-at": new Date(Date.now() - 700_000).toISOString(), "x-audio-duration-ms": "600000" },
+        }),
+        { params: Promise.resolve({ id: meetingId }) },
+      );
+      expect(res.status).toBe(200);
+      await runScheduled();
+      expect((await adminClient().from("audio_voice_jobs").select("billed_seconds").eq("meeting_id", meetingId).single()).data!.billed_seconds).toBe(20);
+    });
+
+    it("concurrent reservations never overshoot the voice cap", async () => {
+      const { data: now } = await adminClient().rpc("voice_day_usd");
+      const cap = Number(now ?? 0) + 1.0;
+      const results = await Promise.all(
+        Array.from({ length: 20 }, () => adminClient().rpc("reserve_voice_spend", { p_org_id: orgId, p_usd: 0.1, p_voice_cap: cap, p_global_cap: 1_000_000 })),
+      );
+      expect(results.every((r) => !r.error)).toBe(true);
+      expect(results.filter((r) => r.data === true)).toHaveLength(10);
+      expect(Number((await adminClient().rpc("voice_day_usd")).data)).toBeLessThanOrEqual(cap + 1e-9);
+    });
+
+    it("pyannote refusing us (402): the job fails quietly, labels stay, one alert, no more calls today", async () => {
+      await enrolDirect(anna.id, 5);
+      const { PyannoteError } = await import("@/lib/voice/pyannote");
+      py.startIdentify.mockRejectedValueOnce(new PyannoteError("pyannote POST /identify: 402", 402));
+      const { meetingId } = await liveMeeting(orgId, simon.id);
+      as(simon);
+      await upload(meetingId);
+      await runScheduled();
+      expect((await adminClient().from("audio_voice_jobs").select("status").eq("meeting_id", meetingId).eq("seq", 0).single()).data!.status).toBe("failed");
+      expect(await countRows("voice_alerts", "kind", "access")).toBe(1);
+      // The next chunk is not sent at all today, and no second alert.
+      py.startIdentify.mockClear();
+      await upload(meetingId);
+      await runScheduled();
+      expect(py.startIdentify).not.toHaveBeenCalled();
+      expect((await adminClient().from("audio_voice_jobs").select("status").eq("meeting_id", meetingId).eq("seq", 1).single()).data!.status).toBe("skipped");
+      expect(await countRows("voice_alerts", "kind", "access")).toBe(1);
+      expect(await countRows("voice_turns", "meeting_id", meetingId)).toBe(0);
+    });
+
+    it("a voice name never comes from the e-mail address", async () => {
+      const nameless = await createTestUser("vo-nameless");
+      const { meetingId } = await liveMeeting(orgId, simon.id);
+      const { data } = await adminClient().rpc("voice_names", { p_meeting_id: meetingId, p_user_ids: [nameless.id, anna.id] });
+      const rows = data as { user_id: string; name: string | null }[];
+      expect(rows.find((r) => r.user_id === nameless.id)?.name ?? null).toBeNull();
+      expect(rows.find((r) => r.user_id === anna.id)?.name).toBe("Anna Ek");
     });
   });
 });

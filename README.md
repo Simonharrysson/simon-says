@@ -131,6 +131,10 @@ Validated in `lib/env.ts` (zod) on first use. Never commit real values.
 | `ELEVENLABS_API_KEY` | Mints single-use realtime tokens |
 | `ELEVENLABS_COMMIT_STRATEGY` | `manual`, `vad` or `turn_prediction` (default `vad`) |
 | `ELEVENLABS_USD_PER_HOUR` | Cost booked per closed session (default `0.22`) |
+| `VOICE_ID_ENABLED` | `1` matches meeting audio against enrolled voices (Röster; default `0`) |
+| `PYANNOTE_API_KEY` | pyannoteAI voiceprints and identification (Röster) |
+| `PYANNOTE_USD_PER_HOUR` / `PYANNOTE_USD_PER_VOICEPRINT` | Booked pyannote cost; **no default**: unset means nothing is sent. Set `0.16` / `0.017` |
+| `VOICE_DAILY_USD` | pyannote's daily cap inside `GLOBAL_DAILY_USD` (default `3`) |
 | `ANTHROPIC_API_KEY` | Notes generation |
 | `RESEND_API_KEY` | Alarm and summary email (optional) |
 | `ALARM_EMAIL` | Where alarms go |

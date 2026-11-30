@@ -5,8 +5,8 @@ import { decrypt } from "@/lib/crypto";
 import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { chooseShift, lineTime, placeTurns, priorShift, turnsFromOutput, type IdentifyOutput, type LineTime } from "./align";
-import { getJob, startIdentify } from "./pyannote";
-import { bookVoiceUsd, identifyUsd, voiceSpendAllowed } from "./spend";
+import { getJob, PyannoteError, startIdentify } from "./pyannote";
+import { chunkSeconds, identifyUsd, reserveVoiceSpend, voiceAccessLost, voiceBlockedToday } from "./spend";
 
 // Röster's pipeline (0081). The audio upload route queues one job per saved chunk when the
 // meeting has anyone enrolled to match against, and submits it right after its response
@@ -30,11 +30,14 @@ const DRAIN_COLLECT = 50;
 
 const db = () => supabaseAdmin();
 
-/** Matching is on: the switch, the key, and no kill switch. */
+/** Matching is on: the switch, the key, a price (fail-safe: no price, no calls) and no kill switch. */
 export function voiceIdOn(): boolean {
   const env = getEnv();
-  return env.VOICE_ID_ENABLED && Boolean(env.PYANNOTE_API_KEY) && !env.KILL_SWITCH;
+  return env.VOICE_ID_ENABLED && Boolean(env.PYANNOTE_API_KEY) && env.PYANNOTE_USD_PER_HOUR !== undefined && !env.KILL_SWITCH;
 }
+
+/** pyannote refusing our account (402 payment, 403 forbidden): no retry, one alert a day. */
+const refused = (e: unknown) => e instanceof PyannoteError && (e.status === 402 || e.status === 403);
 
 /** The webhook's per-job token (HMAC of the meeting and seq with CRON_SECRET). */
 export function webhookToken(meetingId: string, seq: number): string {
@@ -131,7 +134,7 @@ export async function submitVoiceJob(meetingId: string, seq: number): Promise<Su
   try {
     const { data: chunk, error: ce } = await db()
       .from("meeting_audio_chunks")
-      .select("org_id, duration_ms, uploaded_at")
+      .select("org_id, duration_ms, bytes, uploaded_at")
       .eq("meeting_id", meetingId)
       .eq("seq", seq)
       .maybeSingle();
@@ -149,8 +152,16 @@ export async function submitVoiceJob(meetingId: string, seq: number): Promise<Su
       await setStatus(meetingId, seq, "skipped");
       return "skipped";
     }
-    const cost = identifyUsd(Number(chunk.duration_ms), getEnv().PYANNOTE_USD_PER_HOUR);
-    if (!(await voiceSpendAllowed(cost.usd))) {
+    if (await voiceBlockedToday()) {
+      // pyannote refused us earlier today: no call until tomorrow (no retry storm).
+      await setStatus(meetingId, seq, "skipped");
+      return "skipped";
+    }
+    // The browser's duration is a claim: bounded by the bytes and 35 s (lib/voice/spend.ts).
+    const seconds = chunkSeconds(Number(chunk.duration_ms), Number(chunk.bytes));
+    const usd = identifyUsd(seconds, getEnv().PYANNOTE_USD_PER_HOUR!);
+    // Reserved and booked in one step before the call: concurrent submits can't overshoot.
+    if (!(await reserveVoiceSpend(chunk.org_id as string, usd))) {
       console.warn(`voice ${meetingId}/${seq}: over the daily cap; skipped`);
       await setStatus(meetingId, seq, "skipped");
       return "skipped";
@@ -159,17 +170,24 @@ export async function submitVoiceJob(meetingId: string, seq: number): Promise<Su
     if (se || !signed?.signedUrl) throw new Error(`signed url: ${se?.message ?? "none"}`);
     const webhook = webhookUrl(meetingId, seq);
     const jobId = await startIdentify({ url: signed.signedUrl, voiceprints, webhook });
-    await bookVoiceUsd(chunk.org_id as string, cost.usd);
     // With a webhook, leased a little (it usually comes first); the cron collects after the lease.
     // Without one (a dev machine), the next cron collects it.
     const { error: ue } = await db()
       .from("audio_voice_jobs")
-      .update({ status: "submitted", job_id: jobId, billed_seconds: cost.seconds, leased_until: webhook ? new Date(Date.now() + 30_000).toISOString() : null, updated_at: new Date().toISOString() })
+      .update({ status: "submitted", job_id: jobId, billed_seconds: seconds, leased_until: webhook ? new Date(Date.now() + 30_000).toISOString() : null, updated_at: new Date().toISOString() })
       .eq("meeting_id", meetingId)
       .eq("seq", seq);
     if (ue) throw new Error(`mark: ${ue.message}`);
     return "submitted";
   } catch (e) {
+    if (refused(e)) {
+      // The trial or plan ended, or the key was revoked: quietly failed, labels stay, the admin
+      // hears once a day, and nothing more is sent today.
+      console.warn(`voice ${meetingId}/${seq}: pyannote refused (${(e as PyannoteError).status}); failed`);
+      await setStatus(meetingId, seq, "failed");
+      await voiceAccessLost((e as PyannoteError).status);
+      return "failed";
+    }
     console.error(`voice ${meetingId}/${seq}: submit: ${(e as Error).message}`.slice(0, 300));
     if (job.attempts >= MAX_ATTEMPTS) {
       await setStatus(meetingId, seq, "failed");
@@ -192,7 +210,16 @@ export async function collectVoiceJob(meetingId: string, seq: number, expectJobI
   const job = row as JobRow | null;
   if (!job || !job.job_id || (expectJobId !== undefined && job.job_id !== expectJobId)) return "unknown";
   if (job.status !== "submitted") return "stale";
-  const result = await getJob<IdentifyOutput>(job.job_id);
+  let result;
+  try {
+    result = await getJob<IdentifyOutput & { billing?: { seconds?: unknown }; duration?: unknown }>(job.job_id);
+  } catch (e) {
+    if (!refused(e)) throw e;
+    console.warn(`voice ${meetingId}/${seq}: pyannote refused (${(e as PyannoteError).status}); failed`);
+    await setStatus(meetingId, seq, "failed");
+    await voiceAccessLost((e as PyannoteError).status);
+    return "failed";
+  }
   if (result.status === "failed" || result.status === "canceled") {
     await setStatus(meetingId, seq, "failed");
     return "failed";
@@ -229,7 +256,8 @@ export async function collectVoiceJob(meetingId: string, seq: number, expectJobI
     p_seq: seq,
     p_job_id: job.job_id,
     p_offset_ms: shift,
-    p_billed_seconds: null,
+    // pyannote's own billed seconds when its output says (else the budgeted ones stay).
+    p_billed_seconds: billedFromOutput(result.output),
     p_turns: placed.map((t, i) => ({
       turn: i,
       user_id: t.userId,
@@ -288,4 +316,11 @@ export async function drainVoiceJobs(): Promise<{ submitted: number; applied: nu
     }
   }
   return done;
+}
+
+/** Seconds pyannote billed, if its output says (`billing.seconds` or `duration`); else null. */
+export function billedFromOutput(output: unknown): number | null {
+  const o = (output ?? {}) as { billing?: { seconds?: unknown }; duration?: unknown };
+  const v = typeof o.billing?.seconds === "number" ? o.billing.seconds : typeof o.duration === "number" ? o.duration : null;
+  return v !== null && Number.isFinite(v) && v >= 0 && v < 3600 ? Math.ceil(v) : null;
 }

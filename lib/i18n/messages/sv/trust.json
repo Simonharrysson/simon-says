@@ -85,7 +85,7 @@
     "pyannote": {
       "purpose": "Känner igen vem som pratar, bland dem som själva har lagt in sin röst.",
       "data": "Inspelningen när någon lägger in sin röst (pyannoteAI raderar den inom 48 timmar), röstavtrycken och mötesljudet i filer på 30 sekunder, bara i möten där någon i föreningen har lagt in sin röst. Resultaten raderas hos dem efter 24 timmar.",
-      "region": "Företaget finns i Frankrike. Var beräkningen sker är inte bekräftat: lagring i EU lovar pyannoteAI bara Enterprise-kunder."
+      "region": "Servrar och lagring i EES. Själva beräkningen kan enligt pyannoteAI ske utanför EES om inte EU-läget är valt i deras inställningar."
     }
   },
   "who": {
@@ -105,7 +105,7 @@
     "org": "<strong>Radera föreningen:</strong> möten, ljud, personlista och allt annat i databasen under föreningen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
     "account": "<strong>Ditt konto:</strong> det finns ingen knapp för det ännu. Mejla oss så raderar vi det.",
     "google": "<strong>Google-åtkomsten</strong> tar ni bort när som helst på <link>myaccount.google.com/connections</link>.",
-    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och Simon Says slutar känna igen dig, även i tidigare möten."
+    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och Simon Says slutar känna igen dig, även i tidigare möten. Hos pyannoteAI går det inte att radera något i förväg: deras kopior av ljud och resultat försvinner av sig själva inom 24–48 timmar."
   },
   "retention": {
     "caption": "Hur länge data sparas i dag",
@@ -140,7 +140,7 @@
     "anthropic": "<strong>Anthropic</strong> får enligt sina <link>kommersiella villkor</link> inte träna modeller på det vi skickar.",
     "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning, och den är avstängd för vårt konto sedan 29 november 2026 (gäller data från och med då). ElevenLabs säger inte tydligt om inställningen också gäller tal till text via deras API, så mer än så lovar vi inte.",
     "pilot": "<strong>I en pilot</strong> kan föreningen i pilotavtalet godkänna att vi använder transkription och anteckningar för att mäta och förbättra Simon Says. Bara med föreningens skriftliga godkännande.",
-    "pyannote": "<strong>pyannoteAI</strong> får bara ljud och röstavtryck från möten där någon har lagt in sin röst. Vi har ännu inte fått bekräftat att de avstår från att träna på det, så det lovar vi inte."
+    "pyannote": "<strong>pyannoteAI</strong> lovar i sina villkor (22 oktober 2026) att inte använda ljud eller resultat för att träna eller förbättra sina modeller utan uttryckligt samtycke, och det samtycket ger vi inte."
   },
   "contact": "Frågor, eller vill ni gå igenom det här före en pilot? Mejla Simon Harrysson på <mail>simon@harrysson.co</mail>. Tjänsten drivs av Harrysson & Company AB."
 }

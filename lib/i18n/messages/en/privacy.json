@@ -85,7 +85,7 @@
     },
     "pyannote": {
       "what": "Recognises who is speaking, among those who added their own voice.",
-      "note": "Gets the recording when someone adds their voice and the meeting audio in 30-second files, only in meetings where someone in the association added their voice. Deletes results after 24 hours and audio after 48. The company is in France; where the processing happens is not confirmed (EU storage is offered to Enterprise customers only)."
+      "note": "Gets the recording when someone adds their voice and the meeting audio in 30-second files, only in meetings where someone in the association added their voice. Deletes results after 24 hours and audio within 48; there is no way to delete earlier. Promises in its terms not to train on it. Servers in the EEA; processing may happen outside the EEA unless the EU setting is chosen."
     }
   },
   "legal": {
@@ -106,7 +106,7 @@
     "account": "<strong>Your account, name, e-mail address and the encrypted Google key:</strong> there is no function for that in the service yet. E-mail <mail>simon@harrysson.co</mail> and we will delete them.",
     "google": "<strong>Disconnect Simon Says in Google:</strong> remove the access at <link>myaccount.google.com/connections</link>. The key then stops working.",
     "docs": "<strong>The Google Docs</strong> stay in Drive. They are yours, and you delete them in Drive as usual. Each member gets edit access to the documents of meetings started while they are a member. If a member is removed from the association, or leaves it, Simon Says removes the access to the documents that Simon Says gave them. A share someone added themselves in Drive is removed by the document’s owner.",
-    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and who spoke when based on your voice, in earlier meetings too. What is already in the notes doesn't change."
+    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and who spoke when based on your voice, in earlier meetings too. What is already in the notes doesn't change. pyannoteAI offers no way to delete anything earlier: their copies of audio and results expire on their own within 24–48 hours."
   },
   "statusTitle": "The status page",
   "status": "The public status page shows the number of meetings in progress, the number of meetings and minutes transcribed in the last week, and whether the service works. An association is shown by name only if an admin has ticked that in the settings.",
