@@ -74,6 +74,13 @@ describe("turnsFromOutput", () => {
     expect(turnsFromOutput({}, labels)).toEqual([]);
   });
 
+  it("reads the real API's shape (smoke test 2026-11-30, a TTS voice then another TTS voice)", () => {
+    const L = "11111111-1111-4111-8111-111111111111";
+    const seg = (start: number, end: number) => ({ start, end, speaker: L, diarizationSpeaker: "SPEAKER_00", match: L, confidence: { [L]: 90 } });
+    const turns = turnsFromOutput({ identification: [seg(0.005, 0.865), seg(1.205, 2.785), seg(2.905, 7.065)], voiceprints: [{ speaker: "SPEAKER_00", match: L, confidence: { [L]: 90 } }] }, new Set([L]));
+    expect(turns.map((t) => [t.start, t.end, t.confidence])).toEqual([[0.005, 0.865, 90], [1.205, 2.785, 90], [2.905, 7.065, 90]]);
+  });
+
   it("falls back to diarization[] when identification[] is missing", () => {
     const turns = turnsFromOutput(
       { diarization: [{ speaker: "SPEAKER_00", start: 1, end: 4 }], voiceprints: [{ speaker: "SPEAKER_00", match: ANNA, confidence: { [ANNA]: 77 } }] },
