@@ -81,21 +81,32 @@ interface JobRow {
 
 const free = () => `leased_until.is.null,leased_until.lt.${new Date().toISOString()}`;
 
-/** Take a job's lease while it has `status`. Null: someone else has it, or it moved on. */
+/**
+ * Take a job's lease while it has `status`. Null: someone else has it, or it moved on. A
+ * compare-and-set on the lease it had (counted, not returned: PostgREST would filter the returned
+ * row by the old lease and hide a successful update).
+ */
 async function lease(meetingId: string, seq: number, status: "queued" | "submitted", bump = false): Promise<JobRow | null> {
-  const { data: cur } = await db().from("audio_voice_jobs").select("attempts").eq("meeting_id", meetingId).eq("seq", seq).maybeSingle();
-  if (!cur) return null;
-  const { data, error } = await db()
+  const { data: cur, error: ce } = await db()
     .from("audio_voice_jobs")
-    .update({ leased_until: new Date(Date.now() + LEASE_MS).toISOString(), updated_at: new Date().toISOString(), ...(bump ? { attempts: (cur.attempts as number) + 1 } : {}) })
+    .select("meeting_id, seq, job_id, status, attempts, created_at, leased_until")
     .eq("meeting_id", meetingId)
     .eq("seq", seq)
-    .eq("status", status)
-    .or(free())
-    // leased_until in the returned columns: PostgREST applies a mutation's or-filter to them too.
-    .select("meeting_id, seq, job_id, status, attempts, created_at, leased_until");
+    .maybeSingle();
+  if (ce) throw new Error(`voice: lease: ${ce.message}`);
+  const row = cur as (JobRow & { leased_until: string | null }) | null;
+  if (!row || row.status !== status) return null;
+  if (row.leased_until && Date.parse(row.leased_until) > Date.now()) return null;
+  const attempts = bump ? row.attempts + 1 : row.attempts;
+  const q = db()
+    .from("audio_voice_jobs")
+    .update({ leased_until: new Date(Date.now() + LEASE_MS).toISOString(), updated_at: new Date().toISOString(), attempts }, { count: "exact" })
+    .eq("meeting_id", meetingId)
+    .eq("seq", seq)
+    .eq("status", status);
+  const { count, error } = await (row.leased_until ? q.eq("leased_until", row.leased_until) : q.is("leased_until", null));
   if (error) throw new Error(`voice: lease: ${error.message}`);
-  return ((data ?? [])[0] as JobRow | undefined) ?? null;
+  return count ? { ...row, attempts } : null;
 }
 
 async function setStatus(meetingId: string, seq: number, status: string, extra: Record<string, unknown> = {}) {
