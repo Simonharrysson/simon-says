@@ -10,8 +10,9 @@ const base: PrivatEmailInput = {
     decisions: ["Labb 2 lämnas in på fredag"],
     facts: ["Tentan är 14 januari"],
     tasks: [
-      { text: "Skriv inledningen", owner: null, due: "torsdag" },
+      { text: "Skriv inledningen", owner: "Simon", due: "torsdag", mine: true },
       { text: "Fixa figurerna", owner: "Anna", due: null },
+      { text: "Föreslå aktiviteter", owner: null, due: null },
     ],
     questions: ["Får man ha med formelblad?"],
     sinceLast: [
@@ -30,7 +31,10 @@ describe("the Privat summary e-mail", () => {
     expect(mail.subject).toBe("TDDE15: sammanfattning 26 nov 10.05");
     expect(mail.text).toContain("SAMMANFATTNING\nVi gick igenom labb 2");
     expect(mail.text).toContain("MINA UPPGIFTER\n- Skriv inledningen (torsdag)");
-    expect(mail.text).toContain("ANDRAS UPPGIFTER\n- Anna: Fixa figurerna");
+    // Unowned ("vi borde…") and others' tasks: from the meeting, never under Mina uppgifter.
+    expect(mail.text).toContain("UPPGIFTER FRÅN MÖTET\n- Anna: Fixa figurerna\n- Föreslå aktiviteter");
+    expect(mail.text).not.toMatch(/MINA UPPGIFTER\n[^\n]*\n- Föreslå/);
+    expect(mail.html).not.toContain("null:");
     expect(mail.text).toContain("BESLUT\n- Labb 2 lämnas in på fredag");
     expect(mail.text).toContain("ÖPPNA FRÅGOR\n- Får man ha med formelblad?");
     expect(mail.text).toContain("SEDAN SIST\n- Boka grupprum — klart\n- Mejla läraren (Anna) — öppen\n- Läsa kapitel 4 — inte nämnd");
@@ -38,7 +42,7 @@ describe("the Privat summary e-mail", () => {
     expect(mail.text).toContain("Avsluta prenumeration: https://simonsays.test/mejl?t=abc");
     expect(mail.html).toContain('lang="sv"');
     expect(mail.html).toContain("Mina uppgifter");
-    expect(mail.preview).toBe("1 beslut och 2 uppgifter");
+    expect(mail.preview).toBe("1 beslut och 3 uppgifter");
   });
 
   it("in English when that is the user's language", () => {
@@ -46,7 +50,14 @@ describe("the Privat summary e-mail", () => {
     expect(mail.subject).toBe("TDDE15: summary 26 Nov 10:05");
     expect(mail.text).toContain("SINCE LAST TIME\n- Boka grupprum — done");
     expect(mail.text).toContain("MY TASKS");
+    expect(mail.text).toContain("TASKS FROM THE MEETING");
     expect(mail.html).toContain('lang="en"');
+  });
+
+  it("no Mina uppgifter when none of the tasks are the user's", () => {
+    const mail = renderPrivatEmail({ ...base, content: { ...base.content, tasks: base.content.tasks.filter((t) => !t.mine) } });
+    expect(mail.text).not.toContain("MINA UPPGIFTER");
+    expect(mail.text).toContain("UPPGIFTER FRÅN MÖTET");
   });
 
   it("escapes everything and leaves empty sections out", () => {

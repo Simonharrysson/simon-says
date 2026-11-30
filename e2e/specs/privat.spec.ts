@@ -121,7 +121,7 @@ test("Privat: record without a Doc → summary e-mail → the context keeps the 
   await page.goto("/privat");
   await page.getByRole("link", { name: /TDDE15/ }).click();
   await expect(page.getByRole("heading", { name: "TDDE15", level: 1 })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Öppna uppgifter" })).toContainText(P.firstTask);
+  await expect(page.getByRole("list", { name: "Mina öppna uppgifter" })).toContainText(P.firstTask);
   await expect(page.getByRole("list", { name: "Inspelningar" })).toContainText(P.summary);
   await expectAccessible(page);
 
@@ -145,7 +145,7 @@ test("Privat: record without a Doc → summary e-mail → the context keeps the 
   // The done task left the open list; the new one is there. The recording page shows Sedan sist.
   await page.goto("/privat");
   await page.getByRole("link", { name: /TDDE15/ }).click();
-  const open = page.getByRole("list", { name: "Öppna uppgifter" });
+  const open = page.getByRole("list", { name: "Mina öppna uppgifter" });
   await expect(open).toContainText(P.nextTask);
   await expect(open).not.toContainText(P.firstTask);
   await page.goto(`/privat/mote/${second}`);

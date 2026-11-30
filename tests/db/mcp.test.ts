@@ -216,7 +216,9 @@ describe.skipIf(!hasLocalSupabase)("MCP tools as the user (0060)", () => {
     const course = (must("ctx", await admin.from("contexts").insert({ org_id: priv, name: "Kurs TDDE15" }).select("id").single()) as { id: string }).id;
     const rec = (must("rec", await admin.from("meetings").insert({ org_id: priv, started_by: anna.id, doc_id: "doc", notes_tab_id: "t.0", status: "done", context_id: course }).select("id").single()) as { id: string }).id;
     must("sum", await admin.from("private_summaries").insert({ meeting_id: rec, context_id: course, summary: "Föreläsning om bayesiska nätverk", decisions: ["Läs kapitel 4"], people: ["Anna"] }));
-    const task = (must("task", await admin.from("context_tasks").insert({ context_id: course, meeting_id: rec, text: "Gör labb 2" }).select("id").single()) as { id: string }).id;
+    const task = (must("task", await admin.from("context_tasks").insert({ context_id: course, meeting_id: rec, text: "Gör labb 2", mine: true }).select("id").single()) as { id: string }).id;
+    // Said generally in the recording (no owner): on the recording, never in my_tasks (0080).
+    const general = (must("general", await admin.from("context_tasks").insert({ context_id: course, meeting_id: rec, text: "Föreslå teman", position: 1 }).select("id").single()) as { id: string }).id;
 
     const { client: own } = await connectAs(anna.id, deps);
     const spaces = (await call(own, "list_spaces")).data as { spaces: { org_id: string; kind: string; contexts?: { context_id: string; name: string }[] }[] };
@@ -227,10 +229,15 @@ describe.skipIf(!hasLocalSupabase)("MCP tools as the user (0060)", () => {
       org_kind: "privat",
       summary: "Föreläsning om bayesiska nätverk",
       decisions: ["Läs kapitel 4"],
-      tasks: [{ task_id: `p:${task}`, text: "Gör labb 2", done: false }],
     });
+    const recTasks = ((await call(own, "get_meeting", { meeting_id: rec })).data as { tasks: { task_id: string }[] }).tasks;
+    expect([...recTasks].sort((a, b) => (a.task_id === `p:${task}` ? -1 : b.task_id === `p:${task}` ? 1 : 0))).toMatchObject([
+      { task_id: `p:${task}`, text: "Gör labb 2", done: false, mine: true },
+      { task_id: `p:${general}`, text: "Föreslå teman", done: false, mine: false },
+    ]);
     const mine = (await call(own, "my_tasks")).data as { tasks: { task_id: string; context?: string }[] };
     expect(mine.tasks).toContainEqual(expect.objectContaining({ task_id: `p:${task}`, context: "Kurs TDDE15" }));
+    expect(mine.tasks.map((t) => t.task_id)).not.toContain(`p:${general}`);
     expect((await call(own, "prepare_agenda", { org_id: priv, point: "X" })).isError).toBe(true);
 
     // Jonas: never Anna's recording, summary or task, whatever he asks for.

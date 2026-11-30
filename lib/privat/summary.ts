@@ -15,7 +15,7 @@ Answer with JSON only, in the requested language:
 - summary: 2–5 plain sentences on what this recording was about and what came out of it. No greeting, no "In this meeting".
 - decisions: what was decided in THIS recording, one short sentence each. Empty when nothing was decided. Never repeat an earlier decision unless it was changed.
 - facts: key facts worth remembering later (dates, deadlines, numbers, names of things, requirements, exam info). Short. At most 8.
-- tasks: NEW things someone will do, from this recording. "text" starts with a verb. "owner": the person's name when someone other than the user takes it on; null when it is the user's own task or unclear. "due": the deadline as said ("fredag", "15 dec"), else null. Do NOT list a task that is already among the open tasks you were given (judge it under "previous" instead).
+- tasks: NEW things someone will do, from this recording. "text" starts with a verb. "owner": who takes it on: the person's name (as spoken) when someone took it on or was given it; the user's name exactly as given above when the user took it on themselves (the user said "jag ska…"/"I'll…" on a line labelled with their name, or someone gave it to them by name), or "jag" when the user's name is unknown; null when nobody in particular took it on (said generally: "vi borde…", "någon behöver…", "we should…") or when it is unclear who. Never put a task on the user just because they recorded. "due": the deadline as said ("fredag", "15 dec"), else null. Do NOT list a task that is already among the open tasks you were given (judge it under "previous" instead).
 - questions: open questions that were raised and not answered. At most 5.
 - people: names of people who took part or were talked about (as said; no speaker labels). At most 8.
 - topics: 1–5 short topic labels (1–3 words) for what was discussed, reusable across recordings ("tentamen", "budget", "labb 2").
@@ -84,7 +84,7 @@ export interface OpenTaskInput {
 export interface PrivatSummaryInput {
   locale: PrivatLocale;
   contextName: string;
-  /** The user's own name (Google), when known: "owner null" means theirs. */
+  /** The user's own name (Google), when known: a task owned by this name (or "jag") is theirs; null owner is nobody's. */
   userName: string | null;
   startedAt: string;
   /** Live notes as lines ("Beslut: …", "Uppgift (Anna): …"). */

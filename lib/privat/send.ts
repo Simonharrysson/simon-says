@@ -9,6 +9,7 @@ import { claudeAllowed } from "@/lib/notes/oneshot";
 import { appOrigin } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { renderPrivatEmail } from "./email";
+import { isUserOwner } from "./owner";
 import type { PrivatLocale } from "./format";
 import { doneTaskIds, sinceLast, taskKeys, type OpenTask, type SinceLastItem } from "./since-last";
 import { summarizePrivat, type PrivatSummaryAnswer, type SummarizeFn } from "./summary";
@@ -263,7 +264,7 @@ export async function sendPrivatSummary(
       return attempts + 1 >= MAX_SUMMARY_ATTEMPTS ? finish("failed", { attempts: attempts + 1 }) : { state: "sending", sent: 0, failed: 0 };
     }
     const since = sinceLast(keyed, res.value.previous);
-    await saveSummary(m.id, res.value, since, previousMeetingId, locale);
+    await saveSummary(m.id, res.value, since, previousMeetingId, locale, userName);
   }
 
   return mailSummary(m, deps, locale, finish);
@@ -276,7 +277,26 @@ export function taskTextWithDue(text: string, due: string | null, max = 500): st
   return `${text.slice(0, Math.max(1, max - suffix.length)).trimEnd()}${suffix}`;
 }
 
-async function saveSummary(meetingId: string, a: PrivatSummaryAnswer, since: SinceLastItem[], previousMeetingId: string | null, locale: PrivatLocale) {
+/**
+ * The tasks save_private_summary stores: due kept in the text, and whether the task is the user's
+ * (0080). The user's own task keeps no owner text (`mine` says it), so their own name never shows
+ * after it ("Sedan sist", the context's list); someone else's keeps the name.
+ */
+export function privatTaskRows(tasks: PrivatSummaryAnswer["tasks"], userName: string | null): { text: string; owner: string | null; mine: boolean }[] {
+  return tasks.map((t) => {
+    const mine = isUserOwner(t.owner, userName);
+    return { text: taskTextWithDue(t.text, t.due), owner: mine ? null : t.owner?.trim() || null, mine };
+  });
+}
+
+async function saveSummary(
+  meetingId: string,
+  a: PrivatSummaryAnswer,
+  since: SinceLastItem[],
+  previousMeetingId: string | null,
+  locale: PrivatLocale,
+  userName: string | null,
+) {
   must(
     "save",
     await supabaseAdmin().rpc("save_private_summary", {
@@ -293,7 +313,8 @@ async function saveSummary(meetingId: string, a: PrivatSummaryAnswer, since: Sin
         locale,
       },
       // Due dates are kept in the task text ("(fredag)") so the list shows them.
-      p_tasks: a.tasks.map((t) => ({ text: taskTextWithDue(t.text, t.due), owner: t.owner })),
+      // "mine" (0080): only the user's own tasks reach Mina uppgifter; unowned ones stay on the page.
+      p_tasks: privatTaskRows(a.tasks, userName),
       p_done_task_ids: doneTaskIds(since),
     }),
   );
@@ -351,10 +372,10 @@ async function mailSummary(
   }
   const [contextRes, tasksRes] = await Promise.all([
     db.from("contexts").select("name").eq("id", m.context_id!).maybeSingle(),
-    db.from("context_tasks").select("text, owner, position").eq("meeting_id", m.id).order("position"),
+    db.from("context_tasks").select("text, owner, position, mine").eq("meeting_id", m.id).order("position"),
   ]);
   const context = must("mail context", contextRes) as { name: string } | null;
-  const tasks = must("mail tasks", tasksRes) as { text: string; owner: string | null }[];
+  const tasks = must("mail tasks", tasksRes) as { text: string; owner: string | null; mine: boolean }[];
   const origin = appOrigin();
   const mail = renderPrivatEmail({
     locale: s.locale ?? locale,
@@ -364,7 +385,7 @@ async function mailSummary(
       summary: s.summary,
       decisions: s.decisions,
       facts: s.facts,
-      tasks: tasks.map((t) => ({ text: t.text, owner: t.owner, due: null })),
+      tasks: tasks.map((t) => ({ text: t.text, owner: t.owner, due: null, mine: t.mine === true })),
       questions: s.questions,
       sinceLast: s.since_last,
     },

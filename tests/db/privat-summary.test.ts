@@ -27,7 +27,7 @@ const answer = (over: Partial<PrivatSummaryAnswer> = {}): PrivatSummaryAnswer =>
   decisions: ["Labb 2 lämnas in på fredag"],
   facts: ["Tentan är 14 januari"],
   tasks: [
-    { text: "Skriv inledningen", owner: null, due: "torsdag" },
+    { text: "Skriv inledningen", owner: "Kim", due: "torsdag" },
     { text: "Fixa figurerna", owner: "Anna", due: null },
   ],
   questions: ["Får man ha formelblad?"],
@@ -76,6 +76,9 @@ describe.skipIf(!hasLocalSupabase)("Privat summary (0045)", () => {
 
   beforeAll(async () => {
     user = await createTestUser("privsum");
+    // The recorder's name: a task owned by "Kim" is theirs (context_tasks.mine, 0080).
+    const { error: me } = await db().auth.admin.updateUserById(user.id, { user_metadata: { full_name: "Kim Testsson" } });
+    if (me) throw new Error(me.message);
     space = await ensurePrivatSpace(user.db);
     const { data } = await user.db.from("contexts").insert({ org_id: space, name: "TDDE15" }).select("id").single();
     context = data!.id;
@@ -93,15 +96,16 @@ describe.skipIf(!hasLocalSupabase)("Privat summary (0045)", () => {
 
     const { data: s } = await db().from("private_summaries").select("summary, decisions, context_id, mailed").eq("meeting_id", meetingId).single();
     expect(s).toMatchObject({ summary: "Vi gick igenom labb 2.", decisions: ["Labb 2 lämnas in på fredag"], context_id: context, mailed: true });
-    const { data: tasks } = await user.db.from("context_tasks").select("text, owner, done").eq("meeting_id", meetingId).order("position");
+    const { data: tasks } = await user.db.from("context_tasks").select("text, owner, done, mine").eq("meeting_id", meetingId).order("position");
     expect(tasks).toEqual([
-      { text: "Skriv inledningen (torsdag)", owner: null, done: false },
-      { text: "Fixa figurerna", owner: "Anna", done: false },
+      { text: "Skriv inledningen (torsdag)", owner: null, done: false, mine: true },
+      { text: "Fixa figurerna", owner: "Anna", done: false, mine: false },
     ]);
     expect(mail.sent).toHaveLength(1);
     expect(mail.sent[0].to).toBe(user.email);
     expect(mail.sent[0].subject).toMatch(/^TDDE15: sammanfattning /);
     expect(mail.sent[0].text).toContain("MINA UPPGIFTER\n- Skriv inledningen (torsdag)");
+    expect(mail.sent[0].text).toContain("UPPGIFTER FRÅN MÖTET\n- Anna: Fixa figurerna");
     expect(mail.sent[0].text).toContain(`https://app.test/privat/mote/${meetingId}`);
     expect(mail.sent[0].headers?.["List-Unsubscribe"]).toContain("k=private_summary");
 
@@ -137,6 +141,10 @@ describe.skipIf(!hasLocalSupabase)("Privat summary (0045)", () => {
     expect(s!.previous_meeting_id).not.toBeNull();
     const { data: open } = await user.db.from("context_tasks").select("text").eq("context_id", context).eq("done", false).order("created_at");
     expect(open?.map((t) => t.text)).toEqual(["Fixa figurerna", "Plugga kapitel 5"]);
+    // Said generally (no owner): on the recording's page, never the recorder's.
+    const { data: general } = await user.db.from("context_tasks").select("mine").eq("meeting_id", meetingId).eq("text", "Plugga kapitel 5").single();
+    expect(general?.mine).toBe(false);
+    expect(mail.sent[0].text).not.toContain("MINA UPPGIFTER");
     expect(mail.sent[0].text).toContain("SEDAN SIST\n- Skriv inledningen (torsdag) — klart\n- Fixa figurerna (Anna) — inte nämnd");
   });
 

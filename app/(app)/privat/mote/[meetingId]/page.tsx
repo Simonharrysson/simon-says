@@ -48,7 +48,7 @@ export default async function PrivatMeetingPage({
           sinceLast: data.summary.since_last,
         }
       }
-      tasks={data.tasks.map((t) => ({ id: t.id, text: t.text, owner: t.owner, done: t.done }))}
+      tasks={data.tasks.map((t) => ({ id: t.id, text: t.text, owner: t.owner, done: t.done, mine: t.mine === true }))}
       docUrl={m.doc_id ? docUrl(m.doc_id) : null}
       notice={privatNotice((k) => tp(k as never), fel, klart)}
       toggle={setTaskDoneAction}

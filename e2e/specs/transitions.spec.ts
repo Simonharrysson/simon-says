@@ -164,7 +164,7 @@ test("Mina uppgifter: a done task closes out of the list and the rows below foll
     "meeting",
     await db.from("meetings").insert({ org_id: space.id, started_by: me, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single(),
   ) as { id: string };
-  must("tasks", await db.from("context_tasks").insert(["Läsa kap 4", "Skriva labbrapporten", "Boka handledning"].map((text) => ({ context_id: ctx.id, meeting_id: rec.id, text }))));
+  must("tasks", await db.from("context_tasks").insert(["Läsa kap 4", "Skriva labbrapporten", "Boka handledning"].map((text) => ({ context_id: ctx.id, meeting_id: rec.id, text, mine: true }))));
 
   const { page } = await signedIn(email, "/hem");
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(false);
@@ -200,7 +200,7 @@ test("Mina uppgifter: the last open task closes the same way, then the empty sta
     "meeting",
     await db.from("meetings").insert({ org_id: space.id, started_by: me, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single(),
   ) as { id: string };
-  must("task", await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Lämna in tentan" }));
+  must("task", await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Lämna in tentan", mine: true }));
 
   const { page } = await signedIn(email, "/hem");
   expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(false);

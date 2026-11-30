@@ -3,6 +3,7 @@ import {
   canTick,
   isMine,
   isOverdue,
+  myAgentTasks,
   meetingCounts,
   myForeningTasks,
   myHandoffTasks,
@@ -135,23 +136,36 @@ describe("myForeningTasks", () => {
     });
     expect(t).toMatchObject({ text: "Mänsklig text", due: null });
   });
+  it("a task said generally in a meeting I started (no owner) is not mine, not even as its starter", () => {
+    const started = [meeting("m3", "hook", "2026-11-28T17:00:00Z", { started_by: ME })];
+    const general = [row("m3", "n1", { owner: null, text: "Föreslå aktiviteter" }), row("m3", "n2", { owner: "Anna", text: "Skicka inbjudan" })];
+    expect(myForeningTasks({ userId: ME, spaces, meetings: started, rows: general, people })).toEqual([]);
+    expect(myAgentTasks({ userId: ME, spaces, meetings: started, rows: general, people, statuses: [] })).toEqual([]);
+    // Named as me: mine.
+    const named = [row("m3", "n3", { owner: "Simon", text: "Boka lokal" })];
+    expect(myForeningTasks({ userId: ME, spaces, meetings: started, rows: named, people }).map((t) => t.key)).toEqual(["n:m3:n3"]);
+  });
   it("nothing for a user with no person link", () => {
     expect(myForeningTasks({ userId: "nobody", spaces, meetings, rows, people })).toEqual([]);
   });
 });
 
 describe("myPrivatTasks", () => {
-  it("every task without another owner, with its context", () => {
+  it("only the user's own tasks (mine), with their context: never an unowned one or someone else's", () => {
     const tasks = myPrivatTasks({
       space: { id: "priv", name: "Privat", kind: "privat", isAdmin: true },
       contexts: [{ id: "c1", name: "TDDE15" }],
       meetings: [{ id: "pm1", started_at: "2026-11-25T10:00:00Z" }],
       tasks: [
-        { id: "t1", context_id: "c1", meeting_id: "pm1", text: "Läsa kap 4", owner: null, done: false, created_at: "2026-11-25T11:00:00Z" },
-        { id: "t2", context_id: "c1", meeting_id: "pm1", text: "Fixa figurerna", owner: "Anna", done: false, created_at: "2026-11-25T11:00:00Z" },
+        { id: "t1", context_id: "c1", meeting_id: "pm1", text: "Läsa kap 4", owner: "Kim Testsson", done: false, created_at: "2026-11-25T11:00:00Z", mine: true },
+        { id: "t2", context_id: "c1", meeting_id: "pm1", text: "Fixa figurerna", owner: "Martin", done: false, created_at: "2026-11-25T11:00:00Z", mine: false },
+        // Said generally ("vi borde…"): nobody's, so not the recorder's either.
+        { id: "t3", context_id: "c1", meeting_id: "pm1", text: "Föreslå aktiviteter", owner: null, done: false, created_at: "2026-11-25T11:00:00Z", mine: false },
+        // Stored before 0080 or read by an older reader: no flag, not mine.
+        { id: "t4", context_id: "c1", meeting_id: "pm1", text: "Boka rum", owner: null, done: false, created_at: "2026-11-25T11:00:00Z" },
       ],
     });
-    expect(tasks).toHaveLength(1);
+    expect(tasks.map((t) => t.key)).toEqual(["p:t1"]);
     expect(tasks[0]).toMatchObject({ key: "p:t1", kind: "privat", contextName: "TDDE15", meetingAt: "2026-11-25T10:00:00Z" });
   });
   it("none without a Privat space", () => {

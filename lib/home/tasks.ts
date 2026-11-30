@@ -11,7 +11,8 @@ import { resolveOwner, type RolePerson } from "@/lib/people/roles";
 // - a förening task is mine when its owner is a person linked to me (people.member_user_id): by
 //   owner_person_id, or the owner text naming that person by name, first name or role (the same
 //   rule as the summary e-mail's "your tasks", lib/summaries/content.ts);
-// - a Privat task is mine when it has no other owner (the summary's "Mina uppgifter");
+// - a Privat task is mine only when the summary found it the recording user's own (context_tasks.mine,
+//   0080): never one without an owner ("vi borde…") nor one someone else took on;
 // - only finished, real meetings (status done, not a Testmöte): a live meeting's rows are still
 //   being written by its tick;
 // - a task carried on to a later meeting ("Från förra veckan") is shown once, as its latest copy;
@@ -63,6 +64,8 @@ export interface PrivatTaskRow {
   done_at?: string | null;
   created_at: string;
   position?: number;
+  /** The recording user's own task (0080). Absent (an older reader): not mine. */
+  mine?: boolean;
 }
 
 export interface MyTask {
@@ -314,7 +317,7 @@ export function pendingHandoffs(input: { spaces: HomeSpace[]; handoffs: HandoffR
     }));
 }
 
-/** The user's Privat tasks: those without another owner. */
+/** The user's Privat tasks: only those the summary found the user's own (never an unowned one). */
 export function myPrivatTasks(input: {
   space: HomeSpace | null;
   tasks: PrivatTaskRow[];
@@ -326,7 +329,7 @@ export function myPrivatTasks(input: {
   const contexts = new Map(input.contexts.map((c) => [c.id, c.name]));
   const startedAt = new Map(input.meetings.map((m) => [m.id, m.started_at]));
   return input.tasks
-    .filter((t) => !trimmed(t.owner) && trimmed(t.text))
+    .filter((t) => t.mine === true && trimmed(t.text))
     .map((t) => ({
       key: `p:${t.id}`,
       kind: "privat" as const,

@@ -129,7 +129,7 @@ export async function loadHome(db: SupabaseClient, userId: string): Promise<Home
     for (const c of contexts ?? []) contextNames.set(c.id as string, c.name as string);
     const taskRows = await chunked<PrivatTaskRow>(
       [...contextNames.keys()],
-      (part) => db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at, position").in("context_id", part),
+      (part) => db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at, position, mine").in("context_id", part),
       "context_tasks",
     );
     const { data: starts, error: e5 } = taskRows.length

@@ -87,7 +87,7 @@ test("capture: surfaces, vitals, switch timings", async ({ browser, db, seedOrg,
   await db.from("org_members").insert({ org_id: space.id, user_id: me, role: "admin" });
   const ctx = (await db.from("contexts").insert({ org_id: space.id, name: "TDDE15" }).select("id").single()).data as { id: string };
   const rec = (await db.from("meetings").insert({ org_id: space.id, started_by: me, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single()).data as { id: string };
-  await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Läsa kap 4" });
+  await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Läsa kap 4", mine: true });
 
   const { page, context } = process.env.E2E_PROD ? await signedInProd(browser, email, "/hem") : await signedIn(email, "/hem");
   await context.addInitScript(VITALS);

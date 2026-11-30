@@ -38,6 +38,8 @@ export interface TaskRow {
   done: boolean;
   done_at: string | null;
   created_at: string;
+  /** The recording user's own task (0080): only these count as the context's open tasks. */
+  mine: boolean;
 }
 
 const MEETING_COLS = "id, context_id, status, started_at, ended_at, doc_id, summary_state";
@@ -53,7 +55,8 @@ export async function loadSpace(db: SupabaseClient, spaceId: string): Promise<{ 
   const [contexts, meetings, tasks] = await Promise.all([
     db.from("contexts").select("id, name, created_at, last_used_at").eq("org_id", spaceId),
     db.from("meetings").select(MEETING_COLS).eq("org_id", spaceId).order("started_at", { ascending: false }).limit(500),
-    db.from("context_tasks").select("context_id").eq("done", false).limit(2000),
+    // Only the user's own tasks are "öppna uppgifter" (0080); the rest stay on their recording's page.
+    db.from("context_tasks").select("context_id").eq("done", false).eq("mine", true).limit(2000),
   ]);
   const ms = must("meetings", meetings) as PrivatMeetingRow[];
   const open = must("tasks", tasks) as { context_id: string }[];
@@ -79,7 +82,13 @@ export async function loadContextPage(db: SupabaseClient, contextId: string): Pr
   if (!context) return null;
   const [meetings, tasks, summaries] = await Promise.all([
     db.from("meetings").select(MEETING_COLS).eq("context_id", contextId).order("started_at", { ascending: false }).limit(200),
-    db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at").eq("context_id", contextId).order("created_at").limit(500),
+    db
+      .from("context_tasks")
+      .select("id, context_id, meeting_id, text, owner, done, done_at, created_at, mine")
+      .eq("context_id", contextId)
+      .eq("mine", true)
+      .order("created_at")
+      .limit(500),
     db.from("private_summaries").select("meeting_id, created_at, summary, decisions, facts, questions, people, topics, since_last, previous_meeting_id").eq("context_id", contextId),
   ]);
   const ms = must("meetings", meetings) as PrivatMeetingRow[];
@@ -119,7 +128,7 @@ export async function loadMeetingPage(db: SupabaseClient, meetingId: string): Pr
       .select("meeting_id, created_at, summary, decisions, facts, questions, people, topics, since_last, previous_meeting_id")
       .eq("meeting_id", meetingId)
       .maybeSingle(),
-    db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at").eq("meeting_id", meetingId).order("position"),
+    db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at, mine").eq("meeting_id", meetingId).order("position"),
   ]);
   const s = must("summary", summary) as Omit<SummaryRow, "started_at"> | null;
   return {

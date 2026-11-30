@@ -225,11 +225,57 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
       "privat meeting",
       await adminClient().from("meetings").insert({ org_id: space, started_by: simon.id, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single(),
     ) as { id: string };
-    const t = must("task", await adminClient().from("context_tasks").insert({ context_id: ctx.id, meeting_id: pm.id, text: "Läsa kap 4" }).select("id").single()) as { id: string };
+    const t = must("task", await adminClient().from("context_tasks").insert({ context_id: ctx.id, meeting_id: pm.id, text: "Läsa kap 4", mine: true }).select("id").single()) as { id: string };
     expect((await loadHome(simon.db, simon.id)).tasks.find((x) => x.kind === "privat")).toMatchObject({ itemId: t.id, contextName: "TDDE15" });
     expect((await loadHome(outsider.db, outsider.id)).tasks.some((x) => x.kind === "privat")).toBe(false);
     expect(await setPrivatTaskDone(outsider.db, t.id, true)).toEqual({ ok: false, error: "not_found" });
     expect(await setPrivatTaskDone(simon.db, t.id, true)).toEqual({ ok: true, doc: "none" });
+  });
+
+  it("Privat: only the recorder's own tasks reach Mina uppgifter; unowned and others' stay on the recording's page", async () => {
+    const space = await ensurePrivatSpace(simon.db);
+    const ctx = must("context", await simon.db.from("contexts").insert({ org_id: space, name: "Förening X" }).select("id").single()) as { id: string };
+    const pm = must(
+      "privat meeting",
+      await adminClient().from("meetings").insert({ org_id: space, started_by: simon.id, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single(),
+    ) as { id: string };
+    must(
+      "tasks",
+      await adminClient()
+        .from("context_tasks")
+        .insert([
+          // A bulk insert sends every column any row names: each row names them all.
+          { context_id: ctx.id, meeting_id: pm.id, text: "Boka lokalen", owner: null, mine: true, position: 0 },
+          { context_id: ctx.id, meeting_id: pm.id, text: "Skicka formuläret", owner: "Martin", mine: false, position: 1 },
+          // Said generally ("vi borde…"), stored without an owner: nobody's.
+          { context_id: ctx.id, meeting_id: pm.id, text: "Föreslå aktiviteter", owner: null, mine: false, position: 2 },
+        ]),
+    );
+    const home = await loadHome(simon.db, simon.id);
+    const mine = home.tasks.filter((x) => x.kind === "privat" && x.meetingId === pm.id).map((x) => x.text);
+    expect(mine).toEqual(["Boka lokalen"]);
+    // The context's open count is the user's own only; the recording's page still lists all three.
+    const { loadSpace, loadMeetingPage } = await import("@/lib/privat/load");
+    expect((await loadSpace(simon.db, space)).contexts.find((c) => c.id === ctx.id)?.openTasks).toBe(1);
+    const page = await loadMeetingPage(simon.db, pm.id);
+    expect(page?.tasks.map((x) => [x.text, x.owner, x.mine])).toEqual([
+      ["Boka lokalen", null, true],
+      ["Skicka formuläret", "Martin", false],
+      ["Föreslå aktiviteter", null, false],
+    ]);
+  });
+
+  it("förening: a task said generally in a meeting I started (no owner) is not mine; one named for me is", async () => {
+    const mine = await seedMeeting(hook, simon.id, { daysAgo: 1, docId: "doc-gen" });
+    must(
+      "rows",
+      await adminClient()
+        .from("note_items")
+        .insert([task(mine, "n1", { text: "Föreslå aktiviteter allmänt" }), task(mine, "n2", { text: "Boka bussen", owner: "Simon", position: 1 })]),
+    );
+    const texts = (await loadHome(simon.db, simon.id)).tasks.map((x) => x.text);
+    expect(texts).not.toContain("Föreslå aktiviteter allmänt");
+    expect(texts).toContain("Boka bussen");
   });
 
   it("a brand-new user has nothing (the page sends them to Föreningar)", async () => {
