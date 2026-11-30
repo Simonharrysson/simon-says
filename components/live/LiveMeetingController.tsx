@@ -1,5 +1,6 @@
 "use client";
 
+import type { EndedSummaryHint } from "@/lib/privat/ended";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -114,6 +115,8 @@ export interface LiveMeetingControllerProps {
     createContext?: CreateContext;
     summaryHref: string | null;
     backLabel: string;
+    /** An ended recording opened later: what the screen may say about the e-mailed summary. */
+    endedHint?: EndedSummaryHint;
   };
   /** A new Företag meeting (0050): the groups for "Möte för" (tree order) and the starter's own (preselected). */
   foretag?: {
@@ -1131,6 +1134,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           ? {
               summaryHref: props.privat.summaryHref ?? (privatMeetingId.current ? `/privat/mote/${privatMeetingId.current}` : null),
               backLabel: props.privat.backLabel,
+              endedHint: props.privat.endedHint,
             }
           : null
       }

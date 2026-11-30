@@ -189,6 +189,38 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
     expect((await get(id)).recent).toHaveLength(2);
   });
 
+  it("Privat space: a member who did not start the meeting gets no transcript, even with share_transcript on", async () => {
+    // A Privat space has exactly one member (trigger), so "not the starter" means the meeting
+    // names someone else as starter; the owner is still a member and may run it.
+    const { ensurePrivatSpace } = await import("@/lib/privat/space");
+    const spaceId = await ensurePrivatSpace(outsider.db);
+    const admin = adminClient();
+    await admin.from("orgs").update({ share_transcript: true }).eq("id", spaceId);
+    const { data, error } = await admin
+      .from("meetings")
+      .insert({
+        org_id: spaceId,
+        started_by: starter.id,
+        doc_id: "doc",
+        notes_tab_id: "t",
+        status: "live",
+        consent_confirmed_at: new Date().toISOString(),
+        started_at: new Date(Date.now() - 600_000).toISOString(),
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    const id = data.id as string;
+    const sid = `el-${randomUUID()}`;
+    await admin.from("el_sessions").insert({ id: sid, meeting_id: id, max_seconds: 3600, started_at: new Date(Date.now() - 600_000).toISOString() });
+    await admin.from("meetings").update({ current_el_session_id: sid }).eq("id", id);
+    await say(id, sid, "speaker_0", "Hemligt", 1000);
+    current.db = outsider.db;
+    const res = await GET(req(id, "GET"), ctx(id));
+    expect(res.status).toBe(200);
+    expect((await res.json()).recent).toBeUndefined();
+  });
+
   it("rename persists (person added to the org, needs_confirm cleared); bad input refused", async () => {
     const { id, session } = await meeting();
     const s = await session(600);

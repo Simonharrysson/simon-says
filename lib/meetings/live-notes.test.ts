@@ -56,4 +56,17 @@ describe("Hittills: the topics so far (the notes writes' earlier `now` lines)", 
     expect(n.earlier).toEqual(["Budget"]);
     expect(isEmptyNotes({ now: null, earlier: ["Budget"], decisions: [], points: [], attendees: [] })).toBe(false);
   });
+
+  it("never brings back a topic a person deleted from the notes", () => {
+    const n = liveNotes(
+      [row("n1", "now", "Budget", { deleted_by_human: true }), row("n2", "now", "Rekrytering")],
+      null,
+      ["Budget", "Lokal", "Rekrytering"],
+    );
+    expect(n.now).toBe("Rekrytering");
+    expect(n.earlier).toEqual(["Lokal"]);
+    // Same match as the trail: case, trailing punctuation and the 200-character cut.
+    expect(earlierTopics(["Budget", "Lokal"], null, 6, ["budget."])).toEqual(["Lokal"]);
+    expect(earlierTopics(["x".repeat(200), "Lokal"], null, 6, ["x".repeat(230)])).toEqual(["Lokal"]);
+  });
 });

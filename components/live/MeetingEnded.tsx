@@ -7,6 +7,7 @@ import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { IconExternal, IconRefresh } from "@/components/ui/icons";
 import { formatDuration } from "@/lib/format";
+import type { EndedSummaryHint } from "@/lib/privat/ended";
 import { autoStopText } from "@/lib/ui/limit-copy";
 
 /** After Stopp: the final pass is running (`finalizing`) or done. */
@@ -54,7 +55,7 @@ export function MeetingEnded({
   /** Move focus to the heading (after Avsluta, so screen readers hear the new state). */
   focusOnMount?: boolean;
   /** A Privat recording (0045): where its summary is shown, and the back link's words. */
-  privat?: { summaryHref: string | null; backLabel: string } | null;
+  privat?: { summaryHref: string | null; backLabel: string; endedHint?: EndedSummaryHint } | null;
   /** The Avsluta dialog's answers came after the meeting had already ended: say so, never drop them silently. */
   answersLost?: boolean;
   /** Inside the live surface (while ending): no frame of its own, a hairline above. */
@@ -146,7 +147,7 @@ export function MeetingEnded({
       <p className="text-ink-2">
         {autoStopped && `${autoStopText(stopReason, locale)} `}
         {privat
-          ? tp(finalizing ? "endedFinalizing" : "endedDone", { duration: formatDuration(durationSeconds, locale) })
+          ? tp(finalizing ? "endedFinalizing" : privat.endedHint === "sent" ? "endedDoneSent" : privat.endedHint === "late" ? "endedDoneLate" : "endedDone", { duration: formatDuration(durationSeconds, locale) })
           : finalizing
           ? `${t("finalizingText", { duration: formatDuration(durationSeconds, locale) })}${
               waiting || endFailed || signedOutUnsent != null ? "" : t("canClose")
