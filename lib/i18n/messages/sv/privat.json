@@ -102,6 +102,8 @@
     "contextFirst": "Välj vad inspelningen gäller först.",
     "endedFinalizing": "Inspelningen var {duration}. Anteckningarna får en sista genomgång. Sammanfattningen kommer på mejlen om ungefär en minut.",
     "endedDone": "Inspelningen var {duration}. Anteckningarna är färdiga. Sammanfattningen kommer på mejlen om ungefär en minut.",
+    "endedDoneSent": "Inspelningen var {duration}. Anteckningarna är färdiga. Sammanfattningen har skickats till din mejl.",
+    "endedDoneLate": "Inspelningen var {duration}. Anteckningarna är färdiga. Sammanfattningen finns under Till sammanfattningen.",
     "toSummary": "Till sammanfattningen",
     "back": "Tillbaka till {name}",
     "backHome": "Tillbaka till Privat",

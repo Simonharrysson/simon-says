@@ -102,6 +102,8 @@
     "contextFirst": "Choose what the recording is about first.",
     "endedFinalizing": "The recording lasted {duration}. The notes are getting a final pass. The summary arrives by e-mail in about a minute.",
     "endedDone": "The recording lasted {duration}. The notes are done. The summary arrives by e-mail in about a minute.",
+    "endedDoneSent": "The recording lasted {duration}. The notes are done. The summary has been sent to your e-mail.",
+    "endedDoneLate": "The recording lasted {duration}. The notes are done. The summary is under Go to the summary.",
     "toSummary": "Go to the summary",
     "back": "Back to {name}",
     "backHome": "Back to Personal",

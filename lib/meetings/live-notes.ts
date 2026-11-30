@@ -24,17 +24,21 @@ const clean = (s: string | null | undefined) => (s ?? "").normalize("NFC").repla
 
 /**
  * The earlier topics from the `now` lines the notes writes logged (oldest first): each topic once
- * (its last time), without the current one, at most `max` (the newest).
+ * (its last time), without the current one and without any a person deleted (`deleted`), at most
+ * `max` (the newest).
  */
-export function earlierTopics(trail: (string | null | undefined)[], now: string | null, max = 6): string[] {
+export function earlierTopics(trail: (string | null | undefined)[], now: string | null, max = 6, deleted: (string | null | undefined)[] = []): string[] {
   const key = (s: string) => s.toLocaleLowerCase("sv").replace(/[.!…]+$/, "");
   // The trail is logged cut at 200 characters (tick.ts): compare the current topic the same way.
   const current = now ? key(clean(now).slice(0, 200)) : null;
+  // Topics a person deleted from the notes never come back here (same cut as the trail).
+  const gone = new Set(deleted.map((d) => key(clean(d).slice(0, 200))).filter(Boolean));
   const out: string[] = [];
   for (const raw of trail) {
     const t = clean(raw);
     if (!t) continue;
     const k = key(t);
+    if (gone.has(k)) continue;
     const at = out.findIndex((x) => key(x) === k);
     if (at >= 0) out.splice(at, 1);
     out.push(t);
@@ -56,7 +60,12 @@ export function liveNotes(
   const now = of("now").at(-1)?.text ?? null;
   return {
     now,
-    earlier: earlierTopics(nowTrail, now),
+    earlier: earlierTopics(
+      nowTrail,
+      now,
+      6,
+      rows.filter((r) => r.deleted_by_human && r.section === "now").map((r) => r.text),
+    ),
     decisions: of("decision"),
     points: of("note"),
     attendees: of("attendees").map((a) => a.text),

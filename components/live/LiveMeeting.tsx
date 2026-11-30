@@ -1,5 +1,6 @@
 "use client";
 
+import type { EndedSummaryHint } from "@/lib/privat/ended";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,7 +32,7 @@ import { speakerLabelText, speakerQuotes, toTurns, type HeardRun } from "@/lib/l
 
 export interface LiveMeetingProps {
   /** A Privat recording (0045): Privat copy on the consent and ended screens; the summary's page. */
-  privat?: { summaryHref: string | null; backLabel: string } | null;
+  privat?: { summaryHref: string | null; backLabel: string; endedHint?: EndedSummaryHint } | null;
   phase: LivePhase;
   orgName: string;
   /** Where "← Tillbaka" leads: the förening's page. */

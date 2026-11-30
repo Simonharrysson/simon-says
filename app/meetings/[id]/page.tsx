@@ -11,6 +11,7 @@ import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { presence } from "@/lib/meetings/presence";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { privatTitle } from "@/lib/privat/format";
+import { endedSummaryHint } from "@/lib/privat/ended";
 import { isPrivat, privatHref } from "@/lib/privat/space";
 import { canResume, docUrl } from "@/lib/ui/meetings";
 
@@ -73,8 +74,16 @@ export default async function MeetingPage({
   // Privat (0045): back to the context; the summary has its own page; there may be no Doc.
   const tp = await getTranslations("privat.live");
   const context = isPrivat(org) && m.context_id ? ((await db.from("contexts").select("id, name").eq("id", m.context_id).maybeSingle()).data as { id: string; name: string } | null) : null;
+  const summaryEvents =
+    isPrivat(org) && m.ended_at
+      ? ((await db.from("meeting_events").select("detail").eq("meeting_id", m.id).eq("kind", "summary")).data ?? [])
+      : [];
   const privat = isPrivat(org)
-    ? { summaryHref: `/privat/mote/${m.id}`, backLabel: context ? tp("back", { name: context.name }) : tp("backHome") }
+    ? {
+        summaryHref: `/privat/mote/${m.id}`,
+        backLabel: context ? tp("back", { name: context.name }) : tp("backHome"),
+        endedHint: endedSummaryHint(summaryEvents as { detail?: { state?: unknown } | null }[], m.ended_at),
+      }
     : undefined;
   return (
     <main id="innehall">
