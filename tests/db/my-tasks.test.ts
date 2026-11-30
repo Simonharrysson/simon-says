@@ -244,10 +244,11 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
       await adminClient()
         .from("context_tasks")
         .insert([
-          { context_id: ctx.id, meeting_id: pm.id, text: "Boka lokalen", mine: true, position: 0 },
-          { context_id: ctx.id, meeting_id: pm.id, text: "Skicka formuläret", owner: "Martin", position: 1 },
+          // A bulk insert sends every column any row names: each row names them all.
+          { context_id: ctx.id, meeting_id: pm.id, text: "Boka lokalen", owner: null, mine: true, position: 0 },
+          { context_id: ctx.id, meeting_id: pm.id, text: "Skicka formuläret", owner: "Martin", mine: false, position: 1 },
           // Said generally ("vi borde…"), stored without an owner: nobody's.
-          { context_id: ctx.id, meeting_id: pm.id, text: "Föreslå aktiviteter", position: 2 },
+          { context_id: ctx.id, meeting_id: pm.id, text: "Föreslå aktiviteter", owner: null, mine: false, position: 2 },
         ]),
     );
     const home = await loadHome(simon.db, simon.id);
