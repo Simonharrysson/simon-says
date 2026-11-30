@@ -63,7 +63,7 @@ test("Mina uppgifter: my tasks from two föreningar and Privat; tick one → ✓
     "privat meeting",
     await db.from("meetings").insert({ org_id: space.id, started_by: me, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single(),
   ) as { id: string };
-  must("privat task", await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Läsa kap 4" }));
+  must("privat task", await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Läsa kap 4", mine: true }));
 
   const { page } = await signedIn(email, "/hem");
   await expect(page.getByRole("heading", { name: "Hem", level: 1 })).toBeVisible();
