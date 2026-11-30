@@ -46,7 +46,8 @@ export function PrivatMeetingView({
   startedAt: string;
   status: SummaryStatus;
   summary: PrivatMeetingSummary | null;
-  tasks: TaskItem[];
+  /** `mine`: the user's own task (0080), listed first under "Mina"; the rest with their owners. */
+  tasks: (TaskItem & { mine?: boolean })[];
   docUrl: string | null;
   notice: Notice | null;
   toggle: (taskId: string, done: boolean) => Promise<boolean>;
@@ -120,7 +121,7 @@ export function PrivatMeetingView({
       )}
       {tasks.length > 0 && (
         <Panel title={t("tasksTitle")} titleId="tasks-title">
-          <TaskList tasks={tasks} toggle={toggle} label={t("tasksLabel")} />
+          <MeetingTasks tasks={tasks} toggle={toggle} />
         </Panel>
       )}
       {summary && section("decisions", t("decisionsTitle"), summary.decisions)}
@@ -159,6 +160,32 @@ export function PrivatMeetingView({
           pendingLabel={t("deleting")}
         />
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Uppgifter från mötet": the user's own tasks first ("Mina", only these reach Mina uppgifter), then
+ * the rest with who took them on, or "Ingen ansvarig" for one nobody took on. One list when none are
+ * the user's. Sub-headings and row dividers only: no box inside the card.
+ */
+function MeetingTasks({ tasks, toggle }: { tasks: (TaskItem & { mine?: boolean })[]; toggle: (taskId: string, done: boolean) => Promise<boolean> }) {
+  const t = useTranslations("privat.meeting");
+  const mine = tasks.filter((x) => x.mine === true).map((x) => ({ ...x, owner: null }));
+  const rest = tasks.filter((x) => x.mine !== true).map((x) => (x.owner ? x : { ...x, meta: t("noOwner") }));
+  if (!mine.length) return <TaskList tasks={rest} toggle={toggle} label={t("tasksLabel")} />;
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h3 className="text-sm font-medium text-ink-2">{t("mineTitle")}</h3>
+        <TaskList tasks={mine} toggle={toggle} label={t("mineTitle")} />
+      </div>
+      {rest.length > 0 && (
+        <div>
+          <h3 className="text-sm font-medium text-ink-2">{t("othersTitle")}</h3>
+          <TaskList tasks={rest} toggle={toggle} label={t("othersLabel")} />
+        </div>
+      )}
     </div>
   );
 }

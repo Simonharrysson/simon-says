@@ -112,7 +112,8 @@ function answer(kind: ClaudeKind, text: string): unknown {
         summary: p.summary,
         decisions: keys.length ? [] : [p.decision],
         facts: [],
-        tasks: [{ text: keys.length ? p.nextTask : p.firstTask, owner: null, due: null }],
+        // The user took it on ("jag"; the e2e user has no name): their own task (context_tasks.mine).
+        tasks: [{ text: keys.length ? p.nextTask : p.firstTask, owner: "jag", due: null }],
         questions: [p.question],
         people: [],
         topics: ["labb 2"],

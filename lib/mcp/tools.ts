@@ -230,7 +230,7 @@ export async function getMeeting(ctx: ToolCtx, args: { meeting_id: string }): Pr
       decisions: summary?.decisions ?? [],
       // 0069: a Privat recording has no moments (another pipeline): the same shape, all null.
       decision_moments: (summary?.decisions ?? []).map((text) => ({ text, said_at: null, excerpt: null })),
-      tasks: tasks.map((t) => ({ task_id: `p:${t.id}`, text: t.text, owner: t.owner, done: t.done, can_complete: !t.done })),
+      tasks: tasks.map((t) => ({ task_id: `p:${t.id}`, text: t.text, owner: t.owner, done: t.done, mine: t.mine === true, can_complete: !t.done })),
       doc_url: doc,
     });
   }

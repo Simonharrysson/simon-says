@@ -11,7 +11,8 @@ export interface PrivatEmailContent {
   summary: string;
   decisions: string[];
   facts: string[];
-  tasks: { text: string; owner: string | null; due: string | null }[];
+  /** `mine`: the user's own task (0080); the rest are the recording's other tasks, owned by someone else or by nobody. */
+  tasks: { text: string; owner: string | null; due: string | null; mine?: boolean }[];
   questions: string[];
   sinceLast: SinceLastItem[];
 }
@@ -42,7 +43,7 @@ const COPY = {
     summary: "Sammanfattning",
     decisions: "Beslut",
     mine: "Mina uppgifter",
-    others: "Andras uppgifter",
+    others: "Uppgifter från mötet",
     questions: "Öppna frågor",
     facts: "Bra att komma ihåg",
     since: "Sedan sist",
@@ -61,7 +62,7 @@ const COPY = {
     summary: "Summary",
     decisions: "Decisions",
     mine: "My tasks",
-    others: "Others' tasks",
+    others: "Tasks from the meeting",
     questions: "Open questions",
     facts: "Worth remembering",
     since: "Since last time",
@@ -109,8 +110,8 @@ function sections(i: PrivatEmailInput): Section[] {
   const k = i.content;
   const cap = <T,>(xs: T[]) => ({ shown: xs.slice(0, LIST_MAX), more: Math.max(0, xs.length - LIST_MAX) });
   const out: Section[] = [];
-  const mine = cap(k.tasks.filter((t) => !t.owner));
-  const others = cap(k.tasks.filter((t) => t.owner));
+  const mine = cap(k.tasks.filter((t) => t.mine === true));
+  const others = cap(k.tasks.filter((t) => t.mine !== true));
   if (mine.shown.length) {
     out.push({
       title: c.mine,
@@ -128,7 +129,7 @@ function sections(i: PrivatEmailInput): Section[] {
       lines: others.shown.map((t) => taskText(t, true)),
       html: others.shown.map(
         (t) =>
-          `<span style="font-weight:600;">${escapeHtml(t.owner!)}:</span> ${escapeHtml(t.text)}${t.due ? ` <span class="ink-3" style="color:#666666;">(${escapeHtml(t.due)})</span>` : ""}`,
+          `${t.owner ? `<span style="font-weight:600;">${escapeHtml(t.owner)}:</span> ` : ""}${escapeHtml(t.text)}${t.due ? ` <span class="ink-3" style="color:#666666;">(${escapeHtml(t.due)})</span>` : ""}`,
       ),
       more: others.more,
     });
