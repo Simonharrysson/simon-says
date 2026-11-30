@@ -8,6 +8,9 @@ import type { Mailer } from "@/lib/mail";
 import { claudeAllowed } from "@/lib/notes/oneshot";
 import { appOrigin } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { formatTimestamp } from "@/lib/docs/transcript";
+import { NO_VOICES } from "@/lib/voice/lines";
+import { loadMeetingVoices } from "@/lib/voice/read";
 import { renderPrivatEmail } from "./email";
 import { isUserOwner } from "./owner";
 import type { PrivatLocale } from "./format";
@@ -77,7 +80,7 @@ export function notesLines(rows: Pick<NoteItemRow, "section" | "text" | "owner" 
 
 async function transcriptFor(meetingId: string): Promise<string[]> {
   // Loaded lazily: lib/meetings/tick imports the summary sender (end hook).
-  const { buildTranscript } = await import("@/lib/meetings/tick");
+  const { transcriptLines } = await import("@/lib/meetings/tick");
   const db = supabaseAdmin();
   const segments: import("@/lib/meetings/tick").SegmentRead[] = [];
   for (let from = 0; ; from += 1000) {
@@ -85,7 +88,7 @@ async function transcriptFor(meetingId: string): Promise<string[]> {
       "segments",
       await db
         .from("segments")
-        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, tick_no, transcript_written_at")
+        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, wall_start_at")
         .eq("meeting_id", meetingId)
         .not("tick_no", "is", null)
         .order("tick_no")
@@ -94,19 +97,22 @@ async function transcriptFor(meetingId: string): Promise<string[]> {
         .order("run_index")
         .range(from, from + 999),
     ) as import("@/lib/meetings/tick").SegmentRead[];
-    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms) })));
+    // Every line, written to the Doc or not (a Privat meeting has none).
+    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })));
     if (page.length < 1000) break;
   }
   if (!segments.length) return [];
-  const [sessions, speakers] = await Promise.all([
+  const [sessions, speakers, meeting] = await Promise.all([
     db.from("el_sessions").select("id, started_at").eq("meeting_id", meetingId),
-    db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label").eq("meeting_id", meetingId),
+    db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by").eq("meeting_id", meetingId),
+    db.from("meetings").select("started_at").eq("id", meetingId).maybeSingle(),
   ]);
-  const t = buildTranscript(segments, must("sessions", sessions) as never, must("speakers", speakers) as never);
-  const names = Object.entries(t.speakerNames);
-  return t.blocks
-    .flatMap((b) => b.split("\n"))
-    .map((l) => names.reduce((line, [label, name]) => line.replace(`] ${label}: `, `] ${name}: `), l));
+  const startedAt = (must("meeting", meeting) as { started_at: string } | null)?.started_at;
+  // Röster: the recorder's own recognised voice names their lines.
+  const voices = startedAt ? await loadMeetingVoices(meetingId, startedAt, segments) : NO_VOICES;
+  return transcriptLines(segments, must("sessions", sessions) as never, must("speakers", speakers) as never, voices).map(
+    (l) => `[${formatTimestamp(l.atMs)}] ${l.speaker}: ${l.text.replace(/\s*\n\s*/g, " ").trim()}`,
+  );
 }
 
 /** Close the claim with an outcome (from null or from `sending`). False: someone else did. */

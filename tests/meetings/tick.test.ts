@@ -35,6 +35,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
 });
 
 const tick = await import("@/lib/meetings/tick");
+const { nameLines } = await import("@/lib/voice/lines");
 const { renderedRows, itemRangeName, itemSpan } = await import("@/lib/docs/notes");
 const { withoutOwnLines: withoutOwn } = await import("@/lib/docs/format-render");
 const { GoogleAuthLostError } = await import("@/lib/google/client");
@@ -124,6 +125,52 @@ describe("headers and time", () => {
     expect(tick.tickDue(null, now)).toBe(true);
     expect(tick.tickDue("2026-11-24T12:00:00Z", now)).toBe(true);
     expect(tick.tickDue("2026-11-24T12:00:01Z", now)).toBe(false);
+  });
+});
+
+describe("Röster: recognised voices in the transcript (0081)", () => {
+  const sessions = [{ id: "sess-a", started_at: "2026-11-24T12:00:00Z" }];
+  const T0 = Date.parse("2026-11-24T12:00:00Z");
+  // Fictional: label speaker_0 drifts over Simon (0–20 s) and Anna (20–30 s); speaker_1 is Simon.
+  const segs = [
+    seg({ start_ms: 1000, end_ms: 9000, segment_index: 0, text: "ett" }),
+    seg({ start_ms: 10_000, end_ms: 19_000, segment_index: 1, text: "två" }),
+    seg({ start_ms: 21_000, end_ms: 29_000, segment_index: 2, text: "tre" }),
+    seg({ start_ms: 31_000, end_ms: 39_000, segment_index: 3, speaker: "speaker_1", text: "fyra" }),
+  ];
+  const users = new Map([
+    ["u-simon", { name: "Simon", personId: "p-simon" }],
+    ["u-anna", { name: "Anna", personId: "p-anna" }],
+  ]);
+  const voices = nameLines(segs, T0, [
+    { userId: "u-simon", startMs: T0, endMs: T0 + 20_000, confidence: 90 },
+    { userId: "u-anna", startMs: T0 + 20_000, endMs: T0 + 30_000, confidence: 85 },
+    { userId: "u-simon", startMs: T0 + 30_000, endMs: T0 + 40_000, confidence: 64 },
+  ], users);
+
+  it("blocks keep raw labels; the label gets its dominant voice, a drifted line a time-range name", () => {
+    const out = tick.buildTranscript(segs, sessions, [], null, voices);
+    const plain = tick.buildTranscript(segs, sessions, []);
+    expect(out.blocks).toEqual(plain.blocks);
+    expect(out.speakerNames).toEqual({ "S1-speaker_0": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
+  });
+
+  it("a human's name beats a voice; a voice beats the name round", () => {
+    const human = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" }], null, voices);
+    expect(human.speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    const round = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "round" }], null, voices);
+    expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
+  });
+
+  it("a suggestion (50–69) never names a line by itself", () => {
+    const lines = tick.transcriptLines(segs, sessions, [], voices);
+    expect(lines.map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);
+    expect(tick.attendeesText([], segs, sessions, voices)).toBe("Simon, Anna");
+  });
+
+  it("without voices, exactly as before", () => {
+    expect(tick.transcriptLines(segs, sessions, []).map((l) => l.speaker)).toEqual(["S1-speaker_0", "S1-speaker_0", "S1-speaker_0", "S1-speaker_1"]);
+    expect(tick.attendeesText([], segs, sessions)).toBe("");
   });
 });
 

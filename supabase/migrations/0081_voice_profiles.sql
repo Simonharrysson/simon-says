@@ -211,7 +211,7 @@ declare
   v_n int;
 begin
   update public.audio_voice_jobs j
-  set status = 'done', offset_ms = p_offset_ms, billed_seconds = p_billed_seconds, leased_until = null, updated_at = now()
+  set status = 'done', offset_ms = p_offset_ms, billed_seconds = coalesce(p_billed_seconds, j.billed_seconds), leased_until = null, updated_at = now()
   where j.meeting_id = p_meeting_id and j.seq = p_seq and j.job_id = p_job_id and j.status = 'submitted';
   get diagnostics v_n = row_count;
   if v_n = 0 then return false; end if;
@@ -376,3 +376,35 @@ end;
 $$;
 revoke all on function public.ingest_segments(uuid, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.ingest_segments(uuid, jsonb, jsonb) to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Enrolment attempts: each one costs a voiceprint at pyannote, so a user gets a few an hour.
+-- Only when and who (no audio, no result). Kept a day.
+
+create table public.voice_enrolments (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  at timestamptz not null default now()
+);
+create index voice_enrolments_user_idx on public.voice_enrolments (user_id, at);
+alter table public.voice_enrolments enable row level security;
+revoke all on table public.voice_enrolments from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.voice_enrolments to service_role;
+
+-- True (and counted) when the user has had fewer than p_max attempts in the last hour.
+create function public.claim_voice_enrolment(p_user_id uuid, p_max int)
+returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('voice_enrol:' || p_user_id::text));
+  delete from public.voice_enrolments e where e.at < now() - interval '1 day';
+  if (select count(*) from public.voice_enrolments e where e.user_id = p_user_id and e.at > now() - interval '1 hour') >= p_max then
+    return false;
+  end if;
+  insert into public.voice_enrolments (user_id) values (p_user_id);
+  return true;
+end;
+$$;
+revoke all on function public.claim_voice_enrolment(uuid, int) from public, anon, authenticated;
+grant execute on function public.claim_voice_enrolment(uuid, int) to service_role;

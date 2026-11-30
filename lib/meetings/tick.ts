@@ -38,6 +38,9 @@ import { retryDelayMs, sleep } from "@/lib/google/docs";
 import { defaultMailer, type Mailer } from "@/lib/mail";
 import { updateNotes, type NotesClient, type UpdateNotesInput, type UpdateNotesResult } from "@/lib/notes/engine";
 import type { NotesItem } from "@/lib/notes/schema";
+import { labelVoices, NO_VOICES, type MeetingVoices } from "@/lib/voice/lines";
+import { pickName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
+import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
 import { pendingNameRounds, runNameRound, type ExtractFn } from "@/lib/names/round";
 import { autoEndStatus, lastSeenMs, presence, PRESENCE_GRACE_SEC } from "@/lib/meetings/presence";
@@ -170,6 +173,9 @@ export interface SegmentRead {
   start_ms: number;
   tick_no: number | null;
   transcript_written_at: string | null;
+  /** Röster (0081): the line's length and browser time, to match it with a recognised voice. */
+  end_ms?: number;
+  wall_start_at?: string | null;
 }
 
 export interface SessionRead {
@@ -177,7 +183,7 @@ export interface SessionRead {
   started_at: string;
 }
 
-export type SpeakerRead = SpeakerMapRow & { el_session_id: string };
+export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null };
 
 /** Session → 1-based number in start order (stable: sessions only get added later). */
 function sessionNumbers(sessions: SessionRead[]): Map<string, number> {
@@ -204,7 +210,30 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[]) {
   for (const s of speakers) bySession.set(s.el_session_id, [...(bySession.get(s.el_session_id) ?? []), s]);
   const label = (sessionId: string, raw: string) => `S${numbers.get(sessionId) ?? 0}-${raw}`;
   const resolve = (sessionId: string, raw: string) => resolveSpeaker(bySession.get(sessionId) ?? [], raw);
-  return { numbers, label, resolve };
+  /**
+   * The name of a label (through merges) by the precedence of lib/voice/precedence.ts: a person's
+   * naming, a recognised voice, the name round, a voice suggestion. Without voices: exactly the
+   * label's speaker_map name, as before Röster.
+   */
+  const pick = (sessionId: string, raw: string, voice?: VoiceName | null): PickedName => {
+    const res = resolve(sessionId, raw);
+    const row = (bySession.get(sessionId) ?? []).find((r) => r.speaker_label === res.label);
+    const named = res.displayName !== res.label;
+    return pickName(
+      { name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId },
+      voice,
+    );
+  };
+  return { numbers, label, resolve, pick };
+}
+
+/** A line's key, as voice matches are stored by (lib/voice/lines.ts). */
+const lineKey = (s: SegmentRead) => `${s.el_session_id}:${s.segment_index}:${s.run_index}`;
+
+/** One voice per resolved label (`<session>::<label>`), where one voice holds most of its talk. */
+function labelVoiceMap(segments: SegmentRead[], r: ReturnType<typeof resolver>, voices: MeetingVoices) {
+  if (!voices.lines.size) return new Map<string, VoiceName>();
+  return labelVoices(segments.filter((s) => s.tick_no !== null), voices, (s) => `${s.el_session_id}::${r.resolve(s.el_session_id, (s as SegmentRead).speaker).label}`);
 }
 
 /** Speaker of the Må-runda placeholder line (maskCheckin's). */
@@ -238,8 +267,13 @@ export function buildTranscript(
   sessions: SessionRead[],
   speakers: SpeakerRead[],
   window?: CheckinWindow | null,
+  voices: MeetingVoices = NO_VOICES,
 ): { blocks: string[]; speakerNames: Record<string, string>; sources: SegmentSource[][] } {
   const r = resolver(sessions, speakers);
+  const byLabel = labelVoiceMap(segments, r, voices);
+  // Röster: lines whose recognised voice differs from their label's name. Sent blocks never change
+  // (prompt cache), so these go to the speaker-name map as time ranges: `S1-speaker_3 00:12:31–00:12:58`.
+  const overrides: { label: string; name: string; from: number; to: number }[] = [];
   const byTick = new Map<number, string[]>();
   // 0069: the real lines of each block (never a Må-runda placeholder), the moments Claude may cite.
   const srcByTick = new Map<number, SegmentSource[]>();
@@ -258,22 +292,37 @@ export function buildTranscript(
     lines.push(`[${formatTimestamp(s.start_ms)}] ${label}: ${oneLine(s.text)}`);
     byTick.set(s.tick_no, lines);
     srcByTick.set(s.tick_no, [...(srcByTick.get(s.tick_no) ?? []), { key: segmentKey(s), startMs: s.start_ms }]);
-    const resolved = r.resolve(s.el_session_id, s.speaker);
-    if (resolved.displayName !== resolved.label) speakerNames[label] = resolved.displayName;
+    const resolvedLabel = r.resolve(s.el_session_id, s.speaker).label;
+    const labelPick = r.pick(s.el_session_id, s.speaker, byLabel.get(`${s.el_session_id}::${resolvedLabel}`));
+    if (labelPick.name !== null && labelPick.source !== "suggest") speakerNames[label] = labelPick.name;
+    const lineVoice = voices.lines.get(lineKey(s));
+    if (lineVoice) {
+      const linePick = r.pick(s.el_session_id, s.speaker, lineVoice);
+      if (linePick.source === "voice" && linePick.name && linePick.name !== speakerNames[label]) {
+        const last = overrides[overrides.length - 1];
+        if (last && last.label === label && last.name === linePick.name) last.to = s.start_ms;
+        else overrides.push({ label, name: linePick.name, from: s.start_ms, to: s.start_ms });
+      }
+    }
   }
+  for (const o of overrides) speakerNames[`${o.label} ${formatTimestamp(o.from)}–${formatTimestamp(o.to)}`] = o.name;
   const ticks = [...byTick.keys()].sort((a, b) => a - b);
   return { blocks: ticks.map((t) => byTick.get(t)!.join("\n")), speakerNames, sources: ticks.map((t) => srcByTick.get(t) ?? []) };
 }
 
 /** Doc transcript lines for assigned segments not written yet: display name if known, else `S<n>-<label>`. */
-export function transcriptLines(segments: SegmentRead[], sessions: SessionRead[], speakers: SpeakerRead[]): TranscriptLine[] {
+export function transcriptLines(segments: SegmentRead[], sessions: SessionRead[], speakers: SpeakerRead[], voices: MeetingVoices = NO_VOICES): TranscriptLine[] {
   const r = resolver(sessions, speakers);
+  const byLabel = labelVoiceMap(segments, r, voices);
   return sortSegments(segments, r.numbers)
     .filter((s) => s.tick_no !== null && s.transcript_written_at === null)
     .map((s) => {
       const resolved = r.resolve(s.el_session_id, s.speaker);
-      const named = resolved.displayName !== resolved.label;
-      return { speaker: named ? resolved.displayName : r.label(s.el_session_id, resolved.label), atMs: s.start_ms, text: s.text };
+      // The line's own voice first, else its label's (Röster); without voices: the label's name.
+      const voice = voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${resolved.label}`);
+      const p = r.pick(s.el_session_id, s.speaker, voice);
+      const name = p.name !== null && p.source !== "suggest" ? p.name : null;
+      return { speaker: name ?? r.label(s.el_session_id, resolved.label), atMs: s.start_ms, text: s.text };
     });
 }
 
@@ -342,14 +391,17 @@ const CHECKIN_CONTEXT_LINES = 20;
  * first-heard order (earliest segment; ties by name), ", "-joined. Named speakers without a
  * segment come last, by name. "" when nobody is named (the row is then not rendered).
  */
-export function attendeesText(speakers: SpeakerRead[], segments: SegmentRead[] = [], sessions: SessionRead[] = []): string {
+export function attendeesText(speakers: SpeakerRead[], segments: SegmentRead[] = [], sessions: SessionRead[] = [], voices: MeetingVoices = NO_VOICES): string {
   const r = resolver(sessions, speakers);
+  const byLabel = labelVoiceMap(segments, r, voices);
   const first = new Map<string, number>();
   for (const s of segments) {
     if (s.tick_no === null) continue;
     const res = r.resolve(s.el_session_id, s.speaker);
-    if (res.displayName === res.label) continue;
-    first.set(res.displayName, Math.min(first.get(res.displayName) ?? Infinity, s.start_ms));
+    // A recognised voice was there (Röster); a suggestion is not attendance.
+    const p = r.pick(s.el_session_id, s.speaker, voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${res.label}`));
+    if (p.name === null || p.source === "suggest") continue;
+    first.set(p.name, Math.min(first.get(p.name) ?? Infinity, s.start_ms));
   }
   for (const sp of speakers) {
     const res = r.resolve(sp.el_session_id, sp.speaker_label);
@@ -648,7 +700,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
       "tick: segments",
       await db()
         .from("segments")
-        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, tick_no, transcript_written_at")
+        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, transcript_written_at, wall_start_at")
         .eq("meeting_id", meetingId)
         .not("tick_no", "is", null)
         .order("tick_no")
@@ -657,7 +709,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
         .order("run_index")
         .range(from, from + page - 1),
     ) as SegmentRead[];
-    out.push(...rows.map((r) => ({ ...r, start_ms: Number(r.start_ms) })));
+    out.push(...rows.map((r) => ({ ...r, start_ms: Number(r.start_ms), end_ms: Number(r.end_ms ?? r.start_ms) })));
     if (rows.length < page) return out;
   }
 }
@@ -668,7 +720,7 @@ async function loadContext(meeting: MeetingRow) {
     db().from("el_sessions").select("id, started_at").eq("meeting_id", meeting.id),
     db()
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by")
       .eq("meeting_id", meeting.id),
     db().from("note_items").select("*").eq("meeting_id", meeting.id).order("section").order("position"),
     // "*": taskMode also reads the space kind once there is one (orgs.kind, Privat).
@@ -679,7 +731,10 @@ async function loadContext(meeting: MeetingRow) {
   // citation is resolved and no " (41:52)" is rendered in the Doc (the segment ids are kept).
   const shareTranscript = Boolean(o) && o!.share_transcript !== false && o!.kind !== "privat";
   const noteRows = must("tick: note items", rows) as NoteItemRow[];
+  // Röster (0081): recognised voices, if anyone in the meeting was recognised.
+  const voices = await loadMeetingVoices(meeting.id, meeting.started_at, segments);
   return {
+    voices,
     segments,
     sessions: must("tick: sessions", sessions) as SessionRead[],
     speakers: must("tick: speakers", speakers) as SpeakerRead[],
@@ -968,8 +1023,8 @@ export async function runTick(
     }
 
     const { blocks, speakerNames, sources } = fmt
-      ? buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, fmt.window)
-      : buildTranscript(ctx.segments, ctx.sessions, ctx.speakers);
+      ? buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, fmt.window, ctx.voices)
+      : buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, null, ctx.voices);
     const timeLeft = left();
     const claudeAllowed = timeLeft >= MIN_CLAUDE_MS && spendOk && !fmt?.hold;
     const header = headerWithEvent(
@@ -1068,7 +1123,7 @@ export async function runTick(
       // Format layout: the server rows, the same for every attempt.
       const server = fmt
         ? serverItems({
-            attendees: attendeesText(ctx.speakers, ctx.segments, ctx.sessions),
+            attendees: attendeesText(ctx.speakers, ctx.segments, ctx.sessions, ctx.voices),
             window: fmt.window,
             checkinKey: checkinAnchor(meeting),
             tidRow: ctx.rows.some((r) => r.id === TID_ROW),
@@ -1152,7 +1207,7 @@ export async function runTick(
     // Transcript after the notes write (it bumps the Doc revision). Held back while a session's
     // name round is still to come, so its first lines are written with names, not labels.
     if (!docless && meeting.transcript_tab_id && !holdTranscript) {
-      const lines = transcriptLines(ctx.segments, ctx.sessions, ctx.speakers);
+      const lines = transcriptLines(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices);
       if (lines.length) {
         await deps.appendTranscript(auth, meeting.doc_id, meeting.transcript_tab_id, lines);
         const maxTick = Math.max(...ctx.segments.map((s) => s.tick_no ?? 0));

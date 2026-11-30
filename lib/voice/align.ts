@@ -244,13 +244,17 @@ export function voicesForLines(lines: LineTime[], turns: VoiceTurn[]): Map<strin
 
 /**
  * One voice for a whole ElevenLabs label (the live page's list): the voice of most of the label's
- * matched talk, if it holds at least DOMINANT_SHARE of it and DOMINANT_MIN_MS. Labels drift, so a
+ * talk, if it holds at least DOMINANT_SHARE of it (recognised or not) and DOMINANT_MIN_MS. Labels drift, so a
  * label that two people share gets none (each line keeps its own).
  */
 export const DOMINANT_SHARE = 0.6;
 export const DOMINANT_MIN_MS = 2000;
 
-export function dominantVoice(lineVoices: (LineVoice & { lineMs: number })[]): { userId: string; level: VoiceLevel; confidence: number } | null {
+export function dominantVoice(
+  lineVoices: (LineVoice & { lineMs: number })[],
+  /** All of the label's talk, recognised or not (default: the recognised part). */
+  labelMs?: number,
+): { userId: string; level: VoiceLevel; confidence: number } | null {
   const per = new Map<string, { ms: number; match: boolean; conf: number }>();
   let total = 0;
   for (const v of lineVoices) {
@@ -261,6 +265,6 @@ export function dominantVoice(lineVoices: (LineVoice & { lineMs: number })[]): {
   }
   let best: [string, { ms: number; match: boolean; conf: number }] | null = null;
   for (const e of per) if (!best || e[1].ms > best[1].ms || (e[1].ms === best[1].ms && e[0] < best[0])) best = e;
-  if (!best || best[1].ms < DOMINANT_MIN_MS || best[1].ms < total * DOMINANT_SHARE) return null;
+  if (!best || best[1].ms < DOMINANT_MIN_MS || best[1].ms < Math.max(total, labelMs ?? 0) * DOMINANT_SHARE) return null;
   return { userId: best[0], level: best[1].match ? "match" : "suggest", confidence: best[1].conf };
 }
