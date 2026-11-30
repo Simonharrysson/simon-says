@@ -230,7 +230,10 @@
     "howItWorks": "How it works",
     "inviteGuests": "Guests without an account get a summary from you",
     "inviteGuestsOn": "Their own tasks and a link in, at most one reminder.",
-    "inviteGuestsOff": "Off: nobody without an account gets e-mail after the meeting."
+    "inviteGuestsOff": "Off: nobody without an account gets e-mail after the meeting.",
+    "voiceRoom": "If anyone here has added their voice, Simon Says recognises it. Everyone's speech is then compared with the added voices, but no one else's voice is kept.",
+    "voiceCall": "If anyone in the call has added their voice, Simon Says recognises it. Everyone's speech is then compared with the added voices, but no one else's voice is kept.",
+    "voicePrivat": "If you have added your voice, Simon Says recognises it. Others' speech is only compared with your voice and is not kept as a voice."
   },
   "meeting": {
     "backTo": "Back to ",

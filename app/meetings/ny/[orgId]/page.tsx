@@ -1,3 +1,4 @@
+import { voiceIdOn } from "@/lib/voice/jobs";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
@@ -107,6 +108,7 @@ export default async function NewMeetingPage({
     return (
       <main id="innehall">
         <LiveMeetingController
+          voiceId={voiceIdOn()}
           orgId={org.id}
           orgName={from?.name ?? tp("home.title")}
           orgHref={from ? privatHref(from.id) : privatHref()}
@@ -153,6 +155,7 @@ export default async function NewMeetingPage({
     return (
       <main id="innehall">
         <LiveMeetingController
+          voiceId={voiceIdOn()}
           orgId={org.id}
           orgName={org.name}
           orgHref={`/orgs/${org.id}`}
@@ -188,6 +191,7 @@ export default async function NewMeetingPage({
   return (
     <main id="innehall">
       <LiveMeetingController
+          voiceId={voiceIdOn()}
         orgId={org.id}
         orgName={org.name}
         orgHref={`/orgs/${org.id}`}

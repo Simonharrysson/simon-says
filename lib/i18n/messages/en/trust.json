@@ -36,7 +36,7 @@
     "people": "<strong>Accounts and people:</strong> name and e-mail from the Google sign-in, and the association's people list.",
     "usage": "<strong>Usage:</strong> seconds of audio and cost per association and day, to keep the limits.",
     "more": "The full list, including calendar, invitations and imported old meeting notes, is under <link>Privacy</link>.",
-    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. During a meeting the 30-second audio files are compared with the voiceprints of the association's members, so the right name shows next to what is said. People who haven't added their voice are not recognised and get no voiceprint."
+    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the association added their voice, pyannoteAI analyses everyone's speech in the 30-second audio files, guests' too, only to compare it with the added voices, so the right name shows next to what is said. For people who haven't added their voice no voice profile is created or kept, and pyannoteAI deletes the audio and results within 24–48 hours. Before the meeting starts, the screen says that voices may be recognised."
   },
   "where": {
     "db": "<strong>The database and files</strong> (such as logos, uploaded old meeting notes and the meeting audio) are at Supabase in Ireland (AWS eu-west-1).",

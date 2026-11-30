@@ -84,6 +84,8 @@ export interface LiveMeetingInfo {
 }
 
 export interface LiveMeetingControllerProps {
+  /** Röster (0081): voice recognition is on; the consent step says so. */
+  voiceId?: boolean;
   orgId: string;
   orgName: string;
   orgHref: string;
@@ -1132,6 +1134,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   return (
     <LiveMeeting
+      voiceId={props.voiceId}
       phase={phase}
       notice={notice}
       orgName={props.orgName}

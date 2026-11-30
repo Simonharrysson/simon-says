@@ -230,7 +230,10 @@
     "howItWorks": "Så fungerar det",
     "inviteGuests": "Gäster utan konto får en sammanfattning från dig",
     "inviteGuestsOn": "Deras egna uppgifter och en länk in, högst en påminnelse.",
-    "inviteGuestsOff": "Av: ingen utan konto får mejl efter mötet."
+    "inviteGuestsOff": "Av: ingen utan konto får mejl efter mötet.",
+    "voiceRoom": "Om någon här har lagt in sin röst känner Simon Says igen den. Allas tal jämförs då med de inlagda rösterna, men ingen annans röst sparas.",
+    "voiceCall": "Om någon i samtalet har lagt in sin röst känner Simon Says igen den. Allas tal jämförs då med de inlagda rösterna, men ingen annans röst sparas.",
+    "voicePrivat": "Har du lagt in din röst känner Simon Says igen den. Andras tal jämförs bara med din röst och sparas inte som röst."
   },
   "meeting": {
     "backTo": "Tillbaka till ",

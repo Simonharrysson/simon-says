@@ -36,7 +36,7 @@
     "people": "<strong>Konton och personer:</strong> namn och e-post från Google-inloggningen, och föreningens personlista.",
     "usage": "<strong>Användning:</strong> sekunder ljud och kostnad per förening och dag, för att hålla gränserna.",
     "more": "Hela listan, även för kalender, inbjudningar och inlästa gamla protokoll, finns under <link>Integritet</link>.",
-    "voice": "<strong>Röstavtryck:</strong> bara för den som själv har lagt in sin röst under Konto, och krypterat. Själva inspelningen sparas inte. Under mötet jämförs ljudfilerna på 30 sekunder med röstavtrycken hos föreningens medlemmar, så att rätt namn står vid det som sägs. Den som inte har lagt in sin röst känns inte igen och får inget avtryck."
+    "voice": "<strong>Röstavtryck:</strong> bara för den som själv har lagt in sin röst under Konto, och krypterat. Själva inspelningen sparas inte. I ett möte där någon i föreningen har lagt in sin röst analyserar pyannoteAI allas tal i ljudfilerna på 30 sekunder, även gästers, bara för att jämföra det med de inlagda rösterna, så att rätt namn står vid det som sägs. För den som inte har lagt in sin röst skapas eller sparas ingen röstprofil, och pyannoteAI raderar ljud och resultat inom 24–48 timmar. Innan mötet startar står det på skärmen att röster kan kännas igen."
   },
   "where": {
     "db": "<strong>Databasen och filerna</strong> (som logotyper, uppladdade protokoll och mötesljudet) ligger hos Supabase i Irland (AWS eu-west-1).",

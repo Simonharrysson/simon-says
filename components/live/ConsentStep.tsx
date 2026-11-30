@@ -69,6 +69,7 @@ export function ConsentStep({
   source,
   onSourceChange,
   foretag = false,
+  voiceId = false,
   callSetup,
   callReady = true,
   callHint,
@@ -107,6 +108,8 @@ export function ConsentStep({
   onSourceChange?: (s: CaptureSource) => void;
   /** A Företag: a video call is consented to as the user's own recording (like Privat). */
   foretag?: boolean;
+  /** Röster (0081): voice recognition is on; say so before the start. */
+  voiceId?: boolean;
   /** The video-call steps (CallSetup), shown under the choice when `source` is "call". */
   callSetup?: ReactNode;
   /** Video call: the meeting tab is shared (or the mic-only fallback was chosen). */
@@ -217,6 +220,8 @@ export function ConsentStep({
           {call && (privat || foretag) && <span className="text-sm font-normal text-ink-2">{tc("ownCallHint")}</span>}
         </span>
       </label>
+      {/* Röster (0081): enrolled voices are recognised; everyone's speech is compared with them. */}
+      {voiceId && <p className="-mt-2 text-sm text-ink-3">{privat ? t("voicePrivat") : call ? t("voiceCall") : t("voiceRoom")}</p>}
 
       <Button
         variant="primary"
