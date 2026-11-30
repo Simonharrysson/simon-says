@@ -39,11 +39,11 @@ export function AlreadyRecording({
           <p className="text-ink-2 text-pretty">{t("text", { org: orgName, time: formatClock(startedAt, locale) })}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <a className={cn(buttonVariants({ variant: "primary", size: "lg" }), "max-sm:w-full")} href={meetingHref}>
+          <a className={cn(buttonVariants({ variant: "primary", size: "lg" }))} href={meetingHref}>
             {t("join")}
             <IconArrowRight size={18} aria-hidden="true" />
           </a>
-          <a className={cn(buttonVariants({ variant: "ghost", size: "lg" }), "max-sm:w-full")} href={orgHref}>
+          <a className={cn(buttonVariants({ variant: "ghost", size: "lg" }))} href={orgHref}>
             {t("back", { org: orgName })}
           </a>
         </div>
