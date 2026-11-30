@@ -92,7 +92,8 @@ async function lease(meetingId: string, seq: number, status: "queued" | "submitt
     .eq("seq", seq)
     .eq("status", status)
     .or(free())
-    .select("meeting_id, seq, job_id, status, attempts, created_at");
+    // leased_until in the returned columns: PostgREST applies a mutation's or-filter to them too.
+    .select("meeting_id, seq, job_id, status, attempts, created_at, leased_until");
   if (error) throw new Error(`voice: lease: ${error.message}`);
   return ((data ?? [])[0] as JobRow | undefined) ?? null;
 }
