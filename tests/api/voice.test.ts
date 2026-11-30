@@ -21,7 +21,8 @@ vi.mock("@/lib/env", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/lib/env")>();
   const { testEnv } = await import("@/test/env");
   const base = mod.parseEnv({ ...testEnv, APP_URL: "https://simonsays.test" });
-  return { ...mod, getEnv: () => ({ ...base, VOICE_ID_ENABLED: envState.voiceOn, PYANNOTE_API_KEY: envState.key }) };
+  // The shared test database holds other tests' spend: only the voice cap is under test here.
+  return { ...mod, getEnv: () => ({ ...base, GLOBAL_DAILY_USD: 1_000_000, VOICE_ID_ENABLED: envState.voiceOn, PYANNOTE_API_KEY: envState.key }) };
 });
 const py = vi.hoisted(() => ({
   uploadMedia: vi.fn(async (key: string) => `media://${key}`),
@@ -129,7 +130,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
           const { error } = await db.from(table).select("*").limit(1);
           expect(isPermissionDenied(error), `select ${table}: ${error?.message}`).toBe(true);
         }
-        const { error: w } = await simon.db.from(table).insert({ user_id: simon.id });
+        const { error: w } = await simon.db.from(table).insert({});
         expect(isPermissionDenied(w), `insert ${table}: ${w?.message}`).toBe(true);
       }
       // The service-only functions are not callable by a user.
@@ -257,7 +258,8 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       const { data: job0 } = await adminClient().from("audio_voice_jobs").select("*").eq("meeting_id", meetingId).single();
       expect(job0).toMatchObject({ seq: 0, status: "queued" });
       await runScheduled();
-      expect(py.startIdentify).toHaveBeenCalledTimes(1);
+      const after = (await adminClient().from("audio_voice_jobs").select("*").eq("meeting_id", meetingId).single()).data;
+      expect(py.startIdentify, JSON.stringify(after)).toHaveBeenCalledTimes(1);
       const req = py.startIdentify.mock.calls[0][0];
       expect(req.voiceprints).toEqual([{ label: anna.id, voiceprint: fakePrint(5) }]);
       expect(req.url).toMatch(/\/storage\/v1\/object\/sign\/meeting-audio\//);

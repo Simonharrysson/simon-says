@@ -112,7 +112,10 @@ export type SubmitResult = "submitted" | "busy" | "skipped" | "failed" | "retry"
 export async function submitVoiceJob(meetingId: string, seq: number): Promise<SubmitResult> {
   if (!voiceIdOn()) return "skipped";
   const job = await lease(meetingId, seq, "queued", true);
-  if (!job) return "busy";
+  if (!job) {
+    console.info(`voice ${meetingId}/${seq}: busy (leased or not queued)`);
+    return "busy";
+  }
   try {
     const { data: chunk, error: ce } = await db()
       .from("meeting_audio_chunks")
@@ -122,6 +125,7 @@ export async function submitVoiceJob(meetingId: string, seq: number): Promise<Su
       .maybeSingle();
     if (ce) throw new Error(`chunk: ${ce.message}`);
     if (!chunk?.uploaded_at) {
+      console.warn(`voice ${meetingId}/${seq}: no saved chunk`);
       await setStatus(meetingId, seq, "failed");
       return "failed";
     }
@@ -129,6 +133,7 @@ export async function submitVoiceJob(meetingId: string, seq: number): Promise<Su
     if (ke) throw new Error(`candidates: ${ke.message}`);
     const voiceprints = ((cands ?? []) as { user_id: string; voiceprint_enc: string }[]).map((c) => ({ label: c.user_id, voiceprint: decrypt(c.voiceprint_enc) }));
     if (!voiceprints.length) {
+      console.info(`voice ${meetingId}/${seq}: nobody to match; skipped`);
       await setStatus(meetingId, seq, "skipped");
       return "skipped";
     }
