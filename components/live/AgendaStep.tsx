@@ -135,6 +135,8 @@ export interface AgendaStepViewProps {
   panelOpen?: boolean;
   /** No Google Picker configured (the view may still offer a prepared agenda). */
   pickerOff?: boolean;
+  /** A last row under its own divider ("Skriv inte i protokollet", off). */
+  footer?: ReactNode;
 }
 
 /** What the polite live region says for a state (the visible line may be richer). */
@@ -349,6 +351,7 @@ export function AgendaStepView(p: AgendaStepViewProps) {
           </>
         )}
       </div>
+      {p.footer && <div className="border-t border-line pt-3">{p.footer}</div>}
     </section>
   );
 }
@@ -369,6 +372,14 @@ export interface AgendaStepProps {
   goals?: GoalOption[];
   /** Started from a calendar event: its title on the line. */
   eventTitle?: string | null;
+  /**
+   * The förening's meeting folder has today's Doc, written by a person (the suggestion; never an
+   * agenda Simon Says prepared), found before the starter chose anything here. The start screen
+   * then suggests "Skriv inte i protokollet". Doc name: the förening's text, shown, never logged.
+   */
+  onHumanDoc?: (doc: { name: string }) => void;
+  /** Passed to the view: a last row ("Skriv inte i protokollet", off). */
+  footer?: ReactNode;
 }
 
 /** The container: reads the candidates, opens the Picker, reports the choice through `onChange`. */
@@ -388,7 +399,7 @@ function useGoalTicks() {
   return { goalIds, onGoalChange };
 }
 
-function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = null, startWithNewDoc = false, goals, eventTitle }: AgendaStepProps) {
+function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = null, startWithNewDoc = false, goals, eventTitle, footer }: AgendaStepProps) {
   const [formatValue, setFormatValue] = useState(() => initialValue(formats, initialFormat));
   const { goalIds, onGoalChange } = useGoalTicks();
   const [prepared, setPrepared] = useState<PreparedSuggestion | null>(null);
@@ -434,6 +445,7 @@ function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = nul
       transcriptInDoc={false}
       disabled={disabled}
       eventTitle={eventTitle}
+      footer={footer}
       pickerOff
       onUseSuggestion={() => {}}
       onUsePrepared={() => {
@@ -484,6 +496,8 @@ function AgendaStepOn({
   disabled,
   goals,
   eventTitle,
+  onHumanDoc,
+  footer,
 }: AgendaStepProps) {
   const t = useTranslations("live.agenda");
   const picker = usePicker();
@@ -505,6 +519,11 @@ function AgendaStepOn({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const loadSeq = useRef(0);
+  // Read at the time of the answer, so a new callback never reloads the candidates.
+  const onHumanDocRef = useRef(onHumanDoc);
+  useEffect(() => {
+    onHumanDocRef.current = onHumanDoc;
+  }, [onHumanDoc]);
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
@@ -531,8 +550,10 @@ function AgendaStepOn({
       }
       if (json.prepared) setView({ state: "prepared", prepared: json.prepared });
       else if (json.folderId && !json.accessible) setView({ state: "folder-unreachable", folderName: json.folderName ?? null });
-      else if (suggestion) setView({ state: "suggestion", suggestion: { id: suggestion.id, name: suggestion.name } });
-      else setView({ state: "none" });
+      else if (suggestion) {
+        setView({ state: "suggestion", suggestion: { id: suggestion.id, name: suggestion.name } });
+        if (!touched.current) onHumanDocRef.current?.({ name: suggestion.name });
+      } else setView({ state: "none" });
     } catch {
       if (seq !== loadSeq.current) return;
       setView({ state: "none" });
@@ -635,6 +656,7 @@ function AgendaStepOn({
       focusChoiceOnMount={startWithNewDoc}
       inFolder={inFolder}
       eventTitle={eventTitle}
+      footer={footer}
       goals={goals}
       goalIds={goalIds}
       onGoalChange={(id, on) => {

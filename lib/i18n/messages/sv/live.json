@@ -47,7 +47,8 @@
     "earlier": "Hittills",
     "earlierLabel": "Det ni pratat om hittills",
     "failureLimit": "Anteckningarna är pausade – AI-tjänstens månadsgräns är nådd. Transkriptionen och ljudet sparas, och anteckningarna skrivs ikapp när gränsen höjs.",
-    "failureOther": "Anteckningarna har inte kunnat uppdateras på en stund. Transkriptionen och ljudet sparas, och anteckningarna skrivs ikapp när det fungerar igen."
+    "failureOther": "Anteckningarna har inte kunnat uppdateras på en stund. Transkriptionen och ljudet sparas, och anteckningarna skrivs ikapp när det fungerar igen.",
+    "untouched": "Protokollet lämnas orört – anteckningarna finns här i Simon Says"
   },
   "controls": {
     "resume": "Fortsätt",
@@ -387,5 +388,20 @@
     "turns": "Det som sagts",
     "nameThis": "Säg vem {label} är",
     "toLatest": "Till senaste"
+  },
+  "protocol": {
+    "label": "Skriv inte i protokollet",
+    "on": "Protokollet lämnas orört – anteckningarna finns här i Simon Says",
+    "onText": "Inget Google-dokument skapas eller ändras. Anteckningar, uppgifter och sammanfattning syns här och på mötessidan, för dem mötet är för.",
+    "member": "Passar när någon annan för protokollet. Stäng av om Simon Says ska skriva i ett Google-dokument.",
+    "humanDoc": "Föreningen har redan ett dokument för i dag ({name}). Det lämnas som det är.",
+    "off": "Simon Says skriver anteckningarna i ett Google-dokument."
+  },
+  "running": {
+    "title": "Mötet spelas redan in av {name}",
+    "titleUnknown": "Mötet spelas redan in",
+    "text": "Ett möte i {org} pågår sedan kl. {time}. Följ med så ser du anteckningarna. Om ingen spelar in längre kan du fortsätta mötet därifrån.",
+    "join": "Följ med",
+    "back": "Tillbaka till {org}"
   }
 }

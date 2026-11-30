@@ -126,6 +126,8 @@ export interface LiveMeetingProps {
    * content. Absent: the Doc card (the meeting isn't known yet). `undefined` inside: not read yet.
    */
   liveNotes?: { notes: LiveNotesData | undefined };
+  /** "Skriv inte i protokollet": no Doc for this meeting, said on the notes. */
+  protocolUntouched?: boolean;
   /** Avsluta asks about these first (the förening requires Vem, När, Klart när). */
   askTasks?: () => Promise<EndAsk>;
   onReLogin: () => void;
@@ -369,6 +371,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
                     bare
                     notes={p.liveNotes.notes}
                     docUrl={p.docUrl}
+                    untouched={p.protocolUntouched}
                     lastUpdatedAt={p.lastUpdatedAt}
                     updatedMinutesAgo={p.updatedMinutesAgo}
                     health={status.doc}

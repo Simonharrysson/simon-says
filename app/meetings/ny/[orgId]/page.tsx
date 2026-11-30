@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import type { AgendaFormatOption } from "@/components/live/AgendaStep";
+import { AlreadyRecording } from "@/components/live/AlreadyRecording";
 import { LiveMeetingController } from "@/components/live/LiveMeetingController";
 import { isUuid } from "@/lib/db/ids";
 import { startsDocless } from "@/lib/orgs/doc-mode";
@@ -31,7 +32,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Start a meeting: the consent step of the live page. Start asks for the mic, then creates the
  * Doc and the meeting (POST /api/meetings) and continues on /meetings/<id> without reloading.
- * If the förening already has a running meeting, its starter goes there; others to the förening.
+ * If the förening already has a running meeting, its starter goes there; any other member who may
+ * see it is offered to follow along ("Mötet spelas redan in av X – följ med").
  */
 /** Styrelseprotokoll is chosen in Mötesformat's "Byt format" (todo #15), so it is offered here only as the default or a saved version. */
 const STANDARD_KINDS = ["veckomote", "arsmote", "enkel"] as const;
@@ -74,14 +76,28 @@ export default async function NewMeetingPage({
   if (!user) redirect(`/login?next=/meetings/ny/${isUuid(orgId) ? orgId : ""}`);
   if (!isUuid(orgId)) notFound();
   const org = await getOrg(db, orgId);
-  if (!org || (await myRole(db, orgId)) === null) notFound();
+  const role = org ? await myRole(db, orgId) : null;
+  if (!org || role === null) notFound();
 
   // A Företag runs several meetings at once (0050): only the user's own running meeting sends them there.
-  const busy = db.from("meetings").select("id, started_by").eq("org_id", orgId).in("status", ["live", "ending"]);
+  // Read as the user (RLS): a meeting they may not see (a Privat möte they are not in) is not
+  // offered here; the start then refuses with the förening's plain "a meeting is running".
+  const busy = db.from("meetings").select("id, started_by, started_at").eq("org_id", orgId).in("status", ["live", "ending"]);
   const { data: active, error } = await (org.kind === "foretag" ? busy.eq("started_by", user.id) : busy).limit(1);
   if (error) throw new Error(`new meeting page: ${error.message}`);
   const running = active?.[0];
-  if (running) redirect(running.started_by === user.id ? `/meetings/${running.id}` : `/orgs/${orgId}`);
+  if (running && running.started_by === user.id) redirect(`/meetings/${running.id}`);
+  // Someone else records it: "Mötet spelas redan in av X – följ med", never a second recording.
+  if (running) {
+    const starter = running.started_by
+      ? ((await db.from("people").select("name").eq("org_id", orgId).eq("member_user_id", running.started_by).limit(1)).data?.[0] as { name: string } | undefined)
+      : undefined;
+    return (
+      <main id="innehall">
+        <AlreadyRecording orgName={org.name} orgHref={`/orgs/${orgId}`} meetingHref={`/meetings/${running.id}`} starterName={starter?.name ?? null} startedAt={running.started_at} />
+      </main>
+    );
+  }
 
   // Privat (0045): pick a context instead of an agenda; no Doc unless asked for.
   if (isPrivat(org)) {
@@ -178,6 +194,8 @@ export default async function NewMeetingPage({
         shareTranscript={org.share_transcript}
         meeting={null}
         docless={startsDocless(org)}
+        // "Skriv inte i protokollet": any member, for this meeting; on by default for a non-admin.
+        protocol={startsDocless(org) ? undefined : { isAdmin: role === "admin" }}
         formats={startFormats(def, rows, await getLocale())}
         pickerEnabled={pickerEnabled(getEnv())}
         goals={goals.map((g) => ({ id: g.goalId, label: goalLabel(g.title), reason: g.reason }))}

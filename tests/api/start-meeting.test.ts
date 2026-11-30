@@ -556,6 +556,62 @@ describe("POST /api/meetings: a förening without Google Drive (0074, Ladda upp)
   });
 });
 
+describe("POST /api/meetings: Skriv inte i protokollet (docMode none, one meeting)", () => {
+  it("a member starts a Drive-mode förening's meeting without any Google call: doc_id null, Enkel, logged as docMode none", async () => {
+    m.getOrg.mockResolvedValue({ id: ORG, name: "Styrelsen", kind: "forening", share_transcript: true, doc_mode: "drive", meeting_folder_id: "folder1" });
+    m.myRole.mockResolvedValue("member");
+    const res = await call({ orgId: ORG, consent: true, docMode: "none", agendaDocId: AGENDA_DOC, formatKind: "veckomote", transcriptInDoc: true, goalIds: [GOAL_ROWS[0].id] });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.docUrl).toBe("");
+    expect(json.agenda).toBe(false);
+    expect(json.missedMeetingFolder).toBe(false);
+    for (const g of [m.getGoogleAuth, m.createMeetingDoc, m.createFormatDoc, m.checkAgendaDoc, m.anchorAgenda, m.addTranscriptTab, m.readNotesTab, m.renderItems, m.trashDoc]) {
+      expect(g).not.toHaveBeenCalled();
+    }
+    expect(m.profileInsert).not.toHaveBeenCalled();
+    expect(insertedRow()).toMatchObject({ org_id: ORG, started_by: "u1", doc_id: null, notes_tab_id: null, transcript_tab_id: null, agenda_doc: false, layout: "v1", format_profile_id: null, status: "live" });
+    expect(eventsOf("started")[0][2]).toMatchObject({ docMode: "none", agenda: false, transcriptTab: false });
+    expect(m.recordDocShares).toHaveBeenCalledWith(json.meetingId, [], expect.anything());
+  });
+
+  it("a member may still start with a Doc (the default when docMode is absent): unchanged, not logged as none", async () => {
+    m.myRole.mockResolvedValue("member");
+    const res = await call({ orgId: ORG, consent: true });
+    expect((await res.json()).docUrl).toBe("https://docs.google.com/document/d/doc1/edit");
+    expect(m.createMeetingDoc).toHaveBeenCalled();
+    expect(eventsOf("started")[0][2]).not.toHaveProperty("docMode");
+  });
+
+  it("only \"none\" is a value; anything else is a bad request with nothing written", async () => {
+    for (const docMode of ["drive", "simon_says", true, 1]) {
+      const res = await call({ orgId: ORG, consent: true, docMode });
+      expect(res.status, String(docMode)).toBe(400);
+    }
+    expectNoWrites();
+    // null is the same as absent.
+    expect((await call({ orgId: ORG, consent: true, docMode: null })).status).toBe(200);
+    expect(m.createMeetingDoc).toHaveBeenCalled();
+  });
+
+  it("still one running meeting per förening, and a non-member is refused before anything", async () => {
+    m.active = [{ id: "other-live" }];
+    expect((await call({ orgId: ORG, consent: true, docMode: "none" })).status).toBe(409);
+    m.active = [];
+    m.myRole.mockResolvedValue(null);
+    expect((await call({ orgId: ORG, consent: true, docMode: "none" })).status).toBe(403);
+    expectNoWrites();
+  });
+
+  it("a Privat space ignores it (its own withDoc decides)", async () => {
+    m.getOrg.mockResolvedValue({ id: ORG, name: "Privat", kind: "privat", share_transcript: false });
+    const res = await call({ orgId: ORG, consent: true, docMode: "none" });
+    // No context: refused exactly as without the flag.
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bad_context");
+  });
+});
+
 describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
   const agendaCall = (extra: Record<string, unknown> = {}) => call({ orgId: ORG, consent: true, agendaDocId: AGENDA_DOC, ...extra });
 
@@ -1333,6 +1389,17 @@ describe("POST /api/meetings in a Företag (0050)", () => {
     it("still one running meeting per förening", async () => {
       m.active = [{ id: "other-live" }];
       expect((await call({ orgId: ORG, consent: true, groupId: GROUP })).status).toBe(409);
+    });
+
+    it("Skriv inte i protokollet: who it is for (group, Privat möte) stays exactly as chosen; no Doc, so nothing is shared", async () => {
+      m.planForetag.mockResolvedValue(plan({ groupId: GROUP, private: true, customerId: null, eventTitle: null }));
+      const res = await call({ orgId: ORG, consent: true, docMode: "none", groupId: GROUP, private: true, agendaDocId: AGENDA_DOC });
+      expect(res.status).toBe(200);
+      expect(m.planForetag).toHaveBeenCalledWith(expect.objectContaining({ groupId: GROUP, private: true }));
+      expect(m.createFormatDoc).not.toHaveBeenCalled();
+      expect(m.createMeetingDoc).not.toHaveBeenCalled();
+      expect(m.getGoogleAuth).not.toHaveBeenCalled();
+      expect(insertedRow()).toMatchObject({ group_id: GROUP, private: true, doc_id: null });
     });
   });
 });

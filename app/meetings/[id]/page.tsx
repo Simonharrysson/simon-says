@@ -63,6 +63,7 @@ export default async function MeetingPage({
   const shareFailedRaw = (started?.[0]?.detail as { shareFailed?: unknown } | undefined)?.shareFailed;
   const shareFailed = typeof shareFailedRaw === "number" ? shareFailedRaw : null;
   const missedMeetingFolder = (started?.[0]?.detail as { missedMeetingFolder?: unknown } | undefined)?.missedMeetingFolder === true;
+  const protocolUntouched = !m.doc_id && (started?.[0]?.detail as { docMode?: unknown } | undefined)?.docMode === "none";
   // A finished förening (or Företag) meeting ends on its page in the app, the result from now on.
   // Not when this page has something to say first: stopped by a limit (`stoppat`), the Avsluta
   // answers came too late (`svar`), or members the Doc couldn't be shared with. Privat has its own
@@ -99,6 +100,7 @@ export default async function MeetingPage({
           resumable: canResume({ status, ended_at: m.ended_at }),
           captureSource: m.capture_source === "call" ? "call" : "room",
           isTest: m.is_test === true,
+          protocolUntouched,
           lastTickOkAt: m.last_tick_ok_at,
           docPaused: m.doc_paused_at !== null,
           // Another tab (maybe another member's laptop) is recording it right now.

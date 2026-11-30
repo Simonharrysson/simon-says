@@ -79,6 +79,12 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await expect(dev.getByLabel("Möte för")).toHaveValue(await teamOf("Hedda Head"));
   await expect(dev.getByText("Ser mötet: Heddas team, cheferna ovanför och admins.")).toBeVisible();
   await expect(dev.getByRole("option", { name: "Hela föreningen" })).toHaveCount(1);
+  // A member who isn't an admin: "Skriv inte i protokollet" is on by default. This meeting is run
+  // in a Doc, as before, so the developer turns it off.
+  const noDoc = dev.getByRole("switch", { name: "Skriv inte i protokollet" });
+  await expect(noDoc).toBeChecked();
+  await noDoc.click();
+  await expect(noDoc).not.toBeChecked();
   await expect(dev.locator("p").filter({ hasText: /^Nytt dokument i / })).toBeVisible();
   const consent = dev.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
