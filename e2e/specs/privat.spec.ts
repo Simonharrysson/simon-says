@@ -10,7 +10,33 @@ import { ensureUser, expect, expectAccessible, fake, test } from "../fixtures";
 
 const P = SCRIPTED.privat;
 
-async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Promise<void>, opts: { withDoc?: boolean } = {}): Promise<string> {
+/**
+ * The live page while it records (the owner's first real use, 30 nov): the running notes on the
+ * left (Privat too), the transcript as turns with who said them, and a voice named from what it said.
+ */
+async function expectLivePage(page: Page) {
+  // Who said what: turns with their speaker, from the fake's fictional board meeting.
+  const turns = page.getByRole("log", { name: "Det som sagts" });
+  await expect(turns.getByRole("listitem").first()).toBeVisible({ timeout: 30_000 });
+  await expect(turns).toContainText(/Talare \d/);
+  // The notes region is there in Privat, and fills with the scripted notes.
+  const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
+  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 60_000 });
+  // An unnamed voice shows what it said, with a name field: naming it renames its turns at once.
+  const voices = page.getByRole("list", { name: "Röster" });
+  const field = voices.getByRole("textbox", { name: /^Namn för Talare \d+$/ }).first();
+  await expect(field).toBeVisible({ timeout: 30_000 });
+  const label = (await field.getAttribute("id"))!;
+  const row = voices.getByRole("listitem").filter({ has: page.locator(`[id="${label}"]`) });
+  await expect(row.getByRole("list", { name: /^Det Talare \d+ sa$/ })).toContainText("”");
+  await expectAccessible(page);
+  await field.fill("Fia Fiktiv");
+  await field.press("Enter");
+  await expect(turns).toContainText("Fia Fiktiv");
+  await expect(voices).toContainText("Fia Fiktiv");
+}
+
+async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Promise<void>, opts: { withDoc?: boolean; checkLive?: boolean } = {}): Promise<string> {
   await expect(page.getByRole("heading", { name: "Ny inspelning" })).toBeVisible();
   await expect(page.getByText("Anteckningarna sparas bara hos dig i Privat.")).toBeVisible();
   // The consent tick first, retried until it sticks: a click before hydration does nothing, and once
@@ -26,6 +52,7 @@ async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Prom
   await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/);
   const meetingId = page.url().split("/").at(-1)!;
   await page.getByRole("button", { name: "Hoppa över" }).click();
+  if (opts.checkLive) await expectLivePage(page);
 
   // No Doc: the engine's notes are stored in the database only. With the box ticked: the normal Doc path.
   const { data: m } = await db.from("meetings").select("doc_id, context_id").eq("id", meetingId).single();
@@ -76,7 +103,7 @@ test("Privat: record without a Doc → summary e-mail → the context keeps the 
     await expect(p.getByRole("combobox", { name: "Vad gäller inspelningen?" })).toHaveValue(/[0-9a-f-]{36}/);
     await expect(p.getByRole("combobox", { name: "Vad gäller inspelningen?" }).locator("option:checked")).toHaveText("TDDE15");
     await expect(p.getByRole("checkbox", { name: /Skriv även i ett Google-dokument/ })).not.toBeChecked();
-  });
+  }, { checkLive: true });
 
   await expect.poll(async () => (await fake.mail(email)).length, { timeout: 90_000, message: "summary e-mail" }).toBe(1);
   const [mail] = await fake.mail(email);

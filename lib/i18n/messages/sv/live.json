@@ -43,7 +43,11 @@
     "startFormat": "Ert eget format och er dagordning kräver Google Drive just nu.",
     "title": "Anteckningar",
     "whereDoc": "Skrivs i Google-dokumentet",
-    "openDoc": "Öppna dokumentet"
+    "openDoc": "Öppna dokumentet",
+    "earlier": "Hittills",
+    "earlierLabel": "Det ni pratat om hittills",
+    "failureLimit": "Anteckningarna är pausade – AI-tjänstens månadsgräns är nådd. Transkriptionen och ljudet sparas, och anteckningarna skrivs ikapp när gränsen höjs.",
+    "failureOther": "Anteckningarna har inte kunnat uppdateras på en stund. Transkriptionen och ljudet sparas, och anteckningarna skrivs ikapp när det fungerar igen."
   },
   "controls": {
     "resume": "Fortsätt",
@@ -152,7 +156,14 @@
     "pick": "Välj",
     "someoneElse": "Någon annan",
     "name": "Namn",
-    "save": "Spara"
+    "save": "Spara",
+    "listLabel": "Röster",
+    "saidLabel": "Det {label} sa",
+    "nameFor": "Namn för {label}",
+    "showAll": "Visa alla ({count})",
+    "showFewer": "Visa färre",
+    "badName": "Skriv ett namn, t.ex. Anna.",
+    "failed": "Det gick inte att spara. Försök igen."
   },
   "consent": {
     "errors": {
@@ -370,5 +381,11 @@
     "reshare": "Dela fliken igen",
     "resumeHint": "Mötet hölls i ett videosamtal: när du trycker Fortsätt mötet väljer du mötesfliken igen och bockar i Dela flikljud.",
     "micOnlyFirst": "Välj Spela in med bara mikrofonen, eller öppna sidan i Chrome eller Edge."
+  },
+  "transcript": {
+    "label": "Vem som sa vad",
+    "turns": "Det som sagts",
+    "nameThis": "Säg vem {label} är",
+    "toLatest": "Till senaste"
   }
 }

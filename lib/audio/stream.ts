@@ -150,6 +150,8 @@ export interface HeartbeatInfo {
   /** 0070: the Doc is the förening's Drive account's, which needs renewing (not the starter's sign-in). */
   docPausedForening?: boolean;
   lastTickOkAt?: string | null;
+  /** Notes writes are failing: "usage_limit" (the AI service's monthly limit) or "failing" (other). */
+  notesFailure?: "usage_limit" | "failing" | null;
   /** The session the server considers current (another tab may have taken over). */
   currentElSessionId?: string | null;
   status?: string;

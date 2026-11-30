@@ -47,11 +47,14 @@ async function runnableMeeting(id: string): Promise<MeetingRef | Response> {
   return data as MeetingRef;
 }
 
-/** The speaker list: labels heard, their names, the org's people. Any member. */
+/**
+ * The speaker list: labels heard, their names, the org's people, and the recent transcript runs
+ * (read as the user, so the same RLS as the transcript itself: segments_select). Any member.
+ */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const meeting = await runnableMeeting((await params).id);
   if (meeting instanceof Response) return meeting;
-  return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
+  return NextResponse.json(await loadSpeakerView(meeting, await createSupabaseServerClient()), { headers: noStore });
 }
 
 /**

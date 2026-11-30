@@ -11,6 +11,7 @@ import { CallCapture, type CallLevels, type ShareResult } from "@/lib/audio/call
 import { MeetingRecorder } from "@/lib/audio/recorder";
 import { LiveStream, STOP_FLUSH_MAX_MS, type HeartbeatInfo, type StreamHealth, type StreamStatus } from "@/lib/audio/stream";
 import { runEndFlow } from "@/lib/live/end-flow";
+import { addRuns, applyMerge, type HeardRun, type RecentRun } from "@/lib/live/turns";
 import { SIGNED_IN_CHANNEL, SIGNED_IN_PATH } from "@/lib/live/signed-in";
 import { stopParam } from "@/lib/ui/limit-copy";
 import { ContextPicker, type CreateContext, type PrivatChoice } from "@/components/privat/ContextPicker";
@@ -20,7 +21,7 @@ import { CallSetup, type CallShareError } from "./CallSetup";
 import type { StartError } from "./ConsentStep";
 import { LiveMeeting, type LiveNotice } from "./LiveMeeting";
 import type { NameRoundEntry } from "./NameRound";
-import type { ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
+import type { AssignResult, ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndAsk } from "./EndTasksDialog";
@@ -52,6 +53,8 @@ interface SpeakerView {
   nameRoundDone: boolean;
   speakers: Speaker[];
   people: PersonOption[];
+  /** GET only: the recent transcript runs (turns and quotes after a reload). */
+  recent?: RecentRun[];
 }
 
 export interface LiveMeetingInfo {
@@ -186,6 +189,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   const [keptFormat, setKeptFormat] = useState<Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null>(null);
   const [connection, setConnection] = useState<ConnectionState>("ok");
   const [partial, setPartial] = useState("");
+  /** The diarized runs heard so far (the stream's, seeded by the server's recent ones): the turns. */
+  const [heard, setHeard] = useState<HeardRun[]>([]);
   const [micLevel, setMicLevel] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [autoStopped, setAutoStopped] = useState(props.autoStopped ?? false);
@@ -194,6 +199,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   const [minutesLeft, setMinutesLeft] = useState<number | null>(null);
   const [docPaused, setDocPaused] = useState(props.meeting?.docPaused ?? false);
   const [docPausedForening, setDocPausedForening] = useState(false);
+  /** Notes writes failing, and why (the heartbeat says): the notes say so in plain words. */
+  const [notesFailure, setNotesFailure] = useState<"usage_limit" | "failing" | null>(null);
   const [lastTickOkAt, setLastTickOkAt] = useState<string | null>(props.meeting?.lastTickOkAt ?? null);
   const [now, setNow] = useState(() => Date.now());
   const [health, setHealth] = useState<StreamHealth>({ audioStalled: false, postsFailing: false, authLost: false, quiet: false });
@@ -490,11 +497,19 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       s.on("state", (st) => rec.setActive(st.state === "connecting" || st.state === "live" || st.state === "reconnecting"));
       s.on("state", (st) => onStreamState(st, m.id));
       s.on("partial", setPartial);
+      // A diarized run is a turn line now: the half-heard partial it came from is done.
+      s.on("runs", (runs) => {
+        const at = Date.now();
+        setHeard((kept) => addRuns(kept, runs.map((r, i) => ({ ...r, order: at + i / 1000 }))));
+        setPartial("");
+      });
+      s.on("merged", (merge) => setHeard((kept) => applyMerge(kept, merge)));
       s.on("heartbeat", (h: HeartbeatInfo) => {
         setMinutesLeft(h.minutesLeft ?? null);
         if (h.reason !== undefined) setLimitReason(h.reason ?? null);
         if (h.docPaused !== undefined) setDocPaused(h.docPaused);
         setDocPausedForening(Boolean(h.docPaused && h.docPausedForening));
+        if (h.notesFailure !== undefined) setNotesFailure(h.notesFailure ?? null);
         if (h.lastTickOkAt !== undefined) {
           setLastTickOkAt(h.lastTickOkAt);
           const ok = h.lastTickOkAt ? Date.parse(h.lastTickOkAt) : 0;
@@ -763,6 +778,11 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     (v: SpeakerView) => {
       setSpeakers(v.speakers);
       setPeople(v.people);
+      // The server's recent runs come before anything heard live since (order 0…n, oldest first).
+      if (v.recent) {
+        const recent = v.recent;
+        setHeard((kept) => addRuns(kept, recent.map((r, i) => ({ ...r, order: i }))));
+      }
       setCurrentSession(v.currentElSessionId);
       // The server ran the round on its own (about two minutes in): the list takes over, and
       // voices without a name show there as "Vem är detta?" (C7). Later sessions (the hourly
@@ -795,7 +815,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   // "Uppgifter" (concrete tasks) follows the server like the speaker list, more calmly.
   const [tasks, setTasks] = useState<TaskView[] | undefined>(undefined);
-  // A meeting without a Doc (0074): its running notes, read with the tasks.
+  // The running notes (every meeting, Privat too), read with the tasks.
   const [notes, setNotes] = useState<LiveNotesData | undefined>(undefined);
   const tasksUrl = meeting ? `/api/meetings/${meeting.id}/tasks` : null;
   const fetchTasks = useCallback(
@@ -870,9 +890,12 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     })();
   };
 
-  /** Name a speaker: shown at once, saved, then the server's list. */
-  const onAssignSpeaker = (key: SpeakerKey, choice: SpeakerChoice) => {
-    if (!speakersUrl) return;
+  /**
+   * Name a speaker: shown at once (the list and every transcript turn of that voice), saved, then
+   * the server's list. A name the server refuses (not a name) is said, and the list goes back.
+   */
+  const onAssignSpeaker = async (key: SpeakerKey, choice: SpeakerChoice): Promise<AssignResult> => {
+    if (!speakersUrl) return "failed";
     setSpeakers((all) =>
       all.map((s) =>
         s.elSessionId === key.elSessionId && s.speakerLabel === key.speakerLabel
@@ -880,22 +903,24 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           : s,
       ),
     );
-    void (async () => {
-      try {
-        const res = await fetch(speakersUrl, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ elSessionId: key.elSessionId, speakerLabel: key.speakerLabel, ...choice }),
-        });
-        if (res.ok) {
-          applyView((await res.json()) as SpeakerView);
-          return;
-        }
-      } catch {
-        // fall through: show the server's list again
+    let result: AssignResult = "failed";
+    try {
+      const res = await fetch(speakersUrl, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ elSessionId: key.elSessionId, speakerLabel: key.speakerLabel, ...choice }),
+      });
+      if (res.ok) {
+        applyView((await res.json()) as SpeakerView);
+        return "ok";
       }
-      await loadSpeakers();
-    })();
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (body?.error === "bad_name") result = "bad_name";
+    } catch {
+      // fall through: show the server's list again
+    }
+    await loadSpeakers();
+    return result;
   };
 
   const nameRound: NameRoundEntry[] = speakers
@@ -1077,6 +1102,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       updatedMinutesAgo={updatedMinutesAgo}
       partialText={partial}
       partialSpeaker={null}
+      heard={heard}
+      notesFailure={notesFailure}
       connection={connection}
       firstConnect={firstConnect}
       docPaused={docPaused}
@@ -1232,7 +1259,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onStop={onStop}
       answersLost={props.answersLost}
       tasks={tasks}
-      liveNotes={meeting && !props.privat ? { notes } : undefined}
+      liveNotes={meeting ? { notes } : undefined}
       askTasks={askTasks}
       onReLogin={reLogin}
       onAssignSpeaker={onAssignSpeaker}

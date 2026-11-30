@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { useRef, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
 import { IconArrowLeft, IconInfo, IconPause } from "@/components/ui/icons";
@@ -17,7 +17,7 @@ import { MeetingControls } from "./MeetingControls";
 import { MeetingEnded } from "./MeetingEnded";
 import { MeetingTimer } from "./MeetingTimer";
 import { NameRound, type NameRoundEntry } from "./NameRound";
-import { PartialStrip } from "./PartialStrip";
+import { LiveTranscript, type ShownTurn } from "./LiveTranscript";
 import { ResumeMeeting } from "./ResumeMeeting";
 import { SpeakerList } from "./SpeakerList";
 import { TasksPanel } from "./TasksPanel";
@@ -25,7 +25,8 @@ import { LiveNotes } from "./LiveNotes";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndStats, TaskAnswer, TaskView } from "@/lib/notes/tasks";
 import type { EndAsk } from "./EndTasksDialog";
-import type { ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
+import { speakerKeyString, type AssignResult, type ConnectionState, type LivePhase, type PersonOption, type Speaker, type SpeakerChoice, type SpeakerKey } from "./types";
+import { speakerLabelText, speakerQuotes, toTurns, type HeardRun } from "@/lib/live/turns";
 
 export interface LiveMeetingProps {
   /** A Privat recording (0045): Privat copy on the consent and ended screens; the summary's page. */
@@ -48,6 +49,10 @@ export interface LiveMeetingProps {
   updatedMinutesAgo?: number | null;
   partialText: string;
   partialSpeaker?: string | null;
+  /** The diarized runs heard so far, oldest first: the transcript's turns and the voices' quotes. */
+  heard?: HeardRun[];
+  /** Notes writes failing: "usage_limit" (the AI service's monthly limit) or "failing" (other). */
+  notesFailure?: "usage_limit" | "failing" | null;
   connection: ConnectionState;
   /** The page's first connection (not a reconnect): "Ansluter…". */
   firstConnect?: boolean;
@@ -116,14 +121,14 @@ export interface LiveMeetingProps {
   /** This meeting's tasks ("Uppgifter"); undefined: not loaded yet (no panel). */
   tasks?: TaskView[];
   /**
-   * A meeting without a Google Doc ("Ladda upp", 0074, not Privat): its running notes take the Doc
-   * card's place. Absent: the Doc card. `null` inside: not read yet.
+   * The running notes (every meeting, Privat too; with a Doc they link to it): the surface's main
+   * content. Absent: the Doc card (the meeting isn't known yet). `undefined` inside: not read yet.
    */
   liveNotes?: { notes: LiveNotesData | undefined };
   /** Avsluta asks about these first (the förening requires Vem, När, Klart när). */
   askTasks?: () => Promise<EndAsk>;
   onReLogin: () => void;
-  onAssignSpeaker: (speaker: SpeakerKey, choice: SpeakerChoice) => void;
+  onAssignSpeaker: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   onNameRoundDone: () => void;
   onNameRoundSkip?: () => void;
   /** "Klar" was pressed and the names are being read. */
@@ -159,6 +164,11 @@ export interface LiveNotice {
 export function LiveMeeting(p: LiveMeetingProps) {
   const locale = useLocale();
   const leave = p.onLeave ?? (() => window.location.assign(p.orgHref));
+  const heard = p.heard;
+  const turns = useMemo(() => shownTurns(heard ?? [], p.speakers), [heard, p.speakers]);
+  const quotes = useMemo(() => speakerQuotes(heard ?? []), [heard]);
+  /** A turn's "Talare 2" was pressed: the speaker list shows that voice and focuses its name field. */
+  const [focusRequest, setFocusRequest] = useState<{ key: string; n: number } | null>(null);
 
   if (p.phase === "consent" || p.phase === "starting") {
     return (
@@ -338,7 +348,13 @@ export function LiveMeeting(p: LiveMeetingProps) {
           />
         ) : (
           <>
-            <PartialStrip bare text={p.partialText} speaker={p.partialSpeaker} mode={status.partial} level={p.micLevel} />
+            <LiveTranscript
+              turns={turns}
+              partial={p.partialText}
+              mode={status.partial}
+              level={p.micLevel}
+              onNameSpeaker={nameRound ? undefined : (key) => setFocusRequest((r) => ({ key, n: (r?.n ?? 0) + 1 }))}
+            />
             <div
               className={cn(
                 "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-stretch border-t border-line max-[52rem]:grid-cols-[minmax(0,1fr)]",
@@ -356,6 +372,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
                     updatedMinutesAgo={p.updatedMinutesAgo}
                     health={status.doc}
                     pausedForening={p.docPausedForening}
+                    failure={p.notesFailure}
                   />
                 ) : (
                   <DocLink
@@ -372,7 +389,15 @@ export function LiveMeeting(p: LiveMeetingProps) {
               {!nameRound && (
                 <aside className="flex min-w-0 flex-col border-l border-line max-[52rem]:border-t max-[52rem]:border-l-0">
                   {p.tasks && <TasksPanel bare tasks={p.tasks} />}
-                  <SpeakerList bare divided={Boolean(p.tasks)} speakers={p.speakers} people={p.people} onAssign={p.onAssignSpeaker} />
+                  <SpeakerList
+                    bare
+                    divided={Boolean(p.tasks)}
+                    speakers={p.speakers}
+                    people={p.people}
+                    quotes={quotes}
+                    onAssign={p.onAssignSpeaker}
+                    focusRequest={focusRequest}
+                  />
                 </aside>
               )}
             </div>
@@ -382,6 +407,24 @@ export function LiveMeeting(p: LiveMeetingProps) {
       <InfoLine notice={info} />
     </div>
   );
+}
+
+/**
+ * The transcript's turns as shown: each voice by its confirmed name, else "Anna?" (a guess) or its
+ * label ("Talare 2"), so naming a voice renames all its lines at once (the list is the truth).
+ */
+export function shownTurns(heard: HeardRun[], speakers: Speaker[]): ShownTurn[] {
+  const byKey = new Map(speakers.map((s) => [speakerKeyString(s), s]));
+  // A voice the list hasn't got yet: its label from the session's number in the list (" · del 2").
+  const sessionNo = new Map<string, number>();
+  for (const s of speakers) sessionNo.set(s.elSessionId, Number(/del (\d+)$/.exec(s.label)?.[1] ?? 1));
+  return toTurns(heard).map((turn) => {
+    const key = speakerKeyString({ elSessionId: turn.elSessionId, speakerLabel: turn.speaker });
+    const speaker = byKey.get(key);
+    const named = Boolean(speaker?.displayName) && !speaker?.needsConfirm;
+    const who = speaker?.displayName ? `${speaker.displayName}${speaker.needsConfirm ? "?" : ""}` : (speaker?.label ?? speakerLabelText(turn.speaker, sessionNo.get(turn.elSessionId) ?? 1));
+    return { key: turn.key, speakerKey: key, who, named, nameable: Boolean(speaker), text: turn.text };
+  });
 }
 
 /**

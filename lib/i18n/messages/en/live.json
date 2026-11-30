@@ -43,7 +43,11 @@
     "startFormat": "Your own format and agenda need Google Drive for now.",
     "title": "Notes",
     "whereDoc": "Written in the Google Doc",
-    "openDoc": "Open the document"
+    "openDoc": "Open the document",
+    "earlier": "So far",
+    "earlierLabel": "What you have talked about so far",
+    "failureLimit": "The notes are paused – the AI service's monthly limit is reached. The transcript and audio are kept, and the notes catch up once the limit is raised.",
+    "failureOther": "The notes haven't been updated for a while. The transcript and audio are kept, and the notes catch up once it works again."
   },
   "controls": {
     "resume": "Resume",
@@ -152,7 +156,14 @@
     "pick": "Choose",
     "someoneElse": "Someone else",
     "name": "Name",
-    "save": "Save"
+    "save": "Save",
+    "listLabel": "Voices",
+    "saidLabel": "What {label} said",
+    "nameFor": "Name for {label}",
+    "showAll": "Show all ({count})",
+    "showFewer": "Show fewer",
+    "badName": "Type a name, e.g. Anna.",
+    "failed": "Couldn't save. Try again."
   },
   "consent": {
     "errors": {
@@ -370,5 +381,11 @@
     "reshare": "Share the tab again",
     "resumeHint": "This meeting is a video call: when you press Continue, pick the meeting tab again and tick Also share tab audio.",
     "micOnlyFirst": "Choose Record with the mic only, or open the page in Chrome or Edge."
+  },
+  "transcript": {
+    "label": "Who said what",
+    "turns": "What was said",
+    "nameThis": "Say who {label} is",
+    "toLatest": "To latest"
   }
 }

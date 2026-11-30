@@ -37,8 +37,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } = await supabase.auth.getUser();
   if (!isUuid(id)) return fail("not_found", 404);
 
-  const columns = "id, org_id, status, doc_paused_at, last_tick_ok_at, current_el_session_id";
-  type Row = { id: string; org_id: string; status: string; doc_paused_at: string | null; last_tick_ok_at: string | null; current_el_session_id: string | null };
+  const columns = "id, org_id, status, doc_paused_at, last_tick_ok_at, current_el_session_id, failed_ticks";
+  type Row = { id: string; org_id: string; status: string; doc_paused_at: string | null; last_tick_ok_at: string | null; current_el_session_id: string | null; failed_ticks: number | null };
   let meeting: Row | null;
   // Signed out (the cookie expired mid-meeting): the tab's presence token still counts, so a
   // tab that is alive is never ended for presence while its user signs in again (review I2).
@@ -72,6 +72,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (limits.stop && limits.reason !== "no_consent") {
     after(() => endMeeting(meeting.id).catch((e) => console.error(`heartbeat: auto end failed: ${(e as Error).message}`)));
   }
+  const notesFailure = await notesFailureOf(meeting);
   return NextResponse.json(
     {
       warn: limits.warn,
@@ -85,6 +86,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       // 0070: paused because the förening's Drive account needs renewing (an admin's job, not a new sign-in).
       ...(meeting.doc_paused_at ? { docPausedForening: Boolean(await driveSubOf("meetings", meeting.id).catch(() => null)) } : {}),
       lastTickOkAt: meeting.last_tick_ok_at ?? null,
+      // Notes writes failing right now, and why: "usage_limit" (the AI's monthly limit: said as
+      // such), "failing" (two or more in a row, any other cause), or null.
+      notesFailure,
       // The session the server considers current: a tab whose session isn't it stops (another tab took over).
       currentElSessionId: meeting.current_el_session_id ?? null,
       // Counted via the presence token: the page still asks the user to sign in again.
@@ -92,4 +96,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     },
     { headers: noStore },
   );
+}
+
+/**
+ * Why the notes aren't being written, for the live page: the last failed write's cause (tick.ts
+ * logs it) while writes are failing. A usage limit shows from the first failure (nothing will
+ * recover by itself); anything else only from the second in a row (one blip is normal).
+ */
+async function notesFailureOf(meeting: { id: string; failed_ticks: number | null }): Promise<"usage_limit" | "failing" | null> {
+  const failed = meeting.failed_ticks ?? 0;
+  if (failed < 1) return null;
+  const { data, error } = await supabaseAdmin()
+    .from("meeting_events")
+    .select("cause:detail->>cause")
+    .eq("meeting_id", meeting.id)
+    .eq("kind", "tick_failed")
+    .order("at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`heartbeat: notes failure: ${error.message}`);
+  if ((data as { cause?: string | null } | null)?.cause === "usage_limit") return "usage_limit";
+  return failed >= 2 ? "failing" : null;
 }

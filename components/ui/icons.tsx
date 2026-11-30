@@ -83,6 +83,12 @@ export const IconArrowLeft = (p: IconProps) => (
   </Svg>
 );
 
+export const IconArrowDown = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 5v14M6 13l6 6 6-6" />
+  </Svg>
+);
+
 export const IconChevronDown = (p: IconProps) => (
   <Svg {...p}>
     <path d="M6 9l6 6 6-6" />

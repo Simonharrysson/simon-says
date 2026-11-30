@@ -38,6 +38,9 @@ export interface PersonOption {
 /** What the user picked for a speaker: an existing person or a new name. */
 export type SpeakerChoice = { personId: string; displayName: string } | { personId: null; displayName: string };
 
+/** How naming a speaker went: saved, not a name (said to the user), or not saved (the list goes back). */
+export type AssignResult = "ok" | "bad_name" | "failed";
+
 export type ConnectionState = "ok" | "reconnecting" | "offline";
 
 export const speakerKeyString = (k: SpeakerKey) => `${k.elSessionId}::${k.speakerLabel}`;

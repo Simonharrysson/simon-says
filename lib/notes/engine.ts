@@ -1,4 +1,5 @@
 import "server-only";
+import { classifyNotesError, type NotesFailureKind } from "./failure";
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessage, BetaMessageStreamParams, BetaUsage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ItemRole } from "@/lib/db/types";
@@ -127,6 +128,8 @@ export interface UpdateNotesResult {
    * The tick counts any non-null value as a failed tick for health (B1).
    */
   failure: string | null;
+  /** With failure "error": what kind of failure it was (a usage limit, overload, network…). */
+  errorKind?: NotesFailureKind;
   /** The id counter after this tick: store it and pass it back as `nextId`. */
   nextId: string;
   /** Final pass only: the meeting's short title (0048), cleaned; absent when Claude gave none. Never logged. */
@@ -545,6 +548,7 @@ export async function updateNotes(
       dropped: 0,
       nextId,
       failure: "error",
+      errorKind: classifyNotesError(err),
     };
   }
 
