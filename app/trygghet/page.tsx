@@ -16,21 +16,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const toc = ["sparas", "var", "tjanster", "vem", "radera", "lagring", "kryptering", "traning", "kontakt"] as const;
 const glance = ["audio", "where", "who", "delete"] as const;
-const stored = ["audio", "transcript", "notes", "doc", "people", "usage"] as const;
+const stored = ["audio", "transcript", "notes", "doc", "voice", "people", "usage"] as const;
 const where = ["db", "server", "docs", "ai"] as const;
-const processors = ["elevenlabs", "anthropic", "google", "supabase", "vercel", "resend"] as const;
+const processors = ["elevenlabs", "anthropic", "pyannote", "google", "supabase", "vercel", "resend"] as const;
 const processorNames: Record<(typeof processors)[number], string | null> = {
   elevenlabs: "ElevenLabs",
   anthropic: null, // "Anthropic (Claude)", from the catalog
+  pyannote: "pyannoteAI",
   google: "Google",
   supabase: "Supabase",
   vercel: "Vercel",
   resend: "Resend",
 };
-const who = ["forening", "private", "tree", "admins", "privat", "ai", "removed", "us"] as const;
+const who = ["forening", "private", "tree", "admins", "privat", "ai", "voice", "removed", "us"] as const;
 const retention = [
   ["audio", "audioTime"],
   ["meetings", "meetingsTime"],
+  ["voice", "voiceTime"],
   ["uploads", "uploadsTime"],
   ["driveRead", "driveReadTime"],
   ["guests", "guestsTime"],
@@ -174,6 +176,7 @@ export default async function TrustPage() {
               <li>{t.rich("delete.meeting", { strong })}</li>
               <li>{t("delete.kept")}</li>
               <li>{t.rich("delete.org", { strong })}</li>
+              <li>{t.rich("delete.voice", { strong })}</li>
               <li>{t.rich("delete.account", { strong })}</li>
               <li>{t.rich("delete.google", { strong, link: (chunks) => <a href="https://myaccount.google.com/connections">{chunks}</a> })}</li>
             </ul>
@@ -214,6 +217,7 @@ export default async function TrustPage() {
               <li>{t.rich("training.us", { strong })}</li>
               <li>{t.rich("training.anthropic", { strong, link: (chunks) => <a href={ANTHROPIC_TERMS}>{chunks}</a> })}</li>
               <li>{t.rich("training.elevenlabs", { strong })}</li>
+              <li>{t.rich("training.pyannote", { strong })}</li>
               <li>{t.rich("training.pilot", { strong })}</li>
             </ul>
           </Section>

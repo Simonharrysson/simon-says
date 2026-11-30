@@ -13,10 +13,11 @@ export async function generateMetadata(): Promise<Metadata> {
 // Plain-language privacy text for a free service (lib/i18n/messages/*/privacy.json). Update
 // `updated` there when the content changes.
 
-const processors = ["elevenlabs", "anthropic", "google", "supabase", "vercel", "resend"] as const;
+const processors = ["elevenlabs", "anthropic", "pyannote", "google", "supabase", "vercel", "resend"] as const;
 const processorNames: Record<(typeof processors)[number], string> = {
   elevenlabs: "ElevenLabs",
   anthropic: "Anthropic",
+  pyannote: "pyannoteAI",
   google: "Google",
   supabase: "Supabase",
   vercel: "Vercel",
@@ -89,6 +90,7 @@ export default async function PrivacyPage() {
             <li>{t("stored.invites")}</li>
             <li>{t("stored.meetings")}</li>
             <li>{t("stored.audio")}</li>
+            <li>{t("stored.voice")}</li>
             <li>{t("stored.usage")}</li>
             <li>{t("stored.createdLog")}</li>
             <li>{t("stored.summary")}</li>
@@ -136,6 +138,8 @@ export default async function PrivacyPage() {
             <li>{t.rich("legal.account", { strong })}</li>
             <li>{t.rich("legal.room", { strong })}</li>
             <li>{t.rich("legal.audio", { strong })}</li>
+            <li>{t.rich("legal.voice", { strong })}</li>
+            <li>{t.rich("legal.notEnrolled", { strong })}</li>
           </ul>
 
           <h2 id="rattigheter">{t("toc.rattigheter")}</h2>
@@ -149,6 +153,7 @@ export default async function PrivacyPage() {
             <li>{t.rich("delete.meeting", { strong })}</li>
             <li>{t.rich("delete.privat", { strong })}</li>
             <li>{t.rich("delete.org", { strong })}</li>
+            <li>{t.rich("delete.voice", { strong })}</li>
             <li>{t.rich("delete.account", { strong, mail })}</li>
             <li>
               {t.rich("delete.google", {
