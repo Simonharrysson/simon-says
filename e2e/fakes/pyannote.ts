@@ -20,7 +20,8 @@ export class PyannoteFake {
   constructor(private readonly base: () => string) {}
 
   async handle(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
-    if (req.headers.authorization !== "Bearer e2e") return send(res, 401, { message: "bad key" });
+    // The presigned upload carries no key (like the real one); everything else needs ours.
+    if (!path.startsWith("upload/") && req.headers.authorization !== "Bearer e2e") return send(res, 401, { message: "bad key" });
     const body = req.method === "POST" ? JSON.parse((await readBody(req)).toString() || "{}") : null;
     if (path === "media/input" && req.method === "POST") return send(res, 200, { url: `${this.base()}/pyannote/upload/${encodeURIComponent(String(body.url))}` });
     if (path.startsWith("upload/") && req.method === "PUT") {
