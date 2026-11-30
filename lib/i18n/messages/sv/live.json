@@ -164,7 +164,8 @@
     "showAll": "Visa alla ({count})",
     "showFewer": "Visa färre",
     "badName": "Skriv ett namn, t.ex. Anna.",
-    "failed": "Det gick inte att spara. Försök igen."
+    "failed": "Det gick inte att spara. Försök igen.",
+    "byVoice": "känd röst"
   },
   "consent": {
     "errors": {

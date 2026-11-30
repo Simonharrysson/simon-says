@@ -3,6 +3,9 @@ import type { PersonOption, Speaker } from "@/components/live/types";
 import { speakerLabelText, type RecentRun } from "@/lib/live/turns";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { labelVoices, nameLines, type VoiceSegment } from "@/lib/voice/lines";
+import { pickName } from "@/lib/voice/precedence";
+import { loadVoiceData } from "@/lib/voice/read";
 import { isNamed } from "./round";
 
 // The live page's speaker list (Task 11): every label heard so far, per ElevenLabs session,
@@ -15,7 +18,7 @@ export interface HeardLabel {
   talk_ms: number;
 }
 
-export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean };
+export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null };
 
 // The label text lives with the client's turns (lib/live/turns.ts); re-exported for the server.
 export { speakerLabelText };
@@ -91,12 +94,12 @@ export async function loadSpeakerView(
   withRecent = false,
 ): Promise<SpeakerView> {
   const db = supabaseAdmin();
-  const [heard, sessions, rows, people, recent] = await Promise.all([
+  const [heard, sessions, rows, people, recent, voiceData] = await Promise.all([
     db.rpc("meeting_speakers", { p_meeting_id: meeting.id }),
     db.from("el_sessions").select("id, started_at, name_round_at").eq("meeting_id", meeting.id),
     db
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by")
       .eq("meeting_id", meeting.id),
     db.from("people").select("id, name").eq("org_id", meeting.org_id),
     withRecent
@@ -109,6 +112,8 @@ export async function loadSpeakerView(
           .order("run_index", { ascending: false })
           .limit(RECENT_RUNS)
       : Promise.resolve({ data: null, error: null }),
+    // Röster (0081): recognised voices, if anyone in this meeting was recognised.
+    loadVoiceData(meeting.id),
   ]);
   for (const [what, res] of Object.entries({ heard, sessions, rows, people, recent })) {
     if (res.error) throw new Error(`speakers: ${what}: ${res.error.message}`);
@@ -132,11 +137,58 @@ export async function loadSpeakerView(
           text: r.text,
         }))
     : undefined;
+  let speakers = buildSpeakerList((heard.data ?? []) as HeardLabel[], sessionRows, mapRows);
+  if (voiceData) speakers = await withVoices(meeting.id, speakers, mapRows, bySession, voiceData);
   return {
     currentElSessionId: meeting.current_el_session_id,
     nameRoundDone: Boolean(sessionRows.find((s) => s.id === meeting.current_el_session_id)?.name_round_at),
-    speakers: buildSpeakerList((heard.data ?? []) as HeardLabel[], sessionRows, mapRows),
+    speakers,
     people: peopleList,
     ...(recentRuns ? { recent: recentRuns } : {}),
   };
+}
+
+/**
+ * Röster: each speaker's name by the precedence of lib/voice/precedence.ts, with the voice that
+ * holds most of that label's talk (a label two people share keeps its own name or none).
+ */
+async function withVoices(
+  meetingId: string,
+  speakers: Speaker[],
+  rows: SpeakerRow[],
+  bySession: Map<string, SpeakerRow[]>,
+  data: NonNullable<Awaited<ReturnType<typeof loadVoiceData>>>,
+): Promise<Speaker[]> {
+  const db = supabaseAdmin();
+  const { data: meeting } = await db.from("meetings").select("started_at").eq("id", meetingId).maybeSingle();
+  if (!meeting) return speakers;
+  const segments: (VoiceSegment & { speaker: string })[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data: page, error } = await db
+      .from("segments")
+      .select("el_session_id, segment_index, run_index, speaker, start_ms, end_ms, wall_start_at")
+      .eq("meeting_id", meetingId)
+      .order("el_session_id")
+      .order("segment_index")
+      .order("run_index")
+      .range(from, from + 999);
+    if (error) {
+      console.error(`speakers ${meetingId}: voice lines: ${error.message}`.slice(0, 200));
+      return speakers;
+    }
+    segments.push(...((page ?? []) as (VoiceSegment & { speaker: string })[]));
+    if ((page ?? []).length < 1000) break;
+  }
+  const voices = nameLines(segments, Date.parse(meeting.started_at as string), data.turns, data.users);
+  const byLabel = labelVoices(segments, voices, (s) => {
+    const raw = (s as VoiceSegment & { speaker: string }).speaker;
+    return raw === "unknown" ? null : `${s.el_session_id}::${resolveSpeaker(bySession.get(s.el_session_id) ?? [], raw).label}`;
+  });
+  return speakers.map((sp) => {
+    const voice = byLabel.get(`${sp.elSessionId}::${sp.speakerLabel}`);
+    if (!voice) return sp;
+    const row = rows.find((r) => r.el_session_id === sp.elSessionId && r.speaker_label === sp.speakerLabel);
+    const p = pickName({ name: sp.displayName, namedBy: row?.named_by ?? null, needsConfirm: sp.needsConfirm, personId: row?.person_id ?? null }, voice);
+    return { ...sp, displayName: p.name, needsConfirm: p.needsConfirm, ...(p.source === "voice" || p.source === "suggest" ? { byVoice: true } : {}) };
+  });
 }

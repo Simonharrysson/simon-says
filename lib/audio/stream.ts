@@ -275,6 +275,12 @@ export class LiveStream {
   private undiarized = new Map<number, { text: string; lang?: string; startMs: number; endMs: number }>();
   /** Audio sent on the current socket, ms (session-relative clock for undiarized fallbacks). */
   private socketAudioMs = 0;
+  /**
+   * Röster (0081): when (this browser's clock) the socket's audio time was what. One point per
+   * jump (the start, a pause, held audio), so a line's wall time is the last point before it plus
+   * the audio since. Per socket, like socketAudioMs.
+   */
+  private audioClock: { audio: number; wall: number }[] = [];
   private lastCommitAudioMs = 0;
   private lastMessageAt = 0;
   /** Times of loud chunks sent since the socket's last message, newest last (sliding window). */
@@ -536,6 +542,7 @@ export class LiveStream {
     });
     if (this.socket && this.socket.readyState === OPEN && this.sessionStarted) {
       this.socket.send(msg);
+      this.noteClock(this.socketAudioMs, now - CHUNK_MS);
       this.socketAudioMs += CHUNK_MS;
       if (level > LOUD_LEVEL) this.loudAt.push(now);
     } else {
@@ -739,6 +746,7 @@ export class LiveStream {
     this.langBySegment = new Map();
     this.undiarized = new Map();
     this.socketAudioMs = 0;
+    this.audioClock = [];
     this.lastCommitAudioMs = 0;
     this.lastMessageAt = Date.now();
     this.loudAt = [];
@@ -772,6 +780,8 @@ export class LiveStream {
       const held = this.ring;
       this.ring = [];
       for (const msg of held) socket.send(msg);
+      // Held blocks are the ones just before now, in order.
+      if (held.length) this.noteClock(this.socketAudioMs, Date.now() - held.length * CHUNK_MS);
       this.socketAudioMs += held.length * CHUNK_MS;
     };
     socket.onopen = () => {
@@ -935,11 +945,29 @@ export class LiveStream {
     this.fail("limit", "el_service");
   }
 
+  /** A new clock point unless the audio still runs on from the last one (within 250 ms). */
+  private noteClock(audioMs: number, wallMs: number): void {
+    const last = this.audioClock[this.audioClock.length - 1];
+    if (last && Math.abs(last.wall + (audioMs - last.audio) - wallMs) < 250) return;
+    this.audioClock.push({ audio: audioMs, wall: wallMs });
+    if (this.audioClock.length > 500) this.audioClock.splice(0, this.audioClock.length - 500);
+  }
+
+  /** This browser's time at the socket's audio time `audioMs`, if known. */
+  private wallAt(audioMs: number): number | undefined {
+    for (let i = this.audioClock.length - 1; i >= 0; i--) {
+      const p = this.audioClock[i];
+      if (p.audio <= audioMs) return Math.round(p.wall + (audioMs - p.audio));
+    }
+    return undefined;
+  }
+
   /** Sanitize and queue runs (the ingest rejects a whole batch over one bad field). */
   private enqueue(runs: SegmentIn[]): void {
     const clean = runs
       .map((r) => ({
         ...r,
+        ...(r.wallStartMs === undefined && this.wallAt(r.startMs) !== undefined ? { wallStartMs: this.wallAt(r.startMs) } : {}),
         speaker: (r.speaker || "unknown").slice(0, MAX_SPEAKER_CHARS),
         text: r.text.slice(0, MAX_RUN_CHARS),
         startMs: Math.max(0, Math.round(r.startMs)),

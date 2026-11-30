@@ -206,8 +206,31 @@ describe("LiveStream", () => {
     await settle();
     const posted = t.of("segments").flatMap((c) => c.body.segments);
     expect(posted).toEqual([
-      { segmentIndex: 0, runIndex: 0, speaker: "speaker_0", text: "Hej där", startMs: 0, endMs: 900, elSessionId: "s1" },
+      { segmentIndex: 0, runIndex: 0, speaker: "speaker_0", text: "Hej där", startMs: 0, endMs: 900, elSessionId: "s1", wallStartMs: expect.any(Number) },
     ]);
+  });
+
+  it("Röster: each run carries its browser wall time, across a pause", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    const first = Date.now();
+    t.audio.push(1); // audio 0–100 ms, captured just before `first`
+    t.audio.push(2); // 100–200 ms
+    t.stream.pause();
+    await vi.advanceTimersByTimeAsync(10_000);
+    t.stream.resume();
+    await settle();
+    const later = Date.now();
+    t.audio.push(3); // 200–300 ms of audio, 10 s later on the wall
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Före", start: 0.1, end: 0.15, type: "word", speaker_id: "speaker_0" }] });
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 1, words: [{ text: "Efter", start: 0.25, end: 0.29, type: "word", speaker_id: "speaker_0" }] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; wallStartMs?: number }[];
+    expect(posted.find((r) => r.text === "Före")?.wallStartMs).toBe(first - 100 + 100);
+    expect(posted.find((r) => r.text === "Efter")?.wallStartMs).toBe(later - 100 + 50);
   });
 
   it("backs off 1 s, 2 s, 5 s, then every 5 s while the socket keeps failing", async () => {

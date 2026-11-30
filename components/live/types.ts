@@ -28,6 +28,8 @@ export interface Speaker extends SpeakerKey {
   needsConfirm: boolean;
   /** Seconds this speaker has talked in the meeting, for ordering and the meter. */
   talkSeconds?: number;
+  /** Röster: the name comes from a recognised voice (Konto → Din röst), not from a person. */
+  byVoice?: boolean;
 }
 
 export interface PersonOption {

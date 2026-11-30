@@ -164,7 +164,8 @@
     "showAll": "Show all ({count})",
     "showFewer": "Show fewer",
     "badName": "Type a name, e.g. Anna.",
-    "failed": "Couldn't save. Try again."
+    "failed": "Couldn't save. Try again.",
+    "byVoice": "known voice"
   },
   "consent": {
     "errors": {

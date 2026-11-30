@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { IconCheck, IconPencil } from "@/components/ui/icons";
+import { IconCheck, IconMic, IconPencil } from "@/components/ui/icons";
 import { speakerKeyString, type AssignResult, type PersonOption, type Speaker, type SpeakerChoice, type SpeakerKey } from "./types";
 
 /** Shown at first: the voices that talked most. The rest wait behind "Visa alla". */
@@ -191,6 +191,13 @@ function SpeakerRow({
             )}
           </span>
           {named && <span className="font-mono text-xs whitespace-nowrap text-ink-3">{speaker.label}</span>}
+          {speaker.byVoice && speaker.displayName && (
+            // Röster: named by a recognised voice (Konto → Din röst), not by a person.
+            <span className="flex flex-none items-center gap-1 text-xs whitespace-nowrap text-ink-3">
+              <IconMic size={12} aria-hidden="true" />
+              {t("byVoice")}
+            </span>
+          )}
         </span>
         <span className="flex flex-none gap-1">
           {unsure && !editing && (
