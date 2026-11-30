@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { IconArrowLeft, IconInfo, IconPause } from "@/components/ui/icons";
 import { liveStatus, type LiveStatus } from "@/lib/ui/live-status";
 import { cn } from "@/lib/utils";
+import { tailText } from "@/lib/format";
 import type { CaptureSource } from "@/lib/audio/call";
 import { ConsentStep, type StartError } from "./ConsentStep";
 import { DocLink } from "./DocLink";
@@ -413,6 +414,9 @@ export function LiveMeeting(p: LiveMeetingProps) {
  * The transcript's turns as shown: each voice by its confirmed name, else "Anna?" (a guess) or its
  * label ("Talare 2"), so naming a voice renames all its lines at once (the list is the truth).
  */
+/** A turn shows at most this many characters, its newest ones. */
+const TURN_MAX_CHARS = 280;
+
 export function shownTurns(heard: HeardRun[], speakers: Speaker[]): ShownTurn[] {
   const byKey = new Map(speakers.map((s) => [speakerKeyString(s), s]));
   // A voice the list hasn't got yet: its label from the session's number in the list (" · del 2").
@@ -423,7 +427,8 @@ export function shownTurns(heard: HeardRun[], speakers: Speaker[]): ShownTurn[] 
     const speaker = byKey.get(key);
     const named = Boolean(speaker?.displayName) && !speaker?.needsConfirm;
     const who = speaker?.displayName ? `${speaker.displayName}${speaker.needsConfirm ? "?" : ""}` : (speaker?.label ?? speakerLabelText(turn.speaker, sessionNo.get(turn.elSessionId) ?? 1));
-    return { key: turn.key, speakerKey: key, who, named, nameable: Boolean(speaker), text: turn.text };
+    // A long monologue shows its newest words (real turns run to 2000+ characters): the window stays calm.
+    return { key: turn.key, speakerKey: key, who, named, nameable: Boolean(speaker), text: tailText(turn.text, TURN_MAX_CHARS) };
   });
 }
 
