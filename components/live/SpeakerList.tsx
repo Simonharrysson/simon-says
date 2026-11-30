@@ -50,10 +50,12 @@ export function SpeakerList({
   const [all, setAll] = useState(false);
   const unknown = speakers.filter((s) => !s.displayName || s.needsConfirm).length;
 
-  // The voices shown at first: the ones that talked most (and more than a word), in the order heard.
+  // The voices shown at first: up to three that talked more than a word, in the order heard.
+  // Voices still to name (or confirm) come first: they are what the list is for.
+  const todo = (s: Speaker) => Number(!s.displayName || s.needsConfirm);
   const ranked = [...speakers]
     .filter((s) => (s.talkSeconds ?? MIN_TALK_SECONDS) >= MIN_TALK_SECONDS)
-    .sort((a, b) => (b.talkSeconds ?? 0) - (a.talkSeconds ?? 0))
+    .sort((a, b) => todo(b) - todo(a) || (b.talkSeconds ?? 0) - (a.talkSeconds ?? 0))
     .slice(0, TOP);
   const top = new Set(ranked.map(speakerKeyString));
   const requested = focusRequest?.key ?? null;
@@ -155,7 +157,7 @@ function SpeakerRow({
               speaker.label
             )}
           </span>
-          {speaker.displayName && <span className="font-mono text-xs whitespace-nowrap text-ink-3">{speaker.label}</span>}
+          {named && <span className="font-mono text-xs whitespace-nowrap text-ink-3">{speaker.label}</span>}
         </span>
         <span className="flex flex-none gap-1">
           {unsure && !editing && (

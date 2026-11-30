@@ -57,17 +57,32 @@ export function LiveTranscript({
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
+  /** When the reader last scrolled by hand: only they can unstick the view, never a layout change. */
+  const touchedAt = useRef(0);
+  const touched = () => {
+    touchedAt.current = Date.now();
+  };
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX;
-    stuck.current = atBottom;
-    setAway(!atBottom);
+    if (atBottom) {
+      stuck.current = true;
+      setAway(false);
+    } else if (Date.now() - touchedAt.current < 1000) {
+      stuck.current = false;
+      setAway(true);
+    }
   };
   // New lines and a growing partial: follow them while the reader is at the bottom.
   useLayoutEffect(() => {
     if (stuck.current) toBottom();
   }, [turns, partial, toBottom]);
+  // After fonts and the rows' first layout settle (the window is anchored to the newest line).
+  useEffect(() => {
+    const id = requestAnimationFrame(() => stuck.current && toBottom());
+    return () => cancelAnimationFrame(id);
+  }, [toBottom]);
   // A turn opening (its height animates) keeps growing after layout: follow that too.
   useEffect(() => {
     const el = content.current;
@@ -104,6 +119,10 @@ export function LiveTranscript({
         <div
           ref={scroller}
           onScroll={onScroll}
+          onWheel={touched}
+          onTouchMove={touched}
+          onPointerDown={touched}
+          onKeyDown={touched}
           // Fixed height from the first second (CLS 0). The top fades, so older turns leave softly.
           className="h-[8.25rem] overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,black_1.75rem)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           tabIndex={0}

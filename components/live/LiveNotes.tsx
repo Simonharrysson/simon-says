@@ -69,7 +69,7 @@ export function LiveNotes({
             {t("title")}
           </h2>
           <p
-            className={cn("text-sm text-ink-2", health === "ok" && lastUpdatedAt && "text-green", health === "paused" && "font-semibold text-red")}
+            className={cn("text-sm text-ink-2", health === "ok" && lastUpdatedAt && !failure && "text-green", health === "paused" && "font-semibold text-red")}
             aria-live="polite"
           >
             {docUrl ? t("whereDoc") : t("where")} · {meta}
