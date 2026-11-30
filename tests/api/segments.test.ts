@@ -172,6 +172,17 @@ describe.skipIf(!hasLocalSupabase)("segment ingest + heartbeat", () => {
     expect(await rows(m)).toHaveLength(3);
   });
 
+  it("Röster (0081): keeps the browser's wall time of a run; a nonsense one is dropped, not the run", async () => {
+    const m = await meeting();
+    const s = await session(m);
+    const wall = Date.now() - 5000;
+    expect((await ingestSegments(m, [run(s, 0, 0, { wallStartMs: wall }), run(s, 1, 0, { wallStartMs: 42 }), run(s, 2)])).stored).toBe(3);
+    const stored = await rows(m);
+    expect(Date.parse(stored.find((r) => r.segment_index === 0)!.wall_start_at)).toBe(wall);
+    expect(stored.find((r) => r.segment_index === 1)!.wall_start_at).toBeNull();
+    expect(stored.find((r) => r.segment_index === 2)!.wall_start_at).toBeNull();
+  });
+
   it("does not overwrite an existing key with different text", async () => {
     const m = await meeting();
     const s = await session(m);
