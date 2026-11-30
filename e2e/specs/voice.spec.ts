@@ -9,6 +9,8 @@ import { expect, expectAccessible, test } from "../fixtures";
 const section = (page: Page) => page.getByRole("region", { name: "Din röst", exact: true });
 
 async function enrol(page: Page) {
+  // A fresh load (a hash-only goto from Konto itself would not reload): the link opens the section.
+  await page.goto("/orgs");
   await page.goto("/installningar#rost");
   const s = section(page);
   await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
