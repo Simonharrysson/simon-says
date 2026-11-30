@@ -131,7 +131,7 @@
     "textTeam": "Name and icon, the team, your calendar and where the documents go. Everything is optional and quick.",
     "voiceHint": "Teach Simon Says your voice – 20 seconds, under Your account.",
     "voiceHintGo": "Do it now",
-    "voiceHintHide": "Hide the reminder"
+    "voiceHintHide": "Not now"
   },
   "shell": {
     "later": "Continue later",

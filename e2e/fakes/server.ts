@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { startFakeElevenLabs } from "@/scripts/fake-elevenlabs";
 import { ClaudeFake } from "./claude";
 import { GoogleFake, readBody, send } from "./google";
+import { PyannoteFake } from "./pyannote";
 import { handleWebsite } from "./website";
 
 // One process for every external service the e2e app talks to (see docs/testing.md "E2E"):
@@ -12,11 +13,13 @@ import { handleWebsite } from "./website";
 //   http://127.0.0.1:<port>/__e2e/…      control API for the specs (seed files, read Docs, calls)
 //   http://127.0.0.1:<port>/resend/emails  mail, Resend-shaped          (E2E_MAIL_URL)
 //   http://127.0.0.1:<port>/web/<host>/…  a fictional förening's website  (E2E_WEB_ROOT)
+//   http://127.0.0.1:<port>/pyannote/…   pyannoteAI: voiceprints and identify jobs (PYANNOTE_API_URL)
 //   ws://127.0.0.1:<port+1>/v1/speech-to-text/realtime   scripts/fake-elevenlabs.ts (ELEVENLABS_WS_URL)
 
 export async function startFakes(port: number, opts: { segmentSeconds?: number; quiet?: boolean } = {}) {
   const google = new GoogleFake();
   const claude = new ClaudeFake();
+  const pyannote = new PyannoteFake(() => `http://127.0.0.1:${port}`);
   const log = opts.quiet ? () => {} : (line: string) => console.log(line);
 
   /** Mail the app sent through the fake Resend (POST /resend/emails). */
@@ -38,6 +41,7 @@ export async function startFakes(port: number, opts: { segmentSeconds?: number; 
     if (path.startsWith("__e2e/")) return void control(req, res, path.slice("__e2e/".length), url);
     if (path === "resend/emails" && req.method === "POST") return void resend(req, res);
     if (path.startsWith("web/")) return void handleWebsite(req, res, path.slice("web/".length) + url.search);
+    if (path.startsWith("pyannote/")) return void pyannote.handle(req, res, path.slice("pyannote/".length)).catch((e: Error) => send(res, 500, { message: e.message }));
     // Google at the root: googleapis resolves its paths against rootUrl's origin.
     log(`[fake-google] ${req.method} ${url.pathname}`);
     return void google.handle(req, res, path, url);
@@ -79,6 +83,7 @@ export async function startFakes(port: number, opts: { segmentSeconds?: number; 
         const to = (url.searchParams.get("to") ?? "").toLowerCase();
         return send(res, 200, mails.filter((m) => !to || m.to.includes(to)));
       }
+      if (path === "pyannote/calls") return send(res, 200, pyannote.calls);
       if (path === "problems") return send(res, 200, [...google.problems, ...claude.problems]);
       return send(res, 404, { error: `fake control: no route ${path}` });
     } catch (err) {

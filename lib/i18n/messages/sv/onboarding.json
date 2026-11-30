@@ -131,7 +131,7 @@
     "textTeam": "Namn och ikon, teamet, kalendern och var dokumenten hamnar. Allt är valfritt och går fort.",
     "voiceHint": "Lär Simon Says din röst – 20 sekunder, under Konto.",
     "voiceHintGo": "Gör det nu",
-    "voiceHintHide": "Dölj påminnelsen"
+    "voiceHintHide": "Inte nu"
   },
   "shell": {
     "later": "Fortsätt senare",

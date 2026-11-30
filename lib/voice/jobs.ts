@@ -140,12 +140,14 @@ export async function submitVoiceJob(meetingId: string, seq: number): Promise<Su
     }
     const { data: signed, error: se } = await db().storage.from(AUDIO_BUCKET).createSignedUrl(audioPath(chunk.org_id as string, meetingId, seq), SIGNED_URL_SECONDS);
     if (se || !signed?.signedUrl) throw new Error(`signed url: ${se?.message ?? "none"}`);
-    const jobId = await startIdentify({ url: signed.signedUrl, voiceprints, webhook: webhookUrl(meetingId, seq) });
+    const webhook = webhookUrl(meetingId, seq);
+    const jobId = await startIdentify({ url: signed.signedUrl, voiceprints, webhook });
     await bookVoiceUsd(chunk.org_id as string, cost.usd);
-    // Leased a little: the webhook usually comes first; the cron collects after the lease.
+    // With a webhook, leased a little (it usually comes first); the cron collects after the lease.
+    // Without one (a dev machine), the next cron collects it.
     const { error: ue } = await db()
       .from("audio_voice_jobs")
-      .update({ status: "submitted", job_id: jobId, billed_seconds: cost.seconds, leased_until: new Date(Date.now() + 30_000).toISOString(), updated_at: new Date().toISOString() })
+      .update({ status: "submitted", job_id: jobId, billed_seconds: cost.seconds, leased_until: webhook ? new Date(Date.now() + 30_000).toISOString() : null, updated_at: new Date().toISOString() })
       .eq("meeting_id", meetingId)
       .eq("seq", seq);
     if (ue) throw new Error(`mark: ${ue.message}`);
