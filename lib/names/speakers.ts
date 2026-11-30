@@ -1,5 +1,6 @@
 import "server-only";
 import type { PersonOption, Speaker } from "@/components/live/types";
+import { speakerLabelText, type RecentRun } from "@/lib/live/turns";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isNamed } from "./round";
@@ -16,12 +17,8 @@ export interface HeardLabel {
 
 export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean };
 
-/** `speaker_1` → "Talare 2"; a later session gets " · del 2" (its labels restart). */
-export function speakerLabelText(raw: string, sessionNo: number): string {
-  const m = /(\d+)$/.exec(raw);
-  const base = m ? `Talare ${Number(m[1]) + 1}` : raw === "unknown" ? "Okänd talare" : raw;
-  return sessionNo > 1 ? `${base} · del ${sessionNo}` : base;
-}
+// The label text lives with the client's turns (lib/live/turns.ts); re-exported for the server.
+export { speakerLabelText };
 
 /** One entry per resolved label, sessions in start order, then by first time heard. */
 export function buildSpeakerList(
@@ -70,15 +67,31 @@ export interface SpeakerView {
   speakers: Speaker[];
   /** The org's people, names used in this meeting first. */
   people: PersonOption[];
+  /**
+   * GET only: the last RECENT_RUNS diarized runs, oldest first, speakers resolved through merges,
+   * so a reloaded page has its transcript turns and quotes back. Only for whoever may see the
+   * transcript (see the route).
+   */
+  recent?: RecentRun[];
 }
 
-export async function loadSpeakerView(meeting: {
-  id: string;
-  org_id: string;
-  current_el_session_id: string | null;
-}): Promise<SpeakerView> {
+/** How many recent runs the live page gets back on a read (a few minutes of talk). */
+export const RECENT_RUNS = 160;
+
+export async function loadSpeakerView(
+  meeting: {
+    id: string;
+    org_id: string;
+    current_el_session_id: string | null;
+  },
+  /**
+   * Also read the recent transcript runs (server-only table, 0019). The caller decides who may see
+   * them: the person recording the meeting, or any member when the org shares its transcript.
+   */
+  withRecent = false,
+): Promise<SpeakerView> {
   const db = supabaseAdmin();
-  const [heard, sessions, rows, people] = await Promise.all([
+  const [heard, sessions, rows, people, recent] = await Promise.all([
     db.rpc("meeting_speakers", { p_meeting_id: meeting.id }),
     db.from("el_sessions").select("id, started_at, name_round_at").eq("meeting_id", meeting.id),
     db
@@ -86,8 +99,18 @@ export async function loadSpeakerView(meeting: {
       .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm")
       .eq("meeting_id", meeting.id),
     db.from("people").select("id, name").eq("org_id", meeting.org_id),
+    withRecent
+      ? db
+          .from("segments")
+          .select("el_session_id, segment_index, run_index, speaker, text")
+          .eq("meeting_id", meeting.id)
+          .order("created_at", { ascending: false })
+          .order("segment_index", { ascending: false })
+          .order("run_index", { ascending: false })
+          .limit(RECENT_RUNS)
+      : Promise.resolve({ data: null, error: null }),
   ]);
-  for (const [what, res] of Object.entries({ heard, sessions, rows, people })) {
+  for (const [what, res] of Object.entries({ heard, sessions, rows, people, recent })) {
     if (res.error) throw new Error(`speakers: ${what}: ${res.error.message}`);
   }
   const sessionRows = (sessions.data ?? []) as { id: string; started_at: string; name_round_at: string | null }[];
@@ -96,10 +119,24 @@ export async function loadSpeakerView(meeting: {
   const peopleList = ((people.data ?? []) as PersonOption[]).sort(
     (a, b) => Number(used.has(b.id)) - Number(used.has(a.id)) || a.name.localeCompare(b.name, "sv"),
   );
+  const bySession = new Map<string, SpeakerRow[]>();
+  for (const r of mapRows) bySession.set(r.el_session_id, [...(bySession.get(r.el_session_id) ?? []), r]);
+  const recentRuns = withRecent
+    ? ((recent.data ?? []) as { el_session_id: string; segment_index: number; run_index: number; speaker: string; text: string }[])
+        .reverse()
+        .map((r) => ({
+          elSessionId: r.el_session_id,
+          segmentIndex: r.segment_index,
+          runIndex: r.run_index,
+          speaker: resolveSpeaker(bySession.get(r.el_session_id) ?? [], r.speaker).label,
+          text: r.text,
+        }))
+    : undefined;
   return {
     currentElSessionId: meeting.current_el_session_id,
     nameRoundDone: Boolean(sessionRows.find((s) => s.id === meeting.current_el_session_id)?.name_round_at),
     speakers: buildSpeakerList((heard.data ?? []) as HeardLabel[], sessionRows, mapRows),
     people: peopleList,
+    ...(recentRuns ? { recent: recentRuns } : {}),
   };
 }

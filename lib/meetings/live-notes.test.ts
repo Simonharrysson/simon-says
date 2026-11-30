@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEmptyNotes, liveNotes } from "./live-notes";
+import { earlierTopics, isEmptyNotes, liveNotes } from "./live-notes";
 
 const row = (id: string, section: "decision" | "action" | "now" | "attendees" | "note", text: string, more: Partial<{ deleted_by_human: boolean; anchor: string | null; position: number }> = {}) => ({
   id,
@@ -39,5 +39,21 @@ describe("live notes of a meeting without a Doc (0074)", () => {
       { "ag-1": "checkin" },
     );
     expect(isEmptyNotes(n)).toBe(true);
+  });
+});
+
+describe("Hittills: the topics so far (the notes writes' earlier `now` lines)", () => {
+  it("lists each earlier topic once, oldest first, never the current one", () => {
+    expect(earlierTopics(["Budget", "Budget", "Lokal", null, "budget.", "Rekrytering", "Övriga frågor"], "Övriga frågor")).toEqual(["Lokal", "budget.", "Rekrytering"]);
+  });
+
+  it("keeps only the newest few", () => {
+    expect(earlierTopics(["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"], null, 3)).toEqual(["A6", "A7", "A8"]);
+  });
+
+  it("is part of the live notes, and a meeting with only a past topic is not empty", () => {
+    const n = liveNotes([row("n1", "now", "Rekrytering")], null, ["Budget", "Rekrytering"]);
+    expect(n.earlier).toEqual(["Budget"]);
+    expect(isEmptyNotes({ now: null, earlier: ["Budget"], decisions: [], points: [], attendees: [] })).toBe(false);
   });
 });

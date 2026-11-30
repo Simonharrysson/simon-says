@@ -11,8 +11,9 @@ import type { DocHealth } from "@/lib/ui/live-status";
 import { cn } from "@/lib/utils";
 
 /**
- * The running notes on the live page, the surface's main content: Just nu, Beslut and the other
- * points, as the notes engine writes them (polled with the tasks; "Uppgifter" sits beside it).
+ * The running notes on the live page, the surface's main content in every kind of meeting (Privat
+ * too): Hittills (the topics so far) → Just nu, Beslut and the other points, as the notes engine
+ * writes them (re-read on each notes write; "Uppgifter" sits beside it).
  * The same decision list as the meeting page. A meeting with a Google Doc links to it from here;
  * one without ("Ladda upp", 0074) is written only here. The panel keeps its height from the start
  * (no jump when the first notes come), and every state is said: waiting for the first notes,
@@ -25,6 +26,7 @@ export function LiveNotes({
   updatedMinutesAgo,
   health = "ok",
   pausedForening,
+  failure,
   bare,
 }: {
   /** Undefined: not read yet. */
@@ -36,6 +38,8 @@ export function LiveNotes({
   health?: DocHealth;
   /** 0070: paused because the förening's Drive account needs renewing (not a new sign-in). */
   pausedForening?: boolean;
+  /** Notes writes are failing: why, said plainly (a usage limit by name), with what is still kept. */
+  failure?: "usage_limit" | "failing" | null;
   /** Inside the live surface: no frame of its own. */
   bare?: boolean;
 }) {
@@ -43,6 +47,7 @@ export function LiveNotes({
   const doc = useTranslations("live.doc");
   const locale = useLocale();
   const empty = !notes || isEmptyNotes(notes);
+  const earlier = notes?.earlier ?? [];
   const meta =
     health === "paused"
       ? pausedForening
@@ -64,7 +69,7 @@ export function LiveNotes({
             {t("title")}
           </h2>
           <p
-            className={cn("text-sm text-ink-2", health === "ok" && lastUpdatedAt && "text-green", health === "paused" && "font-semibold text-red")}
+            className={cn("text-sm text-ink-2", health === "ok" && lastUpdatedAt && !failure && "text-green", health === "paused" && "font-semibold text-red")}
             aria-live="polite"
           >
             {docUrl ? t("whereDoc") : t("where")} · {meta}
@@ -84,14 +89,44 @@ export function LiveNotes({
         )}
       </div>
 
+      {failure && (
+        // Calm and specific: what stopped, what is still kept, and that it catches up. A tint, no frame.
+        <p role="status" className="mx-6 mb-4 rounded-md bg-sunk px-4 py-3 text-sm text-ink-2 text-pretty">
+          {failure === "usage_limit" ? t("failureLimit") : t("failureOther")}
+        </p>
+      )}
       {empty ? (
         <p className="px-6 pb-6 text-sm text-ink-3">{t("empty")}</p>
       ) : (
         <div className="flex flex-col pb-2">
-          {notes.now && (
+          {(notes.now || earlier.length > 0) && (
+            // "Hittills" → "Just nu": the meeting's path so far, as the notes engine named each topic
+            // (its earlier "now" lines), ending where it is now. One tinted block, no frame.
             <div className="mx-6 mb-4 rounded-md bg-blue-wash px-4 py-3">
-              <p className="text-xs font-semibold tracking-wide text-blue uppercase">{t("now")}</p>
-              <p className="mt-1 wrap-anywhere">{notes.now}</p>
+              {earlier.length > 0 && (
+                <>
+                  <p id="live-earlier" className="text-xs font-semibold tracking-wide text-ink-2 uppercase">
+                    {t("earlier")}
+                  </p>
+                  <ol aria-labelledby="live-earlier" className="mt-1 mb-3 flex flex-col text-sm text-ink-2">
+                    <Presence>
+                      {earlier.map((topic) => (
+                        <PresenceLi key={topic} className="relative pl-4 wrap-anywhere before:absolute before:top-[0.6em] before:left-0.5 before:size-1.5 before:rounded-full before:bg-[color-mix(in_srgb,var(--blue)_45%,transparent)]">
+                          <span className="block py-0.5">{topic}</span>
+                        </PresenceLi>
+                      ))}
+                    </Presence>
+                  </ol>
+                </>
+              )}
+              {notes.now && (
+                <>
+                  <p className="text-xs font-semibold tracking-wide text-blue uppercase">{t("now")}</p>
+                  <p className="mt-1 wrap-anywhere" aria-live="polite">
+                    {notes.now}
+                  </p>
+                </>
+              )}
             </div>
           )}
           <Block id="live-decisions" title={t("decisions")} emptyText={t("noDecisions")} count={notes.decisions.length}>

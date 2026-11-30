@@ -29,7 +29,8 @@ async function startWithIncompleteTasks(page: Page, orgName: string) {
   const [doc] = await fake.files(`Mötesprotokoll – ${orgName}`);
   await page.getByRole("button", { name: "Hoppa över" }).click();
   const panel = page.getByRole("list", { name: "Uppgifter" });
-  await expect(panel.getByRole("listitem").filter({ hasText: fika })).toContainText("Vem ansvarar och när ska det vara klart?", { timeout: 90_000 });
+  // What a task lacks is a quiet hint during the meeting (shown on hover, focus or touch).
+  await expect(panel.getByRole("listitem").filter({ hasText: fika })).toContainText("Saknar när, klart när", { timeout: 90_000 });
   await expect(panel.getByRole("listitem").filter({ hasText: plan })).toBeVisible();
   return { meetingId, doc };
 }
@@ -50,10 +51,16 @@ test("incomplete tasks → Avsluta asks: complete one inline, leave one → ends
   expect(live).toMatch(new RegExp(`${fika} \\(deadline\\?\\) – \\(klart när\\?\\)`));
   expect(live).toMatch(new RegExp(`${SCRIPTED.action} \\(${SCRIPTED.actionDue}\\) – klart när: ${SCRIPTED.actionDoneWhen}`));
 
-  // Uppgifter on the live page asks, calmly.
+  // Uppgifter on the live page asks, calmly: a hint on hover, and "Fråga nu" makes the question big.
   const panel = page.getByRole("list", { name: "Uppgifter" });
-  await expect(panel.getByRole("listitem").filter({ hasText: fika })).toContainText("Vem ansvarar och när ska det vara klart?", { timeout: 30_000 });
+  const item = panel.getByRole("listitem").filter({ hasText: fika });
+  await expect(item).toContainText("Saknar när, klart när", { timeout: 30_000 });
+  await item.hover();
+  await item.getByRole("button", { name: `Fråga nu: ${fika}` }).click();
+  await expect(item).toContainText("Vem ansvarar och när ska det vara klart?");
   await expectAccessible(page);
+  await item.getByRole("button", { name: "Klar" }).click();
+  await expect(item.getByRole("button", { name: `Fråga nu: ${fika}` })).toBeAttached();
 
   await page.getByRole("button", { name: "Avsluta", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Avsluta mötet?" });

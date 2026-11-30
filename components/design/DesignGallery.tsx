@@ -10,6 +10,7 @@ import { LiveMeeting, type LiveMeetingProps } from "@/components/live/LiveMeetin
 import type { TaskView } from "@/lib/notes/tasks";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { Speaker } from "@/components/live/types";
+import type { HeardRun } from "@/lib/live/turns";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -123,11 +124,26 @@ const orgProfile = {
 };
 
 const speakers: Speaker[] = [
-  { elSessionId: "s1", speakerLabel: "0", label: "Talare 1", displayName: "Anna Berg", needsConfirm: false },
-  { elSessionId: "s1", speakerLabel: "1", label: "Talare 2", displayName: "Erik Lund", needsConfirm: false },
-  { elSessionId: "s1", speakerLabel: "2", label: "Talare 3", displayName: "Sara Nyström", needsConfirm: true },
-  { elSessionId: "s2", speakerLabel: "0", label: "Talare 4", displayName: null, needsConfirm: false },
+  { elSessionId: "s1", speakerLabel: "0", label: "Talare 1", displayName: "Anna Berg", needsConfirm: false, talkSeconds: 410 },
+  { elSessionId: "s1", speakerLabel: "1", label: "Talare 2", displayName: "Erik Lund", needsConfirm: false, talkSeconds: 260 },
+  { elSessionId: "s1", speakerLabel: "2", label: "Talare 3", displayName: "Sara Nyström", needsConfirm: true, talkSeconds: 95 },
+  { elSessionId: "s1", speakerLabel: "3", label: "Talare 4", displayName: null, needsConfirm: false, talkSeconds: 140 },
+  { elSessionId: "s1", speakerLabel: "4", label: "Talare 5", displayName: null, needsConfirm: false, talkSeconds: 2 },
 ];
+
+/** The live transcript's runs (fictional): who said what, oldest first. */
+const demoHeard: HeardRun[] = (
+  [
+    ["0", "Då går vi vidare till hackathonet."],
+    ["1", "Lokalen är bokad, Kårallen sa ja i går."],
+    ["3", "Hur mycket kostar den för en hel lördag?"],
+    ["1", "Tre tusen, och då ingår städningen."],
+    ["3", "Bra. Jag kan fråga kåren om de har något bidrag för sådana arrangemang."],
+    ["0", "Gör det. Och inträdet, är vi överens om femtio kronor?"],
+    ["4", "Ja."],
+    ["2", "Femtio låter rimligt, då täcker vi pizzan."],
+  ] as const
+).map(([speaker, text], i) => ({ elSessionId: "s1", segmentIndex: i, runIndex: 0, speaker, text, order: i }));
 
 /** "Uppgifter" (concrete tasks): one complete, two that lack something (fictional). */
 const demoTasks: TaskView[] = [
@@ -139,6 +155,7 @@ const demoTasks: TaskView[] = [
 /** The running notes of a meeting without a Google Doc (0074), fictional. */
 const demoLiveNotes: LiveNotesData = {
   now: "Hur hackathonet ska finansieras",
+  earlier: ["Rapport från kassören", "Lokal till hackathonet"],
   decisions: [
     { id: "n2", text: "Hackathonet hålls 14 mars i Kårallen" },
     { id: "n4", text: "Inträdet blir 50 kr" },
@@ -158,8 +175,9 @@ const liveBase: LiveMeetingProps = {
   docUrl: "https://docs.google.com/document/d/exempel/edit",
   lastUpdatedAt: ago(1),
   updatedMinutesAgo: 1,
-  partialText: "och om vi tar femtio kronor i inträde så täcker det pizzan och lite till, men då måste vi fråga kåren först",
-  partialSpeaker: "Erik Lund",
+  partialText: "och om vi tar femtio kronor i inträde så täcker det",
+  partialSpeaker: null,
+  heard: demoHeard,
   connection: "ok",
   speakers,
   people,
@@ -1340,6 +1358,17 @@ const render: Record<string, () => ReactNode> = {
     />
   ),
   "live-docless": () => <LiveDemo docUrl={null} liveNotes={{ notes: demoLiveNotes }} />,
+  // Privat (0045): the same notes, transcript and voices; no förening people to pick from.
+  "live-privat": () => (
+    <LiveDemo
+      orgName="Privat"
+      privat={{ summaryHref: null, backLabel: "Tillbaka till Privat" }}
+      people={[]}
+      tasks={[{ id: "n9", text: "Läsa kapitel 4 till tentan", owner: null, due: "torsdag", doneWhen: null, missing: ["owner", "doneWhen"], locked: false }]}
+    />
+  ),
+  "live-notes-limit": () => <LiveDemo notesFailure="usage_limit" lastUpdatedAt={ago(9)} updatedMinutesAgo={9} />,
+  "live-first-minute": () => <LiveDemo elapsedMs={40_000} heard={[]} partialText="" speakers={[]} tasks={[]} liveNotes={{ notes: undefined }} lastUpdatedAt={null} />,
   "live-mic-lost": () => (
     <LiveDemo notice={{ tone: "danger", title: "Inget ljud från mikrofonen", text: "Datorn kan ha somnat eller mikrofonen kopplats bort. Vi försöker starta den igen. Hjälper det inte: ladda om sidan och tryck Fortsätt mötet." }} />
   ),

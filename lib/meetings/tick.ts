@@ -1,4 +1,5 @@
 import "server-only";
+import { alarmText, type NotesFailureKind } from "@/lib/notes/failure";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import Anthropic from "@anthropic-ai/sdk";
 import type { OAuth2Client } from "google-auth-library";
@@ -707,7 +708,18 @@ async function saveRows(meetingId: string, leaseId: string, rows: NoteItemRow[])
 
 const recordUsage = recordClaudeUsage;
 
-async function alarmIfNeeded(meeting: MeetingRow, failed: number, deps: TickDeps): Promise<void> {
+/** The notes engine gave no usable answer; `kind` says why (lib/notes/failure.ts). */
+class NotesEngineError extends Error {
+  constructor(
+    message: string,
+    readonly kind: NotesFailureKind,
+  ) {
+    super(message);
+    this.name = "NotesEngineError";
+  }
+}
+
+async function alarmIfNeeded(meeting: MeetingRow, failed: number, deps: TickDeps, cause: NotesFailureKind): Promise<void> {
   if (failed < ALARM_AFTER_FAILED) return;
   const since = new Date(deps.now().getTime() - 3600_000).toISOString();
   const recent = must(
@@ -715,15 +727,15 @@ async function alarmIfNeeded(meeting: MeetingRow, failed: number, deps: TickDeps
     await db().from("meeting_events").select("id").eq("meeting_id", meeting.id).eq("kind", "alarm").gt("at", since).limit(1),
   ) as unknown[];
   if (recent.length) return; // once per meeting per hour
-  const subject = `Simon Says: ${failed} misslyckade uppdateringar i rad`;
-  const text = `Mötet ${meeting.id} har haft ${failed} misslyckade uppdateringar i rad. Se meeting_events.`;
+  // The cause in words (a usage limit says what to do), not "see meeting_events".
+  const { subject, text } = alarmText(cause, failed, meeting);
   let sent = false;
   try {
     sent = await deps.mailer.send({ to: getEnv().ALARM_EMAIL, subject, text });
   } catch (e) {
     console.error(`tick: alarm mail failed: ${(e as Error).message}`);
   }
-  await logEvent(meeting.id, "alarm", { failedTicks: failed, sent });
+  await logEvent(meeting.id, "alarm", { failedTicks: failed, sent, cause });
 }
 
 const errorText = (e: unknown) => {
@@ -1158,7 +1170,10 @@ export async function runTick(
     }
 
     if (claudeFailed) {
-      throw new Error(out?.failure === "error" ? "notes engine request failed" : `notes engine: no usable answer (${out?.failure})`);
+      throw new NotesEngineError(
+        out?.failure === "error" ? "notes engine request failed" : `notes engine: no usable answer (${out?.failure})`,
+        out?.failure === "error" ? (out.errorKind ?? "other") : "other",
+      );
     }
     if (notes === "conflict") {
       await updateMeeting(meetingId, { doc_paused_at: null });
@@ -1174,6 +1189,8 @@ export async function runTick(
       stopReason: out?.stopReason ?? null,
       usd: out?.usage.usd ?? 0,
       ...(fmt ? { anchorsAdded, held: fmt.hold } : {}),
+      // The topic the notes were on ("now"): the live page's "Hittills" is the trail of these.
+      now: items.find((i) => i.section === "now")?.text?.slice(0, 200) ?? null,
     });
     return "ok";
   } catch (err) {
@@ -1188,10 +1205,13 @@ export async function runTick(
     }
     console.error(`tick ${meetingId} failed: ${errorText(err)}`);
     const failed = (meeting?.failed_ticks ?? 0) + 1;
+    // What kind of failure, for the live page ("the AI's monthly limit is reached") and the alarm.
+    // Only the Claude call's own error says "usage limit": a Docs quota or any other failure is "other".
+    const cause: NotesFailureKind = err instanceof NotesEngineError ? err.kind : "other";
     try {
       await updateMeeting(meetingId, { failed_ticks: failed });
-      await logEvent(meetingId, "tick_failed", { final, error: errorText(err) });
-      if (meeting) await alarmIfNeeded(meeting, failed, deps);
+      await logEvent(meetingId, "tick_failed", { final, error: errorText(err), cause });
+      if (meeting) await alarmIfNeeded(meeting, failed, deps, cause);
     } catch (e) {
       console.error(`tick ${meetingId}: failure bookkeeping: ${(e as Error).message}`);
     }

@@ -358,6 +358,7 @@ describe.skipIf(!hasLocalSupabase)("segment ingest + heartbeat", () => {
         reason: null,
         docPaused: false,
         lastTickOkAt: null,
+        notesFailure: null,
         currentElSessionId: null,
         signedOut: false,
       });

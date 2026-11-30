@@ -8,6 +8,11 @@ import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 export interface LiveNotes {
   /** "Just nu": what the meeting is on right now (the engine's `now` line), or null. */
   now: string | null;
+  /**
+   * "Hittills": the topics the meeting has been on before this one, oldest first: the engine's
+   * earlier `now` lines (logged with each notes write), each once, never the current one.
+   */
+  earlier: string[];
   decisions: { id: string; text: string }[];
   /** Everything else worth keeping (the engine's `note` lines), in order. */
   points: { id: string; text: string }[];
@@ -17,18 +22,45 @@ export interface LiveNotes {
 
 const clean = (s: string | null | undefined) => (s ?? "").normalize("NFC").replace(/^☐\s*/, "").replace(/\s+/g, " ").trim();
 
-export function liveNotes(rows: Pick<NoteItemRow, "id" | "section" | "text" | "deleted_by_human" | "anchor" | "position">[], agendaRoles: Record<string, ItemRole> | null = null): LiveNotes {
+/**
+ * The earlier topics from the `now` lines the notes writes logged (oldest first): each topic once
+ * (its last time), without the current one, at most `max` (the newest).
+ */
+export function earlierTopics(trail: (string | null | undefined)[], now: string | null, max = 6): string[] {
+  const key = (s: string) => s.toLocaleLowerCase("sv").replace(/[.!…]+$/, "");
+  // The trail is logged cut at 200 characters (tick.ts): compare the current topic the same way.
+  const current = now ? key(clean(now).slice(0, 200)) : null;
+  const out: string[] = [];
+  for (const raw of trail) {
+    const t = clean(raw);
+    if (!t) continue;
+    const k = key(t);
+    const at = out.findIndex((x) => key(x) === k);
+    if (at >= 0) out.splice(at, 1);
+    out.push(t);
+  }
+  return out.filter((t) => key(t) !== current).slice(-max);
+}
+
+export function liveNotes(
+  rows: Pick<NoteItemRow, "id" | "section" | "text" | "deleted_by_human" | "anchor" | "position">[],
+  agendaRoles: Record<string, ItemRole> | null = null,
+  /** The `now` lines of earlier notes writes, oldest first (meeting_events tick_ok `now`). */
+  nowTrail: (string | null | undefined)[] = [],
+): LiveNotes {
   const roles = agendaRoles ?? {};
   const shown = rows
     .filter((r) => !r.deleted_by_human && clean(r.text) && !(r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))))
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const of = (section: NoteItemRow["section"]) => shown.filter((r) => r.section === section).map((r) => ({ id: r.id, text: clean(r.text) }));
+  const now = of("now").at(-1)?.text ?? null;
   return {
-    now: of("now").at(-1)?.text ?? null,
+    now,
+    earlier: earlierTopics(nowTrail, now),
     decisions: of("decision"),
     points: of("note"),
     attendees: of("attendees").map((a) => a.text),
   };
 }
 
-export const isEmptyNotes = (n: LiveNotes) => !n.now && !n.decisions.length && !n.points.length && !n.attendees.length;
+export const isEmptyNotes = (n: LiveNotes) => !n.now && !n.earlier?.length && !n.decisions.length && !n.points.length && !n.attendees.length;

@@ -11,7 +11,15 @@
     "askNow": "Ask now",
     "asked": "Done",
     "editedInDoc": "Edited in the document",
-    "toAsk": "{count, plural, one {# to ask about} other {# to ask about}}"
+    "toAsk": "{count, plural, one {# to ask about} other {# to ask about}}",
+    "doneWhenValue": "done when {value}",
+    "field": {
+      "owner": "who",
+      "due": "when",
+      "doneWhen": "done when"
+    },
+    "lacks": "Missing {fields}",
+    "askNowFor": "Ask now: {task}"
   },
   "end": {
     "title": "End the meeting?",

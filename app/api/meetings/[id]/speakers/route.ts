@@ -47,11 +47,28 @@ async function runnableMeeting(id: string): Promise<MeetingRef | Response> {
   return data as MeetingRef;
 }
 
-/** The speaker list: labels heard, their names, the org's people. Any member. */
+/**
+ * The speaker list: labels heard, their names, the org's people. Any member. Plus the recent
+ * transcript runs (the live page's turns and quotes after a reload), but only for someone who may
+ * see the transcript: the person who started the meeting (they are in the room, recording it), or
+ * any member when the org shares its transcript (share_transcript). Segments stay server-only (0019).
+ */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const meeting = await runnableMeeting((await params).id);
   if (meeting instanceof Response) return meeting;
-  return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
+  return NextResponse.json(await loadSpeakerView(meeting, await maySeeTranscript(meeting)), { headers: noStore });
+}
+
+async function maySeeTranscript(meeting: MeetingRef): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user && meeting.started_by === user.id) return true;
+  const { data, error } = await supabaseAdmin().from("orgs").select("share_transcript, kind").eq("id", meeting.org_id).maybeSingle();
+  if (error) throw new Error(`speakers: org: ${error.message}`);
+  const org = data as { share_transcript?: boolean | null; kind?: string | null } | null;
+  return Boolean(org) && org!.share_transcript !== false && org!.kind !== "privat";
 }
 
 /**

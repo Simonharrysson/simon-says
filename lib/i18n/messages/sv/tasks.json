@@ -11,7 +11,15 @@
     "askNow": "Fråga nu",
     "asked": "Klar",
     "editedInDoc": "Ändrad i dokumentet",
-    "toAsk": "{count, plural, one {# att fråga om} other {# att fråga om}}"
+    "toAsk": "{count, plural, one {# att fråga om} other {# att fråga om}}",
+    "doneWhenValue": "klart när {value}",
+    "field": {
+      "owner": "vem",
+      "due": "när",
+      "doneWhen": "klart när"
+    },
+    "lacks": "Saknar {fields}",
+    "askNowFor": "Fråga nu: {task}"
   },
   "end": {
     "title": "Avsluta mötet?",

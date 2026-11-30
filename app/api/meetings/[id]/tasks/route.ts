@@ -28,12 +28,15 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const { data: meeting, error } = await supabase.from("meetings").select("id, org_id, doc_id, agenda_roles").eq("id", id).maybeSingle();
   if (error) throw new Error(`tasks: meeting: ${error.message}`);
   if (!meeting) return fail("not_found", 404);
-  const [rows, org, role] = await Promise.all([
+  const [rows, org, role, trail] = await Promise.all([
     supabase.from("note_items").select("*").eq("meeting_id", id),
     // "*": taskMode also reads the space kind once there is one (orgs.kind).
     supabase.from("orgs").select("*").eq("id", meeting.org_id).maybeSingle(),
     memberRole(supabase, meeting.org_id, user.id),
+    // "Hittills": the topic of every notes write so far (tick.ts logs it), oldest first.
+    supabase.from("meeting_events").select("now:detail->>now").eq("meeting_id", id).eq("kind", "tick_ok").order("at", { ascending: true }).limit(2000),
   ]);
+  if (trail.error) throw new Error(`tasks: trail: ${trail.error.message}`);
   if (rows.error) throw new Error(`tasks: rows: ${rows.error.message}`);
   if (org.error) throw new Error(`tasks: org: ${org.error.message}`);
   return NextResponse.json(
@@ -42,7 +45,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       tasks: meetingTasks((rows.data ?? []) as NoteItemRow[]),
       admin: role === "admin",
       // The running notes themselves, the live page's main content (with or without a Google Doc).
-      notes: liveNotes((rows.data ?? []) as NoteItemRow[], (meeting.agenda_roles ?? null) as Record<string, ItemRole> | null),
+      notes: liveNotes(
+        (rows.data ?? []) as NoteItemRow[],
+        (meeting.agenda_roles ?? null) as Record<string, ItemRole> | null,
+        ((trail.data ?? []) as { now: string | null }[]).map((e) => e.now),
+      ),
     },
     { headers: noStore },
   );
