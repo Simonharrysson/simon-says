@@ -32,6 +32,7 @@ export function AccountView({
   localeFailed,
   calendar,
   ai,
+  voice,
   openSections = [],
 }: {
   /** Whose remembered open sections to use (localStorage is per account). */
@@ -51,6 +52,8 @@ export function AccountView({
   calendar?: { node: ReactNode; connected: boolean };
   /** "Koppla till din AI" (the MCP server, components/views/AiConnections.tsx), and how many are connected. */
   ai?: { node: ReactNode; connected: number };
+  /** "Din röst" (Röster, 0081): enrol or delete one's own voice (VoiceEnroll), and whether it is added. */
+  voice?: { node: ReactNode; enrolled: boolean };
   /** Sections the server opens: one with a result to show (?kalender=…, ?fel=…). */
   openSections?: SectionId[];
 }) {
@@ -138,6 +141,15 @@ export function AccountView({
               }
             >
               {ai.node}
+            </AccountSection>
+          )}
+          {voice && (
+            <AccountSection
+              id="rost"
+              title={t("voice.title")}
+              summary={<SummaryStatus on={voice.enrolled}>{voice.enrolled ? t("voice.summaryOn") : t("voice.summaryOff")}</SummaryStatus>}
+            >
+              {voice.node}
             </AccountSection>
           )}
           <AccountSection id="foreningar" title={t("orgsTitle")} summary={t("summaryOrgs")}>

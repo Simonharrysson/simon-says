@@ -12,3 +12,6 @@ export const ENROL_MIN_MS = 8_000;
 export const ENROL_MAX_BYTES = 1_000_000;
 /** Enrolment attempts per user an hour (each one is a paid voiceprint). */
 export const ENROL_PER_HOUR = 5;
+
+/** Hides Kom igång's voice reminder (read by the server, so the card never jumps). */
+export const VOICE_HINT_COOKIE = "ss_rost_hint";

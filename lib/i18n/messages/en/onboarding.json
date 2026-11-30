@@ -128,7 +128,10 @@
     "continue": "Continue",
     "hide": "Hide",
     "continueTitle": "Continue setting up ({n} of {total})",
-    "textTeam": "Name and icon, the team, your calendar and where the documents go. Everything is optional and quick."
+    "textTeam": "Name and icon, the team, your calendar and where the documents go. Everything is optional and quick.",
+    "voiceHint": "Teach Simon Says your voice – 20 seconds, under Your account.",
+    "voiceHintGo": "Do it now",
+    "voiceHintHide": "Hide the reminder"
   },
   "shell": {
     "later": "Continue later",
@@ -333,15 +336,10 @@
     "countTextUpload": "The files go in a list and are only read when you press Import."
   },
   "voices": {
-    "soon": "Soon: Simon Says learns the voices from the name round in your first meeting — nobody needs to record anything.",
-    "idea": "The idea: everyone says their name in the name round, as usual, and that sentence becomes the voice Simon Says recognises – once, never again. Then the names are there right from the second meeting.",
-    "notYet": "It doesn't work yet: the feature is being tested and will be switched on later. Until then no voice is stored, and the name round works as it does today. A voice is sensitive information: when the feature comes, it's only stored for those who have said yes, can be removed at any time and is removed when someone leaves the association (then your yes is removed too).",
-    "noBoardTitle": "Nobody on the board yet",
-    "addBoard": "Add the board",
-    "noBoardText": "Add the board first, then you can tick who has said yes.",
-    "legend": "Who has said yes to Simon Says learning their voice?",
-    "saidYes": "Has said yes. They'll be asked again before anything is stored.",
-    "askEach": "Ask each person. Only tick those who have said yes themselves."
+    "own": "Everyone adds their own voice under Your account",
+    "ownText": "It takes 20 seconds. Names then show next to what is said in the meeting, without a name round. No one can add someone else's voice, and everyone can delete theirs at any time. People who haven't added their voice are not recognised.",
+    "count": "{count, plural, =0 {No one in the association has added their voice yet.} one {# in the association has added their voice.} other {# in the association have added their voice.}}",
+    "yours": "Add your voice"
   },
   "done": {
     "isDone": ": done",
