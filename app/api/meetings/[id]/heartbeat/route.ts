@@ -114,7 +114,11 @@ async function notesFailureOf(meeting: { id: string; failed_ticks: number | null
     .order("at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) throw new Error(`heartbeat: notes failure: ${error.message}`);
+  // Informational only: a failed read never fails the heartbeat (presence must keep counting).
+  if (error) {
+    console.error(`heartbeat: notes failure: ${error.message}`);
+    return null;
+  }
   if ((data as { cause?: string | null } | null)?.cause === "usage_limit") return "usage_limit";
   return failed >= 2 ? "failing" : null;
 }

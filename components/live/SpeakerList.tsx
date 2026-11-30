@@ -50,6 +50,19 @@ export function SpeakerList({
   const [all, setAll] = useState(false);
   /** Voices named here this session stay in view (they would drop below the ones still to name). */
   const [namedHere, setNamedHere] = useState<Set<string>>(() => new Set());
+  /**
+   * Voices whose name field is in use (typed in, focused or saving): the row and its field stay,
+   * through a re-ranking poll and the optimistic name, so an error can be shown where it was typed.
+   */
+  const [drafts, setDrafts] = useState<Set<string>>(() => new Set());
+  const setDraft = (key: string, on: boolean) =>
+    setDrafts((s) => {
+      if (s.has(key) === on) return s;
+      const next = new Set(s);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
   const assign = (speaker: SpeakerKey, choice: SpeakerChoice) => {
     const key = speakerKeyString(speaker);
     setNamedHere((s) => (s.has(key) ? s : new Set(s).add(key)));
@@ -70,14 +83,15 @@ export function SpeakerList({
     ? speakers
     : speakers.filter((s) => {
         const key = speakerKeyString(s);
-        return top.has(key) || key === requested || key === editing || namedHere.has(key);
+        return top.has(key) || key === requested || key === editing || namedHere.has(key) || drafts.has(key);
       });
   const hidden = speakers.length - shown.length;
 
   useEffect(() => {
     if (!focusRequest) return;
     const speaker = speakers.find((s) => speakerKeyString(s) === focusRequest.key);
-    if (speaker?.displayName && !speaker.needsConfirm) setEditing(focusRequest.key);
+    // A named or unsure voice: open its field (an unnamed one always has it).
+    if (speaker?.displayName) setEditing(focusRequest.key);
     // After the row is there (and its field), focus it.
     requestAnimationFrame(() => document.getElementById(fieldId(focusRequest.key))?.focus());
     // Only a new request (n) moves focus, not a refreshed list.
@@ -110,6 +124,8 @@ export function SpeakerList({
                       editing={editing === key}
                       onEdit={(on) => setEditing(on ? key : null)}
                       onAssign={assign}
+                      draft={drafts.has(key)}
+                      onDraft={(on) => setDraft(key, on)}
                     />
                   </PresenceLi>
                 );
@@ -141,6 +157,8 @@ function SpeakerRow({
   editing,
   onEdit,
   onAssign,
+  draft,
+  onDraft,
 }: {
   speaker: Speaker;
   people: PersonOption[];
@@ -148,12 +166,15 @@ function SpeakerRow({
   editing: boolean;
   onEdit: (on: boolean) => void;
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
+  /** Its name field is in use: keep it, even once the (optimistic) name is set. */
+  draft: boolean;
+  onDraft: (on: boolean) => void;
 }) {
   const t = useTranslations("live.speakers");
   const named = Boolean(speaker.displayName) && !speaker.needsConfirm;
   const unsure = Boolean(speaker.displayName) && speaker.needsConfirm;
   // Unnamed: the field is there from the start (one step, no Välj first). Named: on the pencil.
-  const asking = !speaker.displayName || editing;
+  const asking = !speaker.displayName || editing || draft;
 
   return (
     <div className="flex flex-col gap-2 border-t border-line px-6 py-3">
@@ -208,7 +229,11 @@ function SpeakerRow({
           speaker={speaker}
           people={people}
           initial={editing ? (speaker.displayName ?? "") : ""}
-          onDone={() => onEdit(false)}
+          onDone={() => {
+            onDraft(false);
+            onEdit(false);
+          }}
+          onDraft={onDraft}
           onAssign={onAssign}
           cancellable={editing}
         />
@@ -224,6 +249,7 @@ function NameField({
   initial,
   onAssign,
   onDone,
+  onDraft,
   cancellable,
 }: {
   speaker: Speaker;
@@ -231,6 +257,8 @@ function NameField({
   initial: string;
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   onDone: () => void;
+  /** The field is in use (text typed, or saving). */
+  onDraft: (on: boolean) => void;
   cancellable: boolean;
 }) {
   const t = useTranslations("live.speakers");
@@ -276,6 +304,7 @@ function NameField({
           onChange={(e) => {
             setName(e.target.value);
             setError(null);
+            onDraft(Boolean(e.target.value.trim()) || saving);
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape" && cancellable) onDone();

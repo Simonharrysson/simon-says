@@ -71,7 +71,7 @@ export function TasksPanel({ tasks, bare }: { tasks: TaskView[]; /** Inside the 
                       ) : (
                         // Closed to no height until hover or keyboard focus (open on touch screens): no gap, no noise.
                         <div className="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-200 ease-out group-focus-within:grid-rows-[1fr] group-focus-within:opacity-100 group-hover:grid-rows-[1fr] group-hover:opacity-100 motion-reduce:transition-none [@media(hover:none)]:grid-rows-[1fr] [@media(hover:none)]:opacity-100">
-                        <div className="flex min-h-0 flex-wrap items-center gap-x-2 overflow-hidden text-sm text-ink-3">
+                        <div className="-m-1 flex min-h-0 flex-wrap items-center gap-x-2 overflow-hidden p-1 text-sm text-ink-3">
                           <span>{t("lacks", { fields: lacking })}</span>
                           <span aria-hidden="true">·</span>
                           <button

@@ -28,7 +28,8 @@ const clean = (s: string | null | undefined) => (s ?? "").normalize("NFC").repla
  */
 export function earlierTopics(trail: (string | null | undefined)[], now: string | null, max = 6): string[] {
   const key = (s: string) => s.toLocaleLowerCase("sv").replace(/[.!…]+$/, "");
-  const current = now ? key(clean(now)) : null;
+  // The trail is logged cut at 200 characters (tick.ts): compare the current topic the same way.
+  const current = now ? key(clean(now).slice(0, 200)) : null;
   const out: string[] = [];
   for (const raw of trail) {
     const t = clean(raw);

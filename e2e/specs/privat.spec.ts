@@ -26,12 +26,14 @@ async function expectLivePage(page: Page) {
   const voices = page.getByRole("list", { name: "Röster" });
   const field = voices.getByRole("textbox", { name: /^Namn för Talare \d+$/ }).first();
   await expect(field).toBeVisible({ timeout: 30_000 });
-  const label = (await field.getAttribute("id"))!;
-  const row = voices.getByRole("listitem").filter({ has: page.locator(`[id="${label}"]`) });
+  const id = (await field.getAttribute("id"))!;
+  // The same field from here on (the list may re-rank under a poll).
+  const named = page.locator(`[id="${id}"]`);
+  const row = voices.getByRole("listitem").filter({ has: named });
   await expect(row.getByRole("list", { name: /^Det Talare \d+ sa$/ })).toContainText("”");
   await expectAccessible(page);
-  await field.fill("Fia Fiktiv");
-  await field.press("Enter");
+  await named.fill("Fia Fiktiv");
+  await named.press("Enter");
   await expect(turns).toContainText("Fia Fiktiv");
   await expect(voices).toContainText("Fia Fiktiv");
 }
