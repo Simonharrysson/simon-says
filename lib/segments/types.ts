@@ -9,7 +9,12 @@ export interface Run {
 }
 
 /** A run as posted to the ingest. Key: (elSessionId, segmentIndex, runIndex). */
-export type SegmentIn = Run & { elSessionId: string; lang?: string };
+export type SegmentIn = Run & {
+  elSessionId: string;
+  lang?: string;
+  /** Röster (0081): when the run started by the browser's clock (epoch ms), to match voices. */
+  wallStartMs?: number;
+};
 
 /** `from` speaker labels of one ElevenLabs session now mean `into`. */
 export interface MergeIn {

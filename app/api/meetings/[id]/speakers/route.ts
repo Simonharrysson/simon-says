@@ -164,6 +164,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       display_name: displayName,
       person_id: personId,
       needs_confirm: false,
+      // A person named it (0081): beats a recognised voice and the name round.
+      named_by: "human",
     },
     { onConflict: "meeting_id,el_session_id,speaker_label" },
   );

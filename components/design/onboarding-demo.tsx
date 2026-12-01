@@ -124,14 +124,9 @@ function KlartDemo() {
 }
 
 function VoicesDemo({ empty }: { empty?: boolean }) {
-  const [rows, setRows] = useState(boardRows.filter((r) => r.personId));
   return (
     <div className="mx-auto w-full max-w-[40rem] px-gutter">
-      <VoicesStep
-        people={empty ? [] : rows.map((r) => ({ personId: r.personId!, name: r.name!, role: r.role, consent: r.voiceConsent }))}
-        onConsent={(id, v) => setRows((l) => l.map((r) => (r.personId === id ? { ...r, voiceConsent: v } : r)))}
-        onBoard={noop}
-      />
+      <VoicesStep count={empty ? 0 : 3} />
     </div>
   );
 }

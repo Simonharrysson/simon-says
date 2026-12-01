@@ -101,6 +101,10 @@ export function tailText(t: TailInput, line: (item: NotesItem) => string = itemL
     "<speaker_names>",
     names.length ? names.join("\n") : "(none known yet)",
     "</speaker_names>",
+    // Röster (0081): per-line names from recognised voices, as time ranges (tick.ts buildTranscript).
+    ...(names.some((n) => / \d\d:\d\d:\d\d–\d\d:\d\d:\d\d = /.test(n))
+      ? ["An entry with a time range (e.g. \"S1-speaker_0 00:12:31–00:12:58 = Anna\") comes from voice recognition: it names that label's lines in that time span and overrides the label's plain name there."]
+      : []),
     "",
     "<notes_tab_text read_only=\"true\">",
     t.notesTabText.trim().replace(/<\/?notes_tab_text\b/gi, (m) => m.replace("<", "‹")) || "(empty)",

@@ -63,6 +63,23 @@ const schema = z.object({
     .enum(["0", "1"])
     .default("0")
     .transform((v) => v === "1"),
+  // Röster (0081): who is speaking, from pyannoteAI voiceprints. "1" matches each saved audio chunk
+  // of a meeting against its members' enrolled voices; off by default, and off without the key.
+  // Enrolment under Konto needs the key only (so people can enrol before matching is switched on).
+  VOICE_ID_ENABLED: z
+    .enum(["0", "1"])
+    .default("0")
+    .transform((v) => v === "1"),
+  PYANNOTE_API_KEY: optional,
+  // Tests and e2e point this at a fake; never set in production.
+  PYANNOTE_API_URL: z.url().default("https://api.pyannote.ai/v1"),
+  // Booked per /identify job (billed per audio duration, at least 20 s) and per voiceprint, in USD.
+  // No default on purpose: without a price nothing is sent to pyannote (fail-safe). Developer plan
+  // 2026-11-30: €0.146/h and €0.015 a voiceprint → set 0.16 and 0.017 (USD, with margin).
+  PYANNOTE_USD_PER_HOUR: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().positive().finite().optional()),
+  PYANNOTE_USD_PER_VOICEPRINT: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().positive().finite().optional()),
+  // pyannote's own daily cap (UTC), inside GLOBAL_DAILY_USD: over it, meetings carry on with labels.
+  VOICE_DAILY_USD: z.coerce.number().nonnegative().finite().default(3),
   // Strictly "0" or "1": anything else ("true", "on", "") fails at boot rather than silently
   // meaning off.
   KILL_SWITCH: z

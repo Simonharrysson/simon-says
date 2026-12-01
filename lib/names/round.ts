@@ -214,7 +214,8 @@ export async function runNameRound(
           console.error(`name round ${meeting.id}: add person: ${(e as Error).message}`);
         }
       }
-      const values = { display_name: r.name, person_id: personId, needs_confirm: r.needsConfirm };
+      // named_by (0081): a voice match beats the name round, never a person's own naming.
+      const values = { display_name: r.name, person_id: personId, needs_confirm: r.needsConfirm, named_by: "round" as const };
       const existing = byLabel.get(r.speakerLabel);
       if (existing) {
         // Only while still unnamed: a name someone picked in the meantime wins.

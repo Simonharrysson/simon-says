@@ -26,6 +26,7 @@ import { Panel } from "@/components/ui/Panel";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { navLinkClass, SiteHeader } from "@/components/ui/SiteHeader";
 import { AccountView } from "@/components/views/AccountView";
+import { VoiceEnroll } from "@/components/views/VoiceEnroll";
 import { MailPrefsView } from "@/components/views/MailPrefsView";
 import { AppNav } from "@/components/views/AppNav";
 import { JoinView } from "@/components/views/JoinView";
@@ -694,7 +695,7 @@ function SettingsDemo({ section }: { section: SettingsSectionId }) {
                 connect={noopAction}
               />
             }
-            voiceSettings={<VoicesSetting orgId={ORG_ID} board={demoBoard} />}
+            voiceSettings={<VoicesSetting count={3} />}
             summarySettings={<SummarySettingsDemo />}
             formatCard={<FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={noopAction} />}
             startMeetingHref="#"
@@ -1245,6 +1246,35 @@ const render: Record<string, () => ReactNode> = {
       />
     </AppChrome>
   ),
+  ...Object.fromEntries(
+    (["none", "recording", "processing", "done", "failed", "deleted"] as const).map((state) => [
+      `account-voice-${state}`,
+      () => (
+        <AppChrome>
+          <AccountView
+            email="anna.berg@example.com"
+            signOut={noopAction}
+            emailPrefs={{ allOff: false, off: [] }}
+            saveEmailPrefs={fakeSave}
+            saveLocale={noopAction}
+            openSections={["rost"]}
+            voice={{
+              enrolled: state === "done",
+              node: (
+                <VoiceEnroll
+                  enrolledAt={state === "done" ? "2026-11-30T09:12:00Z" : null}
+                  deleteVoice={noopAction}
+                  initialState={state === "deleted" ? "none" : state}
+                  initialFailure={state === "failed" ? "failed" : undefined}
+                  deleted={state === "deleted"}
+                />
+              ),
+            }}
+          />
+        </AppChrome>
+      ),
+    ]),
+  ),
   "account-mail-off": () => (
     <AppChrome>
       <AccountView
@@ -1347,6 +1377,16 @@ const render: Record<string, () => ReactNode> = {
     />
   ),
   live: () => <LiveDemo />,
+  "live-voice": () => (
+    <LiveDemo
+      speakers={[
+        { ...speakers[0], displayName: "Anna Berg", byVoice: true },
+        { ...speakers[1], displayName: "Erik Lund", byVoice: true },
+        { ...speakers[2], displayName: "Sara Nyström", needsConfirm: true, byVoice: true },
+        speakers[3],
+      ]}
+    />
+  ),
   "live-folder-notice": () => (
     <LiveDemo
       notice={{

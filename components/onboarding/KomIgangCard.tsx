@@ -3,17 +3,32 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ButtonLink, Button } from "@/components/ui/button";
-import { IconArrowRight } from "@/components/ui/icons";
+import { IconArrowRight, IconMic, IconX } from "@/components/ui/icons";
 import { handled, peopleWord, resumeStep, stepCopy, stepIdsFor, stepNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
 import { cn } from "@/lib/utils";
+import { VOICE_HINT_COOKIE } from "@/lib/voice/consent";
 
 // The org page's "Kom igång" card (admins, until every step is handled or it is hidden): "Kom igång"
 // before the first step, then "Fortsätt konfigurera (n av N)". Every org (0073): a förening on its
 // page, a Företag on its Möten tab; the steps follow the org's kind and chosen preset.
 
-export function KomIgangCard({ orgId, state, onDismiss, kind = "forening" }: { orgId: string; state: OnboardingState; onDismiss?: () => Promise<unknown>; kind?: GuideContext["kind"] }) {
+export function KomIgangCard({
+  orgId,
+  state,
+  onDismiss,
+  kind = "forening",
+  voiceHint = false,
+}: {
+  orgId: string;
+  state: OnboardingState;
+  onDismiss?: () => Promise<unknown>;
+  kind?: GuideContext["kind"];
+  /** Röster (0081): a quiet line asking this admin to add their own voice (not a counted step). */
+  voiceHint?: boolean;
+}) {
   const t = useTranslations("onboarding");
   const [hiding, setHiding] = useState(false);
+  const [hintShown, setHintShown] = useState(voiceHint);
   const ctx: GuideContext = { kind, preset: state.preset ?? null };
   const ids = stepIdsFor(ctx);
   const n = handled(state, ctx).length;
@@ -65,6 +80,34 @@ export function KomIgangCard({ orgId, state, onDismiss, kind = "forening" }: { o
           </Button>
         )}
       </div>
+      {hintShown && (
+        // A row under a divider, never a box in the card; hidden for a year by its own cookie.
+        <div className="-mx-6 -mb-6 flex items-center gap-3 border-t border-line px-6 py-3 text-sm text-ink-2">
+          <IconMic size={16} aria-hidden="true" className="flex-none text-ink-3" />
+          <p className="min-w-0 flex-1">
+            {t("card.voiceHint")}{" "}
+            <a href="/installningar#rost" className="font-medium whitespace-nowrap">
+              {t("card.voiceHintGo")}
+            </a>
+          </p>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={<IconX size={16} />}
+            onClick={() => {
+              try {
+                document.cookie = `${VOICE_HINT_COOKIE}=0; path=/; max-age=31536000; samesite=lax`;
+              } catch {
+                /* blocked cookies: hidden for this visit only */
+              }
+              setHintShown(false);
+            }}
+          >
+            {t("card.voiceHintHide")}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

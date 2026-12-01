@@ -1,3 +1,4 @@
+import { voiceIdOn } from "@/lib/voice/jobs";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
@@ -89,6 +90,7 @@ export default async function MeetingPage({
   return (
     <main id="innehall">
       <LiveMeetingController
+          voiceId={voiceIdOn()}
         orgId={org.id}
         orgName={context?.name ?? org.name}
         orgHref={privat ? privatHref(context?.id) : `/orgs/${org.id}`}

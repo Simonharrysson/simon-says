@@ -1,0 +1,100 @@
+import type { Page } from "@playwright/test";
+import { auditBorders, formatOffenders } from "../border-audit";
+import { APP_URL, FAKE_URL } from "../env";
+import { expect, expectAccessible, test } from "../fixtures";
+
+// Röster (0081): Konto → "Din röst" (consent, reading the sentences, done, delete) and a live meeting
+// naming a speaker by their recognised voice. pyannote is the fake (e2e/fakes/pyannote.ts): no paid
+// call, no real voice. The browser's microphone is Chrome's fake tone.
+
+const section = (page: Page) => page.getByRole("region", { name: "Din röst", exact: true });
+
+async function enrol(page: Page) {
+  // A fresh load (a hash-only goto from Konto itself would not reload): the link opens the section.
+  await page.goto("/orgs");
+  await page.goto("/installningar#rost");
+  const s = section(page);
+  await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const start = s.getByRole("button", { name: "Spela in min röst" });
+  await expect(start).toBeDisabled();
+  expect(formatOffenders("Din röst (none)", await auditBorders(page)), "double borders").toEqual([]);
+  await s.getByRole("checkbox", { name: /Jag samtycker till att Simon Says sparar ett röstavtryck av mig/ }).check();
+  await start.click();
+  await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
+  await expect(s.locator('li[aria-current="step"]')).toContainText("Simon Says lyssnar på mötet");
+  const done = s.getByRole("button", { name: "Klar", exact: true });
+  await expect(done).toBeDisabled();
+  expect(formatOffenders("Din röst (recording)", await auditBorders(page)), "double borders").toEqual([]);
+  await expect(done).toBeEnabled({ timeout: 15_000 });
+  await done.click();
+  await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
+  expect(formatOffenders("Din röst (done)", await auditBorders(page)), "double borders").toEqual([]);
+}
+
+test("Konto: Din röst — consent first, read the sentences, recognised, then Ta bort min röst @phone", async ({ signedIn, newEmail, db }, info) => {
+  test.setTimeout(90_000);
+  const email = newEmail("rost");
+  const { page } = await signedIn(email, "/installningar");
+  if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
+  await expect(section(page).getByText("Inte inlagd")).toBeVisible();
+
+  await enrol(page);
+  await expectAccessible(page);
+  const calls = (await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string }[];
+  expect(calls.some((c) => c.kind === "voiceprint" && c.url?.startsWith("media://enrol-"))).toBe(true);
+
+  // Stored (encrypted, never readable by the user), and the header says so after a reload.
+  const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const me = users.users.find((u) => u.email === email)!;
+  const { data: row } = await db.from("voice_profiles").select("voiceprint_enc, consent_version").eq("user_id", me.id).single();
+  expect(row!.voiceprint_enc).toMatch(/^v1:/);
+  // The URL still has #rost: the reload opens the section again.
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(section(page).getByText("Simon Says känner igen din röst")).toBeVisible();
+
+  // Ta bort min röst: confirmed, gone at once.
+  await section(page).getByRole("button", { name: "Ta bort min röst" }).click();
+  await page.getByRole("dialog", { name: "Ta bort din röst?" }).getByRole("button", { name: "Ta bort min röst" }).click();
+  await expect(page).toHaveURL(/rost=borttagen/);
+  await expect(section(page).getByText("Din röst är borttagen. Simon Says känner inte längre igen dig.")).toBeVisible();
+  expect((await db.from("voice_profiles").select("user_id").eq("user_id", me.id)).data).toHaveLength(0);
+});
+
+test("a live meeting names a speaker by their recognised voice", async ({ seedOrg, signedIn, newEmail, request, db }) => {
+  test.setTimeout(150_000);
+  const email = newEmail("rost-live");
+  const org = await seedOrg({ admin: email });
+  const { page } = await signedIn(email, "/installningar");
+  // The name a recognised voice gets is the person's in the förening (never the e-mail address).
+  const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const me = users.users.find((u) => u.email === email)!;
+  const { data: linked } = await db.from("people").update({ name: "Rut Röst" }).eq("org_id", org.id).eq("member_user_id", me.id).select("id");
+  if (!linked?.length) await db.from("people").insert({ org_id: org.id, name: "Rut Röst", member_user_id: me.id });
+  await enrol(page);
+
+  await page.goto(org.url);
+  await page.getByRole("link", { name: "Starta utan förberedelse" }).click();
+  const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
+  await expect(async () => {
+    await consent.check({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Starta mötet" }).click();
+  await expect(page.getByRole("heading", { name: "Namnrunda" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Hoppa över" }).click();
+
+  // Some talk, then Paus: the chunk uploads at once and goes to (fake) pyannote.
+  await page.waitForTimeout(8000);
+  await page.getByRole("button", { name: "Paus", exact: true }).click();
+  await expect
+    .poll(async () => ((await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string }[]).filter((c) => c.kind === "identify").length, {
+      timeout: 30_000,
+      message: "the chunk is sent for identification",
+    })
+    .toBeGreaterThan(0);
+  // No webhook on a dev address: the cron collects the result.
+  const cron = await request.get(`${APP_URL}/api/cron/finalize`, { headers: { authorization: `Bearer ${process.env.E2E_CRON_SECRET}` } });
+  expect(cron.status()).toBe(200);
+  await expect(page.getByText("känd röst").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Rut Röst").first()).toBeVisible();
+});

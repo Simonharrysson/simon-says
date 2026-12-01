@@ -31,6 +31,8 @@ import { speakerKeyString, type AssignResult, type ConnectionState, type LivePha
 import { speakerLabelText, speakerQuotes, toTurns, type HeardRun } from "@/lib/live/turns";
 
 export interface LiveMeetingProps {
+  /** Röster (0081): voice recognition is on. */
+  voiceId?: boolean;
   /** A Privat recording (0045): Privat copy on the consent and ended screens; the summary's page. */
   privat?: { summaryHref: string | null; backLabel: string; endedHint?: EndedSummaryHint } | null;
   phase: LivePhase;
@@ -198,6 +200,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
           source={p.source}
           onSourceChange={p.onSourceChange}
           foretag={p.foretag}
+          voiceId={p.voiceId}
           callSetup={p.callSetup}
           callReady={p.callReady}
           callHint={p.callHint}

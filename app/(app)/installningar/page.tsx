@@ -15,7 +15,10 @@ import { mcpConfigured } from "@/lib/mcp/deps";
 import { resourceUri } from "@/lib/mcp/oauth";
 import { appOrigin } from "@/lib/origin";
 import { loadMyBriefForeningar } from "@/lib/brief/prefs";
-import { revokeConnectionAction, saveBriefForeningarAction, saveEmailPrefsAction, saveLocaleAction } from "./actions";
+import { VoiceEnroll } from "@/components/views/VoiceEnroll";
+import { getEnv } from "@/lib/env";
+import { loadMyVoice } from "@/lib/voice/profile";
+import { deleteMyVoiceAction, revokeConnectionAction, saveBriefForeningarAction, saveEmailPrefsAction, saveLocaleAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -23,25 +26,32 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("account"))("metaTitle") };
 }
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ fel?: string; kalender?: string }> }) {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ fel?: string; kalender?: string; rost?: string }> }) {
   const db = await createSupabaseServerClient();
   const {
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect("/login");
-  const [emailPrefs, { fel, kalender }, calendarConnected, briefForeningar, ai] = await Promise.all([
+  const [emailPrefs, { fel, kalender, rost }, calendarConnected, briefForeningar, ai, myVoice] = await Promise.all([
     loadEmailPrefs({ userId: user.id }),
     searchParams,
     safeCalendarConnected(user.id),
     loadMyBriefForeningar(db, user.id),
     loadConnections(db),
+    loadMyVoice(db),
   ]);
+  // Din röst (Röster, 0081): offered once pyannote is configured; always to someone enrolled (to delete).
+  const showVoice = Boolean(getEnv().PYANNOTE_API_KEY) || Boolean(myVoice?.enrolled);
   // Kopplade AI-assistenter: for everyone while MCP is on, and for anyone who still has a connection.
   const showAi = mcpConfigured() || ai.connections.length > 0;
   return (
     <AccountView
       userId={user.id}
-      openSections={[...(kalender ? (["kalender"] as const) : []), ...(fel === "aterkalla" ? (["ai"] as const) : [])]}
+      openSections={[
+        ...(kalender ? (["kalender"] as const) : []),
+        ...(fel === "aterkalla" ? (["ai"] as const) : []),
+        ...(rost || fel === "rost" ? (["rost"] as const) : []),
+      ]}
       email={user.email ?? ""}
       signOut={signOut}
       emailPrefs={emailPrefs}
@@ -60,6 +70,22 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   revoke={revokeConnectionAction}
                   revokeFailed={fel === "aterkalla"}
                   mcpUrl={resourceUri(appOrigin())}
+                />
+              ),
+            }
+          : undefined
+      }
+      voice={
+        showVoice
+          ? {
+              enrolled: Boolean(myVoice?.enrolled),
+              node: (
+                <VoiceEnroll
+                  enrolledAt={myVoice?.enrolled ? myVoice.createdAt : null}
+                  loadFailed={myVoice === null}
+                  deleteVoice={deleteMyVoiceAction}
+                  deleted={rost === "borttagen"}
+                  deleteFailed={fel === "rost"}
                 />
               ),
             }

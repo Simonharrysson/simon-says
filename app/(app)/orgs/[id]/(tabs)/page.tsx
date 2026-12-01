@@ -35,6 +35,8 @@ import { docUrl } from "@/lib/ui/meetings";
 import { localDate } from "@/lib/docs/create";
 import { upcomingPrepared } from "@/lib/prepare/store";
 import { KomIgangCard } from "@/components/onboarding/KomIgangCard";
+import { cookies } from "next/headers";
+import { VOICE_HINT_COOKIE } from "@/lib/voice/consent";
 import { WelcomeCard } from "@/components/views/WelcomeCard";
 import { dueDayLabel } from "@/lib/home/tasks";
 import { inviterNameFor, listInvites } from "@/lib/invites/send";
@@ -53,6 +55,7 @@ import { messages } from "@/lib/i18n/messages";
 import { OrgDetailsForm } from "@/components/settings/OrgDetails";
 import { ReopenKomIgang } from "@/components/settings/ReopenKomIgang";
 import { MeetingFolderSetting, VoicesSetting } from "@/components/settings/MeetingSettings";
+import { loadMyVoice, orgVoiceCount } from "@/lib/voice/profile";
 import { DoclessPanel } from "@/components/settings/DoclessPanel";
 import { DriveAccountLostBanner } from "@/components/settings/DriveAccountLostBanner";
 import { orgDriveAccount } from "@/lib/google/drive-account";
@@ -293,6 +296,11 @@ export default async function OrgPage({
   const driveView = driveAccountView(driveAccount, me ?? "", org.meeting_folder_id ?? null, memberNames(people, members ?? []));
   const [stuckShares, stuckOwners] = settings ? await Promise.all([blockedRevocationCount(id), blockedOwnerShares(id)]) : [0, []];
   const board = boardRows(people, members ?? []);
+  // Röster (0081): how many members have added their voice (a number, never who), and a quiet
+  // reminder in Kom igång for an admin who hasn't added theirs (hidden by its cookie).
+  const voiceCount = settings ? await orgVoiceCount(db, id) : null;
+  const voiceHint =
+    isAdmin && Boolean(getEnv().PYANNOTE_API_KEY) && (await cookies()).get(VOICE_HINT_COOKIE)?.value !== "0" && (await loadMyVoice(db))?.enrolled === false;
   // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
   const tree = settings || tab === "personer" ? await loadGroupSettings(db, id) : null;
   // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
@@ -382,7 +390,7 @@ export default async function OrgPage({
           {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
           {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only. */}
           {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
-            <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} />
+            <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} voiceHint={voiceHint} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
           {driveView?.lost && !settings && <DriveAccountLostBanner email={driveView.email} href={`${orgTabHref(org.id, "installningar")}&del=moten`} />}
@@ -499,7 +507,7 @@ export default async function OrgPage({
           />
         ) : undefined
       }
-      voiceSettings={settings ? <VoicesSetting orgId={org.id} board={board} /> : undefined}
+      voiceSettings={settings ? <VoicesSetting count={voiceCount} /> : undefined}
       calendarSettings={
         settings && me ? (
           // Google's answer streams in; the rest of the page never waits for it (todo #14). The

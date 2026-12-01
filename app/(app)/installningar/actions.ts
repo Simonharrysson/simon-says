@@ -11,6 +11,7 @@ import { saveMyLocale } from "@/lib/i18n/user-locale";
 import { isUuid } from "@/lib/db/ids";
 import { revokeConnection } from "@/lib/mcp/account";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { deleteMyVoice } from "@/lib/voice/profile";
 
 /** Konto → Mejl: saves the signed-in user's choices (their own row only). */
 export async function saveEmailPrefsAction(prefs: EmailPrefs): Promise<boolean> {
@@ -67,4 +68,16 @@ export async function revokeConnectionAction(formData: FormData): Promise<void> 
   // without this the list would still show the connection that was just removed.
   revalidatePath("/installningar");
   redirect(ok ? "/installningar#ai" : "/installningar?fel=aterkalla#ai");
+}
+
+/** Konto → Din röst → "Ta bort min röst" (Röster, 0081): the user's own voice profile, at once. */
+export async function deleteMyVoiceAction(): Promise<void> {
+  const db = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  if (!user) redirect("/login");
+  const ok = await deleteMyVoice(db);
+  revalidatePath("/installningar");
+  redirect(ok ? "/installningar?rost=borttagen#rost" : "/installningar?fel=rost#rost");
 }

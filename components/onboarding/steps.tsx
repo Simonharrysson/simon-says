@@ -895,54 +895,30 @@ export function HistoryStep({
 // 6. Röster (valfritt)
 
 export interface VoicesStepProps {
-  people: { personId: string; name: string; role: string | null; consent: boolean }[];
-  onConsent: (personId: string, consent: boolean) => void;
-  pending?: string | null;
-  error?: string | null;
-  onBoard: () => void;
+  /** How many of the förening's members have added their voice (null: unknown). */
+  count: number | null;
+  /** Where one adds one's own voice (Konto → Din röst). */
+  href?: string;
 }
 
-export function VoicesStep(p: VoicesStepProps) {
+/**
+ * Röster (0081): each person adds their own voice under Konto (that is their consent); nobody
+ * ticks it for anyone else. The förening sees how many have done it, never who.
+ */
+export function VoicesStep({ count, href = "/installningar#rost" }: VoicesStepProps) {
   const t = useTranslations("onboarding.voices");
-  const id = useId();
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-panel in-card:bg-sunk/60 in-card:shadow-none">
-        <p className="font-medium">{t("soon")}</p>
-        <p className="text-sm text-ink-2">{t("idea")}</p>
-        <p className="text-sm text-ink-3">{t("notYet")}</p>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-panel in-card:bg-sunk/60 in-card:shadow-none">
+        <p className="font-medium">{t("own")}</p>
+        <p className="max-w-[68ch] text-sm text-ink-2">{t("ownText")}</p>
+        {count !== null && <p className="text-sm text-ink-3">{t("count", { count })}</p>}
       </div>
-      {p.people.length === 0 ? (
-        <EmptyState title={t("noBoardTitle")} action={<Button variant="secondary" onClick={p.onBoard}>{t("addBoard")}</Button>}>
-          <p>{t("noBoardText")}</p>
-        </EmptyState>
-      ) : (
-        <fieldset className="flex flex-col gap-1">
-          <legend className="mb-3 text-sm font-medium">{t("legend")}</legend>
-          <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none">
-            {p.people.map((person) => (
-              <li key={person.personId} className="border-t border-line px-4 py-3 first:border-t-0 in-card:px-6">
-                <Check
-                  id={`${id}-${person.personId}`}
-                  title={
-                    <>
-                      {person.name}
-                      {person.role && <span className="font-normal text-ink-3"> · {person.role}</span>}
-                    </>
-                  }
-                  checked={person.consent}
-                  disabled={p.pending === person.personId}
-                  onCheckedChange={(v) => p.onConsent(person.personId, v === true)}
-                >
-                  {person.consent ? t("saidYes") : undefined}
-                </Check>
-              </li>
-            ))}
-          </ul>
-          <p className={cn(hintClass, "mt-2")}>{t("askEach")}</p>
-          <Note tone="danger">{p.error}</Note>
-        </fieldset>
-      )}
+      <div>
+        <ButtonLink href={href} variant="secondary">
+          {t("yours")}
+        </ButtonLink>
+      </div>
     </div>
   );
 }

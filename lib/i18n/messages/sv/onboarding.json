@@ -128,7 +128,10 @@
     "continue": "Fortsätt",
     "hide": "Dölj",
     "continueTitle": "Fortsätt konfigurera ({n} av {total})",
-    "textTeam": "Namn och ikon, teamet, kalendern och var dokumenten hamnar. Allt är valfritt och går fort."
+    "textTeam": "Namn och ikon, teamet, kalendern och var dokumenten hamnar. Allt är valfritt och går fort.",
+    "voiceHint": "Lär Simon Says din röst – 20 sekunder, under Konto.",
+    "voiceHintGo": "Gör det nu",
+    "voiceHintHide": "Inte nu"
   },
   "shell": {
     "later": "Fortsätt senare",
@@ -333,15 +336,10 @@
     "countTextUpload": "Filerna hamnar i en lista och läses in först när du trycker Läs in."
   },
   "voices": {
-    "soon": "Snart: Simon Says lär sig rösterna från namnrundan i ert första möte — ingen behöver spela in något.",
-    "idea": "Tanken: alla säger sitt namn i namnrundan, som vanligt, och den meningen blir rösten Simon Says känner igen – en gång, aldrig mer. Då står namnen där direkt från andra mötet.",
-    "notYet": "Det fungerar inte än: funktionen testas och slås på senare. Fram till dess sparas ingen röst, och namnrundan fungerar som i dag. En röst är känslig information: när funktionen kommer sparas den bara för den som har sagt ja, kan tas bort när som helst och tas bort när någon lämnar föreningen (då tas också ert ja bort).",
-    "noBoardTitle": "Ingen i styrelsen än",
-    "addBoard": "Lägg till styrelsen",
-    "noBoardText": "Lägg till styrelsen först, så kan du bocka för vilka som har sagt ja.",
-    "legend": "Vilka har sagt ja till att Simon Says lär sig deras röst?",
-    "saidYes": "Har sagt ja. Hen tillfrågas igen innan något sparas.",
-    "askEach": "Fråga var och en. Bocka bara för den som själv har sagt ja."
+    "own": "Var och en lägger in sin egen röst under Konto",
+    "ownText": "Det tar 20 sekunder. Då står namnen vid det som sägs i mötet, utan namnrunda. Ingen kan lägga in någon annans röst, och var och en kan ta bort sin när som helst. Den som inte har lagt in sin röst känns inte igen.",
+    "count": "{count, plural, =0 {Ingen i föreningen har lagt in sin röst än.} one {# i föreningen har lagt in sin röst.} other {# i föreningen har lagt in sin röst.}}",
+    "yours": "Lägg in din röst"
   },
   "done": {
     "isDone": ": klart",

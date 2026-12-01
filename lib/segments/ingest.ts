@@ -56,6 +56,9 @@ function validate(segments: unknown, merges: unknown): { segments: SegmentIn[]; 
     if (typeof s.text !== "string" || s.text.trim().length === 0) throw bad("text");
     if (!isInt(s.startMs) || !isInt(s.endMs) || s.endMs < s.startMs) throw bad("startMs/endMs");
     if (s.lang !== undefined && s.lang !== null && !isStr(s.lang, 16)) throw bad("lang");
+    // Röster: the browser's wall time of the run. Optional (older pages); a nonsense value is
+    // dropped rather than refusing the batch (the words matter more than the voice).
+    const wall = typeof s.wallStartMs === "number" && Number.isSafeInteger(s.wallStartMs) && Math.abs(s.wallStartMs - Date.now()) < WALL_SLACK_MS ? s.wallStartMs : undefined;
     out.push({
       elSessionId: s.elSessionId,
       segmentIndex: s.segmentIndex,
@@ -65,6 +68,7 @@ function validate(segments: unknown, merges: unknown): { segments: SegmentIn[]; 
       startMs: s.startMs,
       endMs: s.endMs,
       ...(typeof s.lang === "string" ? { lang: s.lang } : {}),
+      ...(wall !== undefined ? { wallStartMs: wall } : {}),
     });
   }
   const ms: MergeIn[] = [];
@@ -89,6 +93,9 @@ export interface IngestResult {
   stored: number;
   received: number;
 }
+
+/** A run's browser wall time must be within this of the server's now (clock skew, late batches). */
+const WALL_SLACK_MS = 6 * 3600_000;
 
 /** Slack on top of a session's max_seconds for session-relative times. */
 const TIME_SLACK_MS = 60_000;
@@ -152,6 +159,7 @@ export async function ingestSegments(
       start_ms: Math.max(0, s.startMs + offset),
       end_ms: Math.max(0, s.endMs + offset),
       lang: s.lang ?? null,
+      wall_start_at: s.wallStartMs !== undefined ? new Date(s.wallStartMs).toISOString() : null,
     };
   });
   const { data, error } = await db.rpc("ingest_segments", {

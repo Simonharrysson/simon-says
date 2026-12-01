@@ -1,0 +1,45 @@
+import "server-only";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import type { VoiceTurn } from "./align";
+import { nameLines, NO_VOICES, type MeetingVoices, type VoiceSegment, type VoiceUser } from "./lines";
+
+// Röster: a meeting's recognised voices, for the notes tick and the live page (service role only).
+// One small query when nobody was recognised; nothing else is read then.
+
+const MAX_TURNS = 5000;
+
+/** The meeting's recognised turns and the names of their people; null when nobody was recognised. */
+export async function loadVoiceData(meetingId: string): Promise<{ turns: VoiceTurn[]; users: Map<string, VoiceUser> } | null> {
+  const db = supabaseAdmin();
+  const { data, error } = await db
+    .from("voice_turns")
+    .select("user_id, start_at, end_at, confidence")
+    .eq("meeting_id", meetingId)
+    .order("start_at")
+    .limit(MAX_TURNS);
+  if (error) {
+    // Voices are a bonus: a failed read never stops the notes or the live page.
+    console.error(`voices ${meetingId}: ${error.message}`.slice(0, 200));
+    return null;
+  }
+  const rows = (data ?? []) as { user_id: string; start_at: string; end_at: string; confidence: number }[];
+  if (!rows.length) return null;
+  const turns: VoiceTurn[] = rows.map((r) => ({ userId: r.user_id, startMs: Date.parse(r.start_at), endMs: Date.parse(r.end_at), confidence: Number(r.confidence) }));
+  const ids = [...new Set(turns.map((t) => t.userId))];
+  const { data: names, error: ne } = await db.rpc("voice_names", { p_meeting_id: meetingId, p_user_ids: ids });
+  if (ne) {
+    console.error(`voices ${meetingId}: names: ${ne.message}`.slice(0, 200));
+    return null;
+  }
+  const users = new Map<string, VoiceUser>();
+  for (const n of (names ?? []) as { user_id: string; name: string | null; person_id: string | null }[]) {
+    if (n.name) users.set(n.user_id, { name: n.name, personId: n.person_id });
+  }
+  return { turns, users };
+}
+
+export async function loadMeetingVoices(meetingId: string, meetingStartedAt: string, segments: VoiceSegment[]): Promise<MeetingVoices> {
+  const data = await loadVoiceData(meetingId);
+  if (!data) return NO_VOICES;
+  return nameLines(segments, Date.parse(meetingStartedAt), data.turns, data.users);
+}
