@@ -165,7 +165,9 @@
     "showFewer": "Visa färre",
     "badName": "Skriv ett namn, t.ex. Anna.",
     "failed": "Det gick inte att spara. Försök igen.",
-    "byVoice": "känd röst"
+    "byVoice": "känd röst",
+    "notSame": "Inte samma person:",
+    "separate": "Inte samma person: {label}"
   },
   "consent": {
     "errors": {
@@ -391,7 +393,9 @@
     "label": "Vem som sa vad",
     "turns": "Det som sagts",
     "nameThis": "Säg vem {label} är",
-    "toLatest": "Till senaste"
+    "toLatest": "Till senaste",
+    "show": "Visa text",
+    "hide": "Dölj text"
   },
   "protocol": {
     "label": "Skriv inte i protokollet",
@@ -407,5 +411,20 @@
     "text": "Pågår sedan kl. {time} i {org}. Följ med för att se anteckningarna.",
     "join": "Följ med",
     "back": "Tillbaka till {org}"
+  },
+  "tips": {
+    "title": "Tips",
+    "toggle": "Tips från Claude",
+    "empty": "Dyker upp när samtalet rör sig.",
+    "paused": "Pausat.",
+    "private": "Bara du ser dem. Sparas inte.",
+    "dismiss": "Dölj tipset",
+    "listLabel": "Tips just nu",
+    "kinds": {
+      "question": "Fråga",
+      "risk": "Risk",
+      "idea": "Idé",
+      "next": "Nästa steg"
+    }
   }
 }

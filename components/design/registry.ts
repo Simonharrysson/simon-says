@@ -146,6 +146,7 @@ export const designViews: DesignView[] = [
   { id: "live-starting", title: "Startar", group: "Mötet live" },
   { id: "live-nameround", title: "Namnrunda", group: "Mötet live" },
   { id: "live", title: "Pågår", group: "Mötet live" },
+  { id: "live-tips", title: "Pågår · Tips från Claude", group: "Mötet live" },
   { id: "live-folder-notice", title: "Pågår · dokumentet hamnade i din Drive", group: "Mötet live" },
   { id: "live-docless", title: "Pågår · utan Google Drive (anteckningarna här)", group: "Mötet live" },
   { id: "live-privat", title: "Pågår · Privat (anteckningar, vem som sa vad, röster)", group: "Mötet live" },

@@ -4,11 +4,14 @@
 
 import type { MergeIn, SegmentIn } from "@/lib/segments/types";
 
-/** `speaker_1` → "Talare 2"; a later session gets " · del 2" (its labels restart). */
-export function speakerLabelText(raw: string, sessionNo: number): string {
-  const m = /(\d+)$/.exec(raw);
-  const base = m ? `Talare ${Number(m[1]) + 1}` : raw === "unknown" ? "Okänd talare" : raw;
-  return sessionNo > 1 ? `${base} · del ${sessionNo}` : base;
+/**
+ * A voice's label before it has a name: "Talare n", where n counts voices across the WHOLE
+ * meeting (lib/names/speakers.ts numbers them in first-heard order). ElevenLabs restarts its own
+ * labels on every session (Pausa, a reconnect, the hourly rollover), so its `speaker_0` of a later
+ * session must never show as a second "Talare 1".
+ */
+export function speakerLabelText(raw: string, meetingNo: number): string {
+  return raw === "unknown" ? "Okänd talare" : `Talare ${meetingNo}`;
 }
 
 /** One diarized run as the page keeps it. `order`: when it was heard (for sorting, ms). */
