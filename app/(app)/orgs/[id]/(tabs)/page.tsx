@@ -449,7 +449,7 @@ export default async function OrgPage({
               customers={
                 grid ? (
                   modules.customers ? (
-                    <CustomersPointer orgId={org.id} count={grid.cards.length} latest={grid.cards[0]?.lastMet ? { name: grid.cards[0].name, date: grid.cards[0].lastMet } : null} />
+                    <CustomersPointer orgId={org.id} stale={grid.stale} count={grid.cards.length} latest={grid.cards[0]?.lastMet ? { name: grid.cards[0].name, date: grid.cards[0].lastMet } : null} />
                   ) : (
                     <CustomerGrid orgId={org.id} {...gridProps(grid)} />
                   )

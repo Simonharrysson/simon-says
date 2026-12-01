@@ -111,10 +111,11 @@ export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId
   const kept = new Set(read.map((m) => m.id));
   // Only imports that made it into the history decide the tier (0082's historyTier).
   const tier = historyTier(imports.rows.filter((r) => kept.has(r.id)), reader, tree);
-  // "Gjort ✓" (0085) is part of the history: the next build knows, and the basis changes.
+  // "Gjort ✓" (0085): the next build reads it, but it never makes the briefs stale on its own
+  // (that would hold back every dated line until a rebuild); visibleBriefs hides the line at once.
   const marks = await loadDoneMarks(db, orgId, tier);
   const history = applyDoneMarks(read, marks);
-  const basis = `${BRIEF_VERSION}:${createHash("sha256").update(briefBasisInput(history, tier)).digest("hex").slice(0, 32)}`;
+  const basis = `${BRIEF_VERSION}:${createHash("sha256").update(briefBasisInput(read, tier)).digest("hex").slice(0, 32)}`;
   return { history, basis, tier, marks };
 }
 

@@ -75,6 +75,11 @@ test("Kunder: imported notes make a customer card; it opens the customer; Gjort 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Kvarnbacken Bageri", level: 1 })).toBeVisible();
   await expect(page.getByRole("button", { name: /Markera som gjort/ })).toHaveCount(0);
+  // Gjort never blanks the rest: the brief is still shown, not held back for a rebuild.
+  await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible();
+  await page.goto(`/orgs/${id}?flik=kunder`);
+  await expect(page.getByRole("link", { name: /Kvarnbacken Bageri/ })).toContainText(/Möte 5 nov/);
+  await expect(page.getByText("Uppdaterar …")).toHaveCount(0);
 });
 
 test("Kunder: the website is the customer's own; an admin sets it; a member never sees an admin's private customer", async ({ db, signedIn, newEmail }) => {
