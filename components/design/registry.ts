@@ -100,6 +100,8 @@ export const designViews: DesignView[] = [
   { id: "whoami-none", title: "Vem är du? · alla har redan konto", group: "Sidor" },
   { id: "org-welcome", title: "Förening · välkommen efter Gå med", group: "Sidor" },
   { id: "account", title: "Konto · mejlval", group: "Sidor" },
+  { id: "account-all", title: "Konto · alla sektioner öppna, inget AI kopplat", group: "Sidor" },
+  { id: "account-ai-connected", title: "Konto · Koppla till din AI, Claude kopplat", group: "Sidor" },
   { id: "account-mail-off", title: "Konto · inga mejl alls", group: "Sidor" },
   { id: "account-voice-none", title: "Konto · Din röst, inte inlagd (samtycke först)", group: "Sidor" },
   { id: "account-voice-recording", title: "Konto · Din röst, spelar in (meningarna)", group: "Sidor" },

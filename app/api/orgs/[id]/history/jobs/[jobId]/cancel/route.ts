@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!outcome) return fail("not_running", 409, t("api.jobNotRunning"));
     // "ended": Claude had already finished; the results were saved instead (the view shows it).
     console.info(`history/job: cancel → ${outcome} (${job.mode})`);
-    return NextResponse.json({ job: await jobView(admin, jobId) }, { headers: noStore });
+    return NextResponse.json({ job: await jobView(admin, jobId, guard.userId) }, { headers: noStore });
   } catch (err) {
     console.error(`history/job: cancel: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 502, t("api.jobCancelFailed"));

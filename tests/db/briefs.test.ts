@@ -38,8 +38,8 @@ describe.skipIf(!hasLocalSupabase)("briefs (0083)", () => {
     const denied = await member.db.rpc("set_history_protocol_subject", { p_org_id: orgId, p_protocol_id: protocolId, p_subject: "X" });
     expect(denied.error?.code).toBe("42501");
     await setProtocolSubject(admin.db, orgId, protocolId, "Bergvik Cykel");
-    const h = await loadImportedHistory(member.db, orgId);
-    expect(h[0].items[0]).toMatchObject({ owner: "Maja Lindgren" });
+    const h = await loadImportedHistory(member.db, orgId, { userId: member.id, isAdmin: false });
+    expect(h.meetings[0].items[0]).toMatchObject({ owner: "Maja Lindgren" });
   });
 
   it("the read path: tree off → everyone reads the import (tier alla); tree on → admins only (tier admins), members get nothing from it", async () => {
@@ -115,5 +115,39 @@ describe.skipIf(!hasLocalSupabase)("briefs (0083)", () => {
     expect((await svc.rpc("claim_history_brief", { p_org_id: orgId, p_user_id: admin.id, p_cap_usd: 2 })).data).toBe("spend");
     expect((await svc.rpc("claim_history_brief", { p_org_id: orgId, p_user_id: outsider.id, p_cap_usd: 2 })).error?.code).toBe("42501");
     await svc.from("history_brief_claims").delete().eq("org_id", orgId);
+  });
+
+  it("names from an Admins import never reach anything every member gets (shared readers, alla tier)", async () => {
+    const svc = adminClient();
+    const saved = await saveImportedProtocol(admin.db, {
+      orgId,
+      driveFileId: "doc-gunnaraaaa",
+      date: "2026-10-20",
+      section: 0,
+      sections: 1,
+      dateFrom: "doc",
+      audience: "admins",
+      items: [{ kind: "task", text: "Gunnar ringer revisorn", topic: null, owner: "Gunnar", done: false }],
+    });
+    if (!saved.ok) throw new Error(saved.message);
+    try {
+      // The shared reader (goals' alla tier, the agenda Doc's carried tasks, "Mål att ta upp"): no Gunnar.
+      const shared = await loadImportedHistory(svc, orgId, null as never);
+      expect(JSON.stringify(shared.meetings)).not.toMatch(/Gunnar/);
+      expect(shared.tier).toBe("alla");
+      // A member's briefs (alla tier): no Gunnar.
+      const m = await loadBriefHistory(member.db, orgId, member.id, false);
+      expect(m.tier).toBe("alla");
+      expect(JSON.stringify(m.history)).not.toMatch(/Gunnar/);
+      // An admin's briefs include it, and so are stored as the admins tier, never alla.
+      const a = await loadBriefHistory(admin.db, orgId, admin.id, true);
+      expect(a.tier).toBe("admins");
+      expect(JSON.stringify(a.history)).toMatch(/Gunnar/);
+      // Stored alla goals never come from it: the admin's own read is the admins tier.
+      const goalsRead = await loadImportedHistory(admin.db, orgId, { userId: admin.id, isAdmin: true });
+      expect(goalsRead.tier).toBe("admins");
+    } finally {
+      await svc.from("history_protocols").delete().eq("id", saved.id);
+    }
   });
 });

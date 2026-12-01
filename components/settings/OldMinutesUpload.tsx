@@ -13,7 +13,7 @@ import { ProtocolUpload } from "@/components/views/ProtocolUpload";
  * Inställningar: "Läs in gamla protokoll" as files (0074), for an org page without Översikt's goals
  * card (a Företag). Admins only (the route checks). Says what came in when it is done.
  */
-export function OldMinutesUpload({ orgId }: { orgId: string }) {
+export function OldMinutesUpload({ orgId, tree }: { orgId: string; tree: boolean }) {
   const t = useTranslations("history.upload");
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -28,6 +28,7 @@ export function OldMinutesUpload({ orgId }: { orgId: string }) {
       {open ? (
         <ProtocolUpload
           orgId={orgId}
+          tree={tree}
           onDone={(r) => {
             setResult(r);
             setOpen(false);

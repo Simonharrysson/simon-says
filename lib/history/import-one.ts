@@ -9,6 +9,7 @@ import { extractProtocol } from "./extract";
 import { MAX_DOC_CHARS, protocolDate } from "./extract-prompt";
 import { fileCreatedDate, googleStatus, readProtocolDoc } from "./read-doc";
 import { ownDocIds, saveImportedProtocol, setProtocolSubject, transcriptTabIds } from "./store";
+import type { ImportAudience } from "./audience";
 import type { ProtocolSection } from "./doc-text";
 
 // ONE meeting of a picked Doc read with Claude and stored (the direct path): read the Doc with
@@ -23,7 +24,7 @@ const fail = (error: string, status: number, message: string): ImportOneResult =
 
 export async function importOneSection(
   db: SupabaseClient,
-  input: { userId: string; orgId: string; docId: string; section: number; sections: number; viaListing: boolean },
+  input: { userId: string; orgId: string; docId: string; section: number; sections: number; viaListing: boolean; audience: ImportAudience | null },
   opts: { client?: NotesClient; locale?: Locale } = {},
 ): Promise<ImportOneResult> {
   const t = translator(opts.locale ?? defaultLocale);
@@ -63,7 +64,7 @@ export async function importOneSection(
   const part = doc.split.sections[input.section];
   return importProtocolPart(
     db,
-    { orgId: id, fileId: docId, section: input.section, sections: input.sections, part, people: names },
+    { orgId: id, fileId: docId, section: input.section, sections: input.sections, part, people: names, audience: input.audience },
     async () => fileCreatedDate(auth, docId),
     opts,
   );
@@ -74,11 +75,12 @@ export async function importOneSection(
  * upload, 0074): at most 60 per förening per 24 h (claim_history_import; given back only when the
  * spend gate or Anthropic's busy answer stopped the call before it ran), one extraction call, the
  * date from the protocol, its heading, or `fallbackDate` (the file's own date), the cleaned items
- * saved under `fileId` (a Drive id, or `upload_<hash>`: importing the same file again replaces it).
+ * saved under `fileId` (a Drive id, or `upload_<hash>`: importing the same file again replaces it),
+ * readable by `audience` (0082; null only for a job from before it: the legacy rule).
  */
 export async function importProtocolPart(
   db: SupabaseClient,
-  input: { orgId: string; fileId: string; section: number; sections: number; part: ProtocolSection; people: string[] },
+  input: { orgId: string; fileId: string; section: number; sections: number; part: ProtocolSection; people: string[]; audience: ImportAudience | null },
   fallbackDate: () => Promise<string | null>,
   opts: { client?: NotesClient; locale?: Locale } = {},
 ): Promise<ImportOneResult> {
@@ -127,6 +129,7 @@ export async function importProtocolPart(
     date: when.date,
     dateFrom: when.dateFrom,
     items: res.protocol.items,
+    audience: input.audience,
   });
   if (!saved.ok) {
     if (saved.code === "42501") return fail("forbidden", 403, t("api.historyAdminsOnly"));

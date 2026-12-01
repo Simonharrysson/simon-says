@@ -100,9 +100,12 @@ async function adminAnswer(q: Query): Promise<{ data: unknown; error: null }> {
     return ok(m.noteRows.filter((r) => r.meeting_id === val(q, "meeting_id")));
   }
   if (q.table === "org_goals") {
-    const ids = (q.filters.find(([op, col]) => op === "in" && col === "id")?.[2] ?? []) as string[];
-    return ok(GOAL_ROWS.filter((g) => g.org_id === val(q, "org_id") && ids.includes(g.id)));
+    // The goal set the starter reads (0082): every row here is the whole org's ('alla').
+    const ids = q.filters.find(([op, col]) => op === "in" && col === "id")?.[2] as string[] | undefined;
+    return ok(GOAL_ROWS.filter((g) => g.org_id === val(q, "org_id") && (!ids || ids.includes(g.id))).map((g) => ({ ...g, tier: "alla" })));
   }
+  // The starter's role, for the goal tier they read (0082).
+  if (q.table === "org_members") return ok(val(q, "user_id") === m.user?.id ? [{ role: "admin" }] : []);
   throw new Error(`unexpected admin query ${q.op} ${q.table}`);
 }
 

@@ -9,7 +9,7 @@ vi.mock("@/lib/env", () => ({ getEnv: () => env }));
 vi.mock("@/lib/db/usage", () => ({ dayUsd: async () => 0 }));
 vi.mock("@/lib/db/claude-usage", () => ({ recordClaudeUsage: async () => undefined }));
 
-const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, briefTier, visibleBriefs, everyMemberReads, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
+const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, visibleBriefs, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
 const { scrubHistory } = await import("./digest-input");
 const { buildBriefs } = await import("./briefs");
 const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
@@ -173,17 +173,6 @@ describe("finalizeBriefs", () => {
 });
 
 describe("tiers (0083) and what the viewer still reads", () => {
-  it("the most specific tier: Bara jag → the user's own; admins-only or legacy-under-tree → admins; else alla", () => {
-    expect(briefTier("u1", ["org", "me"], false)).toBe("user:u1");
-    expect(briefTier("u1", ["org", "admins"], false)).toBe("admins");
-    expect(briefTier("u1", [null], true)).toBe("admins");
-    expect(briefTier("u1", [null, "org"], false)).toBe("alla");
-    expect(briefTier("u1", [], true)).toBe("alla");
-    expect(everyMemberReads("org", true)).toBe(true);
-    expect(everyMemberReads(null, true)).toBe(false);
-    expect(everyMemberReads("admins", false)).toBe(false);
-  });
-
   it("drops a whole brief (text, description, lines) when any of its meetings or line sources is gone", () => {
     const h = briefHistory(hist);
     const src = (id: string) => ({ id, date: "2026-10-04", source: "import" as const });

@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadOverviewInput } from "@/lib/dashboard/load";
 import { accountPersonName } from "@/lib/db/orgs";
-import { hasTree } from "@/lib/foretag/tree";
 import { stockholmDay } from "@/lib/home/tasks";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { BRIEF_MAX_AGE_DAYS, briefBasisInput, briefHistory, briefTier, everyMemberReads, ownBriefHistory, type BriefTier } from "./briefs-input";
+import { historyTier, viewerFilter, type Reader } from "./audience";
+import { BRIEF_MAX_AGE_DAYS, briefBasisInput, briefHistory, ownBriefHistory, type BriefTier } from "./briefs-input";
+import { orgTree } from "./store";
 import type { Brief, HistoryItem, HistoryKind, HistoryMeeting } from "./types";
 
 // Briefs (0083) are stored per audience TIER, like imported notes (0082 "Vem ska se det här?"):
@@ -14,8 +15,8 @@ import type { Brief, HistoryItem, HistoryKind, HistoryMeeting } from "./types";
 // - "admins": also what admins read (imports for admins; legacy imports while the tree is on);
 // - "user:<id>": also that user's own "Bara jag" imports.
 // The viewer gets the most specific tier they are entitled to: the history is read with THEIR
-// client (RLS decides), and the tier follows from what turned up in it (briefTier). The row is
-// written with the service role, so nobody can write briefs others read.
+// client and 0082's reader filter, and the tier follows from what turned up in it (historyTier).
+// The row is written with the service role, so nobody can write briefs others read.
 
 const PAGE = 1000;
 
@@ -29,26 +30,23 @@ interface ProtocolRow {
   id: string;
   meeting_date: string;
   subject?: string | null;
-  audience?: string | null;
+  audience: string | null;
 }
 
-/** Protocols as the viewer's client reads them, with the columns that exist (audience 0082, subject 0083). */
-async function viewerProtocols(db: SupabaseClient, orgId: string): Promise<ProtocolRow[]> {
-  for (const cols of ["id, meeting_date, subject, audience", "id, meeting_date, subject", "id, meeting_date"]) {
-    const { data, error } = await db.from("history_protocols").select(cols).eq("org_id", orgId).order("meeting_date");
+/** The protocols `reader` reads (0082's rule, filtered here as well as by RLS), with their subject (0083) when it exists. */
+async function readerProtocols(db: SupabaseClient, orgId: string, reader: Reader, tree: boolean): Promise<ProtocolRow[]> {
+  for (const cols of ["id, meeting_date, subject, audience", "id, meeting_date, audience"]) {
+    const { data, error } = await db.from("history_protocols").select(cols).eq("org_id", orgId).or(viewerFilter(reader, tree)).order("meeting_date");
     if (!error) return (data ?? []) as unknown as ProtocolRow[];
-    if (!/subject|audience/.test(error.message)) throw new Error(`briefs: protocols: ${error.message}`);
+    if (!/subject/.test(error.message)) throw new Error(`briefs: protocols: ${error.message}`);
   }
   return [];
 }
 
-/**
- * Every imported protocol the VIEWER may read (no tree short-circuit: RLS decides, and a brief is
- * only shown to viewers entitled to its tier), with its audience.
- */
-async function viewerImports(db: SupabaseClient, orgId: string): Promise<{ meetings: HistoryMeeting[]; audiences: (string | null)[] }> {
-  const protocols = await viewerProtocols(db, orgId);
-  if (!protocols.length) return { meetings: [], audiences: [] };
+/** Every imported protocol `reader` reads, as history meetings with their audience. */
+async function readerImports(db: SupabaseClient, orgId: string, reader: Reader, tree: boolean): Promise<{ meetings: HistoryMeeting[]; rows: ProtocolRow[] }> {
+  const protocols = await readerProtocols(db, orgId, reader, tree);
+  if (!protocols.length) return { meetings: [], rows: [] };
   const visible = new Set(protocols.map((p) => p.id));
   const byProtocol = new Map<string, HistoryItem[]>();
   for (let from = 0; ; from += PAGE) {
@@ -71,19 +69,23 @@ async function viewerImports(db: SupabaseClient, orgId: string): Promise<{ meeti
   }
   return {
     meetings: protocols.map((p) => ({ id: p.id, date: p.meeting_date, source: "import" as const, subject: p.subject ?? null, items: byProtocol.get(p.id) ?? [] })),
-    audiences: protocols.map((p) => p.audience ?? null),
+    rows: protocols,
   };
 }
 
 /** Imported notes and own meetings as the viewer may read them, the tier, and a fingerprint. */
 export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId: string, isAdmin: boolean, now = new Date()): Promise<BriefHistory> {
-  const [input, imports, orgRes] = await Promise.all([
+  const tree = await orgTree(db, orgId);
+  // Admins read as themselves (Alla + Admins + their own "Bara jag"); anyone else gets the shared
+  // "alla" tier only (0082's null reader: imports every member reads). A former admin's own
+  // "Bara jag" imports never reach a brief they could not keep reading.
+  const reader: Reader = isAdmin ? { userId, isAdmin: true } : null;
+  const [input, imports] = await Promise.all([
     loadOverviewInput(db, orgId),
-    viewerImports(db, orgId).catch((err: Error) => {
+    readerImports(db, orgId, reader, tree).catch((err: Error) => {
       console.error(`briefs: imported: ${err.message}`.slice(0, 200));
-      return { meetings: [] as HistoryMeeting[], audiences: [] as (string | null)[] };
+      return { meetings: [] as HistoryMeeting[], rows: [] as ProtocolRow[] };
     }),
-    db.from("orgs").select("*").eq("id", orgId).maybeSingle(),
   ]);
   const contextIds = [...new Set(input.meetings.map((m) => m.context_id).filter((c): c is string => Boolean(c)))];
   const contexts = new Map<string, string>();
@@ -92,15 +94,10 @@ export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId
     if (error) console.error(`briefs: contexts: ${error.message}`.slice(0, 200));
     for (const c of (data ?? []) as { id: string; name: string }[]) contexts.set(c.id, c.name);
   }
-  const tree = hasTree(orgRes.data as { kind?: string; groups_enabled?: boolean } | null);
-  // A non-admin's briefs are the shared "alla" tier: only imports every member reads (a former
-  // admin may still read their own "Bara jag" imports, but never gets a user tier).
-  const usable = imports.meetings.filter((_, i) => isAdmin || everyMemberReads(imports.audiences[i], tree));
-  const history = briefHistory(usable, ownBriefHistory(orgId, input, contexts, now));
+  const history = briefHistory(imports.meetings, ownBriefHistory(orgId, input, contexts, now));
   const kept = new Set(history.map((m) => m.id));
-  // Only imports that made it into the history decide the tier.
-  const audiences = imports.meetings.flatMap((m, i) => (kept.has(m.id) ? [imports.audiences[i]] : []));
-  const tier = briefTier(userId, audiences, tree);
+  // Only imports that made it into the history decide the tier (0082's historyTier).
+  const tier = historyTier(imports.rows.filter((r) => kept.has(r.id)), reader, tree);
   const basis = createHash("sha256").update(briefBasisInput(history, tier)).digest("hex").slice(0, 32);
   return { history, basis, tier };
 }

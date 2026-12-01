@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { GoalTier } from "./audience";
 import { isDecision, isTask } from "@/lib/meetings/summary";
 import { countedMeetings, itemLabel, openTasks, underCheckin, type DashInput } from "@/lib/dashboard/overview";
 import {
@@ -109,24 +110,8 @@ export function briefBasisInput(history: HistoryMeeting[], tier: string): string
 const tag = (i: HistoryItem) => (i.topic ? `[${i.topic}] ` : "");
 const state = (i: HistoryItem) => (i.done === true ? " [klar]" : i.done === false ? " [ej klar]" : " [status okänd]");
 
-/** Where stored briefs belong (0083), like imported notes' audience (0082). */
-export type BriefTier = "alla" | "admins" | `user:${string}`;
-
-/**
- * The tier a history read by this viewer belongs to: any "Bara jag" import → their own; anything
- * not every member reads (audience 'admins', or a legacy row while the tree is on) → "admins";
- * else "alla". Own meetings in the history are whole-org ones, which every member reads.
- */
-export function briefTier(userId: string, audiences: (string | null)[], tree: boolean): BriefTier {
-  if (audiences.some((a) => a === "me")) return `user:${userId}`;
-  if (audiences.some((a) => !everyMemberReads(a, tree))) return "admins";
-  return "alla";
-}
-
-/** Does every member read an import with this audience (0082)? Legacy rows (null): only while the tree is off. */
-export function everyMemberReads(audience: string | null, tree: boolean): boolean {
-  return audience === "org" || (audience === null && !tree);
-}
+/** Where stored briefs belong (0083): the same tiers as goals (0082). */
+export type BriefTier = GoalTier;
 
 /**
  * Only briefs built entirely from what the viewer's current history holds: the brief text and

@@ -97,5 +97,11 @@
     "open": "Läs in gamla protokoll",
     "resultImported": "{count, plural, one {# möte inläst.} other {# möten inlästa.}}",
     "resultNone": "Inga möten lästes in."
+  },
+  "audience": {
+    "label": "Vem ska se det här?",
+    "me": "Bara jag",
+    "admins": "Admins",
+    "org": "Alla i organisationen"
   }
 }

@@ -67,6 +67,8 @@ export interface OnboardingProps {
     profile?: Partial<OrgProfile>;
     /** 0074: where the documents live (Ladda upp: `simon_says`). */
     docMode?: DocMode;
+    /** The org uses the tree: an import starts on "Bara jag" (0082). */
+    tree?: boolean;
   };
   initialStep: ShellStep;
   state: OnboardingState;
@@ -392,7 +394,7 @@ export function Onboarding(p: OnboardingProps) {
           <HistoryStep
             importHref={`/orgs/${orgId}/protokoll`}
             historyCount={history}
-            upload={upload ? <ProtocolUpload orgId={orgId} onDone={(r) => setHistory((n) => n + (r?.imported ?? 0))} /> : undefined}
+            upload={upload ? <ProtocolUpload orgId={orgId} tree={Boolean(p.org.tree)} onDone={(r) => setHistory((n) => n + (r?.imported ?? 0))} /> : undefined}
           />
         </OnboardingShell>
       );

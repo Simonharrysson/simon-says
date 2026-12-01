@@ -115,14 +115,50 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   };
 }
 
-test("Företag: create, build the tree, start a meeting for Utveckling, visibility per level, customer page @phone", async ({ db, signedIn, newEmail }) => {
-  test.setTimeout(240_000);
-  const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
-  const { page: ceo } = await signedIn(ADMIN_EMAIL, "/hem");
-  const company = await buildCompany(ceo, db, people);
+/**
+ * The same company and tree as `buildCompany` draws in the UI, written as the 0062/0075 functions
+ * would (`person_team`: a team headed by the manager, under the manager's own group; the service
+ * role has no admin session). For the tests below that start from a built tree; the building
+ * itself is the first test's.
+ */
+async function seedCompany(db: SupabaseClient, people: { dev: string; head: string; com: string }): Promise<Company> {
+  const admin = await ensureUser(db, ADMIN_EMAIL);
+  const id = must("create", await db.rpc("create_foretag", { p_user: admin, p_name: `Testbolag ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Admin Adminsson" })) as string;
+  const ceo = must("ceo", await db.from("people").select("id, group_id").eq("org_id", id).eq("member_user_id", admin).single()) as { id: string; group_id: string };
+  const [dev, head, com] = await Promise.all([ensureUser(db, people.dev), ensureUser(db, people.head), ensureUser(db, people.com)]);
+  must("join", await db.from("org_members").insert([dev, head, com].map((user_id) => ({ org_id: id, user_id, role: "member" }))));
+  const team = async (headId: string, parent: string) => {
+    const group = (must("team", await db.from("groups").insert({ org_id: id, name: `team ${headId.replace(/-/g, "").slice(0, 12)}`, parent_group_id: parent, head_person_id: headId }).select("id").single()) as { id: string }).id;
+    must("heads", await db.from("group_heads").insert({ group_id: group, person_id: headId }));
+    return group;
+  };
+  const person = async (row: { name: string; member_user_id?: string; group_id: string }) =>
+    must("person", await db.from("people").insert({ org_id: id, ...row }).select("id, name").single()) as { id: string; name: string };
+  // An account's row is named by its address, as reporting names it in the UI.
+  const heads = await team(ceo.id, ceo.group_id);
+  const headRow = await person({ name: people.head, member_user_id: head, group_id: heads });
+  const kim = await person({ name: "Kim Chef", group_id: heads });
+  const devTeam = await team(headRow.id, heads);
+  const comTeam = await team(kim.id, heads);
+  await person({ name: people.dev, member_user_id: dev, group_id: devTeam });
+  await person({ name: people.com, member_user_id: com, group_id: comTeam });
+  return { id, url: `/orgs/${id}`, groups: { root: ceo.group_id, heads, dev: devTeam, com: comTeam }, names: { head: headRow.name, kim: kim.id } };
+}
 
-  // The developer starts a meeting; "Möte för" is their own group.
-  const { page: dev } = await signedIn(people.dev, company.url);
+/** The meeting's list on the company page: whether `page`'s user sees the meeting there. */
+async function sees(page: Page, company: Company, meetingId: string, yes: boolean) {
+  await page.goto(company.url);
+  // In the list (the starter's Nästa möte card links to it too, as the meeting they just ended).
+  const link = page.getByRole("region", { name: "Möten" }).locator(`a[href="/orgs/${company.id}/mote/${meetingId}"]`);
+  if (yes) await expect(link).toBeVisible();
+  else await expect(link).toHaveCount(0);
+}
+
+/**
+ * The developer starts a meeting; "Möte för" is their own group. It ends, and its Doc goes only to
+ * the people who can see it: the head and the CEO, never the cousin.
+ */
+async function devMeeting(dev: Page, db: SupabaseClient, company: Company, people: { dev: string; head: string; com: string }) {
   const headsTeam = `${ownerOf(company.names.head, "sv")} team`;
   await expect(dev.getByText(`Du ser möten för ${headsTeam}, alla team under det och hela företaget.`)).toBeVisible();
   // One org page for every kind (0072): the Nästa möte card's "Starta utan förberedelse".
@@ -156,21 +192,37 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   const shared = (await fake.doc(row.doc_id))?.permissions ?? [];
   expect(shared).toEqual(expect.arrayContaining([people.head, ADMIN_EMAIL]));
   expect(shared).not.toContain(people.com);
+  return { meetingId, docId: row.doc_id };
+}
 
-  const sees = async (page: Page, yes: boolean) => {
-    await page.goto(company.url);
-    // In the list (the starter's Nästa möte card links to it too, as the meeting they just ended).
-    const link = page.getByRole("region", { name: "Möten" }).locator(`a[href="/orgs/${company.id}/mote/${meetingId}"]`);
-    if (yes) await expect(link).toBeVisible();
-    else await expect(link).toHaveCount(0);
-  };
-  await sees(dev, true);
+// One flow in four tests, each on a company of its own (parallel, and none near its timeout): the
+// tree built in the UI; a meeting and who sees it; Kunder and the customer page; a move that takes
+// the Doc access away again.
+
+test("Företag: create the company and build the tree in the UI @phone", async ({ db, signedIn, newEmail }) => {
+  test.setTimeout(120_000);
+  const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
+  const { page: ceo } = await signedIn(ADMIN_EMAIL, "/hem");
+  const company = await buildCompany(ceo, db, people);
+  // The top and three teams: the CEO's (the heads'), and the head's and Kim's below it.
+  expect(new Set(Object.values(company.groups).filter(Boolean)).size).toBe(4);
+});
+
+test("Företag: a developer starts a meeting for Utveckling; visibility per level @phone", async ({ db, signedIn, newEmail }) => {
+  test.setTimeout(180_000);
+  const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
+  const company = await seedCompany(db, people);
+  const { page: dev } = await signedIn(people.dev, company.url);
+  const { meetingId } = await devMeeting(dev, db, company, people);
+
+  await sees(dev, company, meetingId, true);
   const { page: head } = await signedIn(people.head, company.url);
-  await sees(head, true);
-  await sees(ceo, true);
+  await sees(head, company, meetingId, true);
+  const { page: ceo } = await signedIn(ADMIN_EMAIL, company.url);
+  await sees(ceo, company, meetingId, true);
   await snap(ceo, "moten-vd");
   const { page: com } = await signedIn(people.com, company.url);
-  await sees(com, false);
+  await sees(com, company, meetingId, false);
   await com.goto(`/orgs/${company.id}/mote/${meetingId}`);
   await expect(com.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
   await expectAccessible(com);
@@ -182,9 +234,15 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   expect((await com.request.get(`/api/meetings/${meetingId}/tasks`)).status()).toBe(404);
   // Stadgar and the learned format are a förening's (0072): never a company's.
   expect((await com.request.post(`/api/orgs/${company.id}/formats`, { data: {} })).status()).toBe(404);
+});
+
+test("Företag: Kunder is off until an admin turns it on; the customer page per level @phone", async ({ db, signedIn, newEmail }) => {
+  test.setTimeout(120_000);
+  const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
+  const company = await seedCompany(db, people);
+  const { page: ceo } = await signedIn(ADMIN_EMAIL, company.url);
 
   // Kunder is a module (0072), off by default: no tab, no customer page until an admin turns it on.
-  await ceo.goto(company.url);
   await expect(ceo.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await ceo.goto(`${company.url}?flik=installningar&del=funktioner`);
   await ceo.getByRole("switch", { name: "Kunder" }).click();
@@ -212,16 +270,30 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   await expectAccessible(ceo);
   await snap(ceo, "kund");
   // The cousin sees no meeting with the customer, so not the customer either (its name tells).
+  const { page: com } = await signedIn(people.com, company.url);
   await com.goto(`/orgs/${company.id}/kund/${acme}`);
   await expect(com.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
   await expect(com.getByText("Skicka offert till Acme")).toHaveCount(0);
   // The developer (a member) reads it but can't rename it; renaming is the admins'.
+  const { page: dev } = await signedIn(people.dev, company.url);
   await dev.goto(`/orgs/${company.id}/kund/${acme}`);
   await expect(dev.getByRole("heading", { name: "Acme", level: 1 })).toBeVisible();
   await expect(dev.getByLabel("Kundens namn")).toHaveCount(0);
+});
+
+test("Företag: moving people in the tree takes away the Doc access a meeting gave @phone", async ({ db, signedIn, newEmail }) => {
+  test.setTimeout(180_000);
+  const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
+  const company = await seedCompany(db, people);
+  const { page: dev } = await signedIn(people.dev, company.url);
+  const { meetingId, docId } = await devMeeting(dev, db, company, people);
+  const { page: head } = await signedIn(people.head, company.url);
+  await sees(head, company, meetingId, true);
 
   // The CEO moves the developer to Kim and takes the head out of the tree: the head no longer sees
   // the meeting, so the Doc access Simon Says gave them is taken away (reconciled after the move).
+  const { page: ceo } = await signedIn(ADMIN_EMAIL, "/hem");
+  await treeAsList(ceo);
   const headId = await ensureUser(db, people.head);
   const devId2 = await ensureUser(db, people.dev);
   await ceo.goto(`${company.url}?flik=personer`);
@@ -230,9 +302,9 @@ test("Företag: create, build the tree, start a meeting for Utveckling, visibili
   await expect.poll(async () => (await db.from("people").select("group_id").eq("org_id", company.id).eq("member_user_id", devId2).single()).data?.group_id, { timeout: 15_000 }).toBe(company.groups.com);
   await ceo.getByLabel(`${company.names.head} rapporterar till`).selectOption("none");
   await expect.poll(async () => (await db.from("people").select("group_id").eq("org_id", company.id).eq("member_user_id", headId).single()).data?.group_id, { timeout: 15_000 }).toBeNull();
-  await sees(head, false);
-  await expect.poll(async () => (await fake.doc(row.doc_id))?.permissions ?? [], { timeout: 30_000 }).not.toContain(people.head);
-  expect((await fake.doc(row.doc_id))?.permissions ?? []).toContain(ADMIN_EMAIL);
+  await sees(head, company, meetingId, false);
+  await expect.poll(async () => (await fake.doc(docId))?.permissions ?? [], { timeout: 30_000 }).not.toContain(people.head);
+  expect((await fake.doc(docId))?.permissions ?? []).toContain(ADMIN_EMAIL);
 });
 
 test("Företag: a task from a CEO meeting waits for approval, then reaches its owner as the task only @phone", async ({ db, signedIn, newEmail }) => {

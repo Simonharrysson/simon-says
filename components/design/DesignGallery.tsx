@@ -27,6 +27,8 @@ import { SiteFooter } from "@/components/ui/SiteFooter";
 import { navLinkClass, SiteHeader } from "@/components/ui/SiteHeader";
 import { AccountView } from "@/components/views/AccountView";
 import { VoiceEnroll } from "@/components/views/VoiceEnroll";
+import { AiConnections } from "@/components/views/AiConnections";
+import { CalendarConnect } from "@/components/calendar/CalendarConnect";
 import { MailPrefsView } from "@/components/views/MailPrefsView";
 import { AppNav } from "@/components/views/AppNav";
 import { JoinView } from "@/components/views/JoinView";
@@ -696,7 +698,7 @@ function SettingsDemo({ section }: { section: SettingsSectionId }) {
                 connect={noopAction}
               />
             }
-            voiceSettings={<VoicesSetting count={3} />}
+            voiceSettings={<VoicesSetting count={3} total={5} />}
             summarySettings={<SummarySettingsDemo />}
             formatCard={<FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={noopAction} />}
             startMeetingHref="#"
@@ -1271,6 +1273,38 @@ const render: Record<string, () => ReactNode> = {
                   initialState={state === "deleted" ? "none" : state}
                   initialFailure={state === "failed" ? "failed" : undefined}
                   deleted={state === "deleted"}
+                />
+              ),
+            }}
+          />
+        </AppChrome>
+      ),
+    ]),
+  ),
+  ...Object.fromEntries(
+    (["all", "ai-connected"] as const).map((state) => [
+      `account-${state}`,
+      () => (
+        <AppChrome>
+          <AccountView
+            email="anna.berg@example.com"
+            signOut={noopAction}
+            emailPrefs={{ allOff: false, off: [] }}
+            saveEmailPrefs={fakeSave}
+            saveLocale={noopAction}
+            openSections={state === "all" ? ["sprak", "mejl", "kalender", "ai", "foreningar", "integritet"] : ["ai"]}
+            calendar={{ connected: false, node: <CalendarConnect connected={false} connect={noopAction} disconnect={noopAction} back="/installningar" /> }}
+            ai={{
+              connected: state === "all" ? 0 : 1,
+              node: (
+                <AiConnections
+                  connections={
+                    state === "all"
+                      ? []
+                      : [{ id: "g1", client_name: "Claude", created_at: "2026-11-20T10:00:00Z", last_used_at: "2026-11-30T08:15:00Z", app: "claude" }]
+                  }
+                  revoke={noopAction}
+                  mcpUrl="https://simonsays.example/mcp"
                 />
               ),
             }}

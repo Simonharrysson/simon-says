@@ -111,4 +111,32 @@ describe.skipIf(!hasLocalSupabase)("feature: chain (Mål att ta upp on the local
     if (!again.ok) throw new Error(again.error);
     expect(again.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
   });
+
+  it("Bara jag (0082): the agenda is shared, so neither the importer's own goals nor their imported tasks reach anyone's draft", async () => {
+    const { saveImportedProtocol } = await import("@/lib/history/store");
+    const { listGoals } = await import("@/lib/dashboard/load");
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const saved = await saveImportedProtocol(admin.db, {
+      orgId,
+      driveFileId: "doc-prep-me-xxxx",
+      date: yesterday,
+      section: 0,
+      sections: 1,
+      dateFrom: "doc",
+      items: [{ kind: "task", text: "Ringa hyresvärden om nyckeln", topic: null, owner: "Ordförande", done: false }],
+      audience: "me",
+    });
+    if (!saved.ok) throw new Error(saved.message);
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Ny lokal för styrelsen" }], p_tier: `user:${admin.id}` })).error).toBeNull();
+    // The importer's own Översikt shows their tier (private) …
+    expect((await listGoals(admin.db, orgId, { userId: admin.id, isAdmin: true })).map((g) => g.title)).toEqual(["Ny lokal för styrelsen"]);
+    const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    // … but the agenda draft (written into the shared Doc and prepared_agendas) never carries it.
+    for (const u of [admin, member]) {
+      const res = await loadDraft(u.db, orgId, "veckomote", date);
+      if (!res.ok) throw new Error(res.error);
+      expect(JSON.stringify(res.draft)).not.toContain("Ringa hyresvärden");
+      expect(res.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
+    }
+  });
 });

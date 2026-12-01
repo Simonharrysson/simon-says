@@ -11,7 +11,7 @@
   "hero": {
     "label": "Next meeting",
     "notPreparedTitle": "No agenda yet",
-    "notPreparedText": "Prepare the agenda ahead of time, or start right away when you meet.",
+    "notPreparedText": "Prepare ahead, or start right away.",
     "eventText": "No agenda yet.",
     "eventNowText": "Happening now, says the calendar. No agenda yet.",
     "prepare": {
@@ -40,7 +40,7 @@
     "continue": "Continue the meeting",
     "endingBadge": "Ended",
     "endingTitle": "Finishing the notes…",
-    "endingText": "The meeting has ended. The notes get a final pass; it takes about a minute.",
+    "endingText": "About a minute.",
     "endedLabel": "Latest meeting",
     "endedBadge": "Ended",
     "summarySent": "Summary sent to {count, plural, one {# person} other {# people}}",
@@ -53,7 +53,7 @@
     "calendarSame": "From the calendar: {title}",
     "calendarWhen": "{when} · from the calendar",
     "announceEnded": "The meeting has ended.",
-    "doclessText": "The notes are written in Simon Says, and afterwards you can download the meeting as Word or PDF.",
-    "doclessPrepare": "Preparing a meeting and your own agenda need Google Drive for now."
+    "doclessText": "The notes are written here, and download as Word or PDF.",
+    "doclessPrepare": "Prepare meeting needs Google Drive."
   }
 }

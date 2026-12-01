@@ -28,7 +28,7 @@ function items(n: number, state: (k: number) => Partial<ItemView>): ItemView[] {
   }));
 }
 
-const base = { createdAt: ago(3), endedAt: null, finishedAt: null, estimateUsd: 0, costUsd: 0, counts: null, proposal: null, proposalError: null, failure: null };
+const base = { createdAt: ago(3), endedAt: null, finishedAt: null, estimateUsd: 0, costUsd: 0, counts: null, proposal: null, proposalError: null, failure: null, audience: "org" as const };
 
 /** Few meetings, read directly: 3 klara, 2 läses, 3 väntar, one skipped before sending. */
 export const smallRunning: JobView = {

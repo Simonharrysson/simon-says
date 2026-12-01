@@ -5,7 +5,7 @@ import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { SCRIPTED } from "../fakes/scripted";
-import { expect, expectAccessible, fake, test } from "../fixtures";
+import { expect, expectAccessible, fake, seedMeeting, test } from "../fixtures";
 
 // "Ladda upp" (0074): a förening that keeps its documents in Simon Says, not Google Drive.
 // Inställningar › Möten switches it → Starta möte (no agenda step, no Doc) → the live page shows
@@ -21,18 +21,32 @@ async function shot(page: Page, info: TestInfo, name: string, offenders: string[
   await page.emulateMedia({ colorScheme: "light" });
 }
 
+const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+  return r.data;
+};
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 async function docxOf(lines: string[]): Promise<Buffer> {
   return Packer.toBuffer(new Document({ sections: [{ children: lines.map((l) => new Paragraph(l)) }] }));
 }
 
-test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page → Word and PDF → old minutes as files → goals @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
-  test.setTimeout(300_000);
+/** A förening with its own admin, on a wide screen at desktop. */
+async function setUp({ seedOrg, newEmail, signedIn }: Pick<Parameters<Parameters<typeof test>[2]>[0], "seedOrg" | "newEmail" | "signedIn">, info: TestInfo) {
   const admin = newEmail("nodrive");
   const org = await seedOrg({ admin, name: `Hook & Look ${Math.random().toString(36).slice(2, 6)}`, people: ["Anna Berg", "Erik Lund"] });
   const { page } = await signedIn(admin, org.url);
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
+  return { admin, org, page };
+}
+
+// One flow in three tests, each on a förening of its own (none near its timeout): the mode, a
+// meeting and its page; Ladda ner; old minutes as files → goals.
+
+test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+  test.setTimeout(180_000);
+  const { org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
   const offenders: string[] = [];
 
   // Inställningar › Möten: the tiles → Ladda upp (saved on change).
@@ -45,14 +59,14 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   }).toPass({ timeout: 30_000 });
   await expect(page.getByText("Sparat")).toBeVisible();
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
-  await expect(page.getByText(/Ert eget format och dagordningar \(Förbered möte\) kräver Google Drive just nu/)).toBeVisible();
+  await expect(page.getByText("Eget format och Förbered möte kräver Google Drive. Möten körs i formatet Enkel.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
   await expectAccessible(page);
   await shot(page, info, "settings", offenders);
 
   // Möten: no Förbered, only Starta, and why.
   await page.goto(org.url);
-  await expect(page.getByText("Förbered möte och er egen dagordning kräver Google Drive just nu.")).toBeVisible();
+  await expect(page.getByText("Förbered möte kräver Google Drive.", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   await page.getByRole("link", { name: "Starta möte" }).click();
 
@@ -93,6 +107,27 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   await expectAccessible(page);
   await shot(page, info, "meeting", offenders);
 
+  expect(offenders, offenders.join("\n")).toEqual([]);
+});
+
+test("Ladda upp: Ladda ner gives the meeting as Word and as PDF, without a Doc @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+  test.setTimeout(120_000);
+  const { admin, org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
+  must("mode", await db.from("orgs").update({ doc_mode: "simon_says" }).eq("id", org.id));
+  // An ended meeting without a Doc, with the decision and the task the live test's meeting gets.
+  const { id: meetingId } = await seedMeeting(db, org, {
+    startedBy: admin,
+    daysAgo: 0,
+    items: [
+      { section: "decision", text: SCRIPTED.decision },
+      { section: "action", text: SCRIPTED.action, owner: SCRIPTED.actionOwner },
+    ],
+  });
+  must("no doc", await db.from("meetings").update({ doc_id: null }).eq("id", meetingId));
+  await page.goto(`${org.url}/mote/${meetingId}`);
+  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toHaveCount(0);
+
   // Ladda ner: Word, then PDF, named after the date and the förening, with the decision inside.
   for (const [item, ext] of [
     ["Word (.docx)", "docx"],
@@ -110,6 +145,14 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
     expect(text).toContain("Beslut");
     expect(text).toContain("Uppgifter");
   }
+
+});
+
+test("Ladda upp: old minutes uploaded as files → goals over the whole history @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+  test.setTimeout(180_000);
+  const { org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
+  must("mode", await db.from("orgs").update({ doc_mode: "simon_says" }).eq("id", org.id));
+  const offenders: string[] = [];
 
   // Översikt: old minutes as files (no Drive): one text file with two meetings, one Word file.
   await page.goto(`${org.url}?flik=oversikt`);

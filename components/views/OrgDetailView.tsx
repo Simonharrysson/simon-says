@@ -98,8 +98,6 @@ export interface OrgDetailViewProps {
   calendarSettings?: ReactNode;
   /** Inställningar → Styrelsen och medlemmar: Grupper (0054, admins), right after the board. */
   groupSettings?: ReactNode;
-  /** Admins: "Vad Claude ska veta" (`OrgMemory`, 0065), Inställningar → its own section. */
-  memorySettings?: ReactNode;
   /** Members may edit the people list (false for a Företag, 0050: admins only). Default true. */
   membersEditPeople?: boolean;
   /** An org with the tree (0050, 0072): who the viewer's meetings are, above Möten. */

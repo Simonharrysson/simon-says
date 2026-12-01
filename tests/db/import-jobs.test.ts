@@ -121,6 +121,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
       orgId,
       userId: admin.id,
       viaListing: true,
+      audience: "org",
       estimateUsd: 1.2,
       spendRoom: 10,
       items: [
@@ -140,14 +141,14 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     expect(ids.every((c) => /^i\d+$/.test(c))).toBe(true);
     expect(JSON.stringify(fake.s.created[0])).not.toContain("fallbacks");
 
-    let view = (await jobView(db, jobId))!;
+    let view = (await jobView(db, jobId, admin.id))!;
     expect(view).toMatchObject({ mode: "batch", status: "running", total: 5 });
     expect(view.items.map((i) => i.state)).toEqual(["reading", "reading", "reading", "reading", "skipped"]);
     expect(view.items[4]).toMatchObject({ reason: "own_doc", label: "Mötesanteckningar – Simon Says" });
     expect(await currentJobId(db, orgId)).toBe(jobId);
 
     // One open import per förening.
-    const busy = await createDirectJob(db, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0, items: [{ docId: "doc-rutan-dddd", section: 0, sections: 1, label: "x" }] });
+    const busy = await createDirectJob(db, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0, items: [{ docId: "doc-rutan-dddd", section: 0, sections: 1, label: "x" }] });
     expect(busy).toEqual({ ok: false, error: "busy" });
 
     // Still processing: counts only.
@@ -163,7 +164,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     fake.s.results.set(ids[2], succeeded(answer("2025-11-04", "Turneringen genomfördes")));
     fake.s.results.set(ids[1], succeeded(answer("2025-10-07", "x"), "refusal"));
     expect(await advanceJob(db, jobId, { client: fake.client, force: true })).toBe("saved:3");
-    view = (await jobView(db, jobId))!;
+    view = (await jobView(db, jobId, admin.id))!;
     expect(view.status).toBe("digesting");
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["done", null],
@@ -184,6 +185,10 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     expect(JSON.stringify(items)).toMatch(/Ture Lindqvist bokar aulan/);
     const { count } = await db.from("history_protocols").select("id", { count: "exact", head: true }).eq("org_id", orgId);
     expect(count).toBe(3);
+    // The job's audience (0082) is on every protocol it saved.
+    expect(view.audience).toBe("org");
+    const { data: audiences } = await db.from("history_protocols").select("audience").eq("org_id", orgId);
+    expect(new Set((audiences ?? []).map((r) => r.audience))).toEqual(new Set(["org"]));
 
     // A second worker after the fact changes nothing (no second save, no second bill).
     expect(await advanceJob(db, jobId, { client: fake.client, force: true })).toBe("skip");
@@ -211,7 +216,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     ]);
     expect(await advanceJob(db, jobId, { client: fake.client, digest: true, notesClient: digest })).toBe("digest:ok");
     expect(digest.calls).toBe(1);
-    view = (await jobView(db, jobId))!;
+    view = (await jobView(db, jobId, admin.id))!;
     expect(view.status).toBe("done");
     expect(view.proposal).toMatchObject({ meetings: 3, trimmed: 0, explanation: "Ett mål, nått." });
     expect(view.proposal!.others.map((g) => g.title)).toEqual(["Höstturnering i Catan"]);
@@ -236,6 +241,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
       orgId,
       userId: admin.id,
       viaListing: false,
+      audience: "org",
       estimateUsd: 0.5,
       spendRoom: 10,
       items: [
@@ -253,7 +259,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     fake.s.results.set(ids[0], succeeded(answer("2025-03-04", "Starta spelkafé")));
     fake.s.results.set(ids[1], { type: "canceled" } as Result);
     expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("saved:1");
-    const view = (await jobView(db, created.jobId))!;
+    const view = (await jobView(db, created.jobId, admin.id))!;
     expect(view.status).toBe("canceled");
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["done", null],
@@ -265,19 +271,19 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     const db = adminClient();
     const fake = fakeBatches();
     const one = [{ docId: "doc-rutan-ffff", section: 0, sections: 1, label: "Ett möte", part: part("§1 x", "2025-01-01") }];
-    expect(await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 3, spendRoom: 2, items: one })).toEqual({ ok: false, error: "spend" });
+    expect(await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 3, spendRoom: 2, items: one })).toEqual({ ok: false, error: "spend" });
     expect(fake.s.created).toHaveLength(0);
 
     const broken = {
       messages: { batches: { ...fake.client.messages.batches, create: async () => Promise.reject(new Error("RateLimitError: 429")) } },
     };
-    const failed = await createBatchJob(db, broken, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.1, spendRoom: 10, items: one });
+    const failed = await createBatchJob(db, broken, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.1, spendRoom: 10, items: one });
     expect(failed).toEqual({ ok: false, error: "submit" });
 
     // Sent so far in batches: 4 + 2 (skipped and failed ones do not count). 495 more passes 500.
     const batchOf = (n: number) => Array.from({ length: n }, (_, k) => ({ docId: "doc-rutan-gggg", section: k % 60, sections: 60, label: `Möte ${k}`, part: part("x", "2025-01-01") }));
-    expect(await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.1, spendRoom: 10, items: batchOf(495) })).toEqual({ ok: false, error: "rate_limited" });
-    const fits = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.1, spendRoom: 10, items: batchOf(494) });
+    expect(await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.1, spendRoom: 10, items: batchOf(495) })).toEqual({ ok: false, error: "rate_limited" });
+    const fits = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.1, spendRoom: 10, items: batchOf(494) });
     expect(fits.ok).toBe(true);
   });
 
@@ -288,16 +294,16 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
       { docId: "doc-rutan-hhhh", section: 0, sections: 1, label: "Höst" },
       { docId: "doc-rutan-iiii", section: 0, sections: 1, label: "Vår" },
     ];
-    const first = await createDirectJob(db, { orgId, userId: admin.id, viaListing: true, estimateUsd: 0, items });
+    const first = await createDirectJob(db, { orgId, userId: admin.id, viaListing: true, audience: "org", estimateUsd: 0, items });
     if (!first.ok) throw new Error(first.error);
-    const second = await createDirectJob(db, { orgId, userId: admin.id, viaListing: true, estimateUsd: 0, items });
+    const second = await createDirectJob(db, { orgId, userId: admin.id, viaListing: true, audience: "org", estimateUsd: 0, items });
     if (!second.ok) throw new Error(second.error);
-    const old = (await jobView(db, first.jobId))!;
+    const old = (await jobView(db, first.jobId, admin.id))!;
     expect(old.status).toBe("canceled");
     expect(old.items.map((i) => i.reason)).toEqual(["replaced", "replaced"]);
     const fake = fakeBatches();
     expect(await cancelJob(db, (await loadJob(db, second.jobId))!, fake.client)).toBe("canceled");
-    const view = (await jobView(db, second.jobId))!;
+    const view = (await jobView(db, second.jobId, admin.id))!;
     expect(view.status).toBe("canceled");
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["skipped", "canceled"],
@@ -315,6 +321,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
       orgId,
       userId: admin.id,
       viaListing: false,
+      audience: "org",
       estimateUsd: 0.2,
       spendRoom: 10,
       items: [{ docId: "doc-rutan-jjjj", section: 0, sections: 1, label: "Dokument 1", part: part("§1 x", "2025-02-02") }],
@@ -339,7 +346,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     if (error) throw new Error(error.message);
     expect(await failStaleSubmits(db)).toBe(0);
     expect(await failStaleSubmits(db, new Date(Date.now() + 11 * 60_000))).toBe(1);
-    const view = (await jobView(db, orphan as string))!;
+    const view = (await jobView(db, orphan as string, admin.id))!;
     expect(view).toMatchObject({ status: "failed", failure: "submit" });
     expect(view.items[0]).toMatchObject({ state: "failed", reason: "error" });
   });
@@ -357,20 +364,20 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     await freshOrgDay();
     usage.length = 0;
     const fake = fakeBatches();
-    const created = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-llll") });
+    const created = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-llll") });
     if (!created.ok) throw new Error(created.error);
     const ids = fake.s.created[0].requests.map((r) => r.custom_id);
     fake.s.status = "ended";
     ids.forEach((id, k) => fake.s.results.set(id, succeeded(answer(`2025-0${k + 4}-01`, `Beslut ${k}`))));
     fake.s.throwAfter = 1;
     await expect(advanceJob(db, created.jobId, { client: fake.client, force: true })).rejects.toThrow("timed out");
-    let view = (await jobView(db, created.jobId))!;
+    let view = (await jobView(db, created.jobId, admin.id))!;
     expect(view.items.map((i) => i.state)).toEqual(["done", "reading", "reading"]);
     expect(usage).toHaveLength(0);
     // The lease was released by its holder: the next run goes on at once.
     fake.s.throwAfter = null;
     expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("saved:2");
-    view = (await jobView(db, created.jobId))!;
+    view = (await jobView(db, created.jobId, admin.id))!;
     expect(view.items.map((i) => i.state)).toEqual(["done", "done", "done"]);
     const booked = usage.reduce((n, u) => n + u.usd, 0);
     const { data: rows } = await db.from("history_import_items").select("usd, booked").eq("job_id", created.jobId);
@@ -386,19 +393,19 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     const db = adminClient();
     await freshOrgDay();
     const fake = fakeBatches();
-    const created = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-mmmm") });
+    const created = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-mmmm") });
     if (!created.ok) throw new Error(created.error);
     fake.s.retrieveFails = true;
     for (let k = 1; k < MAX_POLL_ERRORS; k++) expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("poll_error");
     expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("lost");
-    const view = (await jobView(db, created.jobId))!;
+    const view = (await jobView(db, created.jobId, admin.id))!;
     expect(view).toMatchObject({ status: "failed", failure: "lost" });
     expect(view.items.every((i) => i.state === "failed" && i.reason === "error")).toBe(true);
 
     // Polls that succeed but never end: failed once older than any batch can be.
     await freshOrgDay();
     const fake2 = fakeBatches();
-    const old = await createBatchJob(db, fake2.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-nnnn") });
+    const old = await createBatchJob(db, fake2.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-nnnn") });
     if (!old.ok) throw new Error(old.error);
     expect(await advanceJob(db, old.jobId, { client: fake2.client, force: true })).toBe("polled");
     expect(await advanceJob(db, old.jobId, { client: fake2.client, force: true, now: new Date(Date.now() + 26 * 3_600_000) })).toBe("lost");
@@ -409,7 +416,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     const db = adminClient();
     await freshOrgDay();
     const fake = fakeBatches();
-    const created = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-oooo") });
+    const created = await createBatchJob(db, fake.client, { orgId, userId: admin.id, viaListing: false, audience: "org", estimateUsd: 0.2, spendRoom: 10, items: threeParts("doc-rutan-oooo") });
     if (!created.ok) throw new Error(created.error);
     const ids = fake.s.created[0].requests.map((r) => r.custom_id);
     fake.s.status = "ended";

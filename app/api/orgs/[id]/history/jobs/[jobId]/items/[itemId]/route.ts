@@ -48,7 +48,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (job.status === "canceling" || (job.mode === "batch" && job.status === "running")) return fail("not_runnable", 409, t("api.waitForBatch"));
   // The folder browser's read access is the admin's own: only the admin who picked these Docs
   // (the job stands in for their listing's tickets) may open them with it.
-  if (job.via_listing && job.created_by !== guard.userId) {
+  // "Bara jag" (0082) is the creator's own: another admin's run would save it as theirs.
+  if ((job.via_listing || job.audience === "me") && job.created_by !== guard.userId) {
     return fail("not_creator", 403, t("api.notCreator"));
   }
 
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     section: item.section as number,
     sections: item.sections as number,
     viaListing: job.via_listing,
+    audience: job.audience,
   }, { locale: requestLocale(request) });
   const finishedAt = new Date().toISOString();
   if (res.ok) {
@@ -82,7 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await admin.from("history_import_items").update({ state: "failed", reason: res.error.slice(0, 40), finished_at: finishedAt }).eq("id", itemNo);
   }
   if (job.mode === "direct") await closeDirectJobIfFinished(admin, jobId).catch((err: Error) => console.error(`history/item: close: ${err.message}`.slice(0, 200)));
-  const view = await jobView(admin, jobId).catch(() => null);
+  const view = await jobView(admin, jobId, guard.userId).catch(() => null);
   if (!res.ok) return NextResponse.json({ error: res.error, message: res.message, job: view }, { status: res.status, headers: noStore });
   return NextResponse.json({ job: view }, { headers: noStore });
 }

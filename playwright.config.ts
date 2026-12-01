@@ -11,7 +11,7 @@ export default defineConfig({
   testDir: "e2e/specs",
   outputDir: "test-results/e2e",
   fullyParallel: true,
-  workers: CI ? 4 : "50%",
+  workers: CI ? 2 : "50%", // a CI runner has 2 cores and also runs next dev + Supabase: 4 browsers starved it (docs/testing.md)
   retries: CI ? 1 : 0,
   forbidOnly: CI,
   timeout: 90_000,

@@ -120,8 +120,8 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   // 3. Kalender: one question in a company's words (your own calendar; guests become customers),
   // Simon Says only reads, and one button. Leave for later here.
   await expect(page.getByRole("heading", { name: "Ska vi hålla koll på dina möten?" })).toBeVisible();
-  await expect(page.getByText(/läser bara kalendern och ändrar aldrig något i den/)).toBeVisible();
-  await expect(page.getByText(/Gästerna blir kunder av sig själva/)).toBeVisible();
+  await expect(page.getByText(/Bara läsning/)).toBeVisible();
+  await expect(page.getByText(/Gäster blir kunder av sig själva/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
   await expectAccessible(page);
   await shoot(page, info, "3-kalender");
@@ -284,7 +284,7 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   await page.goto(`${org.url}/kom-igang?steg=mapp`);
   await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
   // The heading's lead never names Google, whichever tile is chosen (bug 4).
-  await expect(page.getByText(/Google-dokument/)).toHaveCount(0);
+  await expect(page.getByText(/i ett Google-dokument/)).toHaveCount(0);
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   const footerBefore = await page.getByRole("button", { name: "Fortsätt", exact: true }).boundingBox();
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -295,10 +295,10 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
   // Saved: the tile's check draws itself and one line reassures (announced); the step is klart.
   const line = page.locator("[data-place-line]");
-  await expect(line).toHaveText("Toppen! Anteckningarna sparas i Simon Says, och ni laddar ner dem som Word eller PDF.");
+  await expect(line).toHaveText("Klart. Anteckningarna sparas här, och ni laddar ner dem som Word eller PDF.");
   await expect(places.getByRole("radio", { name: /Ladda upp/ }).locator(".bg-green")).toHaveCount(1);
   await frames(page, info, "ladda-upp-moment");
-  await expect(page.locator("[aria-live=polite]").filter({ hasText: "Toppen! Anteckningarna sparas i Simon Says" })).toHaveCount(1);
+  await expect(page.locator("[aria-live=polite]").filter({ hasText: "Klart. Anteckningarna sparas här" })).toHaveCount(1);
   await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("mapp");
   // The line had its place kept: the footer never moved, at 390 and 1440 px.
   expect(await page.getByRole("button", { name: "Fortsätt", exact: true }).boundingBox()).toEqual(footerBefore);
@@ -313,7 +313,7 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
 
   // Era tidigare möten: files, not Google Drive (bug 4); no cost talk while the beta is free (D).
   await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toBeVisible();
-  await expect(page.getByText(/Ladda upp era gamla protokoll som PDF, Word eller text/)).toBeVisible();
+  await expect(page.getByText(/PDF, Word eller text\. Gärna ett helt verksamhetsår/)).toBeVisible();
   await expect(page.getByText(/Google Drive/)).toHaveCount(0);
   await expect(page.getByText(/kostar/)).toHaveCount(0);
   await expect(page.getByText("Välj filer eller dra hit dem")).toBeVisible();
@@ -332,8 +332,8 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   // The förening page: no card after Klar (bug 3); Möten's empty state promises no Google Doc (bug 4).
   await expect(page.getByRole("heading", { name: org.name, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: /Fortsätt konfigurera|Kom igång/ })).toHaveCount(0);
-  await expect(page.getByText("Tryck Starta möte när ni ses, så hamnar anteckningarna här.")).toBeVisible();
-  await expect(page.getByText(/hamnar anteckningarna här och i ett Google-dokument/)).toHaveCount(0);
+  await expect(page.getByText("Tryck Starta möte när ni ses.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/i ett Google-dokument/)).toHaveCount(0);
   await expect(page).toHaveTitle("Förening · Simon Says");
 });
 
