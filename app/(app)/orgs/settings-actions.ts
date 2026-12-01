@@ -7,6 +7,7 @@ import { myRole, setSummarySettings, updateOrgSettings } from "@/lib/db/orgs";
 import type { SummaryMode } from "@/lib/db/types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isDocMode, type DocMode } from "@/lib/orgs/doc-mode";
+import { isMeetingLanguage, type MeetingLanguage } from "@/lib/elevenlabs/language";
 
 // Inställningar's save-on-change controls (a switch, the summary's choices): each saves only what
 // changed and returns the outcome, so the page says "Sparat" only after it worked and can roll
@@ -80,6 +81,23 @@ export async function setOrgModuleAction(orgId: string, module: "customers" | "s
   });
   if (error) console.error(`set_org_modules: ${error.message}`);
   if (error || data !== true) return failed();
+  revalidatePath(`/orgs/${orgId}`);
+  return { ok: true };
+}
+
+/**
+ * Mötesspråk (0084): the language the förening's meetings are transcribed in. That column only;
+ * admins only (the column grant and orgs_update). Takes effect from the next session of a meeting.
+ */
+export async function setMeetingLanguageAction(orgId: string, language: MeetingLanguage): Promise<SettingResult> {
+  if (!isMeetingLanguage(language)) return failed();
+  const db = await adminDb(orgId);
+  if (!db) return failed();
+  const { data, error } = await db.from("orgs").update({ meeting_language: language }).eq("id", orgId).select("id");
+  if (error || !(data ?? []).length) {
+    if (error) console.error(`settings: meeting language: ${error.code ?? error.message}`);
+    return failed();
+  }
   revalidatePath(`/orgs/${orgId}`);
   return { ok: true };
 }

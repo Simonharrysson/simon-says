@@ -161,6 +161,15 @@
         }
       },
       "limits": "Your own format and Prepare meeting need Google Drive. Meetings use the Simple format."
+    },
+    "language": {
+      "label": "Meeting language",
+      "hint": "The language speech is written down in.",
+      "options": {
+        "sv": "Swedish",
+        "en": "English",
+        "auto": "Automatic (mixed)"
+      }
     }
   },
   "websiteBoard": {

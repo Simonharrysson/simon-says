@@ -94,6 +94,8 @@ export interface OrgDetailViewProps {
   folderSettings?: ReactNode;
   /** Admins: voices (`VoicesSetting`), Inställningar → Möten. */
   voiceSettings?: ReactNode;
+  /** Inställningar → Möten: Mötesspråk (0084). */
+  languageSettings?: ReactNode;
   /** Admins: "Mötenas kalender" (`OrgCalendarForm`, 0046), Inställningar → Möten. */
   calendarSettings?: ReactNode;
   /** Inställningar → Styrelsen och medlemmar: Grupper (0054, admins), right after the board. */
