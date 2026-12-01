@@ -52,7 +52,7 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
 
   // Möten: no Förbered, only Starta, and why.
   await page.goto(org.url);
-  await expect(page.getByText("Förbered möte och er egen dagordning kräver Google Drive just nu.")).toBeVisible();
+  await expect(page.getByText("Förbered möte kräver Google Drive.", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   await page.getByRole("link", { name: "Starta möte" }).click();
 
