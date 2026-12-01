@@ -2,9 +2,9 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
 // The structured summary (0086) at the top of a finished meeting's page, from a stored fixture
-// (no Claude call): the gist, Diskussion, Öppna frågor and Taltid, above Beslut. What was said
-// (gist, Diskussion, Taltid) only while the förening shares its transcript (transcript_visible,
-// 0069); otherwise the open questions alone. Light and dark, desktop and phone. Fictional data.
+// (no Claude call): the gist, Diskussion, Öppna frågor and Taltid, above Beslut. All of it is drawn
+// from what was said: only while the förening shares its transcript (transcript_visible, 0069);
+// otherwise no panel at all. Light and dark, desktop and phone. Fictional data.
 
 const SUMMARY = {
   v: 1,
@@ -26,10 +26,11 @@ const SUMMARY = {
   generatedAt: "2026-11-24T18:00:00.000Z",
 };
 
-test("the meeting page shows the summary above Beslut; without the transcript only the open questions @phone", async ({ page, db, seedOrg }) => {
+test("the meeting page shows the summary above Beslut; without the transcript no summary at all @phone", async ({ page, db, seedOrg }) => {
   const org = await seedOrg();
   const m = await seedMeeting(db, org, { items: [{ section: "decision", text: "Budgeten antogs med buffert" }] });
-  const set = await db.from("meetings").update({ ai_summary: SUMMARY, summary_state: "sent" }).eq("id", m.id);
+  // Server-only table (0086): seeded with the service role.
+  const set = await db.from("meeting_ai_summaries").insert({ meeting_id: m.id, summary: SUMMARY });
   if (set.error) throw new Error(set.error.message);
 
   await page.goto(`/orgs/${org.id}/mote/${m.id}`);
@@ -52,14 +53,11 @@ test("the meeting page shows the summary above Beslut; without the transcript on
   await expectAccessible(page);
   await page.emulateMedia({ colorScheme: "light" });
 
-  // The förening stops sharing its transcript: what was said is gone, the open questions stay.
+  // The förening stops sharing its transcript: no summary at all; the notes' decisions stay.
   const off = await db.from("orgs").update({ share_transcript: false }).eq("id", org.id);
   if (off.error) throw new Error(off.error.message);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
-  await expect(panel).toBeVisible();
-  await expect(panel).toContainText(SUMMARY.openQuestions[0]);
-  await expect(panel).not.toContainText(SUMMARY.gist);
-  await expect(panel.getByRole("region", { name: "Diskussion" })).toHaveCount(0);
-  await expect(panel.getByText("Taltid")).toHaveCount(0);
+  await expect(page.getByText("Budgeten antogs med buffert")).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  for (const part of [SUMMARY.gist, SUMMARY.openQuestions[0], "Budget 2027"]) await expect(page.getByText(part)).toHaveCount(0);
 });

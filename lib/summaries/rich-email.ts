@@ -210,8 +210,26 @@ export function renderRichHtml(i: RichEmailInput): string {
   return emailShell({ locale: i.locale ?? defaultLocale, docTitle: s.title, preview: s.gist || s.title, card, footer });
 }
 
+/** A web address in the model's text, made unclickable ("https[:]//x", "www[.]x"): the e-mail links only to us. */
+export const defang = (s: string) => s.replace(/\b(https?|ftp):\/\//gi, "$1[:]//").replace(/\bwww\./gi, "www[.]");
+
+/** The summary with every model-written text defanged. */
+export function defangSummary(s: StoredSummary): StoredSummary {
+  return {
+    ...s,
+    title: defang(s.title),
+    gist: defang(s.gist),
+    topics: s.topics.map((t) => ({ ...t, name: defang(t.name), bullets: t.bullets.map(defang) })),
+    decisions: s.decisions.map(defang),
+    tasks: s.tasks.map((t) => ({ owner: t.owner === null ? null : defang(t.owner), text: defang(t.text), due: t.due === null ? null : defang(t.due) })),
+    openQuestions: s.openQuestions.map(defang),
+    talk: s.talk.map((x) => ({ ...x, name: defang(x.name) })),
+  };
+}
+
 /** Subject, preview, HTML and text for one recipient. */
-export function renderRichSummaryEmail(i: RichEmailInput): RenderedEmail {
+export function renderRichSummaryEmail(input: RichEmailInput): RenderedEmail {
+  const i = { ...input, summary: defangSummary(input.summary) };
   return {
     subject: summarySubject(i.orgName, i.startedAt, i.locale),
     preview: i.summary.gist || i.summary.title,

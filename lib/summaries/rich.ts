@@ -10,7 +10,7 @@ import { isUnnamedSpeaker, parseStoredSummary, summarizeMeeting, talkShares, toS
 import { promptNotes, type SummaryItem } from "./content";
 
 // The structured summary of a förening's or Företag's meeting (0086), made once when the summary
-// e-mails are handled (lib/summaries/send.ts) and stored on meetings.ai_summary. Never blocks the
+// e-mails are handled (lib/summaries/send.ts) and stored in meeting_ai_summaries (server-only). Never blocks the
 // e-mails: anything short of a stored summary is "none" and the notes-only e-mail goes out.
 //
 // At most one Claude call per meeting, like Privat (0045): the call is counted (summary_attempts
@@ -43,7 +43,6 @@ export interface RichSummaryContext {
 }
 
 interface Row {
-  ai_summary: unknown;
   summary_attempts: number | null;
   summary_lease_until: string | null;
   checkin_window: { startMs: number | null; endMs: number | null } | null;
@@ -52,8 +51,9 @@ interface Row {
 
 /** The stored summary of a meeting, or null (also when the column isn't there yet). */
 export async function readStoredSummary(meetingId: string): Promise<StoredSummary | null> {
-  const res = await supabaseAdmin().from("meetings").select("ai_summary").eq("id", meetingId).maybeSingle();
-  return res.error ? null : parseStoredSummary((res.data as { ai_summary?: unknown } | null)?.ai_summary);
+  // Server-only table (0086): the service role reads it; a database without it has none.
+  const res = await supabaseAdmin().from("meeting_ai_summaries").select("summary").eq("meeting_id", meetingId).maybeSingle();
+  return res.error ? null : parseStoredSummary((res.data as { summary?: unknown } | null)?.summary);
 }
 
 export async function richSummary(
@@ -65,22 +65,28 @@ export async function richSummary(
   if (m.is_test || m.private) return { status: "none", reason: "scope" };
   const db = supabaseAdmin();
   // Read on its own: a database without 0086 only loses the summary (never the e-mails).
-  const res = await db.from("meetings").select("ai_summary, summary_attempts, summary_lease_until, checkin_window, ended_at").eq("id", m.id).maybeSingle();
-  if (res.error || !res.data) return { status: "none", reason: "column" };
+  const [res, storedRes] = await Promise.all([
+    db.from("meetings").select("summary_attempts, summary_lease_until, checkin_window, ended_at").eq("id", m.id).maybeSingle(),
+    db.from("meeting_ai_summaries").select("summary").eq("meeting_id", m.id).maybeSingle(),
+  ]);
+  if (res.error || !res.data || storedRes.error) return { status: "none", reason: "table" };
   const row = res.data as Row;
-  const stored = parseStoredSummary(row.ai_summary);
+  const stored = parseStoredSummary((storedRes.data as { summary?: unknown } | null)?.summary);
   if (stored) return { status: "ready", summary: stored };
   const now = deps.now();
   if ((row.summary_attempts ?? 0) >= 1) {
     return row.summary_lease_until && Date.parse(row.summary_lease_until) > now.getTime() ? { status: "wait" } : { status: "none", reason: "attempted" };
   }
 
-  const lines = await meetingTranscript(m.id, { skip: row.checkin_window });
-  if (!lines.length) return { status: "none", reason: "no_transcript" };
+  // Nothing was transcribed: nothing to summarize (a cheap count; the transcript is loaded below).
+  const said = await db.from("segments").select("meeting_id", { count: "exact", head: true }).eq("meeting_id", m.id).not("tick_no", "is", null);
+  if (said.error || !said.count) return { status: "none", reason: "no_transcript" };
   // Too little time: the cron comes back, but never for long (the e-mails must not wait on it).
   if (left() < RICH_MIN_CALL_MS) {
     return row.ended_at && now.getTime() - Date.parse(row.ended_at) > RICH_MAX_WAIT_MS ? { status: "none", reason: "late" } : { status: "wait" };
   }
+  const lines = await meetingTranscript(m.id, { skip: row.checkin_window });
+  if (!lines.length) return { status: "none", reason: "no_transcript" };
   if (!(await claudeAllowed().catch(() => false))) return { status: "none", reason: "spend", ai: "spend" };
   const counted = await db
     .from("meetings")
@@ -112,7 +118,8 @@ export async function richSummary(
     return { status: "none", reason: answer.reason, ai: answer.reason };
   }
   const summary = toStored(answer.value, { locale, talk: talkShares(lines), durationSeconds, now: deps.now() });
-  const saved = await db.from("meetings").update({ ai_summary: summary, summary_lease_until: null }).eq("id", m.id).is("ai_summary", null).select("id");
+  const saved = await db.from("meeting_ai_summaries").upsert({ meeting_id: m.id, summary }, { onConflict: "meeting_id", ignoreDuplicates: true });
+  await db.from("meetings").update({ summary_lease_until: null }).eq("id", m.id);
   if (saved.error) {
     console.error(`summary ${m.id}: store: ${saved.error.message}`.slice(0, 300));
     return { status: "none", reason: "store", ai: "store" };

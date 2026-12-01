@@ -138,22 +138,25 @@ describe("renderForRecipient: the fallback", () => {
     expect(noDoc.text).toContain("Mötet i Simon Says: https://app.test/orgs/o1/mote/m1");
   });
 
-  it("without access to the transcript (a guest, no account, transcript not shared): no gist, Diskussion or Taltid", () => {
+  it("without access to the transcript (a guest, no account, transcript not shared): today's notes-only e-mail, nothing from the summary", () => {
     const withAccess = renderForRecipient({ ...common, rich: fixtureSummary });
     expect(withAccess.text).toContain("DISKUSSION");
     expect(withAccess.text).toContain("TALTID");
     expect(withAccess.text).toContain(fixtureSummary.gist);
     const without = renderForRecipient({ ...common, rich: fixtureSummary, canSeeTranscript: false, recipient: { ...common.recipient, userId: null } });
-    for (const out of [without.text, without.html]) {
-      expect(out).not.toMatch(/Diskussion|DISKUSSION|Taltid|TALTID/);
-      expect(out).not.toContain(fixtureSummary.gist);
-      expect(out).not.toContain("Budget 2027");
-      expect(out).not.toContain("Anna Berg</td>");
+    expect(without).toEqual(renderForRecipient({ ...common, rich: null, canSeeTranscript: false, recipient: { ...common.recipient, userId: null } }));
+    const all = without.text + without.html + without.subject + without.preview;
+    for (const part of [fixtureSummary.title, fixtureSummary.gist, "Budget 2027", fixtureSummary.decisions[0], fixtureSummary.openQuestions[0], fixtureSummary.tasks[0].text]) {
+      expect(all).not.toContain(part);
     }
-    // What the notes also hold stays: title, Beslut, Att göra ("Du" first), Öppna frågor.
-    expect(without.text).toMatch(/^Styrelsemöte – budget 2027, vårens hackathon och ny lokal\nExempelföreningen · tisdag 24 november · 42 min\n\nBESLUT\n/);
-    expect(without.text).toContain("ATT GÖRA\nDu\n");
-    expect(without.text).toContain("ÖPPNA FRÅGOR");
-    expect(without.preview).toBe(fixtureSummary.title);
+    expect(without.text).toMatch(/^Mötet 24 november\n/);
+  });
+
+  it("never a clickable web address from the model's text", () => {
+    const s = { ...fixtureSummary, gist: "Se https://evil.test/x och www.evil.test", decisions: ["Läs http://a.test"] };
+    const mail = renderForRecipient({ ...common, rich: s });
+    expect(mail.text).not.toMatch(/https?:\/\/(evil|a)\.test|www\.evil/);
+    expect(mail.text).toContain("https[:]//evil.test/x och www[.]evil.test");
+    expect(mail.html).not.toMatch(/https?:\/\/(evil|a)\.test|www\.evil/);
   });
 });

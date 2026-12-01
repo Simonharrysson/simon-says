@@ -78,7 +78,7 @@ export interface TalkShare {
   pct: number;
 }
 
-/** What is stored on meetings.ai_summary (0086), mailed and shown on the page. */
+/** What is stored in meeting_ai_summaries (0086, server-only), mailed and shown on the page. */
 export const StoredSummarySchema = z.object({
   v: z.literal(1),
   locale: z.enum(["sv", "en"]),
@@ -245,14 +245,4 @@ export function toStored(a: MeetingSummaryAnswer, extra: { locale: Locale; talk:
     durationSeconds: extra.durationSeconds,
     generatedAt: extra.now.toISOString(),
   };
-}
-
-/**
- * What a viewer may read of a summary. Without access to the transcript (transcript_visible, 0069:
- * a member of an org that shares its transcript; never a guest, never someone without an account),
- * the parts drawn from what was said are left out: the gist, the topics (Diskussion) and the talk
- * time (Taltid). Title, decisions, tasks and open questions stay.
- */
-export function forViewer(s: StoredSummary, canSeeTranscript: boolean): StoredSummary {
-  return canSeeTranscript ? s : { ...s, gist: "", topics: [], talk: [] };
 }

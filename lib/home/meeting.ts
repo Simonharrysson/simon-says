@@ -8,7 +8,7 @@ import { firstSourceMs, readMoments, type MomentLine } from "@/lib/meetings/mome
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { docUrl } from "@/lib/ui/meetings";
-import { forViewer, parseStoredSummary, type StoredSummary } from "@/lib/summaries/ai";
+import type { StoredSummary } from "@/lib/summaries/ai";
 import { transcriptVisible } from "@/lib/summaries/visibility";
 import { canTick, countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
 
@@ -114,7 +114,7 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
       revoked: Boolean(r.revoked_at),
     }));
   }
-  const aiSummary = await viewerSummary(page.aiSummary ?? null, userId, meetingId);
+  const aiSummary = await viewerSummary(userId, meetingId);
   return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
 }
 
@@ -134,10 +134,15 @@ export async function meetingMoments(userId: string, meetingId: string, rows: Ho
   }
 }
 
-/** The summary as this viewer may read it: without the transcript's parts unless transcript_visible (0069). */
-async function viewerSummary(s: StoredSummary | null, userId: string, meetingId: string): Promise<StoredSummary | null> {
-  if (!s) return null;
-  return forViewer(s, await transcriptVisible(userId, meetingId));
+/**
+ * The structured summary (0086) for this viewer: all of it is drawn from what was said, so only
+ * for who may read the transcript (transcript_visible, 0069); never a guest. Read with the service
+ * role (the table is server-only) after that check; a failed read shows no panel.
+ */
+async function viewerSummary(userId: string, meetingId: string): Promise<StoredSummary | null> {
+  if (!(await transcriptVisible(userId, meetingId))) return null;
+  const { readStoredSummary } = await import("@/lib/summaries/rich");
+  return readStoredSummary(meetingId);
 }
 
 /**
@@ -162,7 +167,7 @@ async function loadGuestMeeting(
   if (!org || org.kind === "privat") return null;
   const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [] });
   const durationSeconds = await readMeetingSeconds(meeting);
-  const aiSummary = await viewerSummary(page.aiSummary ?? null, userId, meeting.id);
+  const aiSummary = await viewerSummary(userId, meeting.id);
   return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
 }
 
@@ -247,6 +252,5 @@ export function buildOrgMeeting(input: {
     tasks,
     isAdmin,
     docUrl: m.doc_id ? docUrl(m.doc_id) : null,
-    aiSummary: parseStoredSummary((m as { ai_summary?: unknown }).ai_summary),
   };
 }

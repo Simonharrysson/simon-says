@@ -16,7 +16,7 @@ import { localeForEmail, localesForUsers } from "@/lib/i18n/user-locale";
 import { renderSummaryEmail } from "./email";
 import { renderRichSummaryEmail } from "./rich-email";
 import { richSummary, type RichSummaryResult } from "./rich";
-import { forViewer, type SummarizeMeetingFn, type StoredSummary } from "./ai";
+import type { SummarizeMeetingFn, StoredSummary } from "./ai";
 import { transcriptVisible } from "./visibility";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import { sendPrivatSummary } from "@/lib/privat/send";
@@ -93,7 +93,7 @@ interface MeetingForSummary {
  */
 export function renderForRecipient(o: {
   rich: StoredSummary | null;
-  /** The recipient may read the transcript (transcript_visible): else no Diskussion, Taltid or gist. */
+  /** The recipient may read the transcript (transcript_visible): else the notes-only e-mail. */
   canSeeTranscript: boolean;
   locale: Locale;
   orgName: string;
@@ -109,13 +109,15 @@ export function renderForRecipient(o: {
   requireFields: boolean;
 }) {
   const settingsHref = o.isAdmin ? `${o.origin}/orgs/${o.meeting.org_id}/installningar#sammanfattning` : null;
-  if (o.rich) {
+  // Everything in the structured summary comes from what was said: only for who may read the
+  // transcript (transcript_visible, 0069). Everyone else gets the notes-only e-mail.
+  if (o.rich && o.canSeeTranscript) {
     const meetingHref = o.recipient.userId ? `${o.origin}/orgs/${o.meeting.org_id}/mote/${o.meeting.id}` : null;
     return renderRichSummaryEmail({
       locale: o.locale,
       orgName: o.orgName,
       startedAt: o.meeting.started_at,
-      summary: forViewer(o.rich, o.canSeeTranscript),
+      summary: o.rich,
       recipient: o.recipient.person,
       people: o.people,
       // Never the same page twice: without a Doc the access link is the meeting page.
@@ -213,7 +215,7 @@ export async function sendMeetingSummaries(
   let unnamedVoices = 0;
   let requireFields = false;
   let unmatchedNames = 0;
-  let presentNames: string[] = [];
+  let rich: RichSummaryResult = { status: "none", reason: "scope" };
   if (m.is_test) {
     state = "test";
   } else {
@@ -256,8 +258,22 @@ export async function sendMeetingSummaries(
         startedBy: m.started_by,
       });
       unnamedVoices = attendance.unnamedVoices;
-      presentNames = people.filter((p) => attendance.present.has(p.id)).map((p) => p.name);
       unmatchedNames = attendance.unmatchedNames;
+      // The structured summary (0086), once, for every meeting with notes of its own (also when
+      // nobody is mailed: the meeting page shows it). Before the invites are queued, so a run that
+      // waits for it (another run's call is out, too little time) has changed nothing; the cron
+      // comes back. Anything short of a stored summary: the notes-only e-mail.
+      if (!m.private) {
+        rich = await richSummary(
+          { meeting: m, orgName, items, presentNames: people.filter((p) => attendance.present.has(p.id)).map((p) => p.name) },
+          { now: deps.now, summarizeMeeting: deps.summarizeMeeting },
+          () => (opts.deadlineAt ? opts.deadlineAt.getTime() - deps.now().getTime() : Infinity),
+        ).catch((e: Error): RichSummaryResult => {
+          console.error(`summary ${m.id}: ai: ${e.message}`.slice(0, 300));
+          return { status: "none", reason: "error" };
+        });
+        if (rich.status === "wait") return null;
+      }
       if (isForetag) {
         // The meeting's group + attendees, only accounts that can see it; neutral wording (no "missed").
         people = foretagSummaryPeople(people, await foretagScope(m.id, m.org_id));
@@ -304,21 +320,6 @@ export async function sendMeetingSummaries(
     }
   }
 
-  // The structured summary (0086), once, for every meeting with notes of its own (also when nobody
-  // is mailed: the meeting page shows it). Anything short of a stored one: the notes-only e-mail.
-  let rich: RichSummaryResult = { status: "none", reason: "scope" };
-  if (!m.is_test && !m.private && hasOwnNotes(items, m.agenda_roles)) {
-    rich = await richSummary(
-      { meeting: m, orgName, items, presentNames },
-      { now: deps.now, summarizeMeeting: deps.summarizeMeeting },
-      () => (opts.deadlineAt ? opts.deadlineAt.getTime() - deps.now().getTime() : Infinity),
-    ).catch((e: Error): RichSummaryResult => {
-      console.error(`summary ${m.id}: ai: ${e.message}`.slice(0, 300));
-      return { status: "none", reason: "error" };
-    });
-    // Another run's call is out, or too little time for it: the cron comes back.
-    if (rich.status === "wait") return null;
-  }
   const richReady = rich.status === "ready" ? rich.summary : null;
   /** On the summary event when this run made the call (or the caps stopped it): its outcome. */
   const aiDetail = "ai" in rich && rich.ai ? { ai: rich.ai } : {};

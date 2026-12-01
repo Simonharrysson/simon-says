@@ -145,6 +145,23 @@ describe.skipIf(!hasLocalSupabase)("growth loop (0067)", () => {
     expect((await invite(id, oskarEmail))!.status).toBe("sent");
   });
 
+  it("0086: a run that waits for the structured summary queues no invite; the run after queues it once", async () => {
+    // Another run's summary call is out (leased): this run waits for the cron and changes nothing.
+    const id = await meeting({ summary_attempts: 1, summary_lease_until: new Date(Date.now() + 60_000).toISOString() });
+    const f = fakeMailer();
+    expect(await sendMeetingSummaries(id, f)).toBeNull();
+    expect(await sendMeetingSummaries(id, f)).toBeNull();
+    expect(f.sent).toEqual([]);
+    expect((await db().from("meeting_invites").select("email").eq("meeting_id", id)).data).toEqual([]);
+    expect((await db().from("meeting_events").select("kind").eq("meeting_id", id).in("kind", ["invites", "summary"])).data).toEqual([]);
+    // The lease ran out with no summary stored: the notes-only e-mail, the invite queued once.
+    expect((await db().from("meetings").update({ summary_lease_until: new Date(Date.now() - 1000).toISOString() }).eq("id", id)).error).toBeNull();
+    expect(await sendMeetingSummaries(id, f)).not.toBeNull();
+    expect(await sendMeetingSummaries(id, f)).toBeNull();
+    expect((await db().from("meeting_invites").select("email").eq("meeting_id", id)).data).toHaveLength(1);
+    expect(f.sent.length).toBeGreaterThan(0);
+  });
+
   it("an address that said no to invites keeps its summary as before", async () => {
     const no = `nej-${randomUUID().slice(0, 6)}@exempel.se`;
     const pid = await person("Nej Nilsson", { email: no });
