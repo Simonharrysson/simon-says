@@ -31,6 +31,13 @@ export interface NextLogin {
 
 /** Wire a context: the network guard, the Picker stub, the sign-in redirect. */
 export async function guardContext(context: BrowserContext, blocked: string[], nextLogin: NextLogin): Promise<void> {
+  // `next dev`'s HMR socket, answered by a silent stand-in (open, never a message). Under parallel
+  // workers every on-demand compile (any route, any worker) is broadcast to every open page as a
+  // Fast Refresh, which re-renders mid-test and drops client state: an open choice, a half-filled
+  // form, focus (the co-lead drop choice vanished between its visible check and the press). Nothing
+  // in the suite edits source, so no page needs a hot update. Open, not refused: a socket that
+  // keeps failing makes the dev client reload the page.
+  await context.routeWebSocket(/\/_next\/hmr(\?|$)/, () => {});
   await context.addInitScript(() => {
     (window as unknown as { __e2ePicks: unknown[] }).__e2ePicks ??= [];
   });
