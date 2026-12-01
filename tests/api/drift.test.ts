@@ -25,7 +25,8 @@ const batch = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/elevenlabs/batch", async (importOriginal) => ({ ...(await importOriginal<object>()), ...batch }));
 
-const { queueDrift, repairDrift, MAX_FIXES_PER_MEETING } = await import("@/lib/segments/drift-fix");
+const { queueDrift, repairDrift, drainDrift, heldDriftSegments, MAX_FIXES_PER_MEETING, DRIFT_HOLD_MS } = await import("@/lib/segments/drift-fix");
+const { batchUsd } = await import("@/lib/elevenlabs/batch");
 const { GET: correctionsRoute } = await import("@/app/api/meetings/[id]/corrections/route");
 
 const HINDI = "हम बजट पर बात करेंगे";
@@ -210,6 +211,78 @@ describe.skipIf(!hasLocalSupabase)("Drift guard (0087)", () => {
     const posted = rows.map((r) => ({ elSessionId: sessionId, segmentIndex: r.segment_index, runIndex: 0, text: r.text, lang: r.lang }));
     expect(await queueDrift(meetingId, posted)).toBe(MAX_FIXES_PER_MEETING);
     expect(await queueDrift(meetingId, posted)).toBe(0);
+  });
+
+  it("bills a chunk by its real length; an oversized chunk is skipped without a call", async () => {
+    const at = Date.now() - 20_000;
+    const a = await meetingWithDrift(at);
+    await queueDrift(a.meetingId, a.posted);
+    await savedChunk(a.meetingId, 0, at - 10_000, 50_000);
+    await repairDrift(a.meetingId);
+    expect(batch.transcribeBatch).toHaveBeenCalledTimes(1);
+    expect(Number((await fixRow(a.sessionId, 2))!.usd)).toBeCloseTo(batchUsd(50), 6);
+
+    batch.transcribeBatch.mockClear();
+    const b = await meetingWithDrift(at);
+    await queueDrift(b.meetingId, b.posted);
+    await savedChunk(b.meetingId, 0, at - 10_000, 5 * 60_000);
+    expect(await repairDrift(b.meetingId)).toMatchObject({ skipped: 1 });
+    expect(batch.transcribeBatch).not.toHaveBeenCalled();
+  });
+
+  it("an expired lease on its last attempt fails; it is never paid for again", async () => {
+    const at = Date.now() - 20_000;
+    const { meetingId, sessionId, posted } = await meetingWithDrift(at);
+    await queueDrift(meetingId, posted);
+    await savedChunk(meetingId, 0, at - 10_000);
+    await adminClient()
+      .from("drift_fixes")
+      .update({ status: "working", attempts: 3, claimed_at: new Date(Date.now() - 10 * 60_000).toISOString() })
+      .eq("el_session_id", sessionId)
+      .eq("segment_index", 2);
+    await repairDrift(meetingId);
+    expect(batch.transcribeBatch).not.toHaveBeenCalled();
+    expect((await fixRow(sessionId, 2))!.status).toBe("failed");
+    await repairDrift(meetingId);
+    expect(batch.transcribeBatch).not.toHaveBeenCalled();
+  });
+
+  it("two drifted lines in one chunk: the chunk is re-heard (and paid) once", async () => {
+    const at = Date.now() - 20_000;
+    const { meetingId, sessionId, posted } = await meetingWithDrift(at);
+    const extra = { meeting_id: meetingId, el_session_id: sessionId, segment_index: 3, run_index: 0, speaker: "speaker_1", text: "我们讨论预算和场地", start_ms: 12_000, end_ms: 14_000, lang: "zho", wall_start_at: new Date(at + 4000).toISOString() };
+    expect((await adminClient().from("segments").insert(extra)).error).toBeNull();
+    await queueDrift(meetingId, [...posted, { elSessionId: sessionId, segmentIndex: 3, runIndex: 0, text: extra.text, lang: "zho" }]);
+    await savedChunk(meetingId, 0, at - 10_000);
+    batch.transcribeBatch.mockResolvedValueOnce({
+      languageCode: "swe",
+      words: [
+        { text: "Budgeten.", start: 10.5, end: 11.0, type: "word" },
+        { text: "Och", start: 14.2, end: 14.5, type: "word" },
+        { text: "lokalen.", start: 14.6, end: 15.2, type: "word" },
+      ],
+    });
+    expect(await repairDrift(meetingId)).toMatchObject({ fixed: 2 });
+    expect(batch.transcribeBatch).toHaveBeenCalledTimes(1);
+    expect(Number((await fixRow(sessionId, 2))!.usd) + Number((await fixRow(sessionId, 3))!.usd)).toBeCloseTo(batchUsd(30), 6);
+    expect((await fixRow(sessionId, 3))!.new_text).toBe("Och lokalen.");
+  });
+
+  it("the Doc transcript waits for a queued line for about two minutes, not longer", async () => {
+    const { meetingId, sessionId, posted } = await meetingWithDrift(Date.now());
+    await queueDrift(meetingId, posted);
+    expect([...(await heldDriftSegments(meetingId))]).toEqual([`${sessionId}:2`]);
+    expect((await heldDriftSegments(meetingId, new Date(Date.now() + DRIFT_HOLD_MS + 1000))).size).toBe(0);
+  });
+
+  it("the cron's drain stops starting meetings once its time budget is spent", async () => {
+    const at = Date.now() - 20_000;
+    const { meetingId, sessionId, posted } = await meetingWithDrift(at);
+    await queueDrift(meetingId, posted);
+    await savedChunk(meetingId, 0, at - 10_000);
+    await drainDrift({ budgetMs: -1 });
+    expect(batch.transcribeBatch).not.toHaveBeenCalled();
+    expect((await fixRow(sessionId, 2))!.status).toBe("pending");
   });
 
   it("members read the corrections; an outsider gets none, and nobody reads drift_fixes", async () => {

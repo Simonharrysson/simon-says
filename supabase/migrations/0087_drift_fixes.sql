@@ -58,7 +58,9 @@ declare
   v_drift numeric;
 begin
   if p_usd is null or p_usd < 0 then return false; end if;
-  perform pg_advisory_xact_lock(hashtext('drift_spend'));
+  -- The same lock as reserve_voice_spend (0081): both check the shared global total, so they must
+  -- not interleave (two reservations each seeing room under GLOBAL_DAILY_USD).
+  perform pg_advisory_xact_lock(hashtext('voice_spend'));
   select coalesce(sum(u.usd), 0), coalesce(sum(u.drift_usd), 0) into v_all, v_drift
   from public.usage_daily u where u.day = v_day;
   if v_all + p_usd > p_global_cap or v_drift + p_usd > p_drift_cap then

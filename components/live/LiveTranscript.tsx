@@ -88,9 +88,8 @@ export function LiveTranscript({
             />
           )}
         </span>
-        {/* Two lines tall whatever is said. Screen readers get the sheet's log, not every word here. */}
+        {/* Two lines tall whatever is said. Hidden from screen readers (every word would be read): they get the sheet's log. */}
         <div className="flex h-[2.9em] min-w-0 flex-col justify-end overflow-hidden text-sm leading-[1.45]" data-testid="transcript-strip">
-          <span className="sr-only">{tt("now")}</span>
           {status || lines.length === 0 ? (
             <p className="truncate text-ink-3">{status ?? t("listening")}</p>
           ) : (
