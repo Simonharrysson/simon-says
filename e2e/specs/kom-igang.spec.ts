@@ -295,10 +295,10 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
   // Saved: the tile's check draws itself and one line reassures (announced); the step is klart.
   const line = page.locator("[data-place-line]");
-  await expect(line).toHaveText("Toppen! Anteckningarna sparas i Simon Says, och ni laddar ner dem som Word eller PDF.");
+  await expect(line).toHaveText("Klart. Anteckningarna sparas här, och ni laddar ner dem som Word eller PDF.");
   await expect(places.getByRole("radio", { name: /Ladda upp/ }).locator(".bg-green")).toHaveCount(1);
   await frames(page, info, "ladda-upp-moment");
-  await expect(page.locator("[aria-live=polite]").filter({ hasText: "Toppen! Anteckningarna sparas i Simon Says" })).toHaveCount(1);
+  await expect(page.locator("[aria-live=polite]").filter({ hasText: "Klart. Anteckningarna sparas här" })).toHaveCount(1);
   await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("mapp");
   // The line had its place kept: the footer never moved, at 390 and 1440 px.
   expect(await page.getByRole("button", { name: "Fortsätt", exact: true }).boundingBox()).toEqual(footerBefore);

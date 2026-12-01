@@ -7,7 +7,7 @@
     },
     "invite": {
       "label": "Invitations",
-      "description": "Invitations to föreningar, and reminders."
+      "description": "Invitations to associations, and reminders."
     },
     "private_summary": {
       "label": "Summaries of my recordings",
@@ -43,6 +43,6 @@
   "errorBannerText": "Reload the page in a while. The choices you made earlier still apply.",
   "briefForeningar": {
     "label": "Also before association meetings",
-    "description": "Also before förening meetings. Off by default."
+    "description": "Also before association meetings. Off by default."
   }
 }

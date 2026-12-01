@@ -15,10 +15,10 @@
     "fran": "The calendar is disconnected. Our copy of the access is deleted."
   },
   "orgTitle": "Meeting calendar",
-  "orgIntro": "The calendar where the förening's meetings are.",
+  "orgIntro": "The calendar where the association's meetings are.",
   "orgConnectFirst": "Connect your calendar first, then you can choose among your calendars.",
   "orgUnavailable": "We could not read your calendars right now. Try again in a little while.",
-  "orgNoShared": "No shared calendars. Share a calendar for the förening in Google Calendar, then pick it here.",
+  "orgNoShared": "No shared calendars. Share a calendar for the association in Google Calendar, then pick it here.",
   "orgCurrent": "Chosen now: {name}",
   "calendarLabel": "Calendar",
   "none": "No calendar",

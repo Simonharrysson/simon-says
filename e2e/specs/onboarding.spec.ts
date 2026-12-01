@@ -78,7 +78,7 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   const rail = page.getByRole("list", { name: "Kom igång" });
   await expect(rail.getByText("Steg 4, Mötesdokument: nu", { exact: true })).toBeAttached();
   await places.getByRole("radio", { name: /Google Drive/ }).click();
-  await expect(page.locator("[data-place-line]")).toHaveText("Toppen! Varje möte får ett eget dokument i Google Drive. Ni behöver inte göra något mer.");
+  await expect(page.locator("[data-place-line]")).toHaveText("Klart. Varje möte får ett Google-dokument.");
   await expect(page.locator("[data-done-fill]")).toHaveCount(3);
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
