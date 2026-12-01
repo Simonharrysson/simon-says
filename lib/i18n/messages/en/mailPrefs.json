@@ -3,27 +3,27 @@
   "categories": {
     "meeting_summary": {
       "label": "Summaries after meetings",
-      "description": "The notes from a meeting you missed, or from every meeting if the association has chosen that."
+      "description": "Notes from meetings you missed."
     },
     "invite": {
       "label": "Invitations",
-      "description": "When an association invites you to Simon Says, and reminders about the invitation."
+      "description": "Invitations to föreningar, and reminders."
     },
     "private_summary": {
       "label": "Summaries of my recordings",
-      "description": "The summary after something you recorded in Personal: decisions, tasks and what has happened since last time."
+      "description": "After what you recorded in Privat."
     },
     "meeting_brief": {
       "label": "Before meetings",
-      "description": "Ten minutes before a meeting in your calendar: the last meeting, the key decisions and open tasks. For customer meetings in a Company."
+      "description": "Ten minutes before customer meetings in your calendar."
     },
     "meeting_invite": {
       "label": "Notes from meetings you attended",
-      "description": "When someone writes up a meeting you attended and you have no account: your tasks from the meeting and a link in. At most one reminder."
+      "description": "Your tasks, when you have no account. At most one reminder."
     },
     "admin_notice": {
       "label": "Changes to the association's settings",
-      "description": "For admins: when another admin changes, for example, the Google account the association's meeting documents are saved in."
+      "description": "For admins, when another admin changes something important."
     }
   },
   "allOff": "Turn off all e-mail",
@@ -43,6 +43,6 @@
   "errorBannerText": "Reload the page in a while. The choices you made earlier still apply.",
   "briefForeningar": {
     "label": "Also before association meetings",
-    "description": "The same short e-mail before meetings in your associations' calendars. Off to begin with."
+    "description": "Also before förening meetings. Off by default."
   }
 }
