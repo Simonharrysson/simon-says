@@ -317,6 +317,8 @@ export async function sendMeetingSummaries(
     if (rich.status === "wait") return null;
   }
   const richReady = rich.status === "ready" ? rich.summary : null;
+  /** On the summary event when this run made the call (or the caps stopped it): its outcome. */
+  const aiDetail = "ai" in rich && rich.ai ? { ai: rich.ai } : {};
 
   const stamp = { summary_at: deps.now().toISOString() };
   if (state !== "sending") {
@@ -328,7 +330,7 @@ export async function sendMeetingSummaries(
       await (m.summary_state === null ? close.is("summary_state", null) : close.eq("summary_state", "sending")).select("id"),
     ) as unknown[];
     if (!closed.length) return null;
-    await logEvent(m.id, "summary", { state: final, mode, recipients: 0, sent: 0, failed: 0, ...(unnamedVoices ? { unnamedVoices } : {}), ...(unmatchedNames ? { unmatchedNames } : {}) });
+    await logEvent(m.id, "summary", { state: final, mode, recipients: 0, sent: 0, failed: 0, ...(unnamedVoices ? { unnamedVoices } : {}), ...(unmatchedNames ? { unmatchedNames } : {}), ...aiDetail });
     return { state: final, sent: 0, failed: 0 };
   }
 
@@ -427,6 +429,7 @@ export async function sendMeetingSummaries(
     failed,
     ...(optedOut ? { optedOut } : {}),
     ...(deferred ? { deferred } : {}),
+    ...aiDetail,
   });
   return { state: final, sent, failed };
 }

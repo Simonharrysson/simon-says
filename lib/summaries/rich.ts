@@ -1,5 +1,4 @@
 import "server-only";
-import { logEvent } from "@/lib/db/events";
 import type { ItemRole } from "@/lib/db/types";
 import type { Locale } from "@/lib/i18n/config";
 import { localeForUser } from "@/lib/i18n/user-locale";
@@ -18,9 +17,14 @@ import { promptNotes, type SummaryItem } from "./content";
 // 0 → 1) and leased (summary_lease_until) before it is made. While another run's call is out the
 // answer is "wait" (the caller returns; the cron comes back). One attempt only: a run that finds
 // an attempt but no summary sends the notes-only e-mail, so everyone gets the same layout.
-// Not for a test meeting or a Privat möte (unchanged). Logs and events hold reasons only.
+// Not for a test meeting or a Privat möte (unchanged). Never logs content; the outcome goes on the
+// meeting's one summary event (send.ts).
 
-export type RichSummaryResult = { status: "ready"; summary: StoredSummary } | { status: "none"; reason: string } | { status: "wait" };
+/**
+ * `ai`: what this run's call came to ("ok", "spend", "request", …), for the meeting's one summary
+ * event (send.ts adds it); absent when this run made no call.
+ */
+export type RichSummaryResult = { status: "ready"; summary: StoredSummary; ai?: string } | { status: "none"; reason: string; ai?: string } | { status: "wait" };
 
 /** Don't start the call with less time than this before the caller's deadline. */
 export const RICH_MIN_CALL_MS = 60_000;
@@ -72,10 +76,7 @@ export async function richSummary(
   const lines = await meetingTranscript(m.id, { skip: row.checkin_window });
   if (!lines.length) return { status: "none", reason: "no_transcript" };
   if (left() < RICH_MIN_CALL_MS) return { status: "wait" };
-  if (!(await claudeAllowed().catch(() => false))) {
-    await logEvent(m.id, "summary", { ai: "spend" });
-    return { status: "none", reason: "spend" };
-  }
+  if (!(await claudeAllowed().catch(() => false))) return { status: "none", reason: "spend", ai: "spend" };
   const counted = await db
     .from("meetings")
     .update({ summary_attempts: 1, summary_lease_until: new Date(now.getTime() + LEASE_MS).toISOString() })
@@ -103,15 +104,13 @@ export async function richSummary(
   );
   if (!answer.ok) {
     await db.from("meetings").update({ summary_lease_until: null }).eq("id", m.id);
-    await logEvent(m.id, "summary", { ai: answer.reason });
-    return { status: "none", reason: answer.reason };
+    return { status: "none", reason: answer.reason, ai: answer.reason };
   }
   const summary = toStored(answer.value, { locale, talk: talkShares(lines), durationSeconds, now: deps.now() });
   const saved = await db.from("meetings").update({ ai_summary: summary, summary_lease_until: null }).eq("id", m.id).is("ai_summary", null).select("id");
   if (saved.error) {
     console.error(`summary ${m.id}: store: ${saved.error.message}`.slice(0, 300));
-    return { status: "none", reason: "store" };
+    return { status: "none", reason: "store", ai: "store" };
   }
-  await logEvent(m.id, "summary", { ai: "ok", usd: Math.round(answer.usage.usd * 10_000) / 10_000 });
-  return { status: "ready", summary };
+  return { status: "ready", summary, ai: "ok" };
 }

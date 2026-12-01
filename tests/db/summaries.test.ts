@@ -371,7 +371,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     gist: "Föreningen bestämde sig för ett hackathon i mars.",
     topics: [{ name: "Hackathon", minutes: 2, bullets: ["Hålls i mars."] }],
     decisions: ["Hackathon i mars."],
-    tasks: [{ owner: "Sara", text: "Boka lokal", due: "fredag" }],
+    tasks: [{ owner: "Erik", text: "Boka lokal", due: "fredag" }],
     open_questions: [],
   };
   const usage = { input: 1000, output: 200, cacheRead: 0, cacheWrite: 0, usd: 0.008 };
@@ -388,11 +388,16 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     // The check-in window (0–90 s) is left out; the names come from the speaker map.
     expect(seen[0].join("\n")).not.toContain("mår inte");
     expect(seen[0]).toEqual(["[00:02:00] Erik Lund: Vi kör hackathon i mars.", "[00:03:00] Anna Berg: Jag bokar lokalen till fredag."]);
-    const toSara = f.sent.find((m) => m.to === "sara@example.com")!;
-    expect(toSara.text).toMatch(/^Styrelsemöte – hackathon och lokal\n/);
-    expect(toSara.text).toContain("ATT GÖRA\nDu\n- Boka lokal (fredag)");
+    // (Sara unsubscribed in an earlier test: Erik and the admin get it.)
     const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
-    expect(toErik.text).toContain("ATT GÖRA\nSara Holm\n- Boka lokal (fredag)");
+    expect(toErik.text).toMatch(/^Styrelsemöte – hackathon och lokal\n/);
+    expect(toErik.text).toContain("ATT GÖRA\nDu\n- Boka lokal (fredag)");
+    const toAdmin = f.sent.find((m) => m.to === admin.email)!;
+    expect(toAdmin.text).toContain("ATT GÖRA\nErik Lund\n- Boka lokal (fredag)");
+    expect(toAdmin.text).toContain(`Mötet i Simon Says: https://app.test/orgs/${orgId}/mote/${id}`);
+    const ev = (await db().from("meeting_events").select("detail").eq("meeting_id", id).eq("kind", "summary")).data!;
+    expect(ev).toHaveLength(1);
+    expect(ev[0].detail).toMatchObject({ state: "sent", ai: "ok" });
     const row = (await db().from("meetings").select("ai_summary, summary_attempts, summary_lease_until").eq("id", id).single()).data!;
     expect(row.ai_summary).toMatchObject({ v: 1, title: answer.title, talk: [{ name: "Anna Berg", pct: 56 }, { name: "Erik Lund", pct: 44 }] });
     expect(row.summary_attempts).toBe(1);
@@ -403,16 +408,25 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
   });
 
   it("0086: a failed call (or the caps) sends today's e-mail, once, and never retries the call", async () => {
+    await setMode("all");
     const id = await withTranscript();
     let calls = 0;
     const summarizeMeeting = async () => (calls++, { ok: false as const, reason: "request" as const, detail: "x", usage: null });
     const f = { ...fakeMailer(), summarizeMeeting };
-    expect(await sendMeetingSummaries(id, f)).toEqual({ state: "sent", sent: 1, failed: 0 });
-    expect(f.sent[0].text).toContain("DINA UPPGIFTER\n- Boka lokal");
-    expect(f.sent[0].text).not.toContain("DISKUSSION");
+    expect(await sendMeetingSummaries(id, f)).toMatchObject({ state: "sent", failed: 0 });
+    await setMode("missed");
+    const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
+    expect(toErik.text).toMatch(/^Mötet /);
+    expect(toErik.text).toContain("Sara: Boka lokal");
+    expect(toErik.text).not.toContain("DISKUSSION");
+    const ev = (await db().from("meeting_events").select("detail").eq("meeting_id", id).eq("kind", "summary")).data!;
+    expect(ev).toHaveLength(1);
+    expect(ev[0].detail).toMatchObject({ state: "sent", ai: "request" });
+    const mailed = f.sent.length;
     expect((await db().from("meetings").select("ai_summary").eq("id", id).single()).data!.ai_summary).toBeNull();
     await sendPendingSummaries(f, { orgId });
     expect(calls).toBe(1);
+    expect(f.sent).toHaveLength(mailed);
   });
 
   it("0086: another run's call still out: wait (nothing mailed, nothing closed)", async () => {
