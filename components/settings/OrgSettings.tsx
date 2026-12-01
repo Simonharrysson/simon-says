@@ -14,7 +14,7 @@ import { SettingsSections } from "./SettingsSections";
  * MeetingFolderSetting, FormatCard, VoicesSetting) and links here once a step is done.
  */
 export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record<string, ReactNode>; rotateInvite: ReactNode }) {
-  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, folderSettings, calendarSettings, voiceSettings, summarySettings, groupSettings, modulesSettings } = props;
+  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, folderSettings, calendarSettings, voiceSettings, languageSettings, summarySettings, groupSettings, modulesSettings } = props;
   const t = useTranslations("org");
   const w = useOrgWords(props.wording, props.company);
   const tasks = useTranslations("tasks.settings");
@@ -72,6 +72,7 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
                   <OrgFlag name="require_task_fields" id="settings-tasks" title={tasks("label")}>
                     {tasks("hint")}
                   </OrgFlag>
+                  {languageSettings}
                 </div>
               </Panel>
               {voiceSettings && (

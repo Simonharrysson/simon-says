@@ -20,6 +20,11 @@ export const SCRIPTED = {
     { title: "Ett hackathon i februari", why: "Det har tagits upp på flera möten." },
   ],
   names: ["Anna Berg", "Erik Lund", "Lisa Holm", "Omar Said"],
+  /** "Tips från Claude": the live page's private pointers (the second is cut to 120 characters). */
+  tips: [
+    "Fråga vem som bokar Kårallen, och till när?",
+    "Föreslå att kassören tar fram en budget för hackathonet till nästa möte, med lokal, mat och priser, så att alla vet läget i god tid",
+  ],
   /** "Vad Claude ska veta" (0065): what Uppdatera writes; `foreign` cites a meeting it wasn't sent. */
   memory: {
     customer: "Kårallen hyr ut lokalen till hackathonet",

@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { getEnv } from "@/lib/env";
+import type { MeetingLanguage } from "./language";
 
 const MINT_URL = "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe";
 const WS_URL = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
@@ -36,14 +37,19 @@ export async function mintToken(maxSessionSeconds: number): Promise<string> {
 
 /**
  * The realtime WebSocket URL with every session setting, WITHOUT the token: the client
- * connects to `${wsUrl}&token=${encodeURIComponent(token)}`.
+ * connects to `${wsUrl}&token=${encodeURIComponent(token)}`. `language` (Mötesspråk, 0084):
+ * "sv"/"en" set `language_code` (ISO 639-1; verified against the live endpoint 2026-12-01, the
+ * session_started echo carries it) and no multilang_mode, so Swedish is never heard as Norwegian;
+ * "auto" keeps multilang_mode (detects and follows mid-sentence switches). Never both: the docs
+ * don't say how they combine.
  */
-export function realtimeWsUrl(): string {
+export function realtimeWsUrl(language: MeetingLanguage = "auto"): string {
   const url = new URL(devWsOverride() ?? WS_URL);
   const p = url.searchParams;
   p.set("model_id", "scribe_v3_live");
   p.set("diarize", "true");
-  p.set("multilang_mode", "true");
+  if (language === "auto") p.set("multilang_mode", "true");
+  else p.set("language_code", language);
   p.set("include_timestamps", "true");
   p.set("include_language_detection", "true");
   p.set("audio_format", "pcm_16000");

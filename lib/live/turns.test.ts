@@ -13,9 +13,10 @@ const run = (seg: number, speaker: string, text: string, more: Partial<HeardRun>
 });
 
 describe("live transcript turns", () => {
-  it("labels voices as Talare n, with the session part after a reconnect", () => {
+  it("labels voices as Talare n, n counted across the whole meeting (never per session)", () => {
     expect(speakerLabelText("speaker_0", 1)).toBe("Talare 1");
-    expect(speakerLabelText("speaker_2", 2)).toBe("Talare 3 · del 2");
+    // A later session's speaker_0, after two voices were heard before the pause.
+    expect(speakerLabelText("speaker_0", 3)).toBe("Talare 3");
     expect(speakerLabelText("unknown", 1)).toBe("Okänd talare");
   });
 

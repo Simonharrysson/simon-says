@@ -13,6 +13,7 @@ import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
 import { PRIVAT_SUMMARY_SYSTEM_PROMPT } from "@/lib/privat/summary";
 import { BOARD_SYSTEM_PROMPT } from "@/lib/website/board";
 import { MEMORY_SYSTEM_PROMPT } from "@/lib/memory/prompt";
+import { TIPS_SYSTEM_PROMPT } from "@/lib/live/tips";
 import { FAKE_BOARD } from "./website";
 import { readBody, send } from "./google";
 import { SCRIPTED } from "./scripted";
@@ -24,7 +25,7 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs";
+export type ClaudeKind = "privat-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
@@ -41,6 +42,7 @@ const KINDS: [string, ClaudeKind][] = [
   [BOARD_SYSTEM_PROMPT, "website-board"],
   [MEMORY_SYSTEM_PROMPT, "memory"],
   [BRIEF_SYSTEM_PROMPT, "history-briefs"],
+  [TIPS_SYSTEM_PROMPT, "tips"],
 ];
 
 export interface ClaudeCall {
@@ -212,6 +214,9 @@ function answer(kind: ClaudeKind, text: string): unknown {
         })),
       };
     }
+    case "tips":
+      // "Tips från Claude": two pointers, the second over the 120-character line (the app cuts it).
+      return { tips: [{ kind: "question", text: SCRIPTED.tips[0] }, { kind: "next", text: SCRIPTED.tips[1] }] };
     case "website-board":
       // The fake site's board, plus one name that is NOT on the site: the app must drop it.
       return text.includes(FAKE_BOARD[0].name) ? { board: [...FAKE_BOARD, { name: "Påhittad Persson", role: "Ledamot" }] } : { board: [] };

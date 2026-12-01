@@ -107,6 +107,7 @@ export default async function PrivacyPage() {
             <li>{t("stored.notDrive")}</li>
             <li>{t("stored.notCalendar")}</li>
             <li>{t("stored.notVoice")}</li>
+            <li>{t("stored.notTips")}</li>
           </ul>
 
           <h2 id="mejl">{t("toc.mejl")}</h2>

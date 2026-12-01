@@ -53,6 +53,19 @@ describe("realtimeWsUrl", () => {
     });
   });
 
+  it("Svenska/Engelska: language_code and no multilang_mode (never both); auto: multilang_mode only", () => {
+    for (const lang of ["sv", "en"] as const) {
+      const u = new URL(realtimeWsUrl(lang));
+      expect(u.searchParams.get("language_code")).toBe(lang);
+      expect(u.searchParams.has("multilang_mode")).toBe(false);
+      expect(u.searchParams.get("model_id")).toBe("scribe_v3_live");
+      expect(u.searchParams.get("diarize")).toBe("true");
+    }
+    const auto = new URL(realtimeWsUrl("auto"));
+    expect(auto.searchParams.get("multilang_mode")).toBe("true");
+    expect(auto.searchParams.has("language_code")).toBe(false);
+  });
+
   it("carries no token and no session duration (both belong to the mint)", () => {
     expect(url.searchParams.has("token")).toBe(false);
     expect(url.searchParams.has("max_session_duration_seconds")).toBe(false);

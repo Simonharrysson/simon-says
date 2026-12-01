@@ -205,6 +205,12 @@ describe("pickName (precedence)", () => {
   it("a voice beats a guess waiting for Stämmer, whoever wrote it", () => {
     expect(pickName({ name: "Anna", namedBy: null, needsConfirm: true }, voice)).toMatchObject({ name: "Simon", source: "voice" });
   });
+  it("Inte samma person (split): no voice names the label again, match or suggestion", () => {
+    expect(pickName({ name: null, split: true }, voice)).toMatchObject({ name: null, source: "label" });
+    expect(pickName({ name: null, split: true }, suggestion)).toMatchObject({ name: null, source: "label" });
+    // A person naming it afterwards is what counts.
+    expect(pickName({ name: "Anna", namedBy: "human", split: false }, voice)).toMatchObject({ name: "Anna", source: "human" });
+  });
   it("the name round beats the label; a suggestion only fills a gap, as a question", () => {
     expect(pickName({ name: "Anna", namedBy: "round" }, suggestion)).toMatchObject({ name: "Anna", source: "round" });
     expect(pickName({ name: null }, suggestion)).toMatchObject({ name: "Simon", source: "suggest", needsConfirm: true });

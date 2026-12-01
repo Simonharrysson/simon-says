@@ -162,6 +162,12 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
     expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
   });
 
+  it("a label taken out by Inte samma person stays unnamed, recognised voice or not", () => {
+    const split = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", named_by: "human" as const, split: true }];
+    expect(tick.buildTranscript(segs, sessions, split, null, voices).speakerNames["S1-speaker_0"]).toBeUndefined();
+    expect(tick.transcriptLines(segs, sessions, split, voices)[0].speaker).toBe("S1-speaker_0");
+  });
+
   it("a suggestion (50–69) never names a line by itself", () => {
     const lines = tick.transcriptLines(segs, sessions, [], voices);
     expect(lines.map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);

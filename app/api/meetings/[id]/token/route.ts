@@ -4,6 +4,8 @@ import { logEvent } from "@/lib/db/events";
 import { isUuid } from "@/lib/db/ids";
 import { claimElSession, releaseUnmintedElSession, type ClaimStatus } from "@/lib/db/usage";
 import { devWsOverride, mintToken, realtimeWsUrl } from "@/lib/elevenlabs/token";
+import { sttLanguage, type MeetingLanguage } from "@/lib/elevenlabs/language";
+import { loadMyLocale } from "@/lib/i18n/user-locale";
 import { getEnv } from "@/lib/env";
 import { MAX_MINTS_PER_MEETING, mintSpacingSeconds } from "@/lib/limits";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -137,5 +139,31 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const presenceToken = issuePresenceToken(getEnv().TOKEN_ENC_KEY, meeting.id, user.id, Date.now());
-  return NextResponse.json({ token, wsUrl: realtimeWsUrl(), sessionId, presenceToken }, { headers: noStore });
+  const language = await meetingLanguage(supabase, meeting.org_id as string, user.id);
+  return NextResponse.json({ token, wsUrl: realtimeWsUrl(language), sessionId, presenceToken }, { headers: noStore });
+}
+
+/**
+ * Mötesspråk (0084): the förening's setting, else the starter's language; Privat: the owner's.
+ * Its own tolerant read: a missing column (not migrated yet) or a failed read only falls back to
+ * the user's language, never stops the meeting.
+ */
+async function meetingLanguage(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orgId: string,
+  userId: string,
+): Promise<MeetingLanguage> {
+  const [org, locale] = await Promise.all([
+    supabaseAdmin()
+      .from("orgs")
+      .select("kind, meeting_language")
+      .eq("id", orgId)
+      .maybeSingle()
+      .then(
+        (r) => (r.error ? null : (r.data as { kind?: string | null; meeting_language?: unknown } | null)),
+        () => null,
+      ),
+    loadMyLocale(db, userId),
+  ]);
+  return sttLanguage(org, locale);
 }

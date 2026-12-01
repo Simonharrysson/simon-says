@@ -161,6 +161,16 @@
         }
       },
       "limits": "Eget format och Förbered möte kräver Google Drive. Möten körs i formatet Enkel."
+    },
+    "language": {
+      "label": "Mötesspråk",
+      "hint": "Språket som talet skrivs ut på.",
+      "options": {
+        "starter": "Startarens språk",
+        "sv": "Svenska",
+        "en": "Engelska",
+        "auto": "Automatiskt (blandat)"
+      }
     }
   },
   "websiteBoard": {

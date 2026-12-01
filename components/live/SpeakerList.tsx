@@ -28,6 +28,7 @@ export function SpeakerList({
   people,
   quotes,
   onAssign,
+  onSeparate,
   bare,
   divided,
   focusRequest,
@@ -38,6 +39,8 @@ export function SpeakerList({
   /** What each voice said lately, by `speakerKeyString` (lib/live/turns speakerQuotes). */
   quotes?: Map<string, string[]>;
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
+  /** "Inte samma person": take one label back out of a merged entry. */
+  onSeparate?: (part: SpeakerKey) => void;
   /** Inside the live surface: no frame of its own. */
   bare?: boolean;
   /** Below another section in the surface: a hairline above. */
@@ -124,6 +127,7 @@ export function SpeakerList({
                       editing={editing === key}
                       onEdit={(on) => setEditing(on ? key : null)}
                       onAssign={assign}
+                      onSeparate={onSeparate}
                       draft={drafts.has(key)}
                       onDraft={(on) => setDraft(key, on)}
                     />
@@ -157,6 +161,7 @@ function SpeakerRow({
   editing,
   onEdit,
   onAssign,
+  onSeparate,
   draft,
   onDraft,
 }: {
@@ -166,6 +171,7 @@ function SpeakerRow({
   editing: boolean;
   onEdit: (on: boolean) => void;
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
+  onSeparate?: (part: SpeakerKey) => void;
   /** Its name field is in use: keep it, even once the (optimistic) name is set. */
   draft: boolean;
   onDraft: (on: boolean) => void;
@@ -231,6 +237,26 @@ function SpeakerRow({
           ))}
         </ul>
       )}
+      {editing && onSeparate && speaker.parts?.length ? (
+        // A wrong merge (two people, one name): take a label back out, to be named on its own.
+        <p className="flex flex-wrap items-center gap-x-1 text-sm text-ink-3">
+          {t("notSame")}
+          {speaker.parts.map((part) => (
+            <button
+              key={`${part.elSessionId}::${part.speakerLabel}`}
+              type="button"
+              onClick={() => {
+                onSeparate({ elSessionId: part.elSessionId, speakerLabel: part.speakerLabel });
+                onEdit(false);
+              }}
+              aria-label={t("separate", { label: part.label })}
+              className="-my-2 inline-flex min-h-11 cursor-pointer items-center rounded-md px-1.5 font-semibold text-ink-2 underline-offset-2 transition-colors duration-120 hover:bg-sunk hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100"
+            >
+              {part.label}
+            </button>
+          ))}
+        </p>
+      ) : null}
       {asking && (
         <NameField
           speaker={speaker}

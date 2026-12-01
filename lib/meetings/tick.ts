@@ -183,7 +183,7 @@ export interface SessionRead {
   started_at: string;
 }
 
-export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null };
+export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean };
 
 /** Session → 1-based number in start order (stable: sessions only get added later). */
 function sessionNumbers(sessions: SessionRead[]): Map<string, number> {
@@ -220,7 +220,7 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[]) {
     const row = (bySession.get(sessionId) ?? []).find((r) => r.speaker_label === res.label);
     const named = res.displayName !== res.label;
     return pickName(
-      { name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId },
+      { name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId, split: row?.split === true },
       voice,
     );
   };
@@ -720,7 +720,7 @@ async function loadContext(meeting: MeetingRow) {
     db().from("el_sessions").select("id, started_at").eq("meeting_id", meeting.id),
     db()
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split")
       .eq("meeting_id", meeting.id),
     db().from("note_items").select("*").eq("meeting_id", meeting.id).order("section").order("position"),
     // "*": taskMode also reads the space kind once there is one (orgs.kind, Privat).

@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { FormatCard } from "@/components/views/FormatCard";
 import { NextMeetingHero, type NextMeetingHeroProps } from "@/components/views/NextMeetingHero";
 import { docModeOf, startsDocless } from "@/lib/orgs/doc-mode";
+import { isMeetingLanguage } from "@/lib/elevenlabs/language";
+import { MeetingLanguageSetting } from "@/components/settings/MeetingLanguageSetting";
 import { MeetingMoreMenu } from "@/components/views/MeetingMoreMenu";
 import { nextMeetingState, type HeroInput } from "@/lib/meetings/next-meeting";
 import { loadSummaryStatus } from "@/lib/meetings/recap";
@@ -541,6 +543,9 @@ export default async function OrgPage({
             uploadPanel={<DoclessPanel orgId={org.id} tree={hasTree(org)} />}
           />
         ) : undefined
+      }
+      languageSettings={
+        settings ? <MeetingLanguageSetting orgId={org.id} value={isMeetingLanguage(org.meeting_language) ? org.meeting_language : null} /> : undefined
       }
       voiceSettings={settings ? <VoicesSetting count={voiceCount} total={members?.length ?? null} /> : undefined}
       calendarSettings={

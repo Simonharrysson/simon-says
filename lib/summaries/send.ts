@@ -176,7 +176,7 @@ export async function sendMeetingSummaries(
           .from("people")
           .select("id, name, role, email, member_user_id, summary_selected, summary_removed_at")
           .eq("org_id", m.org_id),
-        db.from("speaker_map").select("el_session_id, speaker_label, person_id, display_name, merged_into_label, needs_confirm").eq("meeting_id", m.id),
+        db.from("speaker_map").select("el_session_id, speaker_label, person_id, display_name, merged_into_label, needs_confirm, split").eq("meeting_id", m.id),
         orgMemberList(m.org_id),
         // 0046, read on its own: a database without the column only loses the calendar's help.
         db.from("meetings").select("calendar_event").eq("id", m.id).maybeSingle(),

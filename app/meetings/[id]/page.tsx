@@ -111,6 +111,8 @@ export default async function MeetingPage({
           resumable: canResume({ status, ended_at: m.ended_at }),
           captureSource: m.capture_source === "call" ? "call" : "room",
           isTest: m.is_test === true,
+          // "Tips från Claude": private to whoever started the meeting.
+          tips: m.started_by === user.id,
           protocolUntouched,
           lastTickOkAt: m.last_tick_ok_at,
           docPaused: m.doc_paused_at !== null,
