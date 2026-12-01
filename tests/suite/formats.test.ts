@@ -282,7 +282,7 @@ describe("feature: formats (document formats)", () => {
     ]);
   });
 
-  it("Enkel (v1 layout): the four sections, owner by name, 'Avslutat' header", async () => {
+  it("Enkel (v1 layout): the five sections (Diskuterat included), owner by name, 'Avslutat' header", async () => {
     const sim = V1Sim.start({
       id: "m-enkel",
       people: PEOPLE,
@@ -293,6 +293,7 @@ describe("feature: formats (document formats)", () => {
             { op: "add", id: "x2", section: "decision", text: "Vi byter lokal i januari" },
             { op: "add", id: "x3", section: "action", text: "Ringa hyresvärden", owner: "Anna Berg", due: "måndag" },
             { op: "add", id: "x4", section: "now", text: "Budget för våren" },
+            { op: "add", id: "x5", section: "note", text: "Lokalen: två alternativ jämfördes, hyran styr" },
           ],
         ]),
       },
@@ -308,6 +309,8 @@ describe("feature: formats (document formats)", () => {
       "✓ Vi byter lokal i januari",
       "Att göra",
       "☐ Anna Berg: Ringa hyresvärden (måndag)",
+      "Diskuterat",
+      "Lokalen: två alternativ jämfördes, hyran styr",
       "Pågår nu",
       "Budget för våren",
     ]);

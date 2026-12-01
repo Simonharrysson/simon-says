@@ -145,7 +145,7 @@ describe.skipIf(!hasLocalSupabase)("growth loop (0067)", () => {
     expect((await invite(id, oskarEmail))!.status).toBe("sent");
   });
 
-  it("0086: a run that waits for the structured summary queues no invite; the run after queues it once", async () => {
+  it("0085: a run that waits for the structured summary queues no invite; the run after queues it once", async () => {
     // Another run's summary call is out (leased): this run waits for the cron and changes nothing.
     const id = await meeting({ summary_attempts: 1, summary_lease_until: new Date(Date.now() + 60_000).toISOString() });
     const f = fakeMailer();

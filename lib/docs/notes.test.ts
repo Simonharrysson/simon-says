@@ -14,6 +14,7 @@ import {
   diffHumanEdits,
   formatItem,
   itemRangeName,
+  itemSpan,
   parseNotesTab,
   planRender,
   readItems,
@@ -744,6 +745,28 @@ describe("planRender", () => {
   it("is pure over a parsed tab (Task 10 can preview a render)", () => {
     const tab = parseNotesTab(docJson(tabText()), TAB);
     expect(planRender(meeting, tab, rows(), desiredFrom(rows())).requests).toEqual([]);
+  });
+
+  const point: NotesItem = { id: "n5", section: "note", text: "Lokalen: två alternativ jämfördes" };
+  const insertOf = (requests: ReturnType<typeof planRender>["requests"]) =>
+    requests.find((q) => "insertText" in q) as { insertText: { text: string; location: { index: number } } } | undefined;
+
+  it("a discussion point goes under the Diskuterat heading, as normal text", () => {
+    const text = tabText().replace(SEC("now", "Pågår nu"), `${SEC("note", "Diskuterat")}\n${SEC("now", "Pågår nu")}`);
+    const tab = parseNotesTab(docJson(text), TAB);
+    const withNote: MeetingRow = { ...meeting, section_ranges: { ...meeting.section_ranges, note: `ss-${M}-sec-note` } };
+    const plan = planRender(withNote, tab, rows(), [...desiredFrom(rows()), point]);
+    const heading = itemSpan(tab, `ss-${M}-sec-note`)!;
+    expect(insertOf(plan.requests)?.insertText).toMatchObject({ text: "\nLokalen: två alternativ jämfördes", location: { index: heading.paraEnd - 1 } });
+    expect(plan.requests.some((q) => "updateParagraphStyle" in q)).toBe(true);
+    expect(plan.applied.has("n5")).toBe(true);
+  });
+
+  it("a Doc made before Diskuterat (no note heading): the point goes after Att göra, never under Pågår nu", () => {
+    const tab = parseNotesTab(docJson(tabText()), TAB);
+    const plan = planRender(meeting, tab, rows(), [...desiredFrom(rows()), point]);
+    const lastTask = itemSpan(tab, `ss-${M}-n3`)!;
+    expect(insertOf(plan.requests)?.insertText.location.index).toBe(lastTask.paraEnd - 1);
   });
 });
 

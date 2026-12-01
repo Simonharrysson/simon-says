@@ -10,6 +10,7 @@ import { resolveSpeaker } from "@/lib/segments/resolve";
 import { memberRole } from "@/lib/db/orgs";
 import { canRunMeeting } from "@/lib/meetings/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { speakerKeys } from "@/components/live/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -106,8 +107,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const speakerLabel = str(body?.speakerLabel, 100);
   const typedName = validName(body?.displayName);
   const personIdIn = body?.personId ?? null;
+  // "Inte samma person": this label only, back to unnamed (out of the entry it was merged into).
+  const separate = body?.separate === true;
   if (!elSessionId || !speakerLabel) return fail("bad_request", 400);
-  if (!personIdIn && !typedName) return fail("bad_name", 400);
+  if (!separate && !personIdIn && !typedName) return fail("bad_name", 400);
   if (personIdIn !== null && (typeof personIdIn !== "string" || !isUuid(personIdIn))) return fail("bad_request", 400);
 
   const db = supabaseAdmin();
@@ -127,6 +130,33 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .limit(1);
   if (he) throw new Error(`speakers: heard: ${he.message}`);
   if (!heard?.length) return fail("unknown_speaker", 400);
+
+  if (separate) {
+    const { data: rows, error: re } = await db
+      .from("speaker_map")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label")
+      .eq("meeting_id", meeting.id)
+      .eq("el_session_id", elSessionId);
+    if (re) throw new Error(`speakers: map: ${re.message}`);
+    const target = resolveSpeaker((rows ?? []) as SpeakerRow[], speakerLabel).label;
+    const { error: ue } = await db.from("speaker_map").upsert(
+      {
+        meeting_id: meeting.id,
+        el_session_id: elSessionId,
+        speaker_label: target,
+        // Unnamed again (the label itself): it shows as its own voice, to be named.
+        display_name: target,
+        person_id: null,
+        needs_confirm: false,
+        named_by: "human",
+        // A manual decision (0084): no voice or name round names or merges it back; only a person naming it.
+        split: true,
+      },
+      { onConflict: "meeting_id,el_session_id,speaker_label" },
+    );
+    if (ue) throw new Error(`speakers: separate: ${ue.message}`);
+    return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
+  }
 
   let personId: string | null = null;
   let displayName = typedName ?? "";
@@ -156,17 +186,24 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const target = resolveSpeaker((rows ?? []) as SpeakerRow[], speakerLabel).label;
   // Ruling 38: a Testmöte's voices are fictional: name them in the map only, never as people.
   if (session.kind === "test") personId = null;
+  // One list for the whole meeting: the entry this label is part of may stand for the same person
+  // in other sessions (after Pausa) too. A rename names every label of that entry, so it never
+  // splits back into two people.
+  const before = await loadSpeakerView(meeting);
+  const entry = before.speakers.find((sp) => speakerKeys(sp).some((k) => k.elSessionId === elSessionId && k.speakerLabel === target));
+  const keys = entry ? speakerKeys(entry) : [{ elSessionId, speakerLabel: target }];
   const { error: ue } = await db.from("speaker_map").upsert(
-    {
+    keys.map((k) => ({
       meeting_id: meeting.id,
-      el_session_id: elSessionId,
-      speaker_label: target,
+      el_session_id: k.elSessionId,
+      speaker_label: k.speakerLabel,
       display_name: displayName,
       person_id: personId,
       needs_confirm: false,
       // A person named it (0081): beats a recognised voice and the name round.
       named_by: "human",
-    },
+      split: false,
+    })),
     { onConflict: "meeting_id,el_session_id,speaker_label" },
   );
   if (ue) throw new Error(`speakers: save: ${ue.message}`);

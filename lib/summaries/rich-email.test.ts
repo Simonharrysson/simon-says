@@ -26,7 +26,7 @@ const at = (hay: string, needles: string[]) =>
     return i;
   });
 
-describe("structured summary e-mail (0086)", () => {
+describe("structured summary e-mail (0085)", () => {
   it("HTML has the sections in Pocket AI order", () => {
     const { html: page } = renderRichSummaryEmail(base);
     // The card only (the <title> and the inbox preview come before it).

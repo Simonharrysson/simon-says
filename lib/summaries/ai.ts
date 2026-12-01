@@ -4,7 +4,7 @@ import type { NotesClient } from "@/lib/notes/engine";
 import { oneShot, type OneShotResult } from "@/lib/notes/oneshot";
 import { fitTranscript } from "@/lib/privat/summary";
 
-// The structured summary of a förening's or Företag's meeting (migration 0086): ONE Claude call
+// The structured summary of a förening's or Företag's meeting (migration 0085): ONE Claude call
 // when the meeting ends, over the transcript (names from Röster and the speaker map; the Må-runda
 // window left out by the caller) and the final notes. It drives the e-mail in the Pocket AI layout
 // (rich-email.ts) and the summary at the top of the meeting page. Through oneShot, like Privat's
@@ -78,7 +78,7 @@ export interface TalkShare {
   pct: number;
 }
 
-/** What is stored in meeting_ai_summaries (0086, server-only), mailed and shown on the page. */
+/** What is stored in meeting_ai_summaries (0085, server-only), mailed and shown on the page. */
 export const StoredSummarySchema = z.object({
   v: z.literal(1),
   locale: z.enum(["sv", "en"]),

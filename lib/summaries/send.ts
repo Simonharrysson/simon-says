@@ -48,7 +48,7 @@ export interface SummaryDeps {
   sleep?(ms: number): Promise<void>;
   /** A Privat recording's Claude summary (tests replace it); default: the real call. */
   summarize?: SummarizeFn;
-  /** A förening's or Företag's structured summary (0086; tests replace it); default: the real call. */
+  /** A förening's or Företag's structured summary (0085; tests replace it); default: the real call. */
   summarizeMeeting?: SummarizeMeetingFn;
 }
 
@@ -88,7 +88,7 @@ interface MeetingForSummary {
 }
 
 /**
- * The e-mail for one recipient: the structured summary's layout (0086) when the meeting has one,
+ * The e-mail for one recipient: the structured summary's layout (0085) when the meeting has one,
  * else the notes-only e-mail. Shared with fallback.ts.
  */
 export function renderForRecipient(o: {
@@ -244,7 +244,7 @@ export async function sendMeetingSummaries(
           .from("people")
           .select("id, name, role, email, member_user_id, summary_selected, summary_removed_at")
           .eq("org_id", m.org_id),
-        db.from("speaker_map").select("el_session_id, speaker_label, person_id, display_name, merged_into_label, needs_confirm").eq("meeting_id", m.id),
+        db.from("speaker_map").select("el_session_id, speaker_label, person_id, display_name, merged_into_label, needs_confirm, split").eq("meeting_id", m.id),
         orgMemberList(m.org_id),
         // 0046, read on its own: a database without the column only loses the calendar's help.
         db.from("meetings").select("calendar_event").eq("id", m.id).maybeSingle(),
@@ -259,7 +259,7 @@ export async function sendMeetingSummaries(
       });
       unnamedVoices = attendance.unnamedVoices;
       unmatchedNames = attendance.unmatchedNames;
-      // The structured summary (0086), once, for every meeting with notes of its own (also when
+      // The structured summary (0085), once, for every meeting with notes of its own (also when
       // nobody is mailed: the meeting page shows it). Before the invites are queued, so a run that
       // waits for it (another run's call is out, too little time) has changed nothing; the cron
       // comes back. Anything short of a stored summary: the notes-only e-mail.

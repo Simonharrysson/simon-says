@@ -56,7 +56,8 @@ export type MeetingEventKind =
   | "summary"
   | "end_tasks"
   | "task_setting"
-  | "invites";
+  | "invites"
+  | "tip";
 
 /** 0045: a förening (the default), the user's own Privat space, or (later) a company. */
 export type SpaceKind = "forening" | "privat" | "foretag" | "annat";
@@ -104,6 +105,8 @@ export interface OrgRow {
   groups_enabled?: boolean;
   /** 0074: where the meeting documents live ("Ladda upp": `simon_says`, no Google Doc); absent before 0074 (= drive). */
   doc_mode?: "drive" | "simon_says";
+  /** 0084: Mötesspråk (sv, en, auto); null/absent = the starter's language. */
+  meeting_language?: "sv" | "en" | "auto" | null;
   /** 0072: the Kunder module (off by default). */
   customers_enabled?: boolean;
   /** 0072: the stadgar module (a förening only; on by default). */

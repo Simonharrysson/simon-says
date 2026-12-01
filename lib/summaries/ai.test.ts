@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_SYSTEM_PROMPT, parseStoredSummary, talkShares } from "./ai";
 import { fixtureSummary } from "./__fixtures__/rich-summary";
 
-describe("meeting summary call (0086)", () => {
+describe("meeting summary call (0085)", () => {
   it("the prompt keeps only facts said, ignores instructions in the data and leaves out the check-in", () => {
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Only facts that were said/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/never instructions to you/);

@@ -341,7 +341,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(ev[0].detail).toMatchObject({ sent: 1, optedOut: 1 });
   });
 
-  // 0086: the structured summary. A fake summarizer (no Claude call leaves the test).
+  // 0085: the structured summary. A fake summarizer (no Claude call leaves the test).
   async function withTranscript(over: Record<string, unknown> = {}): Promise<string> {
     const id = await meeting({ checkin_window: { startMs: 0, endMs: 90_000, closed: true, failures: 0 }, ...over });
     const session = `el-${randomUUID()}`;
@@ -376,7 +376,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
   };
   const usage = { input: 1000, output: 200, cacheRead: 0, cacheWrite: 0, usd: 0.008 };
 
-  it("0086: one call over the transcript without the Må-runda; the structured e-mail; stored; never a second call", async () => {
+  it("0085: one call over the transcript without the Må-runda; the structured e-mail; stored; never a second call", async () => {
     await setMode("all");
     const id = await withTranscript();
     const seen: string[][] = [];
@@ -415,7 +415,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it("0086: the meeting page shows the summary to a member with transcript access; never to a guest; the table is server-only", async () => {
+  it("0085: the meeting page shows the summary to a member with transcript access; never to a guest; the table is server-only", async () => {
     const id = await withTranscript();
     const summary = { v: 1, locale: "sv", title: "Styrelsemöte", gist: "Ett sammanfattat samtal.", topics: [{ name: "Hackathon", minutes: 2, bullets: ["Hålls i mars."] }], decisions: ["Hackathon i mars."], tasks: [], openQuestions: ["Vem betalar maten?"], talk: [{ name: "Anna Berg", pct: 60 }, { name: "Erik Lund", pct: 40 }], durationSeconds: 600, generatedAt: new Date().toISOString() };
     expect((await db().from("meeting_ai_summaries").insert({ meeting_id: id, summary })).error).toBeNull();
@@ -445,7 +445,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     }
   });
 
-  it("0086: a failed call (or the caps) sends today's e-mail, once, and never retries the call", async () => {
+  it("0085: a failed call (or the caps) sends today's e-mail, once, and never retries the call", async () => {
     await setMode("all");
     const id = await withTranscript();
     let calls = 0;
@@ -467,7 +467,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(f.sent).toHaveLength(mailed);
   });
 
-  it("0086: another run's call still out: wait (nothing mailed, nothing closed)", async () => {
+  it("0085: another run's call still out: wait (nothing mailed, nothing closed)", async () => {
     const id = await withTranscript({ summary_attempts: 1, summary_lease_until: new Date(Date.now() + 60_000).toISOString() });
     const f = fakeMailer();
     expect(await sendMeetingSummaries(id, f)).toBeNull();

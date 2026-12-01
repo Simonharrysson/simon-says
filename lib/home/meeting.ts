@@ -59,7 +59,7 @@ export interface OrgMeetingPage {
   guest?: boolean;
   /** Admins only: the meeting's guest grants (0067), live or revoked, for the attendee list. */
   guests?: MeetingGuest[];
-  /** The structured summary (0086), the same one the e-mail was made from; null: none. */
+  /** The structured summary (0085), the same one the e-mail was made from; null: none. */
   aiSummary?: StoredSummary | null;
 }
 
@@ -135,7 +135,7 @@ export async function meetingMoments(userId: string, meetingId: string, rows: Ho
 }
 
 /**
- * The structured summary (0086) for this viewer: all of it is drawn from what was said, so only
+ * The structured summary (0085) for this viewer: all of it is drawn from what was said, so only
  * for who may read the transcript (transcript_visible, 0069); never a guest. Read with the service
  * role (the table is server-only) after that check; a failed read shows no panel.
  */

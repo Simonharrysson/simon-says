@@ -128,7 +128,7 @@ async function sendOne(meetingId: string, personId: string, missed: boolean, dep
   const shared = new Set((must("shares", shares) as { user_id: string }[]).map((s) => s.user_id));
   const starterName = people.find((p) => m.started_by && p.member_user_id === m.started_by)?.name ?? null;
   const access = accessFor({ userId }, m, shared, origin, starterName, locale);
-  // The meeting's stored structured summary (0086) when it has one; never a Claude call here.
+  // The meeting's stored structured summary (0085) when it has one; never a Claude call here.
   const mail = renderForRecipient({
     rich: await readStoredSummary(m.id),
     canSeeTranscript: await transcriptVisible(userId, m.id, db),

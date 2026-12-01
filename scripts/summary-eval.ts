@@ -1,5 +1,5 @@
 /**
- * One real call of the meeting summary prompt (lib/summaries/ai.ts, 0086) on a FICTIONAL
+ * One real call of the meeting summary prompt (lib/summaries/ai.ts, 0085) on a FICTIONAL
  * transcript, to tune the prompt and measure the cost. Prints the cleaned answer and usage.usd.
  * usage: npx tsx --conditions=react-server scripts/summary-eval.ts
  * Reads ANTHROPIC_API_KEY from the environment or ~/simon-says-private/.env; never prints it.

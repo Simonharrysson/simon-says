@@ -5,7 +5,7 @@ import { resolveOwner, type RolePerson } from "@/lib/people/roles";
 import type { StoredSummary } from "./ai";
 import { SANS, emailShell, escapeHtml, genitive, sectionTitle, summarySubject, weekdayDayMonth, type RenderedEmail } from "./email";
 
-// The summary e-mail in the Pocket AI layout (0086), from the meeting's stored structured summary:
+// The summary e-mail in the Pocket AI layout (0085), from the meeting's stored structured summary:
 // a specific title, one meta line (förening · day · length), the gist in bold, then Diskussion
 // (one block per topic, "<topic> · N min"), Beslut, Att göra (per person, "Du" first), Öppna frågor,
 // Taltid (bars; only when the speakers are known) and the links. Terse and calm, in the design A

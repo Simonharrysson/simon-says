@@ -16,6 +16,8 @@ export interface LabelName {
   /** The name is a guess (needs a "Stämmer"). */
   needsConfirm?: boolean;
   personId?: string | null;
+  /** "Inte samma person" (0084): a person took this label out of a merge; no voice names it. */
+  split?: boolean;
 }
 
 export interface VoiceName {
@@ -39,6 +41,8 @@ export function pickName(label: LabelName, voice?: VoiceName | null): PickedName
   // A guess waiting for "Stämmer" is never a person's word, whoever wrote it.
   const human = named && label.namedBy !== "round" && !label.needsConfirm;
   if (human) return { name: label.name, source: "human", needsConfirm: false, personId: label.personId ?? null };
+  // A person's "Inte samma person" is their word too: the label stays as it is, voice or not.
+  if (label.split) return { name: null, source: "label", needsConfirm: false, personId: null };
   if (voice?.level === "match") return { name: voice.name, source: "voice", needsConfirm: false, personId: voice.personId };
   if (named) return { name: label.name, source: "round", needsConfirm: Boolean(label.needsConfirm), personId: label.personId ?? null };
   if (voice?.level === "suggest") return { name: voice.name, source: "suggest", needsConfirm: true, personId: voice.personId };

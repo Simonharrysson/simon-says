@@ -66,7 +66,7 @@ export const demoSummaryEmails: Record<"missed" | "admin" | "short", SummaryEmai
   },
 };
 
-/** The structured summary e-mail (0086), from the fictional fixture the tests use. */
+/** The structured summary e-mail (0085), from the fictional fixture the tests use. */
 export const demoRichEmails: Record<"rich", import("@/lib/summaries/rich-email").RichEmailInput> = {
   rich: {
     locale: "sv",

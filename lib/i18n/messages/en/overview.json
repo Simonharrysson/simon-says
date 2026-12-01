@@ -1,7 +1,7 @@
 {
   "loadErrorTitle": "The overview couldn't be loaded",
   "loadErrorText": "Reload the page in a little while. The meetings and documents aren't affected.",
-  "basisNone": "Goals can be proposed once the association has had its first meetings with Simon Says.",
+  "basisNone": "Goals can be suggested after the first meetings.",
   "since": " since {date}",
   "basisOwn": "The goals rest on {own, plural, one {# finished meeting} other {# finished meetings}}{since}. Test meetings don't count.",
   "basisImported": "The goals rest on {imported, plural, one {# imported set of minutes} other {# imported sets of minutes}}{since}. Meetings with Simon Says count from the first meeting on.",

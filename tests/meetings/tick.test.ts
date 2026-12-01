@@ -162,6 +162,12 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
     expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
   });
 
+  it("a label taken out by Inte samma person stays unnamed, recognised voice or not", () => {
+    const split = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", named_by: "human" as const, split: true }];
+    expect(tick.buildTranscript(segs, sessions, split, null, voices).speakerNames["S1-speaker_0"]).toBeUndefined();
+    expect(tick.transcriptLines(segs, sessions, split, voices)[0].speaker).toBe("S1-speaker_0");
+  });
+
   it("a suggestion (50–69) never names a line by itself", () => {
     const lines = tick.transcriptLines(segs, sessions, [], voices);
     expect(lines.map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);
@@ -830,7 +836,7 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     let conflicts = opts.conflicts ?? 0;
     let renders = 0;
     const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
-      // 0086: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
+      // 0085: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
       summarizeMeeting: async () => ({ ok: false, reason: "request", detail: "fake", usage: null }),
       getAuth: async (userId) => {
         if (opts.authLost?.()) throw new GoogleAuthLostError(userId, "invalid_grant");
@@ -1576,7 +1582,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     const detects: { lines: { atMs: number; text: string }[] }[] = [];
     const headers: (string | undefined)[] = [];
     const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
-      // 0086: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
+      // 0085: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
       summarizeMeeting: async () => ({ ok: false, reason: "request", detail: "fake", usage: null }),
       getAuth: async () => ({}) as OAuth2Client,
       readNotes: async () => parseNotesTab(doc, TAB),

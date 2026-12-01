@@ -15,8 +15,11 @@ const P = SCRIPTED.privat;
  * left (Privat too), the transcript as turns with who said them, and a voice named from what it said.
  */
 async function expectLivePage(page: Page) {
-  // Who said what: turns with their speaker, from the fake's fictional board meeting.
+  // Who said what: hidden by default behind a quiet "Visa text" (the notes are the focus);
+  // opened, the turns with their speaker, from the fake's fictional board meeting.
   const turns = page.getByRole("log", { name: "Det som sagts" });
+  await expect(turns).toHaveCount(0);
+  await page.getByRole("button", { name: "Visa text" }).click();
   await expect(turns.getByRole("listitem").first()).toBeVisible({ timeout: 30_000 });
   await expect(turns).toContainText(/Talare \d/);
   // The notes region is there in Privat, and fills with the scripted notes.

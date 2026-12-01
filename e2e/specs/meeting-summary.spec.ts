@@ -1,7 +1,7 @@
 import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
-// The structured summary (0086) at the top of a finished meeting's page, from a stored fixture
+// The structured summary (0085) at the top of a finished meeting's page, from a stored fixture
 // (no Claude call): the gist, Diskussion, Öppna frågor and Taltid, above Beslut. All of it is drawn
 // from what was said: only while the förening shares its transcript (transcript_visible, 0069);
 // otherwise no panel at all. Light and dark, desktop and phone. Fictional data.
@@ -29,7 +29,7 @@ const SUMMARY = {
 test("the meeting page shows the summary above Beslut; without the transcript no summary at all @phone", async ({ page, db, seedOrg }) => {
   const org = await seedOrg();
   const m = await seedMeeting(db, org, { items: [{ section: "decision", text: "Budgeten antogs med buffert" }] });
-  // Server-only table (0086): seeded with the service role.
+  // Server-only table (0085): seeded with the service role.
   const set = await db.from("meeting_ai_summaries").insert({ meeting_id: m.id, summary: SUMMARY });
   if (set.error) throw new Error(set.error.message);
 

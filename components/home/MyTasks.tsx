@@ -369,20 +369,20 @@ function useSettled(states: Record<string, TickState>, beforeSettle: (key: strin
   return settled;
 }
 
-/** "Senast fre 4 dec" / "Senast imorgon" / "Försenad, skulle vara klar …" / "När: till nästa möte" / "Ingen deadline". */
+/** "Senast fre 4 dec" / "Senast imorgon" / "Försenad, skulle vara klar …" / "När: till nästa möte" / null when there is none. */
 export function whenLabel(
   t: ReturnType<typeof useTranslations<"home">>,
   task: Pick<MyTask, "dueDate" | "due" | "done">,
   today: string,
   locale: "sv" | "en",
-): string {
+): string | null {
   if (task.dueDate) {
     if (isOverdue(task, today)) return t("overdue", { day: dueDayLabel(task.dueDate, locale) });
     if (task.dueDate === today) return t("dueToday");
     if (task.dueDate === nextDay(today)) return t("dueTomorrow");
     return t("due", { day: dueDayLabel(task.dueDate, locale) });
   }
-  return task.due ? t("dueText", { due: task.due }) : t("noDue");
+  return task.due ? t("dueText", { due: task.due }) : null;
 }
 
 function TaskRow({
@@ -437,26 +437,26 @@ function TaskRow({
           <label htmlFor={id} className={cn("cursor-pointer font-medium wrap-anywhere", checked && "text-ink-3 line-through")}>
             {task.text}
           </label>
-          <p id={`${id}-meta`} className="text-sm">
+          {/* One quiet meta line, so a task reads as one item: [due ·] space · from. No deadline → nothing. */}
+          <p id={`${id}-meta`} className="text-sm text-ink-3">
             {task.done ? (
               <span className="font-medium text-green">{t("done")}</span>
             ) : (
-              <span className={cn(overdue ? "font-medium text-red" : task.dueDate || task.due ? "text-ink" : "text-ink-3")}>{when}</span>
+              when && <span className={cn(overdue ? "font-medium text-red" : "text-ink")}>{when}</span>
             )}
-          </p>
-          {task.doneWhen && <p className="text-sm text-ink-2 wrap-anywhere">{t("doneWhen", { text: task.doneWhen })}</p>}
-          {task.agent && <AgentStatus agent={task.agent} />}
-          <p className="text-xs text-ink-3">
-            <span className="font-medium text-ink-2">{space}</span>
+            {(task.done || when) && " · "}
+            <span>{space}</span>
             {" · "}
             {meetingHref ? (
-              <a href={meetingHref} className="text-ink-3 underline-offset-2 hover:text-ink">
+              <a href={meetingHref} className="underline-offset-2 hover:text-ink hover:underline">
                 {from}
               </a>
             ) : (
               from
             )}
           </p>
+          {task.doneWhen && <p className="text-sm text-ink-2 wrap-anywhere">{t("doneWhen", { text: task.doneWhen })}</p>}
+          {task.agent && <AgentStatus agent={task.agent} />}
           <RowStatus state={state} docUrl={docUrl} onUndo={onUndo} />
         </div>
       </div>

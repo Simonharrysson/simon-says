@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
 import { Button, Spinner } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Panel } from "@/components/ui/Panel";
@@ -159,9 +158,8 @@ function BriefCard({ orgId, brief, detail, showNext, fmt }: { orgId: string; bri
           <span className="font-semibold wrap-anywhere">{brief.subject}</span>
           {brief.description && <span className="text-ink-3"> · {brief.description}</span>}
         </h3>
-        {(brief.urgency === "overdue" || brief.urgency === "soon") && (
-          <Badge tone={brief.urgency === "overdue" ? "alert" : "info"}>{t(`urgency.${brief.urgency}`)}</Badge>
-        )}
+        {/* No urgency badge: "Försenat"/"Snart" were inferred from notes, and Simon Says can't
+            know what was done outside the app (a false "Försenat" is worse than none). */}
       </header>
       <p className="max-w-[68ch] text-ink-2">{brief.brief}</p>
       {showNext && brief.next && (

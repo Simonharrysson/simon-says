@@ -3,7 +3,7 @@ import { Panel } from "@/components/ui/Panel";
 import type { StoredSummary } from "@/lib/summaries/ai";
 
 /**
- * The meeting's structured summary (0086) at the top of its page, the same one the e-mail was made
+ * The meeting's structured summary (0085) at the top of its page, the same one the e-mail was made
  * from: the gist, one block per topic discussed, the open questions and the talk time. Decisions
  * and tasks stay in their own panels below (from the notes, where tasks are ticked off). Inside the
  * card only row dividers and tinted bars: no box in the box.

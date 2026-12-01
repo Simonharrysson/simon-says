@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isUnnamedSpeaker, parseStoredSummary, summarizeMeeting, talkShares, toStored, type StoredSummary, type SummarizeMeetingFn } from "./ai";
 import { promptNotes, type SummaryItem } from "./content";
 
-// The structured summary of a förening's or Företag's meeting (0086), made once when the summary
+// The structured summary of a förening's or Företag's meeting (0085), made once when the summary
 // e-mails are handled (lib/summaries/send.ts) and stored in meeting_ai_summaries (server-only). Never blocks the
 // e-mails: anything short of a stored summary is "none" and the notes-only e-mail goes out.
 //
@@ -51,7 +51,7 @@ interface Row {
 
 /** The stored summary of a meeting, or null (also when the column isn't there yet). */
 export async function readStoredSummary(meetingId: string): Promise<StoredSummary | null> {
-  // Server-only table (0086): the service role reads it; a database without it has none.
+  // Server-only table (0085): the service role reads it; a database without it has none.
   const res = await supabaseAdmin().from("meeting_ai_summaries").select("summary").eq("meeting_id", meetingId).maybeSingle();
   return res.error ? null : parseStoredSummary((res.data as { summary?: unknown } | null)?.summary);
 }
@@ -64,7 +64,7 @@ export async function richSummary(
   const m = ctx.meeting;
   if (m.is_test || m.private) return { status: "none", reason: "scope" };
   const db = supabaseAdmin();
-  // Read on its own: a database without 0086 only loses the summary (never the e-mails).
+  // Read on its own: a database without 0085 only loses the summary (never the e-mails).
   const [res, storedRes] = await Promise.all([
     db.from("meetings").select("summary_attempts, summary_lease_until, checkin_window, ended_at").eq("id", m.id).maybeSingle(),
     db.from("meeting_ai_summaries").select("summary").eq("meeting_id", m.id).maybeSingle(),

@@ -90,7 +90,7 @@ describe.skipIf(!hasLocalSupabase)("name round in the tick (Testmöte fixture)",
     const extractCalls: NameSegment[][] = [];
     const knownCalls: string[][] = [];
     const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
-      // 0086: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
+      // 0085: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
       summarizeMeeting: async () => ({ ok: false, reason: "request", detail: "fake", usage: null }),
       getAuth: async () => ({}) as OAuth2Client,
       readNotes: async () => ({ revisionId: "r", tabId: "t.notes", paragraphs: [], ranges: new Map() }),

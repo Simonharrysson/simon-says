@@ -1,7 +1,7 @@
 -- The structured meeting summary (lib/summaries/ai.ts): one Claude call when a förening's or
 -- Företag's meeting ends, over the transcript (the Må-runda window left out) and the final notes.
 -- Mailed in the Pocket AI layout (lib/summaries/rich-email.ts) and shown at the top of the meeting
--- page. Numbered 0086, not 0084: parallel branches may take 0084/0085.
+-- page. Numbered 0085, not 0084: parallel branches may take 0084/0085.
 --
 -- Strictly additive and backward compatible:
 -- * meeting_ai_summaries: one row per meeting, the stored answer (title, gist, topics, decisions,

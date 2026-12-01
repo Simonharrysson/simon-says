@@ -14,7 +14,6 @@
   "dueTomorrow": "Senast imorgon",
   "overdue": "Försenad, skulle vara klar {day}",
   "dueText": "När: {due}",
-  "noDue": "Ingen deadline",
   "doneWhen": "Klart när: {text}",
   "fromMeeting": "Från mötet {day}",
   "fromRecording": "Från inspelningen {day}",
