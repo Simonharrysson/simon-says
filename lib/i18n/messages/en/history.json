@@ -1,5 +1,5 @@
 {
-  "privacyNote": "Simon Says sends <strong>the text of the minutes</strong> to Claude (Anthropic) to pick out dates, decisions, tasks and where you stand on what you've worked on. Unlike when Simon Says learns your meeting format, the whole text is read. We only store short lines, without names, never the documents. You can remove them at any time.",
+  "privacyNote": "The text is read by Claude (Anthropic). We keep short lines about decisions, tasks and who does what – never the documents. You can remove them at any time.",
   "driveNote": "For you to choose folders and see the meetings in them, Simon Says needs read access to your Google Drive. It's only used here: Simon Says shows your folders and the names of the meetings in the folders you choose, opens only the minutes you tick, and stores nothing else from your Drive. The access lasts 24 hours and is then removed automatically; you can also remove it right away.",
   "readFailed": "Simon Says couldn't read the documents. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",
