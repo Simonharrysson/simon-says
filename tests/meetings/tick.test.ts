@@ -155,9 +155,19 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
     expect(out.speakerNames).toEqual({ "S1-speaker_0": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
   });
 
-  it("a human's name beats a voice; a voice beats the name round", () => {
-    const human = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" }], null, voices);
-    expect(human.speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+  it("a human's name beats a voice under 85; a line's own voice at ≥ 85 beats it on that line; a voice beats the name round", () => {
+    const erik = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" as const }];
+    // The label keeps the person's name; the lines whose own voice is at 90 and 85 carry that voice.
+    const human = tick.buildTranscript(segs, sessions, erik, null, voices);
+    expect(human.speakerNames).toEqual({ "S1-speaker_0": "Erik", "S1-speaker_0 00:00:01–00:00:10": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
+    expect(tick.transcriptLines(segs, sessions, erik, voices).map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);
+    // At 80 the person's naming stays on every line.
+    const at80 = nameLines(segs, T0, [
+      { userId: "u-simon", startMs: T0, endMs: T0 + 20_000, confidence: 80 },
+      { userId: "u-anna", startMs: T0 + 20_000, endMs: T0 + 30_000, confidence: 80 },
+    ], users);
+    expect(tick.buildTranscript(segs, sessions, erik, null, at80).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.transcriptLines(segs, sessions, erik, at80).map((l) => l.speaker).slice(0, 3)).toEqual(["Erik", "Erik", "Erik"]);
     const round = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "round" }], null, voices);
     expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
   });

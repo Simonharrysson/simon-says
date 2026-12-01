@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chooseShift, chunkShift, lineTime, placeTurns, priorShift, SEARCH_MS, turnsFromOutput, type IdentifyOutput, type VoiceTurn } from "./align";
 import { labelVoices, nameLines, type VoiceSegment, type VoiceUser } from "./lines";
-import { pickName } from "./precedence";
+import { pickName, VOICE_OVER_HUMAN } from "./precedence";
 
 // Regression (2026-12): a real meeting where the owner's enrolled voice matched at ~87 on every
 // chunk, yet a third of his lines weren't named. Only he was enrolled, so the shift search (±10 s)
@@ -51,7 +51,7 @@ function session(id: string, wallStart: number, chunks: number, ownerLabel: stri
 }
 
 /** The recorder's chunks: they start a little after the socket (browser clock), 30 s each. */
-function chunksFor(segs: Seg[], wallStart: number, chunks: number, firstSeq: number) {
+function chunksFor(segs: Seg[], wallStart: number, chunks: number, firstSeq: number, confidence = 87) {
   const out: { seq: number; startedAt: number; output: IdentifyOutput }[] = [];
   for (let c = 0; c < chunks; c++) {
     const startedAt = wallStart + c * CHUNK_MS + 350; // the recorder's start-up
@@ -63,7 +63,7 @@ function chunksFor(segs: Seg[], wallStart: number, chunks: number, firstSeq: num
       start: (Date.parse(s.wall_start_at!) - startedAt) / 1000 - 0.3,
       end: (Date.parse(s.wall_start_at!) + (s.end_ms! - s.start_ms) - startedAt) / 1000 + 1.6,
     }));
-    out.push({ seq: firstSeq + c, startedAt, output: { identification, voiceprints: [{ speaker: "SPEAKER_00", match: OWNER, confidence: { [OWNER]: 87 } }] } });
+    out.push({ seq: firstSeq + c, startedAt, output: { identification, voiceprints: [{ speaker: "SPEAKER_00", match: OWNER, confidence: { [OWNER]: confidence } }] } });
   }
   return out;
 }
@@ -136,5 +136,46 @@ describe("Röster: two sessions, a pause, one enrolled voice at 87", () => {
     const voices = nameLines(segs, meetingStart, collect(chunks, segs, meetingStart), USERS);
     const byLabel = labelVoices(segs, voices, (s) => `${s.el_session_id}::${(s as Seg).speaker}`);
     expect(pickName({ name: "Someone Else", namedBy: "human" }, byLabel.get("el-session-1::speaker_1"))).toMatchObject({ name: "Someone Else", source: "human" });
+  });
+});
+
+describe("Röster: a line's own voice at ≥ VOICE_OVER_HUMAN beats a person's naming of a mixed label", () => {
+  const meetingStart = T0 - 1200;
+  // ElevenLabs put the owner and "Gustav" under one label, and a person named it "Gustav".
+  const segs = session("el-session-1", T0, 6, "speaker_1").map((s) => ({ ...s, speaker: s.who === "c" ? "speaker_2" : "speaker_0" }));
+  const gustav = { name: "Gustav", namedBy: "human" as const, personId: "gggggggg-gggg-4ggg-8ggg-gggggggggggg" };
+  const keyOf = (s: Seg) => `${s.el_session_id}:${s.segment_index}:${s.run_index}`;
+  const shown = (confidence: number, label: Parameters<typeof pickName>[0] = gustav) => {
+    const voices = nameLines(segs, meetingStart, collect(chunksFor(segs, T0, 6, 0, confidence), segs, meetingStart), USERS);
+    return segs.filter((s) => s.speaker === "speaker_0").map((s) => ({ who: s.who, name: pickName(label, voices.lines.get(keyOf(s))).name }));
+  };
+
+  it("is 85", () => expect(VOICE_OVER_HUMAN).toBe(85));
+
+  it("at 87 (and exactly 85) the owner's lines show the owner, the others stay Gustav", () => {
+    for (const conf of [87, 85]) {
+      const lines = shown(conf);
+      expect(lines.filter((l) => l.who === "owner").every((l) => l.name === "Ada Owner")).toBe(true);
+      expect(lines.filter((l) => l.who !== "owner").every((l) => l.name === "Gustav")).toBe(true);
+      expect(lines.some((l) => l.who === "owner")).toBe(true);
+    }
+  });
+
+  it("at 80 the person's naming stays on every line", () => {
+    expect(shown(80).every((l) => l.name === "Gustav")).toBe(true);
+    expect(shown(84).every((l) => l.name === "Gustav")).toBe(true);
+  });
+
+  it("at 80 an unnamed label's line still gets the voice (today's rule)", () => {
+    const lines = shown(80, { name: null, namedBy: null });
+    expect(lines.filter((l) => l.who === "owner").every((l) => l.name === "Ada Owner")).toBe(true);
+  });
+
+  it("a label a person split off keeps its label, even at 87", () => {
+    expect(shown(87, { name: null, namedBy: "human", split: true }).every((l) => l.name === null)).toBe(true);
+  });
+
+  it("a whole label's voice (no line confidence) never beats a person's naming", () => {
+    expect(pickName(gustav, { name: "Ada Owner", personId: null, level: "match" })).toMatchObject({ name: "Gustav", source: "human" });
   });
 });

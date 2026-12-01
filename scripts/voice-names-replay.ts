@@ -86,6 +86,7 @@ async function main() {
   const report = (what: string, placed: VoiceTurn[]) => {
     const voices = nameLines(segs, meetingStart, placed, users);
     const perLabel: Record<string, number> = {};
+    const shownPer: Record<string, number> = {};
     let shownByVoice = 0;
     let overruled = 0;
     for (const s of segs) {
@@ -98,11 +99,14 @@ async function main() {
       const row = rows.find((r) => r.speaker_label === res.label);
       const named = res.displayName !== res.label;
       const p = pickName({ name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId, split: row?.split === true }, v);
-      if (p.source === "voice") shownByVoice++;
+      if (p.source === "voice") {
+        shownByVoice++;
+        shownPer[s.speaker] = (shownPer[s.speaker] ?? 0) + 1;
+      }
       else overruled++;
     }
     const total = Object.values(perLabel).reduce((a, b) => a + b, 0);
-    console.log(`${what}: ${total}/${segs.length} lines carry a recognised voice ${JSON.stringify(perLabel)}; shown with it ${shownByVoice}, kept a person's naming ${overruled}`);
+    console.log(`${what}: ${total}/${segs.length} lines carry a recognised voice ${JSON.stringify(perLabel)}; shown with it ${shownByVoice} ${JSON.stringify(shownPer)}, kept a person's naming ${overruled}`);
   };
   report("before (stored shifts)", stored);
   report("after (new search, lines at job time)", replay(true));
