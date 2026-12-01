@@ -65,9 +65,9 @@ describe.skipIf(!hasLocalSupabase)("briefs (0083)", () => {
 
   it("stored per tier: members read alla and their own, admins also admins; nobody but the service role writes", async () => {
     const brief = (s: string) => [{ subject: s, description: null, brief: "x", urgency: "later", next: null, watch: [], meetings: [] }];
-    expect(await saveBriefs(orgId, "alla", "basis-alla-1", brief("Alla") as never)).toBe(true);
-    expect(await saveBriefs(orgId, "admins", "basis-admins-1", brief("Admins") as never)).toBe(true);
-    expect(await saveBriefs(orgId, `user:${member.id}`, "basis-user-1", brief("Medlemmens") as never)).toBe(true);
+    expect(await saveBriefs(orgId, "alla", "basis-alla-1", brief("Alla") as never, adminClient())).toBe(true);
+    expect(await saveBriefs(orgId, "admins", "basis-admins-1", brief("Admins") as never, adminClient())).toBe(true);
+    expect(await saveBriefs(orgId, `user:${member.id}`, "basis-user-1", brief("Medlemmens") as never, adminClient())).toBe(true);
     // A member's own client cannot write (no insert grant): briefs others read stay the server's.
     expect(await saveBriefs(orgId, "alla", "basis-alla-2", brief("Påhitt") as never, member.db)).toBe(false);
 
