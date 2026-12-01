@@ -23,6 +23,9 @@ export interface DashMeeting {
   layout?: "v1" | "format" | null;
   agenda_roles?: Record<string, ItemRole> | null;
   agenda_labels?: Record<string, string> | null;
+  /** 0048: the short title; 0045: the customer (Företag) or context. Read by the briefs only. */
+  title?: string | null;
+  context_id?: string | null;
 }
 
 export type DashItem = ChainItem & Pick<NoteItemRow, "text" | "owner" | "due" | "position"> & Pick<Partial<NoteItemRow>, "anchor" | "owner_person_id">;
@@ -44,6 +47,8 @@ export interface OpenTask {
   since: string;
   /** Whole weeks since `since`. */
   weeks: number;
+  /** `<meetingId>:<itemId>` of the row where the task was first written. */
+  origin?: string;
   /** Agenda item label of the first row, when stored. */
   item: string | null;
 }
@@ -169,6 +174,7 @@ export function openTasks(orgId: string, input: DashInput, now: Date): TaskGroup
       since,
       weeks: Math.max(0, Math.floor((now.getTime() - Date.parse(since)) / WEEK_MS)),
       item: itemLabel(firstMeeting, first.anchor),
+      origin: `${first.meeting_id}:${first.id}`,
     });
     groups.set(groupKey, group);
   }

@@ -17,10 +17,12 @@ import type { GoalSuggestion } from "@/lib/history/digest-input";
 import type { JobView } from "@/lib/history/progress";
 import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult } from "./HistoryImport";
 import { ProtocolUpload } from "./ProtocolUpload";
+import { BriefsPanel, type BriefsPanelProps } from "./BriefsPanel";
 import type { GoalTier } from "@/lib/history/audience";
 
-// The förening's "Översikt" tab (org dashboard, todo #2): the goals (Mål) and the old-protocol
-// import. The basis line is computed on the server (lib/dashboard); this view runs the goals proposal.
+// The org's "Översikt" tab: first the viewer's briefs per customer or subject (0083, BriefsPanel),
+// then the goals (Mål) and the import of old notes. The basis line is computed on the server
+// (lib/dashboard); this view runs the goals proposal.
 
 export interface OverviewGoal {
   title: string;
@@ -60,6 +62,8 @@ export interface OverviewViewProps {
   importJob?: JobView | null;
   /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
+  /** The viewer's briefs (0083); null: unavailable (hidden). */
+  briefs?: Omit<BriefsPanelProps, "orgId"> | null;
   /** The org uses the tree: an import starts on "Bara jag" (0082). */
   tree?: boolean;
   /** The tier of the goal set shown (0082): "Ändra" saves it back to the same tier. */
@@ -68,7 +72,7 @@ export interface OverviewViewProps {
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", briefs, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   const locale = useLocale();
   if (loadError) {
@@ -81,6 +85,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
   const o = overview;
   return (
     <div className="flex flex-col gap-6">
+      {briefs && <BriefsPanel orgId={orgId} now={now} {...briefs} />}
       <p className="text-sm text-ink-3 max-w-[68ch]">{basisLine(o, now, locale)}</p>
       <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
     </div>

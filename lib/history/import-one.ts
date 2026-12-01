@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { extractProtocol } from "./extract";
 import { MAX_DOC_CHARS, protocolDate } from "./extract-prompt";
 import { fileCreatedDate, googleStatus, readProtocolDoc } from "./read-doc";
-import { ownDocIds, saveImportedProtocol, transcriptTabIds } from "./store";
+import { ownDocIds, saveImportedProtocol, setProtocolSubject, transcriptTabIds } from "./store";
 import type { ImportAudience } from "./audience";
 import type { ProtocolSection } from "./doc-text";
 
@@ -136,6 +136,7 @@ export async function importProtocolPart(
     console.error(`history/import: save: ${saved.message}`.slice(0, 200));
     return fail("save_failed", 500, t("api.protocolSaveFailed"));
   }
+  await setProtocolSubject(db, id, saved.id, res.protocol.subject);
   const count = (k: string) => res.protocol.items.filter((i) => i.kind === k).length;
   console.info(`history/import: section ${input.section + 1}/${input.sections}, ${res.protocol.items.length} items, date from ${when.dateFrom}`);
   return { ok: true, protocolId: saved.id, date: when.date, dateFrom: when.dateFrom, decisions: count("decision"), tasks: count("task"), reports: count("report") };

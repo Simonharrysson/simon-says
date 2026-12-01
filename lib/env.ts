@@ -80,6 +80,8 @@ const schema = z.object({
   PYANNOTE_USD_PER_VOICEPRINT: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().positive().finite().optional()),
   // pyannote's own daily cap (UTC), inside GLOBAL_DAILY_USD: over it, meetings carry on with labels.
   VOICE_DAILY_USD: z.coerce.number().nonnegative().finite().default(3),
+  // Briefs on Översikt (0083): their own cap per 24 h across all orgs, inside GLOBAL_DAILY_USD.
+  BRIEFS_DAILY_USD: z.coerce.number().nonnegative().finite().default(2),
   // Strictly "0" or "1": anything else ("true", "on", "") fails at boot rather than silently
   // meaning off.
   KILL_SWITCH: z

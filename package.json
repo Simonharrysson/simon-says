@@ -25,6 +25,7 @@
     "check-picker-folder": "tsx --conditions=react-server scripts/check-picker-folder.ts",
     "suite": "tsx --conditions=react-server scripts/suite.ts",
     "eval:goals": "tsx --conditions=react-server scripts/goals-eval.ts",
+    "eval:briefs": "tsx --conditions=react-server scripts/briefs-eval.ts",
     "e2e": "playwright test",
     "e2e:fakes": "tsx --conditions=react-server e2e/fakes/server.ts"
   },

@@ -64,6 +64,23 @@ export function ownHistory(orgId: string, input: DashInput): HistoryMeeting[] {
   return meetings.map((m) => ({ date: m.started_at.slice(0, 10), source: "simonsays" as const, items: items.get(m.id)! }));
 }
 
+/**
+ * The history with people's names scrubbed ("en person"), for outputs every member sees (the
+ * goals): imported notes keep names since 0083. Owners that were a name are dropped.
+ */
+export function scrubHistory(history: HistoryMeeting[], names: string[]): HistoryMeeting[] {
+  const known = [...new Set(names.map(collapse).filter((n) => n.length >= 2))];
+  if (!known.length) return history;
+  const text = (s: string) => collapse(scrubNames(s, known));
+  return history.map((m) => ({
+    ...m,
+    items: m.items.map((i) => {
+      const owner = i.owner ? text(i.owner) : null;
+      return { ...i, text: text(i.text), topic: i.topic ? text(i.topic) : null, owner: owner && !/en person/i.test(owner) ? owner : null };
+    }),
+  }));
+}
+
 /** Imported and own meetings, oldest first (same date: imported first). Empty meetings dropped. */
 export function mergeHistory(...parts: HistoryMeeting[][]): HistoryMeeting[] {
   return parts

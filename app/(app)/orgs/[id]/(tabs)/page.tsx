@@ -12,6 +12,9 @@ import { SummarySettingsForm } from "@/components/views/SummarySettingsForm";
 import { summaryOptions } from "@/lib/summaries/recipients";
 import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
 import { OverviewView } from "@/components/views/OverviewView";
+import type { BriefsPanelProps } from "@/components/views/BriefsPanel";
+import { briefsStale, loadBriefHistory, loadStoredBriefs } from "@/lib/history/briefs-store";
+import { subjectDetail, visibleBriefs } from "@/lib/history/briefs-input";
 import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
@@ -152,6 +155,36 @@ async function safeOverview(
   }
 }
 
+/**
+ * The viewer's briefs (0083) and the history behind them, read with their own client. Never
+ * breaks the page: a failure hides the briefs.
+ */
+async function safeBriefs(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orgId: string,
+  user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null,
+  isAdmin: boolean,
+): Promise<Omit<BriefsPanelProps, "orgId"> | null> {
+  if (!user) return null;
+  try {
+    // The most specific tier this viewer is entitled to (0083), read with their own client.
+    const loaded = await loadBriefHistory(db, orgId, user.id, isAdmin);
+    const stored = await loadStoredBriefs(db, orgId, loaded.tier);
+    // Never more than the viewer's history holds now (removed imports, a tier change).
+    const briefs = visibleBriefs(stored?.briefs ?? [], loaded.history);
+    return {
+      briefs,
+      details: briefs.map((b) => subjectDetail(b, loaded.history)),
+      // Rebuilt in the background on open; an empty history is stored as empty without a call.
+      stale: briefsStale(stored, loaded.basis),
+      generatedAt: stored?.generatedAt ?? null,
+    };
+  } catch (err) {
+    console.error("org page: briefs unavailable", (err as Error)?.message);
+    return null;
+  }
+}
+
 /** The import the admin's Översikt shows (0036): open, or finished and not yet closed. Never breaks the page. */
 async function safeImportJob(orgId: string, viewerId: string | undefined): Promise<JobView | null> {
   if (!viewerId) return null;
@@ -282,6 +315,7 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
+  const briefs = tab === "oversikt" ? await safeBriefs(db, id, userResult.data.user ?? null, role === "admin") : null;
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
@@ -428,6 +462,7 @@ export default async function OrgPage({
               goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
               goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
               historyCount={dashboard?.historyCount ?? 0}
+              briefs={briefs}
               loadError={!dashboard}
               importAccess={{
                 driveReadonly,

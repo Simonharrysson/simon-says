@@ -49,5 +49,33 @@
   "othersTitle": "Övriga mål i historiken",
   "othersText": "Nådda, avbrutna och sådana som inte nämnts på länge. De syns inte för andra om du inte lägger till dem.",
   "lastMentioned": "Senast nämnt {date}.",
-  "add": "Lägg till"
+  "add": "Lägg till",
+  "briefs": {
+    "title": "Läget",
+    "next": "Nästa",
+    "source": "Öppna källan, {date}",
+    "more": "Visa mer",
+    "less": "Visa mindre",
+    "watch": "Att hålla koll på",
+    "timeline": "Möten",
+    "decisions": "Beslut",
+    "tasks": "Uppgifter",
+    "done": "klar",
+    "imported": "Importerade anteckningar",
+    "openMeeting": "Öppna mötet",
+    "updating": "Uppdaterar …",
+    "reading": "Simon Says läser historiken …",
+    "retry": "Försök igen",
+    "failed": "Läget kunde inte uppdateras.",
+    "emptyTitle": "Inget att ta upp just nu",
+    "empty": "När det finns möten eller importerade anteckningar visas läget per kund eller ämne här.",
+    "nothing": "Inget som behöver göras just nu.",
+    "outdated": "Från {date}.",
+    "urgency": {
+      "overdue": "Försenat",
+      "soon": "Snart",
+      "later": "Öppet",
+      "quiet": "Lugnt"
+    }
+  }
 }

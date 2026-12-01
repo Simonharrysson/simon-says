@@ -139,3 +139,10 @@ export async function ownDocIds(db: SupabaseClient, orgId: string, docIds: strin
   if (error) throw new Error(`history: own docs: ${error.message}`);
   return new Set(((data ?? []) as { doc_id: string }[]).map((r) => r.doc_id));
 }
+
+/** The subject the extraction read (0083). Best effort: a failure leaves the protocol without one. */
+export async function setProtocolSubject(db: SupabaseClient, orgId: string, protocolId: string, subject: string | null): Promise<void> {
+  if (!subject) return;
+  const { error } = await db.rpc("set_history_protocol_subject", { p_org_id: orgId, p_protocol_id: protocolId, p_subject: subject });
+  if (error) console.error(`history: subject: ${error.code ?? error.message}`.slice(0, 200));
+}

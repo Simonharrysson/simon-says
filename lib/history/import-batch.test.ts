@@ -63,13 +63,14 @@ describe("batch requests", () => {
     expect(itemIdOf("i")).toBeNull();
   });
 
-  it("a succeeded result is cleaned like the direct path: names scrubbed, numbering stripped", () => {
+  it("a succeeded result is cleaned like the direct path: names kept, numbering stripped", () => {
     const out = readBatchResult(succeeded(answer()), ["Malte Ek"], new Date("2026-11-26T12:00:00Z"));
     expect(out.ok).toBe(true);
     if (!out.ok) return;
     expect(out.protocol.date).toBe("2025-09-02");
     const text = out.protocol.items.map((i) => `${i.text} ${i.owner ?? ""} ${i.topic ?? ""}`).join(" | ");
-    expect(text).not.toMatch(/Ture|Hedvig|Lindqvist|Sandberg/);
+    expect(text).toContain("Ture Lindqvist bokar aulan");
+    expect(text).toContain("Hedvig ringer Spelhörnan");
     expect(out.protocol.items.find((i) => i.kind === "topic")?.text).toBe("Mötets öppnande");
     expect(text).toContain("Spelhörnan");
   });

@@ -181,7 +181,8 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     expect(usage[0].orgId).toBe(orgId);
 
     const { data: items } = await db.from("history_items").select("text, owner").eq("org_id", orgId);
-    expect(JSON.stringify(items)).not.toMatch(/Ture|Lindqvist/);
+    // Names are kept as written (0083): who promised what is the point of the history.
+    expect(JSON.stringify(items)).toMatch(/Ture Lindqvist bokar aulan/);
     const { count } = await db.from("history_protocols").select("id", { count: "exact", head: true }).eq("org_id", orgId);
     expect(count).toBe(3);
     // The job's audience (0082) is on every protocol it saved.
