@@ -69,6 +69,19 @@ export function MeetingEnded({
   useEffect(() => {
     if (focusOnMount) heading.current?.focus();
   }, [focusOnMount]);
+  // Done (0085): the briefs are rebuilt now, so Kunder has this meeting (a separate request that
+  // finishes on the server even when the page moves on; the server claims and limits it).
+  const briefsKicked = useRef(false);
+  useEffect(() => {
+    const org = /^\/orgs\/([0-9a-f-]{36})(?:[/?]|$)/.exec(orgHref)?.[1];
+    if (finalizing || privat || !org || briefsKicked.current) return;
+    briefsKicked.current = true;
+    try {
+      if (!navigator.sendBeacon?.(`/api/orgs/${org}/briefs`)) void fetch(`/api/orgs/${org}/briefs`, { method: "POST", keepalive: true }).catch(() => {});
+    } catch {
+      // Best effort: Kunder rebuilds on open.
+    }
+  }, [finalizing, privat, orgHref]);
   const waiting = (pendingRuns ?? 0) > 0;
   const shared =
     shareFailed && shareFailed > 0
