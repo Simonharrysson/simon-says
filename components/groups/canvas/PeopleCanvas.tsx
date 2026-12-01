@@ -304,6 +304,14 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
     },
     [flush, isAdmin],
   );
+  /** Take a card out of the pending save (and close the window if it was the only one). */
+  const unqueue = useCallback((id: string) => {
+    queued.current.delete(id);
+    if (queued.current.size || !timer.current) return;
+    window.clearTimeout(timer.current);
+    timer.current = null;
+    setPending((n) => n - 1);
+  }, []);
   const onNodesChange = useCallback(
     (changes: NodeChangeset<CanvasNode>) => {
       setNodes((nds) => changes.applyTo(nds));
@@ -537,16 +545,18 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
       if (!targetId) return;
       const person = byId.get(node.id);
       if (!person) return;
-      // Back to where it was: a card never stays on top of another.
+      // Back to where it was: a card never stays on top of another. So nothing moved, and the drop
+      // position the drag's end queued is not saved: a save in flight while the choice below is
+      // open closed it again before anyone could pick (co-lead.spec.ts).
       setNodes((nds) => nds.map((n) => (n.id === node.id ? { ...n, position: { x: start.x, y: start.y } } : n)));
-      queueSave([node.id]);
+      unqueue(node.id);
       const offer = choiceFor(person, targetId);
       if (offer) return setChoice(offer);
       const check = connectCheck(rows, targetId, node.id);
       if (!check.ok) return refuse(check, boxName(people, byId.get(targetId)!), boxName(people, person));
       void setManager(person, { manager: targetId });
     },
-    [byId, cardUnder, choiceFor, people, queueSave, refuse, rows, setManager],
+    [byId, cardUnder, choiceFor, people, refuse, rows, setManager, unqueue],
   );
 
   // ---- "Ordna automatiskt": tidy top-down, animated by the cards' CSS transition.

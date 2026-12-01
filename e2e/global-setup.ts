@@ -29,7 +29,50 @@ const WARM = [
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/jobs",
   "/api/orgs/00000000-0000-4000-8000-000000000000/goals/propose",
   "/api/orgs/00000000-0000-4000-8000-000000000000/prepare",
+  // Every other page and API route the specs reach. One compiled mid-run costs its first caller
+  // seconds (8-12 s seen under four workers), on whichever spec happens to hit it first.
+  "/hem",
+  "/privat",
+  "/privat/00000000-0000-4000-8000-000000000000",
+  "/privat/mote/00000000-0000-4000-8000-000000000000",
+  "/mejl",
+  "/status",
+  "/koppla",
+  "/admin",
+  "/admin/ljud/00000000-0000-4000-8000-000000000000",
+  "/orgs/00000000-0000-4000-8000-000000000000/installningar",
+  "/orgs/00000000-0000-4000-8000-000000000000/kund/00000000-0000-4000-8000-000000000000",
+  "/orgs/00000000-0000-4000-8000-000000000000/mote/00000000-0000-4000-8000-000000000000",
+  "/orgs/00000000-0000-4000-8000-000000000000/vem",
+  "/in/e2e-warmup-token",
+  "/api/mcp",
+  "/api/google/picker-token",
+  "/api/voice/enrol",
+  "/api/meetings",
+  "/api/meetings/test",
+  ...["", "/audio", "/doc-access", "/end", "/heartbeat", "/pause", "/resume", "/segments", "/speakers", "/tasks", "/token"].map(
+    (p) => `/api/meetings/00000000-0000-4000-8000-000000000000${p}`,
+  ),
+  ...["", "/agenda-candidates", "/board-from-website", "/format", "/formats", "/formats/propose", "/formats/stadgar", "/goals", "/history", "/history/upload", "/invites", "/logo", "/meeting-folder", "/onboarding/formats", "/onboarding/stadgar", "/task-fields"].map(
+    (p) => `/api/orgs/00000000-0000-4000-8000-000000000000${p}`,
+  ),
+  "/api/orgs/00000000-0000-4000-8000-000000000000/mote/00000000-0000-4000-8000-000000000000/ladda-ner",
+  "/api/mina-uppgifter/klart",
+  "/api/mina-uppgifter/overlamning",
 ];
+
+/** GET routes that act on their link (an invite click, a sign-out of sorts): warmed signed out, never followed. */
+const WARM_SIGNED_OUT = ["/r/e2e-warmup-token", "/in/e2e-warmup-token/klar", "/api/mejl/avsluta", "/api/inbjudan/klick"];
+// Cron routes refuse without CRON_SECRET (a 401 still compiles them).
+const WARM_CRON = ["alarm", "audio", "brief", "finalize", "import"].map((c) => `/api/cron/${c}`);
+
+/** At most `n` requests at a time: a burst of ~80 compiles at once starves the dev server. */
+async function pool(paths: string[], n: number, get: (path: string) => Promise<unknown>): Promise<void> {
+  const queue = [...paths];
+  await Promise.all(Array.from({ length: n }, async () => {
+    for (let path = queue.shift(); path !== undefined; path = queue.shift()) await get(path).catch(() => null);
+  }));
+}
 
 export default async function globalSetup(_config: FullConfig): Promise<void> {
   const ctx = await request.newContext({ baseURL: APP_URL });
@@ -53,7 +96,12 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   // Signed in, so the app pages compile their real code paths (not just the login redirect).
   const login = await ctx.get(`/api/e2e/login?email=${encodeURIComponent(ADMIN_EMAIL)}&next=/orgs`, { maxRedirects: 0 });
   if (login.status() !== 307 && login.status() !== 302) throw new Error(`e2e: admin sign-in failed: ${login.status()} ${await login.text()}`);
-  await Promise.all(WARM.map((path) => ctx.get(path, { timeout: 180_000, failOnStatusCode: false }).catch(() => null)));
+  const out = await request.newContext({ baseURL: APP_URL });
+  await Promise.all([
+    pool(WARM, 6, (path) => ctx.get(path, { timeout: 180_000, failOnStatusCode: false })),
+    pool([...WARM_SIGNED_OUT, ...WARM_CRON], 2, (path) => out.get(path, { timeout: 180_000, failOnStatusCode: false, maxRedirects: 0 })),
+  ]);
+  await out.dispose();
   console.log(`e2e: routes warm in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   mkdirSync(dirname(STORAGE_ADMIN), { recursive: true });
   await ctx.storageState({ path: STORAGE_ADMIN });
