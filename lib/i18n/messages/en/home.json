@@ -60,8 +60,6 @@
     "noTasks": "No tasks were noted in the meeting.",
     "noOwner": "No one responsible",
     "openDoc": "Open the document",
-    "docHint": "The full minutes, with everything said and written, are in the document.",
-    "canTickHint": "You can tick off your own tasks here.",
     "adminTickHint": "As an admin you can tick off every task here.",
     "ended": "The meeting has ended",
     "recapTitle": "At a glance",

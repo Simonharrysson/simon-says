@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { VoicesIllustration } from "./VoicesIllustration";
 import { useId, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink, Spinner } from "@/components/ui/button";
@@ -897,6 +898,8 @@ export function HistoryStep({
 export interface VoicesStepProps {
   /** How many of the förening's members have added their voice (null: unknown). */
   count: number | null;
+  /** How many members the förening has (null: unknown): "N av M". */
+  total?: number | null;
   /** Where one adds one's own voice (Konto → Din röst). */
   href?: string;
 }
@@ -905,16 +908,21 @@ export interface VoicesStepProps {
  * Röster (0081): each person adds their own voice under Konto (that is their consent); nobody
  * ticks it for anyone else. The förening sees how many have done it, never who.
  */
-export function VoicesStep({ count, href = "/installningar#rost" }: VoicesStepProps) {
+export function VoicesStep({ count, total = null, href = "/installningar#rost" }: VoicesStepProps) {
   const t = useTranslations("onboarding.voices");
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-panel in-card:bg-sunk/60 in-card:shadow-none">
-        <p className="font-medium">{t("own")}</p>
-        <p className="max-w-[68ch] text-sm text-ink-2">{t("ownText")}</p>
-        {count !== null && <p className="text-sm text-ink-3">{t("count", { count })}</p>}
+    <div className="flex max-w-[32rem] flex-col gap-3">
+      <VoicesIllustration />
+      <div className="flex flex-col gap-0.5">
+        {count !== null && <p className="font-medium tabular-nums">{total !== null ? t("status", { count, total }) : t("statusNoTotal", { count })}</p>}
+        <p className="text-sm text-ink-3">
+          {t("hint")}{" "}
+          <a href="/integritet#sparas" className="text-ink-3">
+            {t("more")}
+          </a>
+        </p>
       </div>
-      <div>
+      <div className="pt-1">
         <ButtonLink href={href} variant="secondary">
           {t("yours")}
         </ButtonLink>

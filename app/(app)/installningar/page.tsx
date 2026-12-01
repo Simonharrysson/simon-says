@@ -66,7 +66,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               node: (
                 <AiConnections
                   connections={ai.connections}
-                  audit={ai.audit}
                   revoke={revokeConnectionAction}
                   revokeFailed={fel === "aterkalla"}
                   mcpUrl={resourceUri(appOrigin())}

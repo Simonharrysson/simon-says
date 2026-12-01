@@ -2,7 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { ADMIN_EMAIL, APP_URL } from "../env";
-import { ensureUser, expect, expectAccessible, fake, guardContext, test, type SeededOrg } from "../fixtures";
+import { ensureUser, expect, expectAccessible, fake, guardContext, test, type Fixtures, type SeededOrg } from "../fixtures";
 
 // The growth loop (0067): after a meeting, attendees WITHOUT an account get the invite mail
 // (their tasks, one button); the link signs them in with (fake) Google and lands them on the
@@ -53,11 +53,15 @@ const linkIn = (text: string) => {
   return m[0];
 };
 
-test("end meeting → invite queued and sent → the link signs a guest in → the meeting; a forwarded link is refused; one reminder", async ({ page, browser, blocked, seedOrg, newEmail, db, request }) => {
+/**
+ * A live meeting with two board members without an account and a calendar guest; the admin ends it
+ * and the three invites are queued, then sent, one mail each. The start of every test below (each
+ * on a förening of its own, so they run in parallel and none nears its timeout).
+ */
+async function endedMeeting({ page, seedOrg, newEmail, db }: { page: Page; seedOrg: (opts: Parameters<Fixtures["seedOrg"]>[0]) => Promise<SeededOrg>; newEmail: (label: string) => string; db: SupabaseClient }) {
   const oskar = newEmail("oskar");
   const lisa = newEmail("lisa");
   const gast = newEmail("gast");
-  const eve = newEmail("eve");
   const org = await seedOrg({ people: [{ name: "Oskar Ek", email: oskar }, { name: "Lisa Holm", email: lisa }] });
   const people = (await db.from("people").select("id, name").eq("org_id", org.id)).data as { id: string; name: string }[];
   const meetingId = await seedLiveMeeting(db, org, people.map((p) => p.id), [{ email: gast, name: "Gun Gäst" }]);
@@ -74,13 +78,22 @@ test("end meeting → invite queued and sent → the link signs a guest in → t
   expect((await invites()).map((r) => r.email).sort()).toEqual([gast, lisa, oskar].sort());
   for (const to of [oskar, lisa, gast]) await expect.poll(async () => (await fake.mail(to)).length, { timeout: 30_000 }).toBe(1);
   const [toGast] = await fake.mail(gast);
+  const [toOskar] = await fake.mail(oskar);
+  return { org, meetingId, oskar, lisa, gast, toGast, toOskar };
+}
+
+test("end meeting → an invite queued and sent to each attendee without an account: tasks, one button, unsubscribe", async ({ page, seedOrg, newEmail, db }) => {
+  const { toGast, toOskar } = await endedMeeting({ page, seedOrg, newEmail, db });
   expect(toGast.subject).toMatch(/bjöd in dig till "Styrelsemöte november"$/);
   expect(toGast.text).toContain("Läs allt och bocka av");
   expect(toGast.text).toContain("du stod på mötets gästlista");
-  const [toOskar] = await fake.mail(oskar);
   expect(toOskar.text).toContain("DINA UPPGIFTER (1)");
   expect(toOskar.text).toContain("Boka bryggan för vårstädningen");
   expect(toOskar.headers?.["List-Unsubscribe"]).toBeTruthy();
+});
+
+test("the invite link signs a calendar guest in → the meeting, as a guest; admins see the guest", async ({ page, browser, blocked, seedOrg, newEmail, db }) => {
+  const { org, meetingId, gast, toGast } = await endedMeeting({ page, seedOrg, newEmail, db });
 
   // The calendar guest (no people row): the link → Fortsätt med Google → the meeting, as a guest.
   const guestPage = await freshBrowser(browser, blocked, gast);
@@ -107,6 +120,11 @@ test("end meeting → invite queued and sent → the link signs a guest in → t
   // Admins see the guest in the meeting's attendee list.
   await page.goto(`${org.url}/mote/${meetingId}`);
   await expect(page.getByRole("list", { name: "Gäster med åtkomst till mötet" }).getByText("Gun Gäst")).toBeVisible();
+});
+
+test("a forwarded invite link is refused; the token still works for the invitee himself", async ({ page, browser, blocked, seedOrg, newEmail, db }) => {
+  const { org, meetingId, oskar, toOskar } = await endedMeeting({ page, seedOrg, newEmail, db });
+  const eve = newEmail("eve");
 
   // Oskar's mail forwarded to Eve: she signs in as herself and gets an explanation, no access.
   const evePage = await freshBrowser(browser, blocked, eve);
@@ -124,6 +142,15 @@ test("end meeting → invite queued and sent → the link signs a guest in → t
   await expect(oskarPage.getByText(/Du ser det här mötet som gäst/)).toHaveCount(0);
   const oskarRow = (await db.from("people").select("member_user_id").eq("org_id", org.id).eq("name", "Oskar Ek").single()).data!;
   expect(oskarRow.member_user_id).toBeTruthy();
+});
+
+test("an invite nobody clicked gets one reminder two days later, and never another", async ({ page, browser, blocked, seedOrg, newEmail, db, request }) => {
+  const { org, meetingId, lisa, gast, toGast } = await endedMeeting({ page, seedOrg, newEmail, db });
+  // The guest clicks and joins (the test above walks it); Lisa never clicks.
+  const guestPage = await freshBrowser(browser, blocked, gast);
+  await guestPage.goto(linkIn(toGast.text));
+  await guestPage.getByRole("button", { name: "Fortsätt med Google" }).click();
+  await expect(guestPage).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meetingId}\\?fran=inbjudan`));
 
   // Lisa never clicked: two days later the cron sends the one reminder, and never another.
   await db.from("meeting_invites").update({ sent_at: new Date(Date.now() - 50 * 3600_000).toISOString() }).eq("meeting_id", meetingId).eq("email", lisa);

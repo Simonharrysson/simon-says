@@ -192,7 +192,7 @@ export function OrgMeetingView({
           </Panel>
 
           <Panel flush title={t("meeting.tasksTitle")} titleId="tasks-title">
-            {anyTick && <p className="-mt-2 px-6 pb-2 text-sm text-ink-2">{page.isAdmin ? t("meeting.adminTickHint") : t("meeting.canTickHint")}</p>}
+            {anyTick && page.isAdmin && <p className="-mt-2 px-6 pb-2 text-sm text-ink-2">{t("meeting.adminTickHint")}</p>}
             {tasks.length ? (
               <div className="pb-2">
                 <MeetingTasks tasks={tasks} today={today} docUrl={page.docUrl} save={save} initialStates={initialStates} />
@@ -202,7 +202,6 @@ export function OrgMeetingView({
             )}
           </Panel>
 
-          {page.docUrl && <p data-enter-item className="text-sm text-ink-3">{t("meeting.docHint")}</p>}
         </Enter>
       </MomentsProvider>
     </div>

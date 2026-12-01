@@ -11,7 +11,7 @@
   "hero": {
     "label": "Nästa möte",
     "notPreparedTitle": "Ingen dagordning än",
-    "notPreparedText": "Ta fram dagordningen i förväg, eller starta direkt när ni ses.",
+    "notPreparedText": "Förbered i förväg, eller starta direkt.",
     "eventText": "Ingen dagordning än.",
     "eventNowText": "Pågår nu enligt kalendern. Ingen dagordning än.",
     "prepare": {
@@ -40,7 +40,7 @@
     "continue": "Fortsätt mötet",
     "endingBadge": "Avslutat",
     "endingTitle": "Anteckningarna färdigställs…",
-    "endingText": "Mötet är avslutat. Anteckningarna får en sista genomgång, det tar ungefär en minut.",
+    "endingText": "Ungefär en minut.",
     "endedLabel": "Senaste mötet",
     "endedBadge": "Avslutat",
     "summarySent": "Sammanfattning skickad till {count, plural, one {# person} other {# personer}}",
@@ -53,7 +53,7 @@
     "calendarSame": "Från kalendern: {title}",
     "calendarWhen": "{when} · från kalendern",
     "announceEnded": "Mötet är avslutat.",
-    "doclessText": "Anteckningarna skrivs i Simon Says, och efteråt kan ni ladda ner mötet som Word eller PDF.",
-    "doclessPrepare": "Förbered möte och er egen dagordning kräver Google Drive just nu."
+    "doclessText": "Anteckningarna skrivs här, och laddas ner som Word eller PDF.",
+    "doclessPrepare": "Förbered möte kräver Google Drive."
   }
 }

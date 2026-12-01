@@ -145,8 +145,12 @@ test("delete a meeting, then the förening (confirm dialogs)", async ({ page, se
   const meetings = page.getByRole("list", { name: "Möten" });
   await expect(meetings.getByRole("listitem")).toHaveCount(1);
 
-  await meetings.getByRole("button", { name: /Radera mötet/ }).click();
   const dialog = page.getByRole("dialog", { name: "Radera mötet?" });
+  // A click that lands before the page has hydrated opens nothing (the menu is client-only): again.
+  await expect(async () => {
+    await meetings.getByRole("button", { name: /Radera mötet/ }).click({ timeout: 2000 });
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   await expect(dialog).toContainText("Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar).");
   await expectAccessible(page);
   // Avbryt keeps it.

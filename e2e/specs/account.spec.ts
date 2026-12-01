@@ -38,20 +38,29 @@ test("Konto: sections start closed with a summary, open and are remembered, #ai 
   await page.keyboard.press("Enter");
   await expect(toggle(page, "Mejl från Simon Says")).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("switch", { name: /^Inbjudningar/ })).toBeHidden();
+  // The arrow of an OPEN section closes it too (rotated, it once painted above the row target).
+  await toggle(page, "Mejl från Simon Says").click();
+  await expect(toggle(page, "Mejl från Simon Says")).toHaveAttribute("aria-expanded", "true");
+  const arrowBox = await page.locator("section#mejl > div").first().locator("svg").last().boundingBox();
+  if (!arrowBox) throw new Error("no arrow");
+  await page.mouse.click(arrowBox.x + arrowBox.width / 2, arrowBox.y + arrowBox.height / 2);
+  await expect(toggle(page, "Mejl från Simon Says")).toHaveAttribute("aria-expanded", "false");
 
   // A link to #ai opens that section on a fresh load.
   await page.goto("/orgs");
   await page.goto("/installningar#ai");
   const ai = section(page, "Koppla till din AI");
   await expect(toggle(page, "Koppla till din AI")).toHaveAttribute("aria-expanded", "true");
-  await expect(ai.getByText("Inget kopplat än.")).toBeVisible();
+  // Nothing connected: no "Kopplat" list at all, just the lead and the chips.
+  await expect(ai.getByText("Fråga din AI om dina möten.")).toBeVisible();
+  await expect(ai.getByRole("list", { name: "Kopplat" })).toHaveCount(0);
 
-  // Claude is chosen first: its steps (under its row on a phone, beside the tiles on a desktop),
-  // "Öppna Claude" in a new tab, the official guide, and the address to copy.
+  // Claude is chosen first: one line with Claude's Connectors page (a new tab), the address to
+  // copy, one follow-up line and the official guide.
   const tile = (name: string) => ai.getByRole("button", { name, exact: true });
   await expect(tile("Claude")).toHaveAttribute("aria-expanded", "true");
   await expect(ai.getByRole("link", { name: /Officiell guide från Claude/ })).toHaveAttribute("href", "https://support.claude.com/en/articles/11175166");
-  const open = ai.getByRole("link", { name: /Öppna Claude/ });
+  const open = ai.getByRole("link", { name: /Customize → Connectors/ });
   await expect(open).toHaveAttribute("href", "https://claude.ai/customize/connectors");
   await expect(open).toHaveAttribute("target", "_blank");
   await ai.getByRole("button", { name: "Kopiera" }).first().click();
@@ -70,8 +79,7 @@ test("Konto: sections start closed with a summary, open and are remembered, #ai 
   await tile("VS Code").click();
   await expect(ai.getByRole("link", { name: /Lägg till i VS Code/ })).toHaveAttribute("href", /^vscode:mcp\/install\?/);
   await tile("Claude Code").click();
-  // The steps render once beside the tiles (1024 px and up) and once under the row (below); only one shows.
-  await expect(ai.getByText(`claude mcp add --transport http simon-says ${APP_URL}/api/mcp`).filter({ visible: true })).toBeVisible();
+  await expect(ai.getByText(`claude mcp add --transport http simon-says ${APP_URL}/api/mcp`)).toBeVisible();
   await expectAccessible(page);
 
   // No double borders with every section open.
@@ -98,9 +106,10 @@ test("Konto: a connected assistant is listed with its summary, and Koppla från 
   const ai = section(page, "Koppla till din AI");
   await expect(ai.getByText("1 kopplad")).toBeVisible();
   await toggle(page, "Koppla till din AI").click();
-  const row = ai.getByRole("list", { name: "Kopplat nu" }).getByRole("listitem").filter({ hasText: "Claude" });
+  const row = ai.getByRole("list", { name: "Kopplat" }).getByRole("listitem").filter({ hasText: "Claude" });
   await expect(row).toContainText("inte använd än");
-  await expect(row).toContainText("Kallar sig ”Claude”");
+  // The client's own name is shown only when it differs from the app's ("Claude" here).
+  await expect(row).not.toContainText("Kallar sig");
   // Connected: the tiles wait behind "Koppla en till".
   await expect(ai.getByRole("button", { name: "Cursor", exact: true })).toBeHidden();
   await ai.getByRole("button", { name: "Koppla en till" }).click();
@@ -109,8 +118,34 @@ test("Konto: a connected assistant is listed with its summary, and Koppla från 
   await row.getByRole("button", { name: "Koppla från" }).click();
   const dialog = page.getByRole("dialog", { name: "Koppla från Claude?" });
   await dialog.getByRole("button", { name: "Koppla från" }).click();
-  await expect(ai.getByText("Inget kopplat än.")).toBeVisible();
+  await expect(ai.getByRole("list", { name: "Kopplat" })).toHaveCount(0);
+  await expect(ai.getByRole("button", { name: "Claude", exact: true })).toBeVisible();
   await expect(ai.getByText("Inte kopplad")).toBeAttached();
   const { data } = await db.from("mcp_grants").select("revoked_at").eq("id", grant!.id).single();
   expect(data?.revoked_at).not.toBeNull();
+});
+
+test("Top nav: fits without sideways overflow on a phone and a small tablet, Logga ut on Konto @phone", async ({ signedIn, newEmail, seedOrg }) => {
+  const email = newEmail("nav-fit");
+  // With an organisation, Organisationer carries the switcher's chevron (its widest form).
+  await seedOrg({ admin: email, name: "Exempelföreningen för långa namn" });
+  const { page } = await signedIn(email, "/installningar");
+  const nav = page.getByRole("navigation", { name: "Huvudmeny" });
+  for (const width of [390, 520, 700]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(nav.getByRole("link", { name: "Hem" })).toBeVisible();
+    const overflow = await page.evaluate(() => {
+      const header = document.querySelector("header")!;
+      return { page: document.documentElement.scrollWidth - window.innerWidth, header: header.scrollWidth - header.clientWidth };
+    });
+    expect(overflow, `no sideways overflow at ${width} px`).toEqual({ page: 0, header: 0 });
+    // Every nav item sits inside the viewport.
+    for (const item of await nav.locator("a, button").filter({ visible: true }).all()) {
+      const box = await item.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width, `nav item inside ${width} px`).toBe(true);
+    }
+    // Logga ut is not in the rail at this width; it stays on Konto.
+    await expect(page.locator("header").getByRole("button", { name: "Logga ut" })).toBeHidden();
+    await expect(page.getByRole("main").getByRole("button", { name: "Logga ut" })).toBeVisible();
+  }
 });
