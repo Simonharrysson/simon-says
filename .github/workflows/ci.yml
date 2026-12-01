@@ -71,17 +71,17 @@ jobs:
 
   # End-to-end (docs/testing.md "E2E"): the real app under `next dev` against its own local
   # Supabase (jobs can't share a stack), every external service faked (e2e/fakes).
-  # Five shards, each with its own runner, Supabase stack and app, balanced by duration
+  # Seven shards (2 workers each), each with its own runner, Supabase stack and app, balanced by duration
   # (e2e/shard.mjs, e2e/durations.json). The `e2e` job below is the required check name; it
   # aggregates the shards.
   e2e-shard:
-    name: e2e shard ${{ matrix.shard }}/5
+    name: e2e shard ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v7
 
@@ -131,7 +131,7 @@ jobs:
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
-      - run: npx playwright test $(node e2e/shard.mjs ${{ matrix.shard }} 5)
+      - run: npx playwright test $(node e2e/shard.mjs ${{ matrix.shard }} 7)
 
       - name: Playwright report
         if: ${{ !cancelled() }}
