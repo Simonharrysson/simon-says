@@ -4,6 +4,7 @@ import { DRIVE_ID } from "@/lib/agenda/candidates";
 import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { importOneSection } from "@/lib/history/import-one";
+import { importAudience } from "@/lib/history/store";
 import { checkTicket } from "@/lib/history/ticket";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,7 @@ const fail = (error: string, status: number, message: string) => NextResponse.js
  * 60 per förening per 24 h (claim_history_import; the claim is given back only when the spend
  * gate stopped the call before any request). Simon Says' own Docs are refused. Sends the section's text to Claude (the admin
  * confirmed that), stores only the cleaned items: never the text or the title. Logs only counts.
+ * `audience` (0082): who reads it ('me' | 'admins' | 'org'; missing: the org's default).
  * → `{ protocolId, date, dateFrom, decisions, tasks, reports }`.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -36,7 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!role) return fail("not_found", 404, t("api.orgNotFound"));
   if (role !== "admin") return fail("forbidden", 403, t("api.historyAdminsOnly"));
 
-  const body = (await request.json().catch(() => null)) as { docId?: unknown; section?: unknown; sections?: unknown; ticket?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { docId?: unknown; section?: unknown; sections?: unknown; ticket?: unknown; audience?: unknown } | null;
   const docId = body?.docId;
   const section = body?.section ?? 0;
   const sections = body?.sections ?? 1;
@@ -57,7 +59,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (viaListing && !checkTicket(body?.ticket, user.id, id, docId)) {
     return fail("stale_list", 400, t("api.staleList"));
   }
-  const res = await importOneSection(db, { userId: user.id, orgId: id, docId, section: section as number, sections: sections as number, viaListing }, { locale: requestLocale(request) });
+  let picked;
+  try {
+    picked = await importAudience(db, id, body?.audience);
+  } catch (err) {
+    console.error(`history/import: ${(err as Error).message}`.slice(0, 200));
+    return fail("error", 500, t("api.generic"));
+  }
+  if (!picked.ok) return fail("bad_request", 400, t("api.generic"));
+  const res = await importOneSection(
+    db,
+    { userId: user.id, orgId: id, docId, section: section as number, sections: sections as number, viaListing, audience: picked.audience },
+    { locale: requestLocale(request) },
+  );
   if (!res.ok) return fail(res.error, res.status, res.message);
   const { ok: _ok, ...out } = res;
   return NextResponse.json(out, { headers: noStore });

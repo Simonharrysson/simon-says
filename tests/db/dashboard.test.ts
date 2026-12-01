@@ -12,6 +12,7 @@ describe.skipIf(!hasLocalSupabase)("org dashboard (0028)", () => {
   let member: TestUser;
   let outsider: TestUser;
   let orgId: string;
+  const viewerOf = (u: TestUser) => ({ userId: u.id, isAdmin: u === admin });
 
   beforeAll(async () => {
     [admin, member, outsider] = await Promise.all([createTestUser("dadmin"), createTestUser("dmember"), createTestUser("doutsider")]);
@@ -29,7 +30,7 @@ describe.skipIf(!hasLocalSupabase)("org dashboard (0028)", () => {
     expect(ok.data).toBe(2);
     const again = await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Bara ett mål" }] });
     expect(again.data).toBe(1);
-    const read = await listGoals(member.db, orgId);
+    const read = await listGoals(member.db, orgId, viewerOf(member));
     expect(read.map((g) => [g.title, g.why])).toEqual([["Bara ett mål", null]]);
 
     const denied = await member.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [] });
@@ -39,17 +40,17 @@ describe.skipIf(!hasLocalSupabase)("org dashboard (0028)", () => {
     const noTitle = await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ why: "x" }] });
     expect(noTitle.error).not.toBeNull();
     // A refused call changed nothing.
-    expect((await listGoals(admin.db, orgId)).map((g) => g.title)).toEqual(["Bara ett mål"]);
+    expect((await listGoals(admin.db, orgId, viewerOf(admin))).map((g) => g.title)).toEqual(["Bara ett mål"]);
   });
 
   it("set_org_goals keeps a goal saved again under the same title: same id, first approval (0042)", async () => {
     await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Ny lokal" }, { title: "Fler medlemmar" }] });
     const svc = adminClient();
     await svc.from("org_goals").update({ approved_at: "2026-01-02T10:00:00Z" }).eq("org_id", orgId);
-    const before = await listGoals(member.db, orgId);
+    const before = await listGoals(member.db, orgId, viewerOf(member));
     // Reordered, one renamed, whitespace and case changed on the kept one.
     await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Fler  medlemmar till våren" }, { title: " ny LOKAL ", why: "Ändrad." }] });
-    const after = await listGoals(member.db, orgId);
+    const after = await listGoals(member.db, orgId, viewerOf(member));
     const lokal = after.find((g) => g.title === "ny LOKAL")!;
     expect(lokal.id).toBe(before.find((g) => g.title === "Ny lokal")!.id);
     expect(new Date(lokal.approved_at).toISOString()).toBe("2026-01-02T10:00:00.000Z");
@@ -60,12 +61,12 @@ describe.skipIf(!hasLocalSupabase)("org dashboard (0028)", () => {
   });
 
   it("org_goals: outsiders read nothing, nobody writes the table directly", async () => {
-    expect(await listGoals(outsider.db, orgId)).toEqual([]);
+    expect(await listGoals(outsider.db, orgId, viewerOf(outsider))).toEqual([]);
     const ins = await admin.db.from("org_goals").insert({ org_id: orgId, position: 7, title: "Direkt" });
     expect(ins.error).not.toBeNull();
     const del = await admin.db.from("org_goals").delete().eq("org_id", orgId).select("id");
     expect(del.data ?? []).toEqual([]);
-    expect(await listGoals(member.db, orgId)).toHaveLength(1);
+    expect(await listGoals(member.db, orgId, viewerOf(member))).toHaveLength(1);
   });
 
   it("claim_goal_proposal: admins only, 3 per 24 h, the table is closed to users", async () => {
@@ -116,13 +117,13 @@ describe.skipIf(!hasLocalSupabase)("org dashboard (0028)", () => {
     const live = await seedMeeting(orgId, admin.id, "live");
     await svc.from("note_items").insert({ meeting_id: live.meetingId, id: "d9", section: "decision", kind: "decision", text: "Pågår" });
 
-    const o = await loadOverview(member.db, orgId);
+    const o = await loadOverview(member.db, orgId, viewerOf(member));
     expect(o.meetingCount).toBe(2);
     expect(o.firstMeeting).toBe("2026-10-01T17:00:00+00:00");
     const topics = recurringTopics(orgId, await loadOverviewInput(member.db, orgId));
     expect(topics.map((t) => [t.label, t.meetings])).toEqual([["Ekonomi", 2]]);
 
-    const none = await loadOverview(outsider.db, orgId);
+    const none = await loadOverview(outsider.db, orgId, viewerOf(outsider));
     expect(none.meetingCount).toBe(0);
 
     await svc.from("meetings").delete().in("id", [...seeded, live.meetingId]);
@@ -143,9 +144,9 @@ describe.skipIf(!hasLocalSupabase)("org dashboard (0028)", () => {
       ],
     });
     expect(saved.ok).toBe(true);
-    const o = await loadOverview(member.db, orgId);
+    const o = await loadOverview(member.db, orgId, viewerOf(member));
     expect(o.imported).toMatchObject({ count: 1, first: "2024-10-08" });
-    const none = await loadOverview(outsider.db, orgId);
+    const none = await loadOverview(outsider.db, orgId, viewerOf(outsider));
     expect(none.imported.count).toBe(0);
     expect((await admin.db.rpc("clear_history_protocols", { p_org_id: orgId })).error).toBeNull();
   });

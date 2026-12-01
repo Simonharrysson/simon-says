@@ -75,7 +75,7 @@ import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import type { PersonRow } from "@/lib/groups/people";
 import { listTeams } from "@/lib/foretag/teams";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
-import type { GroupRow } from "@/lib/foretag/tree";
+import { hasTree, type GroupRow } from "@/lib/foretag/tree";
 import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import {
   addPersonAction,
@@ -125,11 +125,17 @@ async function orgKind(id: string): Promise<string | null> {
 async function safeOverview(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   orgId: string,
+  isAdmin: boolean,
 ): Promise<{ overview: Overview; goals: OrgGoal[]; historyCount: number } | null> {
   try {
+    const {
+      data: { user },
+    } = await db.auth.getUser();
+    if (!user) return null;
+    const viewer = { userId: user.id, isAdmin };
     const [overview, goals, historyCount] = await Promise.all([
-      loadOverview(db, orgId),
-      listGoals(db, orgId),
+      loadOverview(db, orgId, viewer),
+      listGoals(db, orgId, viewer),
       // Imported protocols (0032); a read failure only hides the line, never the overview.
       historySummary(db, orgId).then(
         (h) => h.count,
@@ -147,11 +153,12 @@ async function safeOverview(
 }
 
 /** The import the admin's Översikt shows (0036): open, or finished and not yet closed. Never breaks the page. */
-async function safeImportJob(orgId: string): Promise<JobView | null> {
+async function safeImportJob(orgId: string, viewerId: string | undefined): Promise<JobView | null> {
+  if (!viewerId) return null;
   try {
     const admin = supabaseAdmin();
     const jobId = await currentJobId(admin, orgId);
-    return jobId ? await jobView(admin, jobId) : null;
+    return jobId ? await jobView(admin, jobId, viewerId) : null;
   } catch (err) {
     console.error("org page: import job unavailable", (err as Error)?.message);
     return null;
@@ -262,7 +269,7 @@ export default async function OrgPage({
     db.auth.getUser(),
     orgDefaultFormat(db, id),
     listOrgFormats(db, id),
-    tab === "oversikt" ? safeOverview(db, id) : Promise.resolve(null),
+    tab === "oversikt" ? safeOverview(db, id, role === "admin") : Promise.resolve(null),
     upcomingPrepared(db, id, localDate(new Date())),
     loadOnboarding(db, id),
   ]);
@@ -274,7 +281,7 @@ export default async function OrgPage({
   // incremental consent)? Read only here, for the import; never required anywhere else.
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
-  const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id) : null;
+  const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
@@ -419,6 +426,7 @@ export default async function OrgPage({
               isAdmin={role === "admin"}
               overview={dashboard?.overview ?? EMPTY_OVERVIEW}
               goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
+              goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
               historyCount={dashboard?.historyCount ?? 0}
               loadError={!dashboard}
               importAccess={{
@@ -428,6 +436,7 @@ export default async function OrgPage({
               }}
               importJob={importJob}
               docless={startsDocless(org)}
+              tree={hasTree(org)}
               initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
             />
           ) : undefined,
@@ -502,7 +511,7 @@ export default async function OrgPage({
             stuckShares={stuckShares}
             stuckOwners={stuckOwners}
             docMode={docModeOf(org)}
-            uploadPanel={<DoclessPanel orgId={org.id} />}
+            uploadPanel={<DoclessPanel orgId={org.id} tree={hasTree(org)} />}
           />
         ) : undefined
       }

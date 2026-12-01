@@ -6,6 +6,7 @@ import { proposeGoals } from "@/lib/dashboard/goals";
 import { loadOverviewInput } from "@/lib/dashboard/load";
 import { digestGoals } from "@/lib/history/digest";
 import { MAX_HISTORY_CHARS, mergeHistory, ownHistory, splitForApproval } from "@/lib/history/digest-input";
+import type { GoalTier } from "@/lib/history/audience";
 import { loadImportedHistory } from "@/lib/history/store";
 import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
@@ -43,24 +44,30 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   let summary;
   let history;
   let names: string[] = [];
+  // The proposal's tier (0082): the goals inherit the audience of the protocols they came from.
+  let tier: GoalTier = "alla";
   try {
     const [input, imported] = await Promise.all([
       loadOverviewInput(db, id),
       // Before 0032 is applied (deploy order) the tables are missing: the proposal works as before.
-      loadImportedHistory(db, id).catch((err: Error) => {
+      // The protocols this admin reads (0082).
+      loadImportedHistory(db, id, { userId: user.id, isAdmin: true }).catch((err: Error) => {
         console.error(`goals/propose: history: ${err.message}`.slice(0, 200));
-        return [];
+        return { meetings: [], tier: "alla" as const };
       }),
     ]);
     names = input.people.map((p) => p.name);
     // Imported protocols (0032): the whole history, old protocols and Simon Says' own meetings.
-    if (imported.length) history = mergeHistory(imported, ownHistory(id, input));
+    if (imported.meetings.length) {
+      history = mergeHistory(imported.meetings, ownHistory(id, input));
+      tier = imported.tier;
+    }
     else summary = goalsInput(id, input, new Date());
   } catch (err) {
     console.error(`goals/propose: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
   }
-  if (history) return proposeFromHistory(db, id, history, names, t);
+  if (history) return proposeFromHistory(db, id, history, names, tier, t);
   if (!summary) {
     return fail("too_few", 409, t("api.goalsTooFewMeetings", { min: MIN_MEETINGS }));
   }
@@ -83,20 +90,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (res.error === "spend") return fail("spend", 503, t("api.goalsSpend"));
     return fail(res.error, 502, t("api.goalsFailed"));
   }
-  return NextResponse.json({ goals: res.goals, explanation: res.explanation }, { headers: noStore });
+  return NextResponse.json({ goals: res.goals, explanation: res.explanation, tier: "alla" }, { headers: noStore });
 }
 
 /**
  * The whole-history path (todo #7): ≥ MIN_MEETINGS meetings, the same 3-per-24-h claim, one
  * digest call. → `{ goals, explanation, source: "history", others }`: `goals` are the current
  * ones the editor starts with (at most 5), `others` the rest with their status (achieved,
- * dropped, stale, or current beyond 5) for the admin to add if they want. Nothing is stored.
+ * dropped, stale, or current beyond 5) for the admin to add if they want, and `tier` (0082): the
+ * audience the goals are approved for. Nothing is stored.
  */
 async function proposeFromHistory(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   id: string,
   history: ReturnType<typeof mergeHistory>,
   names: string[],
+  tier: GoalTier,
   t: Translator,
 ) {
   if (history.length < MIN_MEETINGS) {
@@ -121,5 +130,5 @@ async function proposeFromHistory(
   }
   console.info(`goals/propose: ${res.goals.length} goals, ${res.demoted} demoted to stale, ${res.droppedEvidence} evidence lines dropped`);
   const { approve, others } = splitForApproval(res.goals);
-  return NextResponse.json({ goals: approve, explanation: res.explanation, source: "history", others }, { headers: noStore });
+  return NextResponse.json({ goals: approve, explanation: res.explanation, source: "history", others, tier }, { headers: noStore });
 }

@@ -97,5 +97,11 @@
     "open": "Read in old minutes",
     "resultImported": "{count, plural, one {# meeting read.} other {# meetings read.}}",
     "resultNone": "No meetings were read."
+  },
+  "audience": {
+    "label": "Who should see this?",
+    "me": "Only me",
+    "admins": "Admins",
+    "org": "Everyone in the organisation"
   }
 }

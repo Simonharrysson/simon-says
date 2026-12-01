@@ -11,7 +11,7 @@ import { BATCH_SPEND_SHARE, importMode, MAX_BATCH_PROTOCOLS, neutralLabel } from
 import { googleStatus } from "@/lib/history/read-doc";
 import { readPickedDocs } from "@/lib/history/read-picked";
 import { batchClient, fail, noStore, requireAdmin } from "@/lib/history/route-kit";
-import { historySummary, ownDocIds, transcriptTabIds } from "@/lib/history/store";
+import { historySummary, importAudience, ownDocIds, transcriptTabIds } from "@/lib/history/store";
 import { checkTicket } from "@/lib/history/ticket";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const admin = supabaseAdmin();
     const jobId = await currentJobId(admin, id);
-    return NextResponse.json({ job: jobId ? await jobView(admin, jobId) : null }, { headers: noStore });
+    return NextResponse.json({ job: jobId ? await jobView(admin, jobId, guard.userId) : null }, { headers: noStore });
   } catch (err) {
     console.error(`history/jobs: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
@@ -38,10 +38,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 interface PickedBody {
   docs?: unknown;
   tickets?: unknown;
+  audience?: unknown;
 }
 
 /**
- * Starts an import of the confirmed pick: `{ docs: [{ docId, sections }], tickets? }` (the
+ * Starts an import of the confirmed pick: `{ docs: [{ docId, sections }], tickets?, audience? }` (the
  * estimate's answer; no file names: the browser keeps those, they are never stored). Up to DIRECT_MAX meetings: a direct job, the browser then reads each
  * meeting through /jobs/[jobId]/items/[itemId]. More: every Doc is read now and ALL meetings go
  * in one Anthropic batch (half price); the import cron saves the results and proposes goals.
@@ -84,6 +85,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     console.error(`history/jobs: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
   }
+  let picked;
+  try {
+    picked = await importAudience(db, id, body?.audience);
+  } catch (err) {
+    console.error(`history/jobs: ${(err as Error).message}`.slice(0, 200));
+    return fail("error", 500, t("api.generic"));
+  }
+  if (!picked.ok) return fail("bad_request", 400, t("api.generic"));
+  const audience = picked.audience;
   const admin = supabaseAdmin();
 
   let created;
@@ -91,7 +101,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const items: NewItem[] = docs.flatMap((d) =>
       Array.from({ length: d.sections }, (_, k) => ({ docId: d.docId, section: k, sections: d.sections, label: label(d, k, d.sections), ...(own.has(d.docId) ? { skip: "own_doc" } : {}) })),
     );
-    created = await createDirectJob(admin, { orgId: id, userId, viaListing, estimateUsd: 0, items });
+    created = await createDirectJob(admin, { orgId: id, userId, viaListing, audience, estimateUsd: 0, items });
   } else {
     // Batch: read every Doc now (the text goes into the batch and is dropped), then submit.
     const items: NewItem[] = [];
@@ -137,7 +147,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return fail("error", 500, t("api.generic"));
     }
     const e = estimateImport(chars, ownMeetings);
-    created = await createBatchJob(admin, batchClient(), { orgId: id, userId, viaListing, estimateUsd: e.totalUsd, spendRoom, items });
+    created = await createBatchJob(admin, batchClient(), { orgId: id, userId, viaListing, audience, estimateUsd: e.totalUsd, spendRoom, items });
   }
 
   if (!created.ok) {
@@ -148,5 +158,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("error", 500, t("api.generic"));
   }
   console.info(`history/jobs: ${meetings} meetings, ${importMode(meetings)}`);
-  return NextResponse.json({ job: await jobView(admin, created.jobId) }, { headers: noStore });
+  return NextResponse.json({ job: await jobView(admin, created.jobId, userId) }, { headers: noStore });
 }

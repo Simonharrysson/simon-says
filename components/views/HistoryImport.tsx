@@ -10,9 +10,11 @@ import { IconGoogle } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SubmitButton } from "@/components/ui/SubmitButton";
+import { defaultAudience, type ImportAudience } from "@/lib/history/audience";
 import type { DriveFolder, ImportFile } from "@/lib/history/drive-list";
 import { formatUsd, MAX_IMPORT_DOCS } from "@/lib/history/limits";
 import { DIRECT_CONCURRENCY, type ImportMode, type JobProposal, type JobView } from "@/lib/history/progress";
+import { AudiencePicker } from "./AudiencePicker";
 import { FileStep, FolderStep } from "./DriveSteps";
 import { ImportProgress, type FinishedImport } from "./ImportProgress";
 
@@ -104,6 +106,7 @@ export function DriveAccessNote() {
 
 export function HistoryImport({
   orgId,
+  tree,
   access,
   consent,
   initial,
@@ -113,6 +116,8 @@ export function HistoryImport({
   onCancel,
 }: {
   orgId: string;
+  /** The org uses the tree: the import starts on "Bara jag" (0082). */
+  tree: boolean;
   access: ImportAccess;
   /** Back from Google's consent screen. */
   consent?: "ok" | "nej" | "fel" | "konto";
@@ -132,6 +137,7 @@ export function HistoryImport({
   const [view, setView] = useState<ImportPhase>(
     initial ?? (access.driveReadonly ? { phase: "folders" } : { phase: "access", ...(consent && consent !== "ok" ? { consent } : {}) }),
   );
+  const [audience, setAudience] = useState<ImportAudience>(() => defaultAudience(tree));
   const needsAccess = () => setView({ phase: "access" });
 
   const estimate = async (files: ImportDoc[], back: Back) => {
@@ -187,6 +193,7 @@ export function HistoryImport({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           docs: docs.map(({ docId, sections }) => ({ docId, sections })),
+          audience,
           ...(picked.length && picked.every((f) => f.ticket) ? { tickets: Object.fromEntries(picked.map((f) => [f.id, f.ticket])) } : {}),
         }),
       });
@@ -314,6 +321,7 @@ export function HistoryImport({
             </ul>
           </Banner>
         )}
+        <AudiencePicker value={audience} onChange={setAudience} />
         <PrivacyNote />
         {e.mode === "batch" ? (
           <p className="text-sm text-ink-2 max-w-[68ch]">{t.rich("batchNote", { strong: (chunks) => <strong>{chunks}</strong> })}</p>
