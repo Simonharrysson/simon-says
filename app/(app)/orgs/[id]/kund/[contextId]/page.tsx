@@ -5,6 +5,8 @@ import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { CustomerView } from "@/components/foretag/CustomerView";
 import { loadCustomerGrid } from "@/lib/customers/load";
+import { loadOverviewInput } from "@/lib/dashboard/load";
+import { openTasks } from "@/lib/dashboard/overview";
 import { refreshCustomerLogo } from "@/lib/customers/logos";
 import { isUuid } from "@/lib/db/ids";
 import { getOrg, myRole } from "@/lib/db/orgs";
@@ -34,7 +36,11 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   if (!org || !orgModules(org).customers) notFound();
   const role = await myRole(db, id);
   if (!role) notFound();
-  const [page, grid] = await Promise.all([loadCustomerPage(db, id, contextId), loadCustomerGrid(db, id, { id: user.id, isAdmin: role === "admin" }, true)]);
+  const [page, grid, input] = await Promise.all([
+    loadCustomerPage(db, id, contextId),
+    loadCustomerGrid(db, id, { id: user.id, isAdmin: role === "admin" }, true),
+    loadOverviewInput(db, id).catch(() => null),
+  ]);
   const card = grid.cards.find((c) => c.id === contextId);
   if (!page || !card) notFound();
   const logo = grid.fetchLogos.find((c) => c.id === contextId);
@@ -53,7 +59,13 @@ export default async function CustomerPage({ params, searchParams }: { params: P
         decisions: [],
         tasks: [],
       }))}
-      openTasks={page.openTasks}
+      // Only tasks that are certainly open: open in their carry chain (as on Mina uppgifter), never
+      // a row whose task was closed in a later meeting.
+      openTasks={(() => {
+        if (!input) return [];
+        const open = new Set(openTasks(id, input, new Date()).flatMap((g) => g.tasks).map((t) => t.origin));
+        return page.openTasks.filter((r) => open.has(`${r.meeting_id}:${r.id}`));
+      })()}
       notice={orgNotice(fel, undefined, locale)}
       rename={role === "admin" ? renameCustomerAction : null}
       stale={grid.stale}

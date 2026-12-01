@@ -257,7 +257,7 @@ test("Företag: Kunder is off until an admin turns it on; the customer page per 
     "acme meeting",
     await db
       .from("meetings")
-      .insert({ org_id: company.id, started_by: devId, doc_id: doc.id, notes_tab_id: "t.0", status: "done", group_id: company.groups.dev, context_id: acme, started_at: new Date(Date.now() - 86_400_000).toISOString() })
+      .insert({ org_id: company.id, started_by: devId, doc_id: doc.id, notes_tab_id: "t.0", status: "done", layout: "format", group_id: company.groups.dev, context_id: acme, started_at: new Date(Date.now() - 86_400_000).toISOString() })
       .select("id")
       .single(),
   ) as { id: string }).id;
