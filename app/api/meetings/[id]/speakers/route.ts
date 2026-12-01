@@ -149,6 +149,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         person_id: null,
         needs_confirm: false,
         named_by: "human",
+        // A manual decision (0084): no voice or name round names or merges it back; only a person naming it.
+        split: true,
       },
       { onConflict: "meeting_id,el_session_id,speaker_label" },
     );
@@ -200,6 +202,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       needs_confirm: false,
       // A person named it (0081): beats a recognised voice and the name round.
       named_by: "human",
+      split: false,
     })),
     { onConflict: "meeting_id,el_session_id,speaker_label" },
   );

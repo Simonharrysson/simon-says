@@ -5,6 +5,9 @@
 --   language of whoever starts the meeting (user_settings.locale, Swedish by default). Auto-detect
 --   heard Swedish as Norwegian. Admins change it (column grant; orgs_update lets admins only).
 --   Privat ignores it (always the owner's language).
+-- * speaker_map.split: a person said "Inte samma person" on the live page: this label was taken
+--   back out of the speaker it had been merged with. A manual decision: neither a recognised voice
+--   nor the name round names it (or merges it back) again; only a person naming it clears it.
 -- * meeting_events kind 'tip': one row per "Tips från Claude" call on the live page, counts only
 --   (never the tips' text, never the transcript). The route counts them to cap the calls per
 --   meeting. The tips themselves are shown once to the person running the meeting and not stored.
@@ -12,6 +15,8 @@
 alter table public.orgs
   add column meeting_language text check (meeting_language in ('sv', 'en', 'auto'));
 grant update (meeting_language) on table public.orgs to authenticated;
+
+alter table public.speaker_map add column split boolean not null default false;
 
 alter table public.meeting_events drop constraint if exists meeting_events_kind_check;
 alter table public.meeting_events add constraint meeting_events_kind_check check (

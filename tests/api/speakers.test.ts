@@ -418,6 +418,15 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
       expect.objectContaining({ elSessionId: s2, speakerLabel: "speaker_0", label: "Talare 2", displayName: null }),
     ]);
     expect(split[0].aliases).toBeUndefined();
+    // A person's split holds: the name round (Klar) leaves that label alone, even when it "hears" a name.
+    claude.extract = async () => [{ elSessionId: s2, speakerLabel: "speaker_0", name: "Karin Berg", needsConfirm: false }];
+    expect((await (await POST(req(id, "POST"), ctx(id))).json()).result).toBe("ok");
+    expect((await get(id)).speakers).toEqual([
+      expect.objectContaining({ elSessionId: s1, displayName: "Karin Berg" }),
+      expect.objectContaining({ elSessionId: s2, speakerLabel: "speaker_0", displayName: null }),
+    ]);
+    const { data: row } = await adminClient().from("speaker_map").select("split").eq("meeting_id", id).eq("el_session_id", s2).single();
+    expect(row?.split).toBe(true);
   });
 
   it("Klar: skipped under the kill switch, 409 when not live", async () => {

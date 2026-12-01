@@ -106,6 +106,12 @@ describe.skipIf(!hasLocalSupabase)("POST /api/meetings/[id]/tips", () => {
     claude.fn.mockResolvedValue({ ok: false, reason: "request" });
     expect(await (await call(failing)).json()).toEqual({ tips: [], skipped: "failed" });
     expect((await adminClient().from("meeting_events").select("id").eq("meeting_id", failing).eq("kind", "tip")).data).toEqual([]);
+
+    // A call that throws gives it back too.
+    const throwing = await meeting();
+    claude.fn.mockRejectedValue(new Error("boom"));
+    await expect(call(throwing)).rejects.toThrow("boom");
+    expect((await adminClient().from("meeting_events").select("id").eq("meeting_id", throwing).eq("kind", "tip")).data).toEqual([]);
   });
 
   it("a name waiting for Stämmer reaches the prompt as a neutral Talare n, a confirmed one by name", async () => {

@@ -119,12 +119,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (ce) throw new Error(`tips: claim: ${ce.message}`);
   const claimed = claim as { status: string; id?: number };
   if (claimed.status !== "ok") return none(claimed.status === "cap" ? "cap" : "soon");
-  const locale = (await loadMyLocale(supabase, user.id)) ?? "sv";
-  const r = await fetchTips(meeting.org_id as string, { lines, notes, shown, locale });
-  if (!r.ok) {
-    const { error: de } = await db.from("meeting_events").delete().eq("id", claimed.id!);
-    if (de) console.error(`tips ${meeting.id}: release: ${de.message}`);
-    return none(r.reason === "spend" ? "spend" : "failed");
+  let r: Awaited<ReturnType<typeof fetchTips>> | null = null;
+  try {
+    const locale = (await loadMyLocale(supabase, user.id)) ?? "sv";
+    r = await fetchTips(meeting.org_id as string, { lines, notes, shown, locale });
+  } finally {
+    // Any outcome but tips (a failed call, or one that threw) gives the claim back.
+    if (!r?.ok) {
+      const { error: de } = await db.from("meeting_events").delete().eq("id", claimed.id!);
+      if (de) console.error(`tips ${meeting.id}: release: ${de.message}`);
+    }
   }
+  if (!r.ok) return none(r.reason === "spend" ? "spend" : "failed");
   return NextResponse.json({ tips: r.tips }, { headers: noStore });
 }

@@ -18,7 +18,7 @@ export interface HeardLabel {
   talk_ms: number;
 }
 
-export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null };
+export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean };
 
 // The label text lives with the client's turns (lib/live/turns.ts); re-exported for the server.
 export { speakerLabelText };
@@ -187,7 +187,7 @@ export async function loadSpeakerView(
     db.from("el_sessions").select("id, started_at, name_round_at").eq("meeting_id", meeting.id),
     db
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split")
       .eq("meeting_id", meeting.id),
     db.from("people").select("id, name").eq("org_id", meeting.org_id),
     withRecent
@@ -277,7 +277,7 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
     const voice = byLabel.get(`${sp.elSessionId}::${sp.speakerLabel}`);
     if (!voice) return sp;
     const row = rows.find((r) => r.el_session_id === sp.elSessionId && r.speaker_label === sp.speakerLabel);
-    const p = pickName({ name: sp.displayName, namedBy: row?.named_by ?? null, needsConfirm: sp.needsConfirm, personId: row?.person_id ?? null }, voice);
+    const p = pickName({ name: sp.displayName, namedBy: row?.named_by ?? null, needsConfirm: sp.needsConfirm, personId: row?.person_id ?? null, split: row?.split === true }, voice);
     return {
       ...sp,
       displayName: p.name,

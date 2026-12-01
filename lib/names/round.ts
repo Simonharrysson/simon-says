@@ -139,7 +139,7 @@ export async function runNameRound(
       roundSegments(sessionId),
       db()
         .from("speaker_map")
-        .select("speaker_label, display_name, person_id, merged_into_label")
+        .select("speaker_label, display_name, person_id, merged_into_label, split")
         .eq("meeting_id", meeting.id)
         .eq("el_session_id", sessionId),
       db().from("people").select("id, name").eq("org_id", meeting.org_id),
@@ -147,7 +147,7 @@ export async function runNameRound(
       // 0046, on its own: a database without the column only loses the hint.
       db().from("meetings").select("calendar_event").eq("id", meeting.id).maybeSingle(),
     ]);
-    const rows = must("speakers", rowsRes) as SpeakerMapRow[];
+    const rows = must("speakers", rowsRes) as (SpeakerMapRow & { split?: boolean })[];
     // A Testmöte session (kind 'test') never reads or grows the förening's people list: its
     // fictional names must not become (or match) real people.
     const live = (must("session", sessionRes) as { kind: string } | null)?.kind !== "test";
@@ -158,7 +158,8 @@ export async function runNameRound(
     const open = new Set<string>();
     for (const raw of new Set(segments.map((s) => s.speaker))) {
       const target = resolveSpeaker(rows, raw).label;
-      if (!isNamed(byLabel.get(target))) open.add(target);
+      // "Inte samma person" (0084) was a person's decision: the round leaves that label alone.
+      if (!isNamed(byLabel.get(target)) && !byLabel.get(target)?.split) open.add(target);
     }
     const taken = new Set(rows.filter((r) => isNamed(r) && !r.merged_into_label).map((r) => norm(r.display_name)));
     if (open.size === 0) {
@@ -227,7 +228,8 @@ export async function runNameRound(
             .eq("meeting_id", meeting.id)
             .eq("el_session_id", sessionId)
             .eq("speaker_label", r.speakerLabel)
-            .eq("display_name", r.speakerLabel),
+            .eq("display_name", r.speakerLabel)
+            .eq("split", false),
         );
       } else {
         must(
