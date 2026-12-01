@@ -9,7 +9,7 @@ vi.mock("@/lib/env", () => ({ getEnv: () => env }));
 vi.mock("@/lib/db/usage", () => ({ dayUsd: async () => 0 }));
 vi.mock("@/lib/db/claude-usage", () => ({ recordClaudeUsage: async () => undefined }));
 
-const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, briefTier, visibleBriefs, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
+const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, briefTier, visibleBriefs, everyMemberReads, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
 const { scrubHistory } = await import("./digest-input");
 const { buildBriefs } = await import("./briefs");
 const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
@@ -179,19 +179,26 @@ describe("tiers (0083) and what the viewer still reads", () => {
     expect(briefTier("u1", [null], true)).toBe("admins");
     expect(briefTier("u1", [null, "org"], false)).toBe("alla");
     expect(briefTier("u1", [], true)).toBe("alla");
+    expect(everyMemberReads("org", true)).toBe(true);
+    expect(everyMemberReads(null, true)).toBe(false);
+    expect(everyMemberReads("admins", false)).toBe(false);
   });
 
-  it("drops briefs whose meetings are gone and lines whose source is gone", () => {
+  it("drops a whole brief (text, description, lines) when any of its meetings or line sources is gone", () => {
     const h = briefHistory(hist);
     const src = (id: string) => ({ id, date: "2026-10-04", source: "import" as const });
-    const briefs = [
-      { subject: "A", description: null, brief: "x", urgency: "later" as const, next: { kind: "promise" as const, text: "n", source: src("gone") }, watch: [{ kind: "plan" as const, text: "w", source: src("p-1") }], meetings: ["gone", "p-1"] },
-      { subject: "B", description: null, brief: "x", urgency: "later" as const, next: null, watch: [], meetings: ["gone"] },
-    ];
-    const out = visibleBriefs(briefs, h);
-    expect(out.map((b) => b.subject)).toEqual(["A"]);
-    expect(out[0]).toMatchObject({ next: null, meetings: ["p-1"] });
-    expect(out[0].watch).toHaveLength(1);
+    const b = (subject: string, meetings: string[], nextSrc: string | null) => ({
+      subject,
+      description: "beskrivning",
+      brief: "x",
+      urgency: "later" as const,
+      next: nextSrc ? { kind: "promise" as const, text: "n", source: src(nextSrc) } : null,
+      watch: [],
+      meetings,
+    });
+    const out = visibleBriefs([b("Gone meeting", ["gone", "p-1"], null), b("Gone line", ["p-1"], "gone"), b("Kept", ["p-1", "m-3"], "m-3"), b("Empty", [], null)], h);
+    expect(out.map((x) => x.subject)).toEqual(["Kept"]);
+    expect(out[0]).toMatchObject({ description: "beskrivning", next: { text: "n" } });
   });
 
   it("a shared tier speaks to the organisation, never 'du'", () => {

@@ -6,7 +6,7 @@ import { accountPersonName } from "@/lib/db/orgs";
 import { hasTree } from "@/lib/foretag/tree";
 import { stockholmDay } from "@/lib/home/tasks";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { BRIEF_MAX_AGE_DAYS, briefBasisInput, briefHistory, briefTier, ownBriefHistory, type BriefTier } from "./briefs-input";
+import { BRIEF_MAX_AGE_DAYS, briefBasisInput, briefHistory, briefTier, everyMemberReads, ownBriefHistory, type BriefTier } from "./briefs-input";
 import type { Brief, HistoryItem, HistoryKind, HistoryMeeting } from "./types";
 
 // Briefs (0083) are stored per audience TIER, like imported notes (0082 "Vem ska se det här?"):
@@ -76,7 +76,7 @@ async function viewerImports(db: SupabaseClient, orgId: string): Promise<{ meeti
 }
 
 /** Imported notes and own meetings as the viewer may read them, the tier, and a fingerprint. */
-export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId: string, now = new Date()): Promise<BriefHistory> {
+export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId: string, isAdmin: boolean, now = new Date()): Promise<BriefHistory> {
   const [input, imports, orgRes] = await Promise.all([
     loadOverviewInput(db, orgId),
     viewerImports(db, orgId).catch((err: Error) => {
@@ -92,11 +92,15 @@ export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId
     if (error) console.error(`briefs: contexts: ${error.message}`.slice(0, 200));
     for (const c of (data ?? []) as { id: string; name: string }[]) contexts.set(c.id, c.name);
   }
-  const history = briefHistory(imports.meetings, ownBriefHistory(orgId, input, contexts, now));
+  const tree = hasTree(orgRes.data as { kind?: string; groups_enabled?: boolean } | null);
+  // A non-admin's briefs are the shared "alla" tier: only imports every member reads (a former
+  // admin may still read their own "Bara jag" imports, but never gets a user tier).
+  const usable = imports.meetings.filter((_, i) => isAdmin || everyMemberReads(imports.audiences[i], tree));
+  const history = briefHistory(usable, ownBriefHistory(orgId, input, contexts, now));
   const kept = new Set(history.map((m) => m.id));
   // Only imports that made it into the history decide the tier.
   const audiences = imports.meetings.flatMap((m, i) => (kept.has(m.id) ? [imports.audiences[i]] : []));
-  const tier = briefTier(userId, audiences, hasTree(orgRes.data as { kind?: string; groups_enabled?: boolean } | null));
+  const tier = briefTier(userId, audiences, tree);
   const basis = createHash("sha256").update(briefBasisInput(history, tier)).digest("hex").slice(0, 32);
   return { history, basis, tier };
 }

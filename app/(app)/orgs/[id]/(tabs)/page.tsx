@@ -158,11 +158,12 @@ async function safeBriefs(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   orgId: string,
   user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null,
+  isAdmin: boolean,
 ): Promise<Omit<BriefsPanelProps, "orgId"> | null> {
   if (!user) return null;
   try {
     // The most specific tier this viewer is entitled to (0083), read with their own client.
-    const loaded = await loadBriefHistory(db, orgId, user.id);
+    const loaded = await loadBriefHistory(db, orgId, user.id, isAdmin);
     const stored = await loadStoredBriefs(db, orgId, loaded.tier);
     // Never more than the viewer's history holds now (removed imports, a tier change).
     const briefs = visibleBriefs(stored?.briefs ?? [], loaded.history);
@@ -308,7 +309,7 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id) : null;
-  const briefs = tab === "oversikt" ? await safeBriefs(db, id, userResult.data.user ?? null) : null;
+  const briefs = tab === "oversikt" ? await safeBriefs(db, id, userResult.data.user ?? null, role === "admin") : null;
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
