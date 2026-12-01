@@ -111,4 +111,36 @@ describe.skipIf(!hasLocalSupabase)("feature: chain (Mål att ta upp on the local
     if (!again.ok) throw new Error(again.error);
     expect(again.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
   });
+
+  it("Bara jag (0082): the importer's own goals and imported tasks reach their prep, never a member's", async () => {
+    const { saveImportedProtocol } = await import("@/lib/history/store");
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const saved = await saveImportedProtocol(admin.db, {
+      orgId,
+      driveFileId: "doc-prep-me-xxxx",
+      date: yesterday,
+      section: 0,
+      sections: 1,
+      dateFrom: "doc",
+      items: [{ kind: "task", text: "Ringa hyresvärden om nyckeln", topic: null, owner: "Ordförande", done: false }],
+      audience: "me",
+    });
+    if (!saved.ok) throw new Error(saved.message);
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Ny lokal för styrelsen" }], p_tier: `user:${admin.id}` })).error).toBeNull();
+    const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+
+    const mine = await loadDraft(admin.db, orgId, "veckomote", date);
+    if (!mine.ok) throw new Error(mine.error);
+    const mineText = JSON.stringify(mine.draft);
+    expect(mineText).toContain("Ringa hyresvärden om nyckeln");
+    // The importer reads their own goal set (decided on last week: suggested).
+    expect(mine.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(true);
+
+    const theirs = await loadDraft(member.db, orgId, "veckomote", date);
+    if (!theirs.ok) throw new Error(theirs.error);
+    const theirsText = JSON.stringify(theirs.draft);
+    expect(theirsText).not.toContain("Ringa hyresvärden");
+    // The member reads the whole org's set, where that goal was dropped above.
+    expect(theirs.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
+  });
 });

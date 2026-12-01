@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasTree } from "@/lib/foretag/tree";
-import { defaultAudience, parseAudience, type ImportAudience } from "./audience";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { defaultAudience, historyTier, parseAudience, viewerFilter, type GoalTier, type ImportAudience, type Viewer } from "./audience";
 import type { HistoryItem, HistoryKind, HistoryMeeting } from "./types";
 
 // Imported protocols (0032) read with the caller's client (RLS: each batch's audience, 0082) and
@@ -31,16 +32,6 @@ interface ItemRow {
   done: boolean | null;
 }
 
-/**
- * Who the history is read for:
- * - "viewer": what the caller's client may read (RLS, 0082: each batch's audience). Only with a
- *   signed-in user's client, for a screen that user alone sees (Översikt, the start screen).
- * - "everyone": only protocols EVERY member reads (audience 'org', or a row from before 0082
- *   while the tree is off), for what every member receives (the org's goals, the agenda Doc).
- *   Filtered here, so it is safe with the service-role client too.
- */
-export type HistoryScope = "viewer" | "everyone";
-
 /** Does the org use the tree (a Företag, or a förening with groups)? */
 export async function orgTree(db: SupabaseClient, orgId: string): Promise<boolean> {
   const { data, error } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
@@ -48,9 +39,15 @@ export async function orgTree(db: SupabaseClient, orgId: string): Promise<boolea
   return hasTree(data as { kind?: string; groups_enabled?: boolean } | null);
 }
 
-/** The PostgREST filter for protocols every member reads (see everyoneReads). */
-export function everyoneFilter(tree: boolean): string {
-  return tree ? "audience.eq.org" : "audience.eq.org,audience.is.null";
+/**
+ * The viewer `userId` is in the org (role read with the service role), or null when not a member.
+ * For paths whose client is not the user's own (the import cron, MCP, the meeting start).
+ */
+export async function viewerIn(orgId: string, userId: string | null | undefined): Promise<Viewer | null> {
+  if (!userId) return null;
+  const { data, error } = await supabaseAdmin().from("org_members").select("role").eq("org_id", orgId).eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`history: role: ${error.message}`);
+  return data ? { userId, isAdmin: (data as { role: string }).role === "admin" } : null;
 }
 
 /** The audience a new import is saved with: the admin's valid pick, else the default for the org. */
@@ -60,14 +57,22 @@ export async function importAudience(db: SupabaseClient, orgId: string, raw: unk
   return audience ? { ok: true, audience } : { ok: false };
 }
 
-/** Every imported protocol of the org the scope reads, as history meetings, oldest first. */
-export async function loadImportedHistory(db: SupabaseClient, orgId: string, scope: HistoryScope): Promise<HistoryMeeting[]> {
-  let query = db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId);
-  if (scope === "everyone") query = query.or(everyoneFilter(await orgTree(db, orgId)));
-  const { data, error } = await query.order("meeting_date");
+/**
+ * Every imported protocol of the org `viewer` reads (0082: each batch's audience, filtered here,
+ * so it is the same with the user's client and the service role), as history meetings, oldest
+ * first, and the tier of anything made from them (lib/history/audience.ts).
+ */
+export async function loadImportedHistory(db: SupabaseClient, orgId: string, viewer: Viewer): Promise<{ meetings: HistoryMeeting[]; tier: GoalTier }> {
+  const tree = await orgTree(db, orgId);
+  const { data, error } = await db
+    .from("history_protocols")
+    .select("id, meeting_date, audience")
+    .eq("org_id", orgId)
+    .or(viewerFilter(viewer, tree))
+    .order("meeting_date");
   if (error) throw new Error(`history: protocols: ${error.message}`);
-  const protocols = (data ?? []) as { id: string; meeting_date: string }[];
-  if (!protocols.length) return [];
+  const protocols = (data ?? []) as { id: string; meeting_date: string; audience: string | null }[];
+  if (!protocols.length) return { meetings: [], tier: "alla" };
   const visible = new Set(protocols.map((p) => p.id));
   const rows: ItemRow[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -89,7 +94,10 @@ export async function loadImportedHistory(db: SupabaseClient, orgId: string, sco
     list.push({ kind: r.kind, text: r.text, topic: r.topic, owner: r.owner, done: r.done });
     byProtocol.set(r.protocol_id, list);
   }
-  return protocols.map((p) => ({ date: p.meeting_date, source: "import" as const, items: byProtocol.get(p.id) ?? [] }));
+  return {
+    meetings: protocols.map((p) => ({ date: p.meeting_date, source: "import" as const, items: byProtocol.get(p.id) ?? [] })),
+    tier: historyTier(protocols, viewer, tree),
+  };
 }
 
 export async function saveImportedProtocol(

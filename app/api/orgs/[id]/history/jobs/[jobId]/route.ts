@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (job.mode === "batch" && (job.status === "running" || job.status === "canceling")) {
       await advanceJob(admin, jobId, { client: batchClient() }).catch((err: Error) => console.error(`history/job: advance: ${err.message}`.slice(0, 200)));
     }
-    return NextResponse.json({ job: await jobView(admin, jobId) }, { headers: noStore });
+    return NextResponse.json({ job: await jobView(admin, jobId, guard.userId) }, { headers: noStore });
   } catch (err) {
     console.error(`history/job: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));

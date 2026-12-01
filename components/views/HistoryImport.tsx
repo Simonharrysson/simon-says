@@ -86,8 +86,6 @@ export interface ImportResult {
   failed: number;
   /** The import stopped early (the daily limit or a lost Google grant). */
   stopped: string | null;
-  /** Who reads it (0082). Only "org" feeds the org's goals. */
-  audience?: ImportAudience;
 }
 
 /** What the admin reads before confirming: the text goes to Claude, only short lines are kept. */
@@ -230,7 +228,7 @@ export function HistoryImport({
         autoRun={view.autoRun}
         names={view.names}
         now={demoNow}
-        onFinished={(r) => afterImport(r, () => onDone({ imported: r.imported, failed: r.failed, stopped: r.stopped, audience: view.job.audience ?? audience }))}
+        onFinished={(r) => afterImport(r, () => onDone({ imported: r.imported, failed: r.failed, stopped: r.stopped }))}
         onProposal={(proposal, r) => afterImport(r, () => onProposal(proposal, summary(r)))}
         onClose={onCancel}
       />

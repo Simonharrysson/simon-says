@@ -17,6 +17,7 @@ import type { GoalSuggestion } from "@/lib/history/digest-input";
 import type { JobView } from "@/lib/history/progress";
 import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult } from "./HistoryImport";
 import { ProtocolUpload } from "./ProtocolUpload";
+import type { GoalTier } from "@/lib/history/audience";
 
 // The förening's "Översikt" tab (org dashboard, todo #2): the goals (Mål) and the old-protocol
 // import. The basis line is computed on the server (lib/dashboard); this view runs the goals proposal.
@@ -33,9 +34,8 @@ export type GoalsPhase =
   | { phase: "proposing" }
   /** `warning`: the daily limit (429), which resets by itself. */
   | { phase: "error"; message: string; tone?: "warning" }
-  /** An import only some members read (0082): done, no goals proposal (goals are everyone's). */
-  | { phase: "notice"; message: string }
-  | { phase: "editor"; goals: OverviewGoal[]; explanation?: string; suggestions?: GoalSuggestion[]; notice?: string }
+  /** `tier` (0082): the audience the goals are saved for (from the proposal, or the set being edited). */
+  | { phase: "editor"; goals: OverviewGoal[]; explanation?: string; suggestions?: GoalSuggestion[]; notice?: string; tier?: GoalTier }
   /** "Läs in gamla protokoll" (todo #7). `consent`: back from Google's drive.readonly consent. */
   | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number }
   /** The same from files (PDF, Word, text; 0074): no Google account needed. */
@@ -62,11 +62,13 @@ export interface OverviewViewProps {
   docless?: boolean;
   /** The org uses the tree: an import starts on "Bara jag" (0082). */
   tree?: boolean;
+  /** The tier of the goal set shown (0082): "Ändra" saves it back to the same tier. */
+  goalsTier?: GoalTier;
 }
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   const locale = useLocale();
   if (loadError) {
@@ -80,7 +82,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-ink-3 max-w-[68ch]">{basisLine(o, now, locale)}</p>
-      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} />
+      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
     </div>
   );
 }
@@ -98,6 +100,7 @@ function GoalsPanel({
   importAccess = { driveReadonly: false, email: null, meetingFolder: null },
   docless = false,
   tree = false,
+  goalsTier = "alla",
 }: {
   orgId: string;
   isAdmin: boolean;
@@ -109,6 +112,7 @@ function GoalsPanel({
   importAccess?: ImportAccess;
   docless?: boolean;
   tree?: boolean;
+  goalsTier?: GoalTier;
 }) {
   const t = useTranslations("overview");
   const common = useTranslations("common");
@@ -131,7 +135,7 @@ function GoalsPanel({
     try {
       const res = await fetch(`/api/orgs/${orgId}/goals/propose`, { method: "POST" });
       const json = (await res.json().catch(() => null)) as
-        | { goals?: OverviewGoal[]; explanation?: string; message?: string; others?: GoalSuggestion[] }
+        | { goals?: OverviewGoal[]; explanation?: string; message?: string; others?: GoalSuggestion[]; tier?: GoalTier }
         | null;
       if (!res.ok || !json?.goals) {
         setView({
@@ -141,7 +145,7 @@ function GoalsPanel({
         });
         return;
       }
-      setView({ phase: "editor", goals: json.goals, explanation: json.explanation, suggestions: json.others, notice });
+      setView({ phase: "editor", goals: json.goals, explanation: json.explanation, suggestions: json.others, notice, tier: json.tier });
     } catch {
       setView({ phase: "error", message: t("offline") });
     }
@@ -156,10 +160,6 @@ function GoalsPanel({
     ].filter(Boolean);
     if (!r.imported) {
       setView({ phase: "error", message: parts.join(" ") || t("noneImported") });
-      return;
-    }
-    if (r.audience && r.audience !== "org") {
-      setView({ phase: "notice", message: parts.join(" ") });
       return;
     }
     void propose(parts.join(" "));
@@ -190,7 +190,7 @@ function GoalsPanel({
         isAdmin && !editing && view.phase !== "proposing" ? (
           <div className="flex flex-wrap gap-2">
             {goals.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => setView({ phase: "editor", goals })}>
+              <Button variant="ghost" size="sm" onClick={() => setView({ phase: "editor", goals, tier: goalsTier })}>
                 {t("change")}
               </Button>
             )}
@@ -233,7 +233,7 @@ function GoalsPanel({
           onDone={imported}
           onProposal={(proposal, notice) => {
             router.refresh();
-            setView({ phase: "editor", goals: proposal.goals, explanation: proposal.explanation, suggestions: proposal.others, notice });
+            setView({ phase: "editor", goals: proposal.goals, explanation: proposal.explanation, suggestions: proposal.others, notice, tier: proposal.tier });
           }}
           onCancel={() => {
             router.refresh();
@@ -246,6 +246,7 @@ function GoalsPanel({
           initial={view.goals}
           explanation={[view.notice, view.explanation].filter(Boolean).join(" ")}
           suggestions={view.suggestions}
+          tier={view.tier ?? "alla"}
           onCancel={() => setView({ phase: "idle" })}
           onSaved={() => setView({ phase: "idle" })}
         />
@@ -258,7 +259,6 @@ function GoalsPanel({
             </p>
           )}
           {view.phase === "error" && <Banner tone={view.tone ?? "danger"}>{view.message}</Banner>}
-          {view.phase === "notice" && <Banner tone="success">{view.message}</Banner>}
           {goals.length > 0 ? (
             <ol className="flex flex-col gap-3" aria-labelledby="goals-title">
               {goals.map((g, i) => (
@@ -319,11 +319,13 @@ function GoalsEditor({
   initial,
   explanation,
   suggestions = [],
+  tier,
   onCancel,
   onSaved,
 }: {
   orgId: string;
   initial: OverviewGoal[];
+  tier: GoalTier;
   explanation?: string;
   /** From the whole-history digest: goals with their status, the admin may add them. */
   suggestions?: GoalSuggestion[];
@@ -367,7 +369,7 @@ function GoalsEditor({
       const res = await fetch(`/api/orgs/${orgId}/goals`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ goals: goals.map((g) => ({ title: g.title, why: g.why || null })) }),
+        body: JSON.stringify({ goals: goals.map((g) => ({ title: g.title, why: g.why || null })), tier }),
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as { message?: string } | null;

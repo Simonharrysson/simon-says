@@ -28,8 +28,8 @@ test("import with Bara jag: shows in the importer's Översikt, not a member's @p
   expect(formatOffenders("audience", await auditBorders(page))).toEqual([]);
   await page.getByRole("button", { name: "Läs in 1 fil" }).click();
 
-  // Done: no goals proposal (goals are everyone's), the protocol counts in the importer's Översikt.
-  await expect(page.getByText("1 protokoll inlästa.")).toBeVisible({ timeout: 120_000 });
+  // Done (one meeting is too few for goals), the protocol counts in the importer's Översikt.
+  await expect(page.getByText(/1 protokoll inlästa\./)).toBeVisible({ timeout: 120_000 });
   await expect.poll(async () => (await db.from("history_protocols").select("audience").eq("org_id", org.id)).data).toEqual([{ audience: "me" }]);
   await page.reload();
   await expect(page.getByText(/1 importerat protokoll/)).toBeVisible();

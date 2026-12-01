@@ -141,7 +141,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     expect(ids.every((c) => /^i\d+$/.test(c))).toBe(true);
     expect(JSON.stringify(fake.s.created[0])).not.toContain("fallbacks");
 
-    let view = (await jobView(db, jobId))!;
+    let view = (await jobView(db, jobId, admin.id))!;
     expect(view).toMatchObject({ mode: "batch", status: "running", total: 5 });
     expect(view.items.map((i) => i.state)).toEqual(["reading", "reading", "reading", "reading", "skipped"]);
     expect(view.items[4]).toMatchObject({ reason: "own_doc", label: "Mötesanteckningar – Simon Says" });
@@ -164,7 +164,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     fake.s.results.set(ids[2], succeeded(answer("2025-11-04", "Turneringen genomfördes")));
     fake.s.results.set(ids[1], succeeded(answer("2025-10-07", "x"), "refusal"));
     expect(await advanceJob(db, jobId, { client: fake.client, force: true })).toBe("saved:3");
-    view = (await jobView(db, jobId))!;
+    view = (await jobView(db, jobId, admin.id))!;
     expect(view.status).toBe("digesting");
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["done", null],
@@ -215,7 +215,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     ]);
     expect(await advanceJob(db, jobId, { client: fake.client, digest: true, notesClient: digest })).toBe("digest:ok");
     expect(digest.calls).toBe(1);
-    view = (await jobView(db, jobId))!;
+    view = (await jobView(db, jobId, admin.id))!;
     expect(view.status).toBe("done");
     expect(view.proposal).toMatchObject({ meetings: 3, trimmed: 0, explanation: "Ett mål, nått." });
     expect(view.proposal!.others.map((g) => g.title)).toEqual(["Höstturnering i Catan"]);
@@ -258,7 +258,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     fake.s.results.set(ids[0], succeeded(answer("2025-03-04", "Starta spelkafé")));
     fake.s.results.set(ids[1], { type: "canceled" } as Result);
     expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("saved:1");
-    const view = (await jobView(db, created.jobId))!;
+    const view = (await jobView(db, created.jobId, admin.id))!;
     expect(view.status).toBe("canceled");
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["done", null],
@@ -297,12 +297,12 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     if (!first.ok) throw new Error(first.error);
     const second = await createDirectJob(db, { orgId, userId: admin.id, viaListing: true, audience: "org", estimateUsd: 0, items });
     if (!second.ok) throw new Error(second.error);
-    const old = (await jobView(db, first.jobId))!;
+    const old = (await jobView(db, first.jobId, admin.id))!;
     expect(old.status).toBe("canceled");
     expect(old.items.map((i) => i.reason)).toEqual(["replaced", "replaced"]);
     const fake = fakeBatches();
     expect(await cancelJob(db, (await loadJob(db, second.jobId))!, fake.client)).toBe("canceled");
-    const view = (await jobView(db, second.jobId))!;
+    const view = (await jobView(db, second.jobId, admin.id))!;
     expect(view.status).toBe("canceled");
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["skipped", "canceled"],
@@ -345,7 +345,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     if (error) throw new Error(error.message);
     expect(await failStaleSubmits(db)).toBe(0);
     expect(await failStaleSubmits(db, new Date(Date.now() + 11 * 60_000))).toBe(1);
-    const view = (await jobView(db, orphan as string))!;
+    const view = (await jobView(db, orphan as string, admin.id))!;
     expect(view).toMatchObject({ status: "failed", failure: "submit" });
     expect(view.items[0]).toMatchObject({ state: "failed", reason: "error" });
   });
@@ -370,13 +370,13 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     ids.forEach((id, k) => fake.s.results.set(id, succeeded(answer(`2025-0${k + 4}-01`, `Beslut ${k}`))));
     fake.s.throwAfter = 1;
     await expect(advanceJob(db, created.jobId, { client: fake.client, force: true })).rejects.toThrow("timed out");
-    let view = (await jobView(db, created.jobId))!;
+    let view = (await jobView(db, created.jobId, admin.id))!;
     expect(view.items.map((i) => i.state)).toEqual(["done", "reading", "reading"]);
     expect(usage).toHaveLength(0);
     // The lease was released by its holder: the next run goes on at once.
     fake.s.throwAfter = null;
     expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("saved:2");
-    view = (await jobView(db, created.jobId))!;
+    view = (await jobView(db, created.jobId, admin.id))!;
     expect(view.items.map((i) => i.state)).toEqual(["done", "done", "done"]);
     const booked = usage.reduce((n, u) => n + u.usd, 0);
     const { data: rows } = await db.from("history_import_items").select("usd, booked").eq("job_id", created.jobId);
@@ -397,7 +397,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     fake.s.retrieveFails = true;
     for (let k = 1; k < MAX_POLL_ERRORS; k++) expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("poll_error");
     expect(await advanceJob(db, created.jobId, { client: fake.client, force: true })).toBe("lost");
-    const view = (await jobView(db, created.jobId))!;
+    const view = (await jobView(db, created.jobId, admin.id))!;
     expect(view).toMatchObject({ status: "failed", failure: "lost" });
     expect(view.items.every((i) => i.state === "failed" && i.reason === "error")).toBe(true);
 

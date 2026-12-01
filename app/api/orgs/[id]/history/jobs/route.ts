@@ -28,7 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const admin = supabaseAdmin();
     const jobId = await currentJobId(admin, id);
-    return NextResponse.json({ job: jobId ? await jobView(admin, jobId) : null }, { headers: noStore });
+    return NextResponse.json({ job: jobId ? await jobView(admin, jobId, guard.userId) : null }, { headers: noStore });
   } catch (err) {
     console.error(`history/jobs: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
@@ -158,5 +158,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("error", 500, t("api.generic"));
   }
   console.info(`history/jobs: ${meetings} meetings, ${importMode(meetings)}`);
-  return NextResponse.json({ job: await jobView(admin, created.jobId) }, { headers: noStore });
+  return NextResponse.json({ job: await jobView(admin, created.jobId, userId) }, { headers: noStore });
 }

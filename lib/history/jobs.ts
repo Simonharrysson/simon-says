@@ -8,9 +8,9 @@ import { digestGoals } from "./digest";
 import { MAX_HISTORY_CHARS, mergeHistory, ownHistory, splitForApproval } from "./digest-input";
 import { protocolDate } from "./extract-prompt";
 import type { BatchCounts, ItemState, ItemView, JobProposal, JobStatus, JobView } from "./progress";
-import { loadImportedHistory } from "./store";
+import { loadImportedHistory, viewerIn } from "./store";
 import type { HistoryMeeting } from "./types";
-import type { ImportAudience } from "./audience";
+import type { GoalTier, ImportAudience } from "./audience";
 
 // Protocol import jobs (0036). Every function takes the SERVICE-ROLE client: the routes check
 // that the caller is an admin of the förening first; the cron has no user at all.
@@ -128,9 +128,16 @@ export function toView(job: JobRow, items: ItemRow[]): JobView {
   };
 }
 
-export async function jobView(db: SupabaseClient, jobId: string): Promise<JobView | null> {
+/**
+ * The job as `viewerId` (an admin of its org) sees it: a goals proposal made for another user's
+ * own tier (0082, from their "Bara jag" imports) is left out.
+ */
+export async function jobView(db: SupabaseClient, jobId: string, viewerId: string): Promise<JobView | null> {
   const job = await loadJob(db, jobId);
-  return job ? toView(job, await loadItems(db, jobId)) : null;
+  if (!job) return null;
+  const view = toView(job, await loadItems(db, jobId));
+  const tier = view.proposal?.tier;
+  return tier && tier.startsWith("user:") && tier !== `user:${viewerId}` ? { ...view, proposal: null } : view;
 }
 
 /** The job the Översikt shows: one still open, else the latest finished one the admin has not closed. */
@@ -444,9 +451,7 @@ async function saveResults(db: SupabaseClient, job: JobRow, client: BatchClient,
   // The status as it is now (the admin may have cancelled while results were being saved).
   const current = (await loadJob(db, job.id))?.status ?? job.status;
   // A cancelled batch keeps what was already read, without a digest (the admin stopped it).
-  // Goals are everyone's: an import only some members read (0082) proposes none.
-  const feedsGoals = job.audience === null || job.audience === "org";
-  const status: JobStatus = current === "canceling" ? "canceled" : (done ?? 0) > 0 && feedsGoals ? "digesting" : "done";
+  const status: JobStatus = current === "canceling" ? "canceled" : (done ?? 0) > 0 ? "digesting" : "done";
   // Only while this worker holds the lease and the job is still at this step.
   const { data: moved } = await db
     .from("history_import_jobs")
@@ -497,11 +502,16 @@ async function runDigest(db: SupabaseClient, job: JobRow, notesClient: NotesClie
     );
   let merged: HistoryMeeting[];
   let names: string[];
+  let tier: GoalTier;
   try {
-    // The goals go to every member: only protocols every member reads (0082).
-    const [input, imported] = await Promise.all([loadOverviewInput(db, job.org_id), loadImportedHistory(db, job.org_id, "everyone")]);
+    // For the admin who imported (they open the proposal): the protocols they read, and the
+    // goals' tier from them (0082).
+    const viewer = await viewerIn(job.org_id, job.created_by);
+    if (!viewer?.isAdmin) throw new Error("the importer is no longer an admin");
+    const [input, imported] = await Promise.all([loadOverviewInput(db, job.org_id), loadImportedHistory(db, job.org_id, viewer)]);
     names = input.people.map((p) => p.name);
-    merged = mergeHistory(imported, ownHistory(job.org_id, input));
+    merged = mergeHistory(imported.meetings, ownHistory(job.org_id, input));
+    tier = imported.meetings.length ? imported.tier : "alla";
   } catch (err) {
     console.error(`import job: history: ${(err as Error).message}`.slice(0, 200));
     await finishWith({ proposal_error: "error" });
@@ -532,7 +542,7 @@ async function runDigest(db: SupabaseClient, job: JobRow, notesClient: NotesClie
     return `digest:${res.error}`;
   }
   const { approve, others } = splitForApproval(res.goals);
-  const proposal: JobProposal = { goals: approve, explanation: res.explanation, others, meetings: history.length, trimmed };
+  const proposal: JobProposal = { goals: approve, explanation: res.explanation, others, meetings: history.length, trimmed, tier };
   await finishWith({ proposal, proposal_error: null, cost_usd: Number(job.cost_usd) + res.usage.usd });
   console.info(`import job: digest over ${history.length} meetings (${trimmed} oldest left out), ${res.goals.length} goals`);
   return "digest:ok";

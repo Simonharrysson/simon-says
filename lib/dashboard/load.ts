@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasTree } from "@/lib/foretag/tree";
+import { goalTierFor, type GoalTier, type Viewer } from "@/lib/history/audience";
 import { loadImportedHistory } from "@/lib/history/store";
 import { buildOverview, type DashInput, type DashItem, type DashMeeting, type DashPerson, type Overview } from "./overview";
 
@@ -67,14 +68,17 @@ async function loadCountedMeetings(db: SupabaseClient, orgId: string, columns: s
   return (data ?? []) as unknown as DashMeeting[];
 }
 
-/** The Översikt's basis: own counted meetings and imported old protocols (a failed history read only leaves those out). */
-export async function loadOverview(db: SupabaseClient, orgId: string): Promise<Overview> {
+/** The Översikt's basis: own counted meetings and the imported old protocols `viewer` reads (a failed history read only leaves those out). */
+export async function loadOverview(db: SupabaseClient, orgId: string, viewer: Viewer): Promise<Overview> {
   const [meetings, imported] = await Promise.all([
     loadCountedMeetings(db, orgId, "id, org_id, started_at, status, is_test"),
-    loadImportedHistory(db, orgId, "viewer").catch((err: Error) => {
-      console.error("overview: imported protocols unavailable", err?.message);
-      return [];
-    }),
+    loadImportedHistory(db, orgId, viewer).then(
+      (h) => h.meetings,
+      (err: Error) => {
+        console.error("overview: imported protocols unavailable", err?.message);
+        return [];
+      },
+    ),
   ]);
   return buildOverview(orgId, meetings, imported);
 }
@@ -84,10 +88,18 @@ export interface OrgGoal {
   title: string;
   why: string | null;
   approved_at: string;
+  tier: GoalTier;
 }
 
-export async function listGoals(db: SupabaseClient, orgId: string): Promise<OrgGoal[]> {
-  const { data, error } = await db.from("org_goals").select("id, title, why, approved_at").eq("org_id", orgId).order("position");
+/**
+ * The ONE goal set `viewer` reads (0082: goals inherit the audience of the history they came
+ * from; their own tier, else admins for an admin, else alla). Picked here too, so it is the same
+ * with the user's client (RLS picks it already) and the service role (MCP, the start).
+ */
+export async function listGoals(db: SupabaseClient, orgId: string, viewer: Viewer): Promise<OrgGoal[]> {
+  const { data, error } = await db.from("org_goals").select("id, title, why, approved_at, tier").eq("org_id", orgId).order("position");
   if (error) throw new Error(`overview: goals: ${error.message}`);
-  return (data ?? []) as OrgGoal[];
+  const rows = (data ?? []) as OrgGoal[];
+  const tier = goalTierFor(rows.map((r) => r.tier), viewer);
+  return rows.filter((r) => r.tier === tier);
 }

@@ -2,7 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listGoals } from "@/lib/dashboard/load";
 import type { DashInput, DashItem, DashMeeting } from "@/lib/dashboard/overview";
-import { everyoneFilter, orgTree, type HistoryScope } from "@/lib/history/store";
+import { viewerFilter, type Viewer } from "@/lib/history/audience";
+import { orgTree } from "@/lib/history/store";
 import type { HistoryItem, HistoryMeeting } from "@/lib/history/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { goalMeetings, MAX_GOAL_SUGGESTIONS, suggestGoals, type GoalSuggestion } from "./goals";
@@ -19,9 +20,14 @@ const MAX_ROWS = 2000;
  * The förening's meetings and imported protocols in the window, only the columns the rule reads
  * (bounded: the start screen loads this on every open).
  */
-async function windowInput(db: SupabaseClient, orgId: string, from: string, scope: HistoryScope): Promise<{ own: Pick<DashInput, "meetings" | "items">; imported: HistoryMeeting[] }> {
-  let protocolsQuery = db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId).gte("meeting_date", from.slice(0, 10));
-  if (scope === "everyone") protocolsQuery = protocolsQuery.or(everyoneFilter(await orgTree(db, orgId)));
+async function windowInput(db: SupabaseClient, orgId: string, from: string, viewer: Viewer): Promise<{ own: Pick<DashInput, "meetings" | "items">; imported: HistoryMeeting[] }> {
+  // Only the protocols the viewer reads (0082), also with the service role (MCP).
+  const protocolsQuery = db
+    .from("history_protocols")
+    .select("id, meeting_date")
+    .eq("org_id", orgId)
+    .gte("meeting_date", from.slice(0, 10))
+    .or(viewerFilter(viewer, await orgTree(db, orgId)));
   const [meetingsRes, protocolsRes] = await Promise.all([
     db
       .from("meetings")
@@ -75,16 +81,13 @@ async function windowInput(db: SupabaseClient, orgId: string, from: string, scop
   return { own: { meetings, items }, imported };
 }
 
-/**
- * `scope` (lib/history/store.ts): "viewer" on the caller's own start screen; "everyone" when the
- * suggestions go into something every member receives (the prepared agenda Doc).
- */
-export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, now = new Date(), scope: HistoryScope = "viewer"): Promise<GoalSuggestion[]> {
+/** For `viewer`: their goal set (0082 tiers) against the history they read. */
+export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, viewer: Viewer, now = new Date()): Promise<GoalSuggestion[]> {
   try {
-    const goals = await listGoals(userDb, orgId);
+    const goals = await listGoals(userDb, orgId, viewer);
     if (!goals.length) return [];
     const from = new Date(now.getTime() - GOAL_WINDOW_DAYS * 86_400_000).toISOString();
-    const { own, imported } = await windowInput(userDb, orgId, from, scope);
+    const { own, imported } = await windowInput(userDb, orgId, from, viewer);
     return suggestGoals(goals, goalMeetings(orgId, own, imported), now, { from });
   } catch (err) {
     console.error(`goals: suggestions unavailable: ${(err as Error).message}`);
@@ -92,14 +95,15 @@ export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, 
   }
 }
 
-/** The förening's current goals among `ids` (at most two), in their own order. */
-export async function goalTitles(orgId: string, ids: string[]): Promise<string[]> {
+/** The current goals among `ids` (at most two) in the set `viewer` reads (0082), in their own order. */
+export async function goalTitles(orgId: string, ids: string[], viewer: Viewer | null): Promise<string[]> {
   const want = [...new Set(ids)].slice(0, MAX_GOAL_SUGGESTIONS);
-  if (!want.length) return [];
-  const { data, error } = await supabaseAdmin().from("org_goals").select("id, title").eq("org_id", orgId).in("id", want).order("position");
-  if (error) {
-    console.error(`goals: titles unavailable: ${error.message}`);
+  if (!want.length || !viewer) return [];
+  try {
+    const goals = await listGoals(supabaseAdmin(), orgId, viewer);
+    return goals.filter((g) => want.includes(g.id)).map((g) => g.title);
+  } catch (err) {
+    console.error(`goals: titles unavailable: ${(err as Error).message}`);
     return [];
   }
-  return ((data ?? []) as { title: string }[]).map((g) => g.title);
 }

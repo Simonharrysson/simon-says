@@ -1,7 +1,7 @@
 import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import { translator } from "@/lib/i18n/translator";
 import type { GoalSuggestion } from "./digest-input";
-import type { ImportAudience } from "./audience";
+import type { GoalTier, ImportAudience } from "./audience";
 
 // The protocol import's progress (0036 jobs), shared by the server (the job view) and the
 // import page. Pure, no server imports. The point of this file: every state the admin sees has
@@ -95,6 +95,8 @@ export interface JobProposal {
   /** Meetings the digest read, and how many of the oldest were left out to fit. */
   meetings: number;
   trimmed: number;
+  /** The audience the goals are approved for (0082); missing on proposals from before it: 'alla'. */
+  tier?: GoalTier;
 }
 
 export interface JobView {

@@ -84,7 +84,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     await admin.from("history_import_items").update({ state: "failed", reason: res.error.slice(0, 40), finished_at: finishedAt }).eq("id", itemNo);
   }
   if (job.mode === "direct") await closeDirectJobIfFinished(admin, jobId).catch((err: Error) => console.error(`history/item: close: ${err.message}`.slice(0, 200)));
-  const view = await jobView(admin, jobId).catch(() => null);
+  const view = await jobView(admin, jobId, guard.userId).catch(() => null);
   if (!res.ok) return NextResponse.json({ error: res.error, message: res.message, job: view }, { status: res.status, headers: noStore });
   return NextResponse.json({ job: view }, { headers: noStore });
 }

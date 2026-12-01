@@ -152,7 +152,7 @@ export function ProtocolUpload({
     }
     setRunning(false);
     setStopped(stop);
-    onDone({ imported, failed, stopped: stop, audience });
+    onDone({ imported, failed, stopped: stop });
   };
 
   const onDrop = (e: DragEvent) => {
