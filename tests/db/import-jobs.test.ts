@@ -184,6 +184,10 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     expect(JSON.stringify(items)).not.toMatch(/Ture|Lindqvist/);
     const { count } = await db.from("history_protocols").select("id", { count: "exact", head: true }).eq("org_id", orgId);
     expect(count).toBe(3);
+    // The job's audience (0082) is on every protocol it saved.
+    expect(view.audience).toBe("org");
+    const { data: audiences } = await db.from("history_protocols").select("audience").eq("org_id", orgId);
+    expect(new Set((audiences ?? []).map((r) => r.audience))).toEqual(new Set(["org"]));
 
     // A second worker after the fact changes nothing (no second save, no second bill).
     expect(await advanceJob(db, jobId, { client: fake.client, force: true })).toBe("skip");

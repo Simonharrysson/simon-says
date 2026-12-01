@@ -230,7 +230,7 @@ export function HistoryImport({
         autoRun={view.autoRun}
         names={view.names}
         now={demoNow}
-        onFinished={(r) => afterImport(r, () => onDone({ imported: r.imported, failed: r.failed, stopped: r.stopped, audience }))}
+        onFinished={(r) => afterImport(r, () => onDone({ imported: r.imported, failed: r.failed, stopped: r.stopped, audience: view.job.audience ?? audience }))}
         onProposal={(proposal, r) => afterImport(r, () => onProposal(proposal, summary(r)))}
         onClose={onCancel}
       />

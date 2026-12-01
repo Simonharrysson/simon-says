@@ -124,6 +124,7 @@ export function toView(job: JobRow, items: ItemRow[]): JobView {
     proposal: job.proposal,
     proposalError: job.proposal_error,
     failure: job.failure,
+    audience: job.audience,
   };
 }
 
@@ -443,7 +444,9 @@ async function saveResults(db: SupabaseClient, job: JobRow, client: BatchClient,
   // The status as it is now (the admin may have cancelled while results were being saved).
   const current = (await loadJob(db, job.id))?.status ?? job.status;
   // A cancelled batch keeps what was already read, without a digest (the admin stopped it).
-  const status: JobStatus = current === "canceling" ? "canceled" : (done ?? 0) > 0 ? "digesting" : "done";
+  // Goals are everyone's: an import only some members read (0082) proposes none.
+  const feedsGoals = job.audience === null || job.audience === "org";
+  const status: JobStatus = current === "canceling" ? "canceled" : (done ?? 0) > 0 && feedsGoals ? "digesting" : "done";
   // Only while this worker holds the lease and the job is still at this step.
   const { data: moved } = await db
     .from("history_import_jobs")
