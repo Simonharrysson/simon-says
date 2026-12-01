@@ -45,9 +45,9 @@ test("after a new session the speaker list carries on: names kept, numbers conti
   await all.click();
   // The new session's first voice (whichever label the fake gives it) is "Talare 3", after the two
   // voices heard before the pause, never a second "Talare 1".
-  const field = list.getByRole("textbox", { name: "Namn för Talare 3", exact: true });
+  const field = list.getByRole("combobox", { name: "Namn för Talare 3", exact: true });
   await expect(field).toBeVisible({ timeout: 30_000 });
-  await expect(list.getByRole("textbox", { name: "Namn för Talare 1", exact: true })).toHaveCount(0);
+  await expect(list.getByRole("combobox", { name: "Namn för Talare 1", exact: true })).toHaveCount(0);
   await expect(list).not.toContainText(/del \d/);
   // Anna's name carried over from before the pause.
   await expect(list.getByRole("listitem").filter({ hasText: "Anna Berg" })).toHaveCount(1);
@@ -56,7 +56,7 @@ test("after a new session the speaker list carries on: names kept, numbers conti
   // That voice is Anna again: one entry for the whole meeting, not two.
   await field.fill("Anna Berg");
   await field.press("Enter");
-  await expect(list.getByRole("textbox", { name: "Namn för Talare 3", exact: true })).toHaveCount(0, { timeout: 15_000 });
+  await expect(list.getByRole("combobox", { name: "Namn för Talare 3", exact: true })).toHaveCount(0, { timeout: 15_000 });
   await expect(list.getByRole("listitem").filter({ hasText: "Anna Berg" })).toHaveCount(1);
   // Both sessions' labels carry her name now.
   await expect
