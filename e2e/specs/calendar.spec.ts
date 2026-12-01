@@ -99,7 +99,7 @@ test("Kalender: connect, choose the förening's calendar, see the next meetings,
   const panel = adminPage.locator("section", { has: adminPage.getByRole("heading", { name: "Kalender", exact: true }) });
   await expect(panel.getByText("Kopplad", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Kalender", exact: true }).click();
-  await expect(panel.getByText("Google-kalendern är kopplad.", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Kopplad med ditt Google-konto.", { exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Koppla från" }).click();
   await adminPage.getByRole("dialog").getByRole("button", { name: "Koppla från" }).click();
   await expect(adminPage.getByText("Kalendern är frånkopplad.")).toBeVisible();

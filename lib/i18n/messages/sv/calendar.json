@@ -2,7 +2,7 @@
   "connectTitle": "Kalender",
   "connectIntro": "Visar kommande möten och fyller i namn och gäster. Bara läsning.",
   "connect": "Koppla kalender",
-  "connected": "Google-kalendern är kopplad.",
+  "connected": "Kopplad med ditt Google-konto.",
   "disconnect": "Koppla från",
   "disconnectTitle": "Koppla från kalendern?",
   "disconnectText": "Kommande möten visas inte längre. Åtkomsten tar du bort helt i ditt Google-konto.",
