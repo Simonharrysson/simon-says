@@ -23,6 +23,16 @@ const PICKER_SRC = "https://apis.google.com/js/api.js";
 
 const isLoopback = (u: URL) => ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) || u.protocol === "data:" || u.protocol === "blob:";
 
+/** The HMR messages that make an open page rebuild, refresh or reload (next/dist/server/dev/hot-reloader-types). */
+const HMR_REBUILDS = new Set(["building", "built", "turbopack-message", "serverComponentChanges", "reloadPage"]);
+const hmrType = (message: string): string => {
+  try {
+    return (JSON.parse(message) as { type?: string }).type ?? "";
+  } catch {
+    return "";
+  }
+};
+
 export interface NextLogin {
   email?: string;
   /** Answer the authorize step like a user who cancelled at Google. */
@@ -31,13 +41,19 @@ export interface NextLogin {
 
 /** Wire a context: the network guard, the Picker stub, the sign-in redirect. */
 export async function guardContext(context: BrowserContext, blocked: string[], nextLogin: NextLogin): Promise<void> {
-  // `next dev`'s HMR socket, answered by a silent stand-in (open, never a message). Under parallel
-  // workers every on-demand compile (any route, any worker) is broadcast to every open page as a
-  // Fast Refresh, which re-renders mid-test and drops client state: an open choice, a half-filled
-  // form, focus (the co-lead drop choice vanished between its visible check and the press). Nothing
-  // in the suite edits source, so no page needs a hot update. Open, not refused: a socket that
-  // keeps failing makes the dev client reload the page.
-  await context.routeWebSocket(/\/_next\/hmr(\?|$)/, () => {});
+  // `next dev`'s HMR socket, relayed without its rebuild broadcasts. Under parallel workers every
+  // on-demand compile (any route, any worker) reaches every open page as a Fast Refresh / server
+  // component refresh, which re-renders mid-test and drops client state: an open choice, a
+  // half-filled form, focus (co-lead's drop choice vanished between its visible check and the
+  // press). Nothing in the suite edits source, so no page needs a hot update. Everything else still
+  // flows both ways: React's debug channel (binary frames) blocks hydration without it.
+  await context.routeWebSocket(/\/_next\/hmr(\?|$)/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((message) => {
+      if (typeof message === "string" && HMR_REBUILDS.has(hmrType(message))) return;
+      ws.send(message);
+    });
+  });
   await context.addInitScript(() => {
     (window as unknown as { __e2ePicks: unknown[] }).__e2ePicks ??= [];
   });
