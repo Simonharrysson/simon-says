@@ -12,6 +12,7 @@ export const SECTIONS: { section: NoteSection; title: string }[] = [
   { section: "attendees", title: "Närvarande" },
   { section: "decision", title: "Beslut" },
   { section: "action", title: "Att göra" },
+  { section: "note", title: "Diskuterat" },
   { section: "now", title: "Pågår nu" },
 ];
 
@@ -264,7 +265,7 @@ export async function addTranscriptTab(auth: OAuth2Client, docId: string): Promi
 
 /**
  * Create the meeting's Google Doc (in the meeting folder or the starter's org folder, see createDocFile): a notes tab
- * ("Anteckningar": header line + four section headings, each with a named range), a "Transkript"
+ * ("Anteckningar": header line + five section headings, each with a named range), a "Transkript"
  * tab if `shareTranscript`, and writer access for the members (no notification email).
  */
 export async function createMeetingDoc(auth: OAuth2Client, input: CreateMeetingDocInput): Promise<MeetingDoc> {
