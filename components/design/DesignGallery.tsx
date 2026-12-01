@@ -7,6 +7,8 @@ import { Fragment, useCallback, useEffect, useState, type ComponentProps, type R
 import type { Locale } from "@/lib/i18n/config";
 import { AgendaStepView, type AgendaFormatOption, type AgendaStepViewProps, type AgendaViewState, type GoalOption } from "@/components/live/AgendaStep";
 import { LiveMeeting, type LiveMeetingProps } from "@/components/live/LiveMeeting";
+import type { LiveTip } from "@/components/live/TipsPanel";
+import { MeetingLanguageSetting } from "@/components/settings/MeetingLanguageSetting";
 import type { TaskView } from "@/lib/notes/tasks";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { Speaker } from "@/components/live/types";
@@ -270,6 +272,16 @@ function InteractiveLive(props: LiveMeetingProps) {
       }
     />
   );
+}
+
+/** "Tips från Claude": two private pointers, dismissable, with the switch. */
+function TipsDemo() {
+  const [on, setOn] = useState(true);
+  const [tips, setTips] = useState<LiveTip[]>([
+    { id: "a", kind: "question", text: "Vem ringer sponsorerna, och till när? Förra året blev det ingen." },
+    { id: "b", kind: "risk", text: "Lokalen kostar 14 000 men 8 000 finns kvar: hur täcks resten innan sponsorerna svarat?" },
+  ]);
+  return <LiveDemo tips={{ on, onToggle: setOn, tips, onDismiss: (id) => setTips((all) => all.filter((t) => t.id !== id)) }} />;
 }
 
 /** Privat (0045): the consent step with the context picker instead of the agenda step. */
@@ -698,6 +710,7 @@ function SettingsDemo({ section }: { section: SettingsSectionId }) {
                 connect={noopAction}
               />
             }
+            languageSettings={<MeetingLanguageSetting orgId={ORG_ID} value="sv" />}
             voiceSettings={<VoicesSetting count={3} total={5} />}
             summarySettings={<SummarySettingsDemo />}
             formatCard={<FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={noopAction} />}
@@ -1415,6 +1428,7 @@ const render: Record<string, () => ReactNode> = {
     />
   ),
   live: () => <LiveDemo />,
+  "live-tips": () => <TipsDemo />,
   "live-voice": () => (
     <LiveDemo
       speakers={[

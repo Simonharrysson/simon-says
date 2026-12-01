@@ -75,8 +75,12 @@ export function LiveTranscript({
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const [away, setAway] = useState(false);
-  // Only mounted once the meeting runs (never server-rendered), so the saved choice is read at once.
-  const [showText, setShowText] = useState(readShowText);
+  // The saved choice, applied before the first paint (no shift) and never during server rendering
+  // (no hydration mismatch where a live surface is server-rendered, as in /design).
+  const [showText, setShowText] = useState(false);
+  useLayoutEffect(() => {
+    if (readShowText()) setShowText(true);
+  }, []);
   const textId = useId();
   const toggleText = () =>
     setShowText((on) => {
