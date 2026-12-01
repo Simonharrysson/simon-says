@@ -6,7 +6,7 @@ import { customerDomain, customerName, ownDomains } from "@/lib/foretag/customer
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { inviteFor, inviteHint } from "./calendar-pick";
 
-// Before a rebuild (0085): the viewer's own recent Simon Says meetings that have no customer are
+// Before a rebuild (0086): the viewer's own recent Simon Says meetings that have no customer are
 // matched to the invite in THEIR calendar (calendar-pick.ts). A guest's company domain gives the
 // customer (customer_for_domain, stored on the meeting, as at a confirmed start); the invite's title
 // and guests' names go to the brief as a hint, in memory only. Never a Privat möte or a Testmöte.

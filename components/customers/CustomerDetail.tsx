@@ -14,7 +14,7 @@ import { CustomerLogo } from "./CustomerLogo";
 export type { DetailMeeting };
 import { logoSrc } from "./CustomerGrid";
 
-// One customer (0085): the brief (one line per idea), the dated facts from the notes with their
+// One customer (0086): the brief (one line per idea), the dated facts from the notes with their
 // source (▶) and "Gjort" for a promise, and every meeting with them, one line each (date · title;
 // ▶ opens a Simon Says meeting). Nothing twice. Only what
 // the notes or the app say: nothing is called late, open or waiting.

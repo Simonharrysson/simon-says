@@ -14,7 +14,7 @@ import { formatDateTime } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
 import type { Notice } from "@/lib/ui/messages";
 
-// A customer's page (0050; every customer since 0085): the same detail as the Kunder card opens
+// A customer's page (0050; every customer since 0086): the same detail as the Kunder card opens
 // (the brief, dated facts from the notes with "Gjort", every meeting with ▶), the open tasks from
 // its Simon Says meetings, and for admins its name, website and logo.
 

@@ -120,7 +120,7 @@ describe("fake Claude", () => {
     expect(fakes.claude.calls.at(-1)?.kind).toBe("notes");
   });
 
-  it("answers the briefs (0085) with one subject per customer, its meetings and its first task as a promise", async () => {
+  it("answers the briefs (0086) with one subject per customer, its meetings and its first task as a promise", async () => {
     const history = briefHistory([
       { id: "p1", date: "2026-10-01", source: "import", subject: "Kvarnbacken Bageri", items: [{ kind: "task", text: "Skicka offerten", topic: null, owner: "Anna", done: false }] },
       { id: "p2", date: "2026-11-01", source: "import", subject: "Kvarnbacken Bageri", items: [{ kind: "decision", text: "Fast pris", topic: null, owner: null, done: null }] },

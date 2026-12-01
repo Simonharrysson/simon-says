@@ -157,7 +157,7 @@ export interface Score {
   recall: number;
   nextCorrect: Record<SubjectKey, boolean>;
   claims: number;
-  /** THE number (0085): claims the grader found unsupported, plus any inference word (code), plus traps. Target 0. */
+  /** THE number (0086): claims the grader found unsupported, plus any inference word (code), plus traps. Target 0. */
   unsupported: number;
   unsupportedClaims: string[];
   useful: number;

@@ -17,7 +17,7 @@ export interface HistoryItem {
   owner: string | null;
   /** Task done? null when the protocol does not say. */
   done: boolean | null;
-  /** "Gjort ✓" in the app (0085): the day (YYYY-MM-DD) the user marked it done. Briefs only. */
+  /** "Gjort ✓" in the app (0086): the day (YYYY-MM-DD) the user marked it done. Briefs only. */
   marked?: string | null;
 }
 
@@ -33,7 +33,7 @@ export interface HistoryMeeting {
   subject?: string | null;
   /** An own meeting's short title (0048). */
   title?: string | null;
-  /** 0085: the calendar invite it was (title and guests' names), for the brief only; never stored. */
+  /** 0086: the calendar invite it was (title and guests' names), for the brief only; never stored. */
   calendar?: string | null;
 }
 
@@ -58,10 +58,10 @@ export interface DigestGoal {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Briefs (0083; only certain claims since 0085): per customer or subject, dated facts from the
+// Briefs (0083; only certain claims since 0086): per customer or subject, dated facts from the
 // notes, never an inferred status (no "late", "soon", "waiting", "not done").
 
-/** Old briefs (before 0085) also had "rhythm"; still parsed, never shown. */
+/** Old briefs (before 0086) also had "rhythm"; still parsed, never shown. */
 export const BRIEF_KINDS = ["promise", "plan", "money", "deadline", "parked", "decision"] as const;
 export type BriefKind = (typeof BRIEF_KINDS)[number];
 
@@ -95,8 +95,8 @@ export interface Brief {
   meetings: string[];
   /** The customer's own website as the notes name it (a host name), else null. */
   website?: string | null;
-  /** The customer record (a `contexts` row, 0085) this subject is, when the org has Kunder. */
+  /** The customer record (a `contexts` row, 0086) this subject is, when the org has Kunder. */
   customerId?: string | null;
-  /** Before 0085 only (never read). */
+  /** Before 0086 only (never read). */
   urgency?: string;
 }

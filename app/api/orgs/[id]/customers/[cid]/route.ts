@@ -13,7 +13,7 @@ const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
 
 /**
- * "Webbplats" (0085, admins): the customer's own site as a host name, or empty to clear it. A new
+ * "Webbplats" (0086, admins): the customer's own site as a host name, or empty to clear it. A new
  * site fetches its icon at once (lib/customers/site-icon.ts, never a logo service) unless an admin
  * uploaded one. Body `{ website }`. → `{ website, logoAt }`.
  */

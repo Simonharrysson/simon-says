@@ -70,7 +70,7 @@ export async function loadForetagPage(db: SupabaseClient, orgId: string, userId:
 }
 
 /**
- * The customer page (0050; any customer since 0085): the customer (RLS: who may read it), the
+ * The customer page (0050; any customer since 0086): the customer (RLS: who may read it), the
  * meetings with it the user can see (newest first), and their open tasks in Simon Says.
  */
 export async function loadCustomerPage(db: SupabaseClient, orgId: string, customerId: string) {

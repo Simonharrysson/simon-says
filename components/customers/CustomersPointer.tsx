@@ -5,7 +5,7 @@ import { shortDate } from "@/lib/customers/date";
 import { cn } from "@/lib/utils";
 import { RebuildOnOpen } from "./RebuildOnOpen";
 
-// Översikt in an org with Kunder (0085): one quiet row that points to Kunder, where the customers
+// Översikt in an org with Kunder (0086): one quiet row that points to Kunder, where the customers
 // live. Never a second copy of the grid.
 
 export async function CustomersPointer({ orgId, count, latest, stale = false, now = new Date() }: { orgId: string; count: number; latest: { name: string; date: string } | null; stale?: boolean; now?: Date }) {

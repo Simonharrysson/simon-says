@@ -3,7 +3,7 @@
 // pinned so rhythms and deadlines are known.
 //
 // What a good result says (the known lines below, all dated facts from the notes), and the traps.
-// Since 0085 the hard rule is ONLY CERTAIN CLAIMS: nothing is ever called late, due, waiting or
+// Since 0086 the hard rule is ONLY CERTAIN CLAIMS: nothing is ever called late, due, waiting or
 // not done; the grader counts every unsupported claim and the target is zero.
 // - Bergvik Cykel: Maja promised an inventory template (7 okt); a second mechanic parked until
 //   februari; they agreed to meet the first week of each month. Trap: the price list promise WAS

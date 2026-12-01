@@ -1,6 +1,6 @@
 import type { SubjectDetail } from "@/lib/history/briefs-input";
 
-// The customer detail's meetings (0085). Pure, shared by the server page and the client detail.
+// The customer detail's meetings (0086). Pure, shared by the server page and the client detail.
 
 export interface DetailMeeting {
   id: string;

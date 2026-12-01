@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("foretag"))("customers.title"), robots: { index: false, follow: false } };
 }
 
-/** A customer (0050, 0085): what the viewer may read about them (RLS and their brief tier). Members only. */
+/** A customer (0050, 0086): what the viewer may read about them (RLS and their brief tier). Members only. */
 export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string; contextId: string }>; searchParams: Promise<{ fel?: string }> }) {
   const { id, contextId } = await params;
   const { fel } = await searchParams;

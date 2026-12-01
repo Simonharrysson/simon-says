@@ -285,7 +285,7 @@ export async function deleteOrgAction(form: FormData): Promise<void> {
   if (result === "deleted") {
     // The logo is not under the org's cascade (storage): remove it as the service role.
     await supabaseAdmin().storage.from(LOGO_BUCKET).remove([logoPath(orgId)]).catch(() => null);
-    // Its customers' icons (0085), under the same folder.
+    // Its customers' icons (0086), under the same folder.
     await removeCustomerLogos(orgId).catch(() => null);
     // Its meetings' saved audio (0079) too; best effort, the daily cron sweeps what's left.
     await removeOrgAudio(orgId);

@@ -19,7 +19,7 @@ import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult }
 import { ProtocolUpload } from "./ProtocolUpload";
 import type { GoalTier } from "@/lib/history/audience";
 
-// The org's "Översikt" tab: first the customers (0085: a pointer to Kunder, or in an org without
+// The org's "Översikt" tab: first the customers (0086: a pointer to Kunder, or in an org without
 // Kunder the same calm grid of subjects), then the goals (Mål) and the import of old notes. The basis line is computed on the server
 // (lib/dashboard); this view runs the goals proposal.
 
@@ -61,7 +61,7 @@ export interface OverviewViewProps {
   importJob?: JobView | null;
   /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
-  /** The customers (0085): the Kunder pointer or the subjects grid; null: hidden. */
+  /** The customers (0086): the Kunder pointer or the subjects grid; null: hidden. */
   customers?: ReactNode;
   /** The org uses the tree: an import starts on "Bara jag" (0082). */
   tree?: boolean;

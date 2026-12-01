@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { checkUrl, safeFetch, type SafeFetchOptions } from "@/lib/website/fetch";
 import { decodeEntities, decodeHtml } from "@/lib/website/html";
 
-// A customer's icon from the customer's OWN website (0085), never from a logo service. Every URL
+// A customer's icon from the customer's OWN website (0086), never from a logo service. Every URL
 // (the first, each redirect hop, an icon the page links to) must be on the customer's own site:
 // the same registrable domain (siteOf) as its website; anything else stops the fetch. Tried in
 // order: /apple-touch-icon.png, the icons the start page names (<link rel="icon" …>, largest

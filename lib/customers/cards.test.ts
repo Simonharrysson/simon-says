@@ -3,7 +3,7 @@ import type { Brief } from "@/lib/history/types";
 import { customerCards } from "./cards";
 import { findCustomer, monogram, normName, sameName } from "./match";
 
-// Kunder, one concept (0085). Fictional companies only.
+// Kunder, one concept (0086). Fictional companies only.
 
 const brief = (subject: string, over: Partial<Brief> = {}): Brief => ({ subject, description: "Cykelverkstad", brief: "x", next: null, watch: [], meetings: ["p1"], ...over });
 const detail = (date: string) => ({ meetings: [{ id: "p1", date, source: "import" as const, label: null, decisions: [], tasks: [] }] });

@@ -1,7 +1,7 @@
 import { monogram } from "@/lib/customers/match";
 import { cn } from "@/lib/utils";
 
-// A customer's icon (0085): the icon from their own site or an admin's upload, else a calm
+// A customer's icon (0086): the icon from their own site or an admin's upload, else a calm
 // monogram on the sunk tint (grey: colour is status only). Fixed size (no layout shift); no border
 // (it sits inside a card).
 

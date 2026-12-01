@@ -11,12 +11,12 @@ import {
   type HistoryMeeting,
 } from "./types";
 
-// Briefs from the history (0083), only certain claims (0085): per customer or subject, what the
+// Briefs from the history (0083), only certain claims (0086): per customer or subject, what the
 // notes say, as dated facts. Pure: the own-meeting builder (names KEPT: briefs are stored per
 // viewer and built from what that viewer may read), the prompt text, the schema and the code-side
 // checks on the answer (briefs.ts makes the call).
 //
-// The hard rule (0085): never an inferred status. No "late", "soon", "waiting for you", "not done",
+// The hard rule (0086): never an inferred status. No "late", "soon", "waiting for you", "not done",
 // and nothing about whether something was done unless the user marked it in the app ("Gjort ✓") or
 // a later meeting says so. Enforced in the prompt, and again here: lines and sentences with an
 // inference word are dropped (INFERENCE), a promise whose item is done is dropped, every line has a
@@ -33,7 +33,7 @@ export const MAX_SUBJECTS = 12;
 export const BRIEF_MAX_AGE_DAYS = 7;
 /** Above this the history is too long for one call: the oldest meetings are left out. */
 export const MAX_BRIEF_HISTORY_CHARS = 600_000;
-/** The shape of the stored briefs: a basis without it is from before 0085 and never shown. */
+/** The shape of the stored briefs: a basis without it is from before 0086 and never shown. */
 export const BRIEF_VERSION = "v2";
 
 /**
@@ -145,7 +145,7 @@ export function itemKey(text: string): string {
   return a.toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
 }
 
-/** A "Gjort ✓" (0085): the item `item` of meeting `sourceId` was marked done on `day`. */
+/** A "Gjort ✓" (0086): the item `item` of meeting `sourceId` was marked done on `day`. */
 export interface DoneMark {
   sourceId: string;
   item: string;
@@ -171,7 +171,7 @@ export function briefBasisInput(history: HistoryMeeting[], tier: string): string
   return JSON.stringify([BRIEF_VERSION, tier, history.map((m) => [m.id, m.date, m.subject ?? null, m.title ?? null, m.items.map((i) => [i.kind, i.text, i.owner, i.done, i.marked ?? null])])]);
 }
 
-/** Is a stored basis of the current shape (0085)? Older briefs are never shown. */
+/** Is a stored basis of the current shape (0086)? Older briefs are never shown. */
 export const currentBasis = (basis: string | null | undefined) => Boolean(basis?.startsWith(`${BRIEF_VERSION}:`));
 
 /** Where stored briefs belong (0083): the same tiers as goals (0082). */

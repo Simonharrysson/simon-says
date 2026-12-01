@@ -1,6 +1,6 @@
 import type { CalendarEvent } from "@/lib/calendar/events";
 
-// Which calendar invite a Simon Says meeting was (0085), so the meeting gets its customer even when
+// Which calendar invite a Simon Says meeting was (0086), so the meeting gets its customer even when
 // its notes never name them. Pure. The invite is the event in the starter's own calendar that
 // overlaps the meeting most (at least 10 minutes, or half the meeting). Only its title and its
 // guests' names are used, and only in memory for the brief (never stored); a guest's company

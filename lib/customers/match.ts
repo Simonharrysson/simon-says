@@ -1,6 +1,6 @@
 import { customerName } from "@/lib/foretag/customers";
 
-// Kunder, one concept (0085): a customer is a `contexts` row, whether it came from a calendar
+// Kunder, one concept (0086): a customer is a `contexts` row, whether it came from a calendar
 // guest's domain (0050) or from a subject in the briefs (imports and Simon Says meetings). Pure.
 // Two names are the same customer only when they are equal after normalising (case,
 // punctuation, a company form like "AB"), or when a name is exactly the one a domain gives

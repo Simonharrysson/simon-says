@@ -4,7 +4,7 @@ import { linkBriefCustomers } from "@/lib/customers/link";
 import { unlinkSubject } from "@/lib/customers/unlink";
 import type { Brief } from "@/lib/history/types";
 
-// Kunder, one concept (0085) against the local stack: a customer born from the briefs carries its
+// Kunder, one concept (0086) against the local stack: a customer born from the briefs carries its
 // brief tier, and RLS follows it (a second admin never reads the first admin's private customer,
 // a member reads only 'alla'); a calendar guest's domain adopts the same-name customer instead of
 // making a second one; "Gjort" marks follow the brief tiers; a demoted admin's private customers go.
@@ -17,7 +17,7 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
 
 const brief = (subject: string, over: Partial<Brief> = {}): Brief => ({ subject, description: null, brief: "x", next: null, watch: [], meetings: [], ...over });
 
-describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
+describe.skipIf(!hasLocalSupabase)("customers (0086)", () => {
   let anna: TestUser; // admin
   let bo: TestUser; // second admin
   let cia: TestUser; // member

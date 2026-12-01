@@ -81,7 +81,7 @@ describe.skipIf(!hasLocalSupabase)("briefs (0083)", () => {
     expect((await loadStoredBriefs(admin.db, orgId, `user:${admin.id}`))?.briefs[0].subject).toBe("Adminens egna");
     expect(await loadStoredBriefs(admin.db, orgId, `user:${member.id}`)).toBeNull();
     expect(await loadStoredBriefs(outsider.db, orgId, "alla")).toBeNull();
-    // Briefs from before 0085 (an unversioned basis) could state inferred statuses: never shown.
+    // Briefs from before 0086 (an unversioned basis) could state inferred statuses: never shown.
     expect(await saveBriefs(orgId, "admins", "basis-admins-old", brief("Försenat") as never, svc)).toBe(true);
     expect((await loadStoredBriefs(admin.db, orgId, "admins"))?.briefs).toEqual([]);
   });

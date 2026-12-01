@@ -188,7 +188,7 @@ function answer(kind: ClaudeKind, text: string): unknown {
       };
     }
     case "history-briefs": {
-      // Kunder (0085): one subject per "Ämne/kund" in the history, its meetings, and its first task
+      // Kunder (0086): one subject per "Ämne/kund" in the history, its meetings, and its first task
       // as the card's dated line (a promise with its item reference). Dated facts only.
       const blocks = text.split(/\n(?=### M\d+ )/);
       const by = new Map<string, { refs: string[]; task: { ref: string; text: string } | null }>();

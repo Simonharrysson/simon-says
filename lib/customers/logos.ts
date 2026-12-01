@@ -5,7 +5,7 @@ import { LOGO_BUCKET, sniffImage } from "@/lib/orgs/logo";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { fetchSiteIcon, ICON_SIZE } from "./site-icon";
 
-// Customer icons (0085), stored privately next to the org's own icon: `org-logos/<org id>/customers/<id>`
+// Customer icons (0086), stored privately next to the org's own icon: `org-logos/<org id>/customers/<id>`
 // (a 128 px PNG). Written and read by the server only (service role): the bucket's policies match
 // `<org id>/logo` only, and the routes check first that the viewer may read the customer (RLS).
 

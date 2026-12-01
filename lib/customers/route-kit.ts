@@ -4,7 +4,7 @@ import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-// The customer routes' common check (0085): signed in, a member, and the customer readable by the
+// The customer routes' common check (0086): signed in, a member, and the customer readable by the
 // viewer (RLS on contexts: a private customer only by its own admin). Writes then go through the
 // service role, so this check is what decides.
 

@@ -13,7 +13,7 @@ const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
 
 /**
- * "Gjort ✓" on a promise in the viewer's briefs (0085), and its "Ångra" (DELETE). Body
+ * "Gjort ✓" on a promise in the viewer's briefs (0086), and its "Ångra" (DELETE). Body
  * `{ source, item }`: the line's meeting id and item key. Only a promise line that is in the
  * briefs the viewer reads (their own tier, read with their client) can be marked; it is stored for
  * that tier with the service role, so it is hidden at once and the next build knows it is done.

@@ -158,7 +158,7 @@ async function safeOverview(
 }
 
 /**
- * The customers (0085): the viewer's briefs (their tier, 0083) and the customers they may read,
+ * The customers (0086): the viewer's briefs (their tier, 0083) and the customers they may read,
  * one card per customer, read with their own client. Never breaks the page: a failure hides them.
  * Icons not fetched yet are fetched after the response (from the customer's own site only).
  */
@@ -301,7 +301,7 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
-  // Kunder (0085) is THE customer view; Översikt points to it, or (no Kunder) shows the subjects grid.
+  // Kunder (0086) is THE customer view; Översikt points to it, or (no Kunder) shows the subjects grid.
   const grid = tab === "oversikt" || (modules.customers && tab === "kunder") ? await safeCustomerGrid(db, id, userResult.data.user ?? null, role === "admin", modules.customers) : null;
   const gridProps = (g: CustomerGridData): Omit<CustomerGridProps, "orgId"> => ({ cards: g.cards, stale: g.stale, generatedAt: g.generatedAt });
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;

@@ -2,7 +2,7 @@ import type { SubjectDetail } from "@/lib/history/briefs-input";
 import type { Brief, BriefLine } from "@/lib/history/types";
 import { normName } from "./match";
 
-// The Kunder grid (0085): one card per customer, whether the viewer knows them from calendar
+// The Kunder grid (0086): one card per customer, whether the viewer knows them from calendar
 // meetings (a `contexts` row with a domain), from the briefs (imports and Simon Says meetings),
 // or both. Pure: the page reads the rows as the viewer and passes them in.
 

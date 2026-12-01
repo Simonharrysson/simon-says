@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { CustomerDetail } from "./CustomerDetail";
 import { CustomerLogo } from "./CustomerLogo";
 
-// Kunder (0085): ONE calm grid of customers. Each card holds only the icon or monogram, the name,
+// Kunder (0086): ONE calm grid of customers. Each card holds only the icon or monogram, the name,
 // a 2–4 word description, ONE dated fact from the notes, and the day of the last meeting. A card
 // opens the customer (its page when it is a customer record, else a dialog with the same detail).
 // Out-of-date briefs are rebuilt in the background on open; while they are, the dated line is held

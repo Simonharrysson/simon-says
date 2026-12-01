@@ -24,15 +24,15 @@ export interface BriefHistory {
   history: HistoryMeeting[];
   basis: string;
   tier: BriefTier;
-  /** The tier's "Gjort ✓" marks (0085), already applied to `history`. */
+  /** The tier's "Gjort ✓" marks (0086), already applied to `history`. */
   marks: DoneMark[];
 }
 
-/** The tier's "Gjort ✓" marks (0085), as the viewer may read them (RLS: the brief tiers' rules). Never throws. */
+/** The tier's "Gjort ✓" marks (0086), as the viewer may read them (RLS: the brief tiers' rules). Never throws. */
 export async function loadDoneMarks(db: SupabaseClient, orgId: string, tier: BriefTier): Promise<DoneMark[]> {
   const { data, error } = await db.from("customer_done").select("source_id, item, done_at").eq("org_id", orgId).eq("tier", tier).limit(2000);
   if (error) {
-    // Before 0085 is applied the table is missing: no marks.
+    // Before 0086 is applied the table is missing: no marks.
     if (!/customer_done/.test(error.message)) console.error(`briefs: marks: ${error.code ?? error.message}`.slice(0, 200));
     return [];
   }
@@ -111,7 +111,7 @@ export async function loadBriefHistory(db: SupabaseClient, orgId: string, userId
   const kept = new Set(read.map((m) => m.id));
   // Only imports that made it into the history decide the tier (0082's historyTier).
   const tier = historyTier(imports.rows.filter((r) => kept.has(r.id)), reader, tree);
-  // "Gjort ✓" (0085): the next build reads it, but it never makes the briefs stale on its own
+  // "Gjort ✓" (0086): the next build reads it, but it never makes the briefs stale on its own
   // (that would hold back every dated line until a rebuild); visibleBriefs hides the line at once.
   const marks = await loadDoneMarks(db, orgId, tier);
   const history = applyDoneMarks(read, marks);
@@ -134,7 +134,7 @@ export async function loadStoredBriefs(db: SupabaseClient, orgId: string, tier: 
   }
   if (!data) return null;
   const row = data as { briefs: Brief[]; basis: string; generated_at: string };
-  // Briefs from before 0085 could state inferred statuses ("Försenat"): never shown, rebuilt.
+  // Briefs from before 0086 could state inferred statuses ("Försenat"): never shown, rebuilt.
   if (!currentBasis(row.basis)) return { briefs: [], basis: row.basis, generatedAt: row.generated_at };
   return { briefs: Array.isArray(row.briefs) ? row.briefs : [], basis: row.basis, generatedAt: row.generated_at };
 }

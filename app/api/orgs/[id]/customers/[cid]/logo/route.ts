@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
-// A customer's icon (0085): read by whoever may read the customer (RLS on contexts, checked as the
+// A customer's icon (0086): read by whoever may read the customer (RLS on contexts, checked as the
 // viewer first), "Byt logga" by admins. Stored and read with the service role at a fixed path.
 
 const noStore = { "cache-control": "no-store" };

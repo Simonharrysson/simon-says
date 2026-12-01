@@ -8,7 +8,7 @@ import type { FormAction } from "@/components/ui/ConfirmAction";
 import { Field, hintClass } from "@/components/ui/Field";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 
-// Admins on a customer's page (0085): its name, its website (the icon is fetched from it, never
+// Admins on a customer's page (0086): its name, its website (the icon is fetched from it, never
 // from a logo service) and "Byt logga". One quiet section, rows divided by hairlines (no boxes).
 
 export function CustomerSettings({

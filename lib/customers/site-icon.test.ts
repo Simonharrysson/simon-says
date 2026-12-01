@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Address, RawResponse, Transport } from "@/lib/website/fetch";
 import { fetchSiteIcon, iconLinks, iconPng, pngFromIco, sameSite, siteOf, sniffIcon } from "./site-icon";
 
-// The customer icon fetch (0085) with a fake resolver and transport: only the customer's own site,
+// The customer icon fetch (0086) with a fake resolver and transport: only the customer's own site,
 // only public addresses (each redirect hop too), only real raster images, re-encoded. Fictional hosts.
 
 const PUBLIC = "93.184.216.34";

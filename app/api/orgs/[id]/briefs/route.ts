@@ -15,7 +15,7 @@ const fail = (error: string, status: number, message: string) => NextResponse.js
 /**
  * Rebuilds the briefs (0083) of the caller's tier when they are missing or out of date
  * (lib/history/briefs-rebuild.ts: read as the caller, claimed, one Claude call, each subject linked
- * to its customer (0085), stored for that tier with the service role). → `{ ok, fresh }` (fresh: the page should refresh). Another build in progress is
+ * to its customer (0086), stored for that tier with the service role). → `{ ok, fresh }` (fresh: the page should refresh). Another build in progress is
  * not an error: `{ ok: true, fresh: false }`.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

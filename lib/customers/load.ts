@@ -6,7 +6,7 @@ import type { Brief, HistoryMeeting } from "@/lib/history/types";
 import { customerCards, type CustomerCard, type CustomerRecord } from "./cards";
 import { LOGO_RETRY_DAYS } from "./logos";
 
-// What Kunder (and Översikt in an org without Kunder) shows (0085), read as the viewer: their own
+// What Kunder (and Översikt in an org without Kunder) shows (0086), read as the viewer: their own
 // briefs (the most specific tier they are entitled to, 0083) and the customers they may read (RLS
 // on contexts), merged into one card per customer. Never throws: a failed part is left out.
 
@@ -14,7 +14,7 @@ export interface CustomerRow extends CustomerRecord {
   logo_tried_at: string | null;
 }
 
-/** The customers the viewer may read (RLS), with their site and icon (0085; before it: name and domain only). */
+/** The customers the viewer may read (RLS), with their site and icon (0086; before it: name and domain only). */
 export async function readCustomers(db: SupabaseClient, orgId: string): Promise<CustomerRow[]> {
   const full = await db.from("contexts").select("id, name, domain, website, logo_at, logo_tried_at").eq("org_id", orgId).order("name").limit(1000);
   if (!full.error) return (full.data ?? []) as CustomerRow[];

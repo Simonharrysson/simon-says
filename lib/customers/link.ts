@@ -5,7 +5,7 @@ import type { Brief } from "@/lib/history/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { findCustomer, normName } from "./match";
 
-// Every subject in the briefs is a customer (0085): before a tier's briefs are stored, each
+// Every subject in the briefs is a customer (0086): before a tier's briefs are stored, each
 // subject is linked to its `contexts` row, made when missing. Service role (the caller built the
 // briefs from what the viewer may read, and the row's tier says who may read it):
 // - a Simon Says meeting in the brief that has a customer → that customer;
@@ -44,7 +44,7 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
 
   const ctx = await db.from("contexts").select("id, name, domain, website, tier").eq("org_id", orgId).limit(2000);
   if (ctx.error) {
-    // Before 0085 is applied (no tier column): briefs are stored without customers.
+    // Before 0086 is applied (no tier column): briefs are stored without customers.
     console.error(`customers: link: ${ctx.error.code ?? ctx.error.message}`.slice(0, 200));
     return briefs;
   }
@@ -61,7 +61,7 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
     }
   }
 
-  // "Inte denna kund" (0085): subject → customers it must never be linked to again.
+  // "Inte denna kund" (0086): subject → customers it must never be linked to again.
   const unlinked = new Set<string>();
   const ul = await db.from("customer_unlinks").select("context_id, subject").eq("org_id", orgId).limit(2000);
   for (const r of (ul.data ?? []) as { context_id: string; subject: string }[]) unlinked.add(`${r.context_id}|${r.subject}`);

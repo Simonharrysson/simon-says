@@ -12,10 +12,10 @@ import { briefOrgKind } from "./briefs-input";
 import { briefsStale, loadBriefHistory, loadStoredBriefs, saveBriefs, todayStockholm, viewerName } from "./briefs-store";
 
 // One rebuild of the viewer's briefs (0083), shared by the Kunder/Översikt open (the briefs route)
-// and the end of a meeting (0085, so the latest meeting is always in them). The history is read
+// and the end of a meeting (0086, so the latest meeting is always in them). The history is read
 // with the viewer's OWN client (only what they may read) and decides the tier; the build is claimed
 // by the server (claim_history_brief: one per org at a time, 4 per user and 12 per org per 24 h,
-// under BRIEFS_DAILY_USD); one Claude call; each subject linked to its customer (0085) and stored
+// under BRIEFS_DAILY_USD); one Claude call; each subject linked to its customer (0086) and stored
 // for that tier with the service role.
 
 export type RebuildResult =
@@ -40,7 +40,7 @@ export async function rebuildBriefs(
   }
   if (!org) return { ok: false, error: "not_found" };
   if (!briefsStale(stored, loaded.basis, now)) return { ok: true, fresh: false };
-  // 0085: the viewer's recent meetings without a customer get it from their calendar invite (a
+  // 0086: the viewer's recent meetings without a customer get it from their calendar invite (a
   // guest's company domain), and the invite's title and guests reach the brief as a hint.
   const kind = (org as { kind?: string | null }).kind;
   const hints = kind === "privat" ? new Map<string, string>() : await calendarHints(orgId, user.id, orgModules(org as never).customers, now);

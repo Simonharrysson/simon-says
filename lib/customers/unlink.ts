@@ -4,7 +4,7 @@ import type { Brief } from "@/lib/history/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { normName } from "./match";
 
-// "Inte denna kund" (0085, admins): a brief subject is not this customer. Stored (customer_unlinks)
+// "Inte denna kund" (0086, admins): a brief subject is not this customer. Stored (customer_unlinks)
 // so no rebuild links it again, and taken off the stored briefs at once (every tier of the org:
 // the link itself says nothing private, it only goes away). Service role; the route checked the admin.
 

@@ -208,7 +208,7 @@ describe("finalizeBriefs", () => {
   });
 });
 
-describe("Gjort ✓ (0085)", () => {
+describe("Gjort ✓ (0086)", () => {
   const h = briefHistory(hist);
   const mark = { sourceId: "m-3", item: itemKey("Ringa banken"), day: "2026-11-30" };
 

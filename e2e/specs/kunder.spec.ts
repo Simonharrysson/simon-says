@@ -2,7 +2,7 @@ import { ADMIN_EMAIL } from "../env";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
-// Kunder, one calm customer view (0085): a company's imported notes about a customer make it a
+// Kunder, one calm customer view (0086): a company's imported notes about a customer make it a
 // customer at once (no "0 kunder" while there are briefs), one card holds only the monogram, the
 // name, a short description, ONE dated fact and the last meeting's day. The card opens the
 // customer; "Gjort" on a promise hides it at once and for good. Översikt only points to Kunder.

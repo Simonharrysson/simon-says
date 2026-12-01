@@ -6,7 +6,7 @@
  *   npm run eval:briefs -- --paid --budget 1         # paid; every answer cached by request hash
  *   npm run eval:briefs -- --cache-only               # regrade cached answers, refuses any paid call
  *
- * Prints THE number since 0085: unsupported claims (every description, brief sentence and dated
+ * Prints THE number since 0086: unsupported claims (every description, brief sentence and dated
  * line the grader can't find in the notes, plus any inference word and trap; target 0, the run
  * exits 1 otherwise), then line precision, recall of the known facts, whether each card line is
  * right, usefulness, the subject extraction, and the spend. Spend goes to .notes-replay/spend-briefs.json; a call is refused when the ledger plus
