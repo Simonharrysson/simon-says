@@ -109,6 +109,9 @@ export function briefBasisInput(history: HistoryMeeting[], viewer: string): stri
 const tag = (i: HistoryItem) => (i.topic ? `[${i.topic}] ` : "");
 const state = (i: HistoryItem) => (i.done === true ? " [klar]" : i.done === false ? " [ej klar]" : " [status okänd]");
 
+/** The org's kind as the prompt names it (wording only; the rules are the same for every kind). */
+export const briefOrgKind = (preset: "forening" | "foretag" | "annat") => ({ forening: "förening", foretag: "företag", annat: "grupp" })[preset];
+
 export interface BriefContext {
   /** YYYY-MM-DD, Stockholm. */
   today: string;
@@ -161,7 +164,7 @@ Group the meetings by customer or subject: a customer, partner or counterpart ("
 For each subject write, in warm, plain Swedish (keep people's names exactly as written, never "en person"):
 - subject: the name.
 - description: 3 to 6 words on who they are or what it is, e.g. "Cykelverkstad vid Järla", "Svenskt sportmärke, gym och kläder", "Höstens medlemsrekrytering". ONLY from what the notes say; null if they do not say.
-- brief: 2 or 3 short sentences, at most ${MAX_BRIEF_WORDS} words in total, no bullet lists: the relationship (the user's role or side, since when, the terms if stated, e.g. "Du är rådgivare sedan juli, en timme i månaden för 500 kr"), what matters about them (scale, focus), and where it stands now (the current phase or the open thread). Leave out anything the notes do not say.
+- brief: 2 or 3 short sentences, at most ${MAX_BRIEF_WORDS} words in total, no bullet lists. The FIRST sentence says the relationship: what the user (or the organisation) does for or with them, since when and on what terms if stated (e.g. "Du är rådgivare sedan juli, en timme i månaden för 500 kr", "Du hjälper dem bygga en lojalitetsapp sedan september"). Then what matters about them (scale, focus), and where it stands now (the current phase or the open thread). Leave out anything the notes do not say.
 - next: ONE concrete next step that is true today, at most ${MAX_LINE} characters, with the reference of the meeting it comes from. Pick, in this order of usefulness: a promise the user (or the user's side) made that is not marked [klar]; a rhythm that is now due or broken ("Ni brukar ses varje månad, senast 4 okt"); a decision or plan without a date; an open money or terms question; a deadline coming up; a parked item whose revisit time has come ("Parkerat till våren"). null if nothing concrete is true now.
 - watch: up to ${MAX_WATCH} more lines of the same kinds (not repeating next), ranked by usefulness, each one sentence of at most ${MAX_LINE} characters with its source reference. Fewer is better than weak: only lines that are true today and worth acting on.
 - kind of each line: promise | rhythm | plan | money | deadline | parked | decision (a decision still to be made).

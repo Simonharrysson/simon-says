@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/db/ids";
 import { getOrg, myRole } from "@/lib/db/orgs";
 import { presetOfKind } from "@/lib/orgs/modules";
 import { buildBriefs } from "@/lib/history/briefs";
+import { briefOrgKind } from "@/lib/history/briefs-input";
 import { briefsStale, loadBriefHistory, loadStoredBriefs, saveBriefs, todayStockholm, viewerName } from "@/lib/history/briefs-store";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -13,8 +14,6 @@ export const maxDuration = 300;
 
 const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
-
-const KIND_WORD = { forening: "förening", foretag: "företag", annat: "grupp" } as const;
 
 /**
  * Builds the caller's briefs (0082) when theirs are missing or out of date: the history is read
@@ -60,7 +59,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const res = await buildBriefs({
     orgId: id,
     history: loaded.history,
-    context: { today: todayStockholm(now), viewer, orgName: org.name ?? "", orgKind: KIND_WORD[presetOfKind((org as { kind?: string | null }).kind)] },
+    context: { today: todayStockholm(now), viewer, orgName: org.name ?? "", orgKind: briefOrgKind(presetOfKind((org as { kind?: string | null }).kind)) },
   });
   if (!res.ok) {
     if (res.error === "spend") return fail("spend", 503, t("api.briefsSpend"));

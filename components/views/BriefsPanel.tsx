@@ -30,16 +30,18 @@ export interface BriefsPanelProps {
   generatedAt: string | null;
   /** /design: never call the API. */
   demo?: boolean;
+  /** /design: show the rebuilding state. */
+  demoState?: "updating";
   now?: Date;
 }
 
 type Run = { state: "idle" } | { state: "updating" } | { state: "failed"; message: string | null };
 
-export function BriefsPanel({ orgId, briefs, details, stale, generatedAt, demo = false, now = new Date() }: BriefsPanelProps) {
+export function BriefsPanel({ orgId, briefs, details, stale, generatedAt, demo = false, demoState, now = new Date() }: BriefsPanelProps) {
   const t = useTranslations("overview.briefs");
   const locale = useLocale();
   const router = useRouter();
-  const [run, setRun] = useState<Run>(stale && !demo ? { state: "updating" } : { state: "idle" });
+  const [run, setRun] = useState<Run>((stale && !demo) || demoState === "updating" ? { state: "updating" } : { state: "idle" });
   const started = useRef(false);
   const [arrived, setArrived] = useState(false);
 
@@ -66,7 +68,6 @@ export function BriefsPanel({ orgId, briefs, details, stale, generatedAt, demo =
     if (!stale || demo || started.current) return;
     started.current = true;
     void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stale, demo]);
 
   const showNext = !stale || run.state === "failed" || demo;
