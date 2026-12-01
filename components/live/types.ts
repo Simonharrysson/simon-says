@@ -30,7 +30,15 @@ export interface Speaker extends SpeakerKey {
   talkSeconds?: number;
   /** Röster: the name comes from a recognised voice (Konto → Din röst), not from a person. */
   byVoice?: boolean;
+  /**
+   * The same person under other labels (another session after Pausa or a reconnect, or two
+   * labels with the same name): their lines show under this entry, and a rename names them all.
+   */
+  aliases?: SpeakerKey[];
 }
+
+/** Every key a speaker entry stands for: its own, then its aliases. */
+export const speakerKeys = (s: Speaker): SpeakerKey[] => [{ elSessionId: s.elSessionId, speakerLabel: s.speakerLabel }, ...(s.aliases ?? [])];
 
 export interface PersonOption {
   id: string;

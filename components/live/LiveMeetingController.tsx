@@ -24,6 +24,7 @@ import type { StartError } from "./ConsentStep";
 import { LiveMeeting, type LiveNotice } from "./LiveMeeting";
 import type { NameRoundEntry } from "./NameRound";
 import type { AssignResult, ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
+import { speakerKeys } from "./types";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndAsk } from "./EndTasksDialog";
@@ -970,7 +971,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   };
 
   const nameRound: NameRoundEntry[] = speakers
-    .filter((s) => !currentSession || s.elSessionId === currentSession)
+    .filter((s) => !currentSession || speakerKeys(s).some((k) => k.elSessionId === currentSession))
     .map((s) => ({ key: `${s.elSessionId}::${s.speakerLabel}`, label: s.label, name: s.displayName, needsConfirm: s.needsConfirm }));
 
   /** The Avsluta dialog's answers, kept for "Försök igen" after a failed POST /end. */

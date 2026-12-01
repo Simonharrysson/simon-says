@@ -10,6 +10,7 @@ import { resolveSpeaker } from "@/lib/segments/resolve";
 import { memberRole } from "@/lib/db/orgs";
 import { canRunMeeting } from "@/lib/meetings/access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { speakerKeys } from "@/components/live/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -156,17 +157,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const target = resolveSpeaker((rows ?? []) as SpeakerRow[], speakerLabel).label;
   // Ruling 38: a Testmöte's voices are fictional: name them in the map only, never as people.
   if (session.kind === "test") personId = null;
+  // One list for the whole meeting: the entry this label is part of may stand for the same person
+  // in other sessions (after Pausa) too. A rename names every label of that entry, so it never
+  // splits back into two people.
+  const before = await loadSpeakerView(meeting);
+  const entry = before.speakers.find((sp) => speakerKeys(sp).some((k) => k.elSessionId === elSessionId && k.speakerLabel === target));
+  const keys = entry ? speakerKeys(entry) : [{ elSessionId, speakerLabel: target }];
   const { error: ue } = await db.from("speaker_map").upsert(
-    {
+    keys.map((k) => ({
       meeting_id: meeting.id,
-      el_session_id: elSessionId,
-      speaker_label: target,
+      el_session_id: k.elSessionId,
+      speaker_label: k.speakerLabel,
       display_name: displayName,
       person_id: personId,
       needs_confirm: false,
       // A person named it (0081): beats a recognised voice and the name round.
       named_by: "human",
-    },
+    })),
     { onConflict: "meeting_id,el_session_id,speaker_label" },
   );
   if (ue) throw new Error(`speakers: save: ${ue.message}`);

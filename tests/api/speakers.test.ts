@@ -40,11 +40,11 @@ describe("speaker list", () => {
     { id: "s2", started_at: "2026-11-25T10:30:00Z" },
     { id: "s1", started_at: "2026-11-25T10:00:00Z" },
   ];
-  it("labels: Talare n, del k after a reconnect", () => {
+  it("labels: Talare n, n counted per meeting", () => {
     expect(speakerLabelText("speaker_0", 1)).toBe("Talare 1");
-    expect(speakerLabelText("speaker_3", 2)).toBe("Talare 4 · del 2");
+    expect(speakerLabelText("speaker_0", 4)).toBe("Talare 4");
   });
-  it("resolves merges, keeps sessions apart; new session labels are unmapped", () => {
+  it("resolves merges; a new session's unknown label is numbered after the earlier voices, never a second Talare 1", () => {
     const list = buildSpeakerList(
       [
         { el_session_id: "s1", speaker: "speaker_0", first_ms: 0, talk_ms: 4000 },
@@ -63,8 +63,69 @@ describe("speaker list", () => {
     expect(list).toEqual([
       { elSessionId: "s1", speakerLabel: "speaker_0", label: "Talare 1", displayName: "Karin Ek", needsConfirm: false, talkSeconds: 5 },
       { elSessionId: "s1", speakerLabel: "speaker_1", label: "Talare 2", displayName: "Jonas?", needsConfirm: true, talkSeconds: 2 },
-      { elSessionId: "s2", speakerLabel: "speaker_0", label: "Talare 1 · del 2", displayName: null, needsConfirm: false, talkSeconds: 3 },
+      { elSessionId: "s2", speakerLabel: "speaker_0", label: "Talare 4", displayName: null, needsConfirm: false, talkSeconds: 3 },
     ]);
+  });
+  it("one list for the meeting: the same person or confirmed name across sessions is one entry", () => {
+    const list = buildSpeakerList(
+      [
+        { el_session_id: "s1", speaker: "speaker_0", first_ms: 0, talk_ms: 60_000 },
+        { el_session_id: "s1", speaker: "speaker_1", first_ms: 4000, talk_ms: 30_000 },
+        // After Pausa: ElevenLabs restarts its labels.
+        { el_session_id: "s2", speaker: "speaker_0", first_ms: 1_800_000, talk_ms: 20_000 },
+        { el_session_id: "s2", speaker: "speaker_1", first_ms: 1_801_000, talk_ms: 10_000 },
+        { el_session_id: "s2", speaker: "speaker_2", first_ms: 1_802_000, talk_ms: 5_000 },
+      ],
+      sessions,
+      [
+        { el_session_id: "s1", speaker_label: "speaker_0", display_name: "Karin Ek", person_id: "p-karin", needs_confirm: false },
+        { el_session_id: "s1", speaker_label: "speaker_1", display_name: "Jonas Holm", person_id: null, needs_confirm: false },
+        // The same person, named again after the pause (labels need not line up).
+        { el_session_id: "s2", speaker_label: "speaker_1", display_name: "Karin Ek", person_id: "p-karin", needs_confirm: false, named_by: "human" },
+        // The same name, no person: still one entry.
+        { el_session_id: "s2", speaker_label: "speaker_2", display_name: "jonas  holm", person_id: null, needs_confirm: false },
+      ],
+    );
+    expect(list).toEqual([
+      {
+        elSessionId: "s1",
+        speakerLabel: "speaker_0",
+        label: "Talare 1",
+        displayName: "Karin Ek",
+        needsConfirm: false,
+        talkSeconds: 70,
+        aliases: [{ elSessionId: "s2", speakerLabel: "speaker_1" }],
+      },
+      {
+        elSessionId: "s1",
+        speakerLabel: "speaker_1",
+        label: "Talare 2",
+        displayName: "jonas  holm",
+        needsConfirm: false,
+        talkSeconds: 35,
+        aliases: [{ elSessionId: "s2", speakerLabel: "speaker_2" }],
+      },
+      // Unnamed in the later session: its own number, after every voice heard before.
+      { elSessionId: "s2", speakerLabel: "speaker_0", label: "Talare 3", displayName: null, needsConfirm: false, talkSeconds: 20 },
+    ]);
+  });
+  it("a guess waiting for Stämmer never merges; numbers stay put as voices arrive", () => {
+    const heard = [
+      { el_session_id: "s1", speaker: "speaker_0", first_ms: 0, talk_ms: 9000 },
+      { el_session_id: "s2", speaker: "speaker_0", first_ms: 1_800_000, talk_ms: 9000 },
+    ];
+    const rows = [
+      { el_session_id: "s1", speaker_label: "speaker_0", display_name: "Karin Ek", needs_confirm: false },
+      { el_session_id: "s2", speaker_label: "speaker_0", display_name: "Karin Ek", needs_confirm: true, named_by: "round" as const },
+    ];
+    const before = buildSpeakerList(heard, sessions, rows);
+    expect(before.map((s) => [s.label, s.displayName, s.needsConfirm])).toEqual([
+      ["Talare 1", "Karin Ek", false],
+      ["Talare 2", "Karin Ek", true],
+    ]);
+    // A third voice later in s2 is Talare 3; the earlier numbers don't move.
+    const after = buildSpeakerList([...heard, { el_session_id: "s2", speaker: "speaker_1", first_ms: 1_900_000, talk_ms: 9000 }], sessions, rows);
+    expect(after.map((s) => s.label)).toEqual(["Talare 1", "Talare 2", "Talare 3"]);
   });
 });
 
@@ -305,15 +366,28 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
     let view = await get(id);
     expect(view.nameRoundDone).toBe(false);
     expect(view.speakers).toEqual([
-      expect.objectContaining({ elSessionId: s1, speakerLabel: "speaker_0", displayName: "Karin Ek" }),
-      expect.objectContaining({ elSessionId: s2, speakerLabel: "speaker_0", label: "Talare 1 · del 2", displayName: null }),
+      expect.objectContaining({ elSessionId: s1, speakerLabel: "speaker_0", label: "Talare 1", displayName: "Karin Ek" }),
+      // Numbered per meeting: never a second "Talare 1".
+      expect.objectContaining({ elSessionId: s2, speakerLabel: "speaker_0", label: "Talare 2", displayName: null }),
     ]);
     const karin = view.people.find((p: { name: string }) => p.name === "Karin Ek");
     expect(karin).toBeTruthy(); // a confident full name on a live session joins the people list
     // With personId the person's own name is used, whatever the page sent.
     expect((await patch(id, { elSessionId: s2, speakerLabel: "speaker_0", displayName: "x", personId: karin.id })).status).toBe(200);
     view = await get(id);
-    expect(view.speakers[1]).toMatchObject({ elSessionId: s2, displayName: "Karin Ek", needsConfirm: false });
+    // Same person in both sessions: one entry for the meeting, the later label as its alias.
+    expect(view.speakers).toEqual([
+      expect.objectContaining({ elSessionId: s1, speakerLabel: "speaker_0", displayName: "Karin Ek", needsConfirm: false, aliases: [{ elSessionId: s2, speakerLabel: "speaker_0" }] }),
+    ]);
+    // A rename of that entry names every label it stands for (it never splits back in two).
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", displayName: "Karin Berg" })).status).toBe(200);
+    const { data: named } = await adminClient()
+      .from("speaker_map")
+      .select("el_session_id, display_name")
+      .eq("meeting_id", id)
+      .eq("speaker_label", "speaker_0");
+    expect(new Map((named ?? []).map((r) => [r.el_session_id, r.display_name]))).toEqual(new Map([[s1, "Karin Berg"], [s2, "Karin Berg"]]));
+    expect((await get(id)).speakers).toHaveLength(1);
   });
 
   it("Klar: skipped under the kill switch, 409 when not live", async () => {

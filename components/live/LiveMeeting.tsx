@@ -27,7 +27,7 @@ import { LiveNotes } from "./LiveNotes";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndStats, TaskAnswer, TaskView } from "@/lib/notes/tasks";
 import type { EndAsk } from "./EndTasksDialog";
-import { speakerKeyString, type AssignResult, type ConnectionState, type LivePhase, type PersonOption, type Speaker, type SpeakerChoice, type SpeakerKey } from "./types";
+import { speakerKeys, speakerKeyString, type AssignResult, type ConnectionState, type LivePhase, type PersonOption, type Speaker, type SpeakerChoice, type SpeakerKey } from "./types";
 import { speakerLabelText, speakerQuotes, toTurns, type HeardRun } from "@/lib/live/turns";
 
 export interface LiveMeetingProps {
@@ -425,15 +425,23 @@ export function LiveMeeting(p: LiveMeetingProps) {
 const TURN_MAX_CHARS = 280;
 
 export function shownTurns(heard: HeardRun[], speakers: Speaker[]): ShownTurn[] {
-  const byKey = new Map(speakers.map((s) => [speakerKeyString(s), s]));
-  // A voice the list hasn't got yet: its label from the session's number in the list (" · del 2").
-  const sessionNo = new Map<string, number>();
-  for (const s of speakers) sessionNo.set(s.elSessionId, Number(/del (\d+)$/.exec(s.label)?.[1] ?? 1));
+  // Every key an entry stands for (a later session's label of the same person, after Pausa).
+  const byKey = new Map<string, Speaker>();
+  for (const s of speakers) for (const k of speakerKeys(s)) byKey.set(speakerKeyString(k), s);
+  // A voice the list hasn't got yet: the next meeting-wide number, never a session's own "Talare 1".
+  let next = Math.max(0, ...speakers.map((s) => Number(/(\d+)$/.exec(s.label)?.[1] ?? 0)));
+  const provisional = new Map<string, string>();
   return toTurns(heard).map((turn) => {
-    const key = speakerKeyString({ elSessionId: turn.elSessionId, speakerLabel: turn.speaker });
-    const speaker = byKey.get(key);
+    const raw = speakerKeyString({ elSessionId: turn.elSessionId, speakerLabel: turn.speaker });
+    const speaker = byKey.get(raw);
+    const key = speaker ? speakerKeyString(speaker) : raw;
     const named = Boolean(speaker?.displayName) && !speaker?.needsConfirm;
-    const who = speaker?.displayName ? `${speaker.displayName}${speaker.needsConfirm ? "?" : ""}` : (speaker?.label ?? speakerLabelText(turn.speaker, sessionNo.get(turn.elSessionId) ?? 1));
+    let label = speaker?.label ?? provisional.get(raw);
+    if (!label) {
+      label = turn.speaker === "unknown" ? speakerLabelText("unknown", 0) : speakerLabelText(turn.speaker, ++next);
+      provisional.set(raw, label);
+    }
+    const who = speaker?.displayName ? `${speaker.displayName}${speaker.needsConfirm ? "?" : ""}` : label;
     // A long monologue shows its newest words (real turns run to 2000+ characters): the window stays calm.
     return { key: turn.key, speakerKey: key, who, named, nameable: Boolean(speaker), text: tailText(turn.text, TURN_MAX_CHARS) };
   });

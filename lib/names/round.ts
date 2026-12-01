@@ -135,7 +135,7 @@ export async function runNameRound(
     }
     if (!claimed.length) return { status: "busy" };
 
-    const [segments, rowsRes, peopleRes, sessionRes, calendarRes] = await Promise.all([
+    const [segments, rowsRes, peopleRes, sessionRes, calendarRes, earlierRes] = await Promise.all([
       roundSegments(sessionId),
       db()
         .from("speaker_map")
@@ -146,6 +146,14 @@ export async function runNameRound(
       db().from("el_sessions").select("kind").eq("id", sessionId).maybeSingle(),
       // 0046, on its own: a database without the column only loses the hint.
       db().from("meetings").select("calendar_event").eq("id", meeting.id).maybeSingle(),
+      // People already named earlier in this meeting (before a Pausa or a reconnect): after a
+      // pause nobody introduces themselves again, so they are the likeliest voices of this session.
+      db()
+        .from("speaker_map")
+        .select("person_id, needs_confirm")
+        .eq("meeting_id", meeting.id)
+        .neq("el_session_id", sessionId)
+        .not("person_id", "is", null),
     ]);
     const rows = must("speakers", rowsRes) as SpeakerMapRow[];
     // A Testmöte session (kind 'test') never reads or grows the förening's people list: its
@@ -170,6 +178,9 @@ export async function runNameRound(
     try {
       // The calendar invitation's people (todo #14) as a hint; never for a Testmöte (people is empty).
       const invited = new Set(parseMeetingEvent((calendarRes?.data as { calendar_event?: unknown } | null)?.calendar_event)?.expected ?? []);
+      for (const r of (earlierRes?.data ?? []) as { person_id: string | null; needs_confirm: boolean | null }[]) {
+        if (r.person_id && !r.needs_confirm) invited.add(r.person_id);
+      }
       found = await (opts.extract ?? extractNames)(segments, people.map((p) => p.name), {
         expected: people.filter((p) => invited.has(p.id)).map((p) => p.name),
         timeoutMs: opts.timeoutMs,
