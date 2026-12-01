@@ -15,7 +15,11 @@
 --   Admins), 'user:<id>' (from that user's own "Bara jag" imports too). A viewer reads ONE set:
 --   their own user tier if it exists, else the admins tier if they are an admin and it exists,
 --   else alla (org_goal_tier). set_org_goals gets a p_tier overload; the old signature writes
---   'alla' and no longer touches the other tiers.
+--   'alla' and no longer touches the other tiers. A user tier lives only while its user is an
+--   admin of the org: demotion, leaving the org and account deletion (org_members cascades from
+--   auth.users) remove it (org_members_drop_user_goals); the next proposal builds it again.
+--   Shared artefacts (the agenda Doc, prepared agendas, a meeting's start) read the 'alla' tier
+--   and protocols every member reads only (the app; lib/history/audience.ts).
 -- Additive: nullable/defaulted columns, new functions, the select policies widened to the new
 -- rule (null rows and existing goals read exactly as before).
 
@@ -120,7 +124,10 @@ returns text
 language sql stable security definer set search_path = ''
 as $$
   select case
+    -- A user tier is built by an admin (from Alla + Admins + their own imports): read only while
+    -- they still are one (demotion also removes it, below).
     when auth.uid() is not null
+     and public.is_org_admin(p_org_id)
      and exists (select 1 from public.org_goals g where g.org_id = p_org_id and g.tier = 'user:' || auth.uid()::text)
       then 'user:' || auth.uid()::text
     when public.is_org_admin(p_org_id)
@@ -226,3 +233,21 @@ begin
   return v_count;
 end;
 $$;
+
+-- A user tier holds Admins-derived content: it goes when its user stops being an admin of the org
+-- (demoted, removed, or their account deleted). The next proposal builds it again for their role.
+create function public.org_members_drop_user_goals()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if tg_op = 'DELETE' or (old.role = 'admin' and new.role is distinct from 'admin') then
+    delete from public.org_goals where org_id = old.org_id and tier = 'user:' || old.user_id::text;
+  end if;
+  return null;
+end;
+$$;
+revoke all on function public.org_members_drop_user_goals() from public, anon, authenticated;
+create trigger org_members_drop_user_goals
+  after update of role or delete on public.org_members
+  for each row execute function public.org_members_drop_user_goals();

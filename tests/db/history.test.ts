@@ -225,6 +225,31 @@ describe.skipIf(!hasLocalSupabase)("who sees an import, and the goals made from 
     expect(await goalTitles(importer)).toEqual(["Mål från Bara jag"]);
   });
 
+  it("demotion: the user tier (built from Admins inputs) is removed; no Admins-derived content stays readable", async () => {
+    expect((await setGoals(otherAdmin, `user:${otherAdmin.id}`, "Mål från Admins-protokoll")).error).toBeNull();
+    expect(await goalTitles(otherAdmin)).toEqual(["Mål från Admins-protokoll"]);
+    await svc().from("org_members").update({ role: "member" }).eq("org_id", orgId).eq("user_id", otherAdmin.id);
+    try {
+      const { count } = await svc().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("tier", `user:${otherAdmin.id}`);
+      expect(count).toBe(0);
+      const demoted = { userId: otherAdmin.id, isAdmin: false };
+      expect((await listGoals(otherAdmin.db, orgId, demoted)).map((g) => g.title)).toEqual(["Nytt för alla"]);
+      expect((await listGoals(svc(), orgId, demoted)).map((g) => g.title)).toEqual(["Nytt för alla"]);
+      expect((await loadImportedHistory(otherAdmin.db, orgId, demoted)).meetings.flatMap((m) => m.items.map((i) => i.text))).toEqual(["Beslut org"]);
+      expect(((await otherAdmin.db.from("history_items").select("text").eq("org_id", orgId)).data ?? []).map((r) => r.text)).toEqual(["Beslut org"]);
+    } finally {
+      await svc().from("org_members").update({ role: "admin" }).eq("org_id", orgId).eq("user_id", otherAdmin.id);
+    }
+  });
+
+  it("leaving the org removes the user tier too", async () => {
+    expect((await setGoals(otherAdmin, `user:${otherAdmin.id}`, "Går snart")).error).toBeNull();
+    await svc().from("org_members").delete().eq("org_id", orgId).eq("user_id", otherAdmin.id);
+    const { count } = await svc().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("tier", `user:${otherAdmin.id}`);
+    expect(count).toBe(0);
+    await svc().from("org_members").insert({ org_id: orgId, user_id: otherAdmin.id, role: "admin" });
+  });
+
   it("an outsider reads nothing", async () => {
     const outsider = await createTestUser("aoutsider");
     expect(await texts(outsider)).toEqual([]);

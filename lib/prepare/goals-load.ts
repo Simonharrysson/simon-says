@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listGoals } from "@/lib/dashboard/load";
 import type { DashInput, DashItem, DashMeeting } from "@/lib/dashboard/overview";
-import { viewerFilter, type Viewer } from "@/lib/history/audience";
+import { viewerFilter, type Reader } from "@/lib/history/audience";
 import { orgTree } from "@/lib/history/store";
 import type { HistoryItem, HistoryMeeting } from "@/lib/history/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -20,7 +20,7 @@ const MAX_ROWS = 2000;
  * The förening's meetings and imported protocols in the window, only the columns the rule reads
  * (bounded: the start screen loads this on every open).
  */
-async function windowInput(db: SupabaseClient, orgId: string, from: string, viewer: Viewer): Promise<{ own: Pick<DashInput, "meetings" | "items">; imported: HistoryMeeting[] }> {
+async function windowInput(db: SupabaseClient, orgId: string, from: string, viewer: Reader): Promise<{ own: Pick<DashInput, "meetings" | "items">; imported: HistoryMeeting[] }> {
   // Only the protocols the viewer reads (0082), also with the service role (MCP).
   const protocolsQuery = db
     .from("history_protocols")
@@ -81,10 +81,14 @@ async function windowInput(db: SupabaseClient, orgId: string, from: string, view
   return { own: { meetings, items }, imported };
 }
 
-/** For `viewer`: their goal set (0082 tiers) against the history they read. */
-export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, viewer: Viewer, now = new Date()): Promise<GoalSuggestion[]> {
+/**
+ * The goals to bring up. `viewer` null (0082): for a SHARED artefact (the agenda Doc, a meeting's
+ * agenda): the 'alla' set against protocols every member reads, whoever prepares it. The caller
+ * has checked membership.
+ */
+export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, viewer: Reader, now = new Date()): Promise<GoalSuggestion[]> {
   try {
-    const goals = await listGoals(userDb, orgId, viewer);
+    const goals = await listGoals(viewer ? userDb : supabaseAdmin(), orgId, viewer);
     if (!goals.length) return [];
     const from = new Date(now.getTime() - GOAL_WINDOW_DAYS * 86_400_000).toISOString();
     const { own, imported } = await windowInput(userDb, orgId, from, viewer);
@@ -95,12 +99,15 @@ export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, 
   }
 }
 
-/** The current goals among `ids` (at most two) in the set `viewer` reads (0082), in their own order. */
-export async function goalTitles(orgId: string, ids: string[], viewer: Viewer | null): Promise<string[]> {
+/**
+ * The current goals among `ids` (at most two), in their own order: from the whole org's set only
+ * (0082: they go into the meeting, a shared artefact).
+ */
+export async function goalTitles(orgId: string, ids: string[]): Promise<string[]> {
   const want = [...new Set(ids)].slice(0, MAX_GOAL_SUGGESTIONS);
-  if (!want.length || !viewer) return [];
+  if (!want.length) return [];
   try {
-    const goals = await listGoals(supabaseAdmin(), orgId, viewer);
+    const goals = await listGoals(supabaseAdmin(), orgId, null);
     return goals.filter((g) => want.includes(g.id)).map((g) => g.title);
   } catch (err) {
     console.error(`goals: titles unavailable: ${(err as Error).message}`);

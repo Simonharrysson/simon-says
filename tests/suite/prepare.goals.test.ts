@@ -112,8 +112,9 @@ describe.skipIf(!hasLocalSupabase)("feature: chain (Mål att ta upp on the local
     expect(again.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
   });
 
-  it("Bara jag (0082): the importer's own goals and imported tasks reach their prep, never a member's", async () => {
+  it("Bara jag (0082): the agenda is shared, so neither the importer's own goals nor their imported tasks reach anyone's draft", async () => {
     const { saveImportedProtocol } = await import("@/lib/history/store");
+    const { listGoals } = await import("@/lib/dashboard/load");
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
     const saved = await saveImportedProtocol(admin.db, {
       orgId,
@@ -127,20 +128,15 @@ describe.skipIf(!hasLocalSupabase)("feature: chain (Mål att ta upp on the local
     });
     if (!saved.ok) throw new Error(saved.message);
     expect((await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Ny lokal för styrelsen" }], p_tier: `user:${admin.id}` })).error).toBeNull();
+    // The importer's own Översikt shows their tier (private) …
+    expect((await listGoals(admin.db, orgId, { userId: admin.id, isAdmin: true })).map((g) => g.title)).toEqual(["Ny lokal för styrelsen"]);
     const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
-
-    const mine = await loadDraft(admin.db, orgId, "veckomote", date);
-    if (!mine.ok) throw new Error(mine.error);
-    const mineText = JSON.stringify(mine.draft);
-    expect(mineText).toContain("Ringa hyresvärden om nyckeln");
-    // The importer reads their own goal set (decided on last week: suggested).
-    expect(mine.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(true);
-
-    const theirs = await loadDraft(member.db, orgId, "veckomote", date);
-    if (!theirs.ok) throw new Error(theirs.error);
-    const theirsText = JSON.stringify(theirs.draft);
-    expect(theirsText).not.toContain("Ringa hyresvärden");
-    // The member reads the whole org's set, where that goal was dropped above.
-    expect(theirs.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
+    // … but the agenda draft (written into the shared Doc and prepared_agendas) never carries it.
+    for (const u of [admin, member]) {
+      const res = await loadDraft(u.db, orgId, "veckomote", date);
+      if (!res.ok) throw new Error(res.error);
+      expect(JSON.stringify(res.draft)).not.toContain("Ringa hyresvärden");
+      expect(res.draft.items.some((i) => i.label === "Mål: Ny lokal för styrelsen")).toBe(false);
+    }
   });
 });

@@ -41,8 +41,21 @@ describe("import audience (0082)", () => {
     expect(goalTierFor(tiers, admin)).toBe(`user:${admin.userId}`);
     expect(goalTierFor(["alla", "admins"], admin)).toBe("admins");
     expect(goalTierFor(tiers, member)).toBe("alla");
-    expect(goalTierFor([`user:${member.userId}`], member)).toBe(`user:${member.userId}`);
+    // A user tier holds Admins-derived content: never for a non-admin (a demoted admin).
+    expect(goalTierFor([`user:${member.userId}`, "admins"], member)).toBe("alla");
     expect(goalTierFor([], admin)).toBe("alla");
+    // A shared artefact: the whole org's set only.
+    expect(goalTierFor(tiers, null)).toBe("alla");
+  });
+
+  it("a shared artefact reads only what every member reads", () => {
+    expect(canRead({ audience: "org", imported_by: null }, null, true)).toBe(true);
+    expect(canRead({ audience: "admins", imported_by: null }, null, false)).toBe(false);
+    expect(canRead({ audience: "me", imported_by: admin.userId }, null, false)).toBe(false);
+    expect(canRead({ audience: null, imported_by: null }, null, false)).toBe(true);
+    expect(canRead({ audience: null, imported_by: null }, null, true)).toBe(false);
+    expect(viewerFilter(null, true)).toBe("audience.eq.org");
+    expect(historyTier([{ audience: "me" }], null, false)).toBe("alla");
   });
 
   it("only valid tiers and a filter that never takes a non-uuid", () => {

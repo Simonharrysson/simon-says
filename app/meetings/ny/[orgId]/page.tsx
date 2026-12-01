@@ -177,7 +177,8 @@ export default async function NewMeetingPage({
   const [def, rows, goals, picked, tree] = await Promise.all([
     orgDefaultFormat(db, orgId),
     listOrgFormats(db, orgId),
-    goalSuggestionsFor(db, orgId, { userId: user.id, isAdmin: role === "admin" }),
+    // Ticked goals go into the meeting (shared): the whole org's set only (0082).
+    goalSuggestionsFor(db, orgId, null),
     event ? orgEvent(user.id, org, event) : Promise.resolve(null),
     hasTree(org)
       ? Promise.all([

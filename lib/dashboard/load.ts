@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasTree } from "@/lib/foretag/tree";
-import { goalTierFor, type GoalTier, type Viewer } from "@/lib/history/audience";
+import { goalTierFor, type GoalTier, type Reader, type Viewer } from "@/lib/history/audience";
 import { loadImportedHistory } from "@/lib/history/store";
 import { buildOverview, type DashInput, type DashItem, type DashMeeting, type DashPerson, type Overview } from "./overview";
 
@@ -93,10 +93,11 @@ export interface OrgGoal {
 
 /**
  * The ONE goal set `viewer` reads (0082: goals inherit the audience of the history they came
- * from; their own tier, else admins for an admin, else alla). Picked here too, so it is the same
- * with the user's client (RLS picks it already) and the service role (MCP, the start).
+ * from; an admin's own tier, else admins for an admin, else alla). Picked here too, so it is the
+ * same with the user's client (RLS picks it already) and the service role. `null` (a shared
+ * artefact): the 'alla' set, read with the service role (a user's RLS may hide it behind theirs).
  */
-export async function listGoals(db: SupabaseClient, orgId: string, viewer: Viewer): Promise<OrgGoal[]> {
+export async function listGoals(db: SupabaseClient, orgId: string, viewer: Reader): Promise<OrgGoal[]> {
   const { data, error } = await db.from("org_goals").select("id, title, why, approved_at, tier").eq("org_id", orgId).order("position");
   if (error) throw new Error(`overview: goals: ${error.message}`);
   const rows = (data ?? []) as OrgGoal[];
