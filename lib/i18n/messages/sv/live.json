@@ -394,8 +394,14 @@
     "turns": "Det som sagts",
     "nameThis": "Säg vem {label} är",
     "toLatest": "Till senaste",
-    "show": "Visa text",
-    "hide": "Dölj text"
+    "now": "Senast sagt",
+    "open": "Hela texten",
+    "title": "Hela texten",
+    "close": "Stäng",
+    "sheetHint": "Visas bara här. Anteckningarna är det som sparas.",
+    "nothing": "Inget sagt än.",
+    "corrected": "rättad",
+    "correctedHint": "Hördes först på fel språk och skrevs om."
   },
   "protocol": {
     "label": "Skriv inte i protokollet",

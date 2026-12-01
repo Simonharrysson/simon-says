@@ -1429,6 +1429,7 @@ const render: Record<string, () => ReactNode> = {
   ),
   live: () => <LiveDemo />,
   "live-tips": () => <TipsDemo />,
+  "live-transcript": () => <LiveDemo transcriptOpen />,
   "live-voice": () => (
     <LiveDemo
       speakers={[

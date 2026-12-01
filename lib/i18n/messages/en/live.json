@@ -394,8 +394,14 @@
     "turns": "What was said",
     "nameThis": "Say who {label} is",
     "toLatest": "To latest",
-    "show": "Show text",
-    "hide": "Hide text"
+    "now": "Just said",
+    "open": "Full text",
+    "title": "Full text",
+    "close": "Close",
+    "sheetHint": "Shown here only. The notes are what is kept.",
+    "nothing": "Nothing said yet.",
+    "corrected": "corrected",
+    "correctedHint": "First heard in the wrong language, then re-heard."
   },
   "protocol": {
     "label": "Don't write in the meeting document",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addRuns, applyMerge, QUOTE_MAX_CHARS, speakerLabelText, speakerQuotes, toTurns, type HeardRun } from "./turns";
+import { addRuns, applyCorrections, applyMerge, QUOTE_MAX_CHARS, speakerLabelText, speakerQuotes, toTurns, type HeardRun } from "./turns";
 
 // Fictional lines only.
 const run = (seg: number, speaker: string, text: string, more: Partial<HeardRun> = {}) => ({
@@ -75,5 +75,30 @@ describe("speaker quotes", () => {
   it("does not repeat the same sentence twice", () => {
     const q = speakerQuotes([run(0, "speaker_0", "Hackathonet blir i februari."), run(1, "speaker_0", "Hackathonet blir i februari.")]);
     expect(q.get("s1::speaker_0")).toEqual(["Hackathonet blir i februari."]);
+  });
+});
+
+describe("drift corrections (0087)", () => {
+  const kept: HeardRun[] = [
+    { elSessionId: "s1", segmentIndex: 0, runIndex: 0, speaker: "speaker_0", text: "Hej allihop.", order: 0 },
+    { elSessionId: "s1", segmentIndex: 1, runIndex: 0, speaker: "speaker_0", text: "हम बजट पर बात करेंगे", order: 1 },
+    { elSessionId: "s1", segmentIndex: 2, runIndex: 0, speaker: "speaker_1", text: "Bra.", order: 2 },
+  ];
+  const fix = { elSessionId: "s1", segmentIndex: 1, runIndex: 0, text: "Vi  pratar om budgeten." };
+
+  it("replaces the re-heard line and marks it; the turn carries the mark", () => {
+    const next = applyCorrections(kept, [fix]);
+    expect(next[1]).toMatchObject({ text: "Vi pratar om budgeten.", corrected: true });
+    expect(next[0].corrected).toBeUndefined();
+    const turns = toTurns(next);
+    expect(turns[0]).toMatchObject({ text: "Hej allihop. Vi pratar om budgeten.", corrected: true });
+    expect(turns[1].corrected).toBeUndefined();
+  });
+
+  it("the same correction again, or an unknown line, changes nothing", () => {
+    const once = applyCorrections(kept, [fix]);
+    expect(applyCorrections(once, [fix])).toBe(once);
+    expect(applyCorrections(kept, [{ ...fix, segmentIndex: 9 }])).toBe(kept);
+    expect(applyCorrections(kept, [])).toBe(kept);
   });
 });

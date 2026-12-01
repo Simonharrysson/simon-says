@@ -15,13 +15,17 @@ const P = SCRIPTED.privat;
  * left (Privat too), the transcript as turns with who said them, and a voice named from what it said.
  */
 async function expectLivePage(page: Page) {
-  // Who said what: hidden by default behind a quiet "Visa text" (the notes are the focus);
-  // opened, the turns with their speaker, from the fake's fictional board meeting.
+  // Who said what: a slim strip with the last lines (the notes are the focus); "Hela texten" opens
+  // the turns with their speaker, from the fake's fictional board meeting.
   const turns = page.getByRole("log", { name: "Det som sagts" });
+  const strip = page.getByTestId("transcript-strip");
   await expect(turns).toHaveCount(0);
-  await page.getByRole("button", { name: "Visa text" }).click();
+  await expect(strip).toContainText(/Talare \d/, { timeout: 30_000 });
+  await page.getByRole("button", { name: "Hela texten" }).click();
   await expect(turns.getByRole("listitem").first()).toBeVisible({ timeout: 30_000 });
   await expect(turns).toContainText(/Talare \d/);
+  await page.getByRole("button", { name: "Stäng" }).click();
+  await expect(turns).toHaveCount(0);
   // The notes region is there in Privat, and fills with the scripted notes.
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 60_000 });
@@ -37,7 +41,9 @@ async function expectLivePage(page: Page) {
   await expectAccessible(page);
   await named.fill("Fia Fiktiv");
   await named.press("Enter");
+  await page.getByRole("button", { name: "Hela texten" }).click();
   await expect(turns).toContainText("Fia Fiktiv");
+  await page.getByRole("button", { name: "Stäng" }).click();
   await expect(voices).toContainText("Fia Fiktiv");
 }
 

@@ -22,6 +22,8 @@ export interface HeardRun {
   speaker: string;
   text: string;
   order: number;
+  /** Drift guard (0087): re-heard in the meeting's language after it drifted ("rättad"). */
+  corrected?: boolean;
 }
 
 /** A run the server read back (recent transcript, oldest first), speaker resolved through merges. */
@@ -32,6 +34,8 @@ export interface Turn {
   elSessionId: string;
   speaker: string;
   text: string;
+  /** One of its runs was re-heard (drift guard). */
+  corrected?: boolean;
 }
 
 /** The runs the page keeps at most (a few minutes of talk): enough for turns and quotes. */
@@ -75,6 +79,24 @@ export function applyMerge(kept: HeardRun[], merge: MergeIn): HeardRun[] {
   return kept.map((r) => (r.elSessionId === merge.elSessionId && from.has(r.speaker) ? { ...r, speaker: merge.into } : r));
 }
 
+/**
+ * Drift guard (0087): lines the server re-heard in the meeting's language replace what the stream
+ * heard, marked `corrected`. Unknown keys (scrolled out of the kept runs) are ignored; the same
+ * correction twice changes nothing (the same array comes back).
+ */
+export function applyCorrections(kept: HeardRun[], corrections: Pick<HeardRun, "elSessionId" | "segmentIndex" | "runIndex" | "text">[]): HeardRun[] {
+  if (!corrections.length) return kept;
+  const byKey = new Map(corrections.map((c) => [runKey(c), c.text.replace(/\s+/g, " ").trim()]));
+  let changed = false;
+  const next = kept.map((r) => {
+    const text = byKey.get(runKey(r));
+    if (!text || (r.corrected && r.text === text)) return r;
+    changed = true;
+    return { ...r, text, corrected: true };
+  });
+  return changed ? next : kept;
+}
+
 /** Consecutive runs of the same voice become one turn; the newest last, at most `max`. */
 export function toTurns(runs: HeardRun[], max = 30): Turn[] {
   const turns: Turn[] = [];
@@ -82,9 +104,10 @@ export function toTurns(runs: HeardRun[], max = 30): Turn[] {
     const last = turns.at(-1);
     if (last && last.elSessionId === r.elSessionId && last.speaker === r.speaker) {
       last.text = `${last.text} ${r.text}`;
+      if (r.corrected) last.corrected = true;
       continue;
     }
-    turns.push({ key: runKey(r), elSessionId: r.elSessionId, speaker: r.speaker, text: r.text });
+    turns.push({ key: runKey(r), elSessionId: r.elSessionId, speaker: r.speaker, text: r.text, ...(r.corrected ? { corrected: true } : {}) });
   }
   return turns.slice(-max);
 }

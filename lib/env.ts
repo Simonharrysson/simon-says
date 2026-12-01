@@ -82,6 +82,15 @@ const schema = z.object({
   VOICE_DAILY_USD: z.coerce.number().nonnegative().finite().default(3),
   // Briefs on Översikt (0083): their own cap per 24 h across all orgs, inside GLOBAL_DAILY_USD.
   BRIEFS_DAILY_USD: z.coerce.number().nonnegative().finite().default(2),
+  // Drift guard (0087): a line heard in a language nobody spoke is re-heard from the saved audio
+  // with ElevenLabs' batch model. On by default ("0" turns it off); its own daily cap inside
+  // GLOBAL_DAILY_USD, and a price per hour of audio (Scribe batch list price, with margin).
+  DRIFT_FIX_ENABLED: z
+    .enum(["0", "1"])
+    .default("1")
+    .transform((v) => v === "1"),
+  DRIFT_DAILY_USD: z.coerce.number().nonnegative().finite().default(1),
+  ELEVENLABS_BATCH_USD_PER_HOUR: z.coerce.number().nonnegative().finite().default(0.45),
   // Strictly "0" or "1": anything else ("true", "on", "") fails at boot rather than silently
   // meaning off.
   KILL_SWITCH: z
