@@ -40,7 +40,20 @@
     "accessMember": "The button opens the meeting on the association's page in Simon Says. There you get access to the document.",
     "accessOther": "The minutes are a Google Doc. If you can't open it, ask {starter} to share it with you.",
     "accessNoDoc": "The notes are in Simon Says. If you don't have an account there, the essentials are in this e-mail.",
-    "starterFallback": "the person who started the meeting"
+    "starterFallback": "the person who started the meeting",
+    "rich": {
+      "discussion": "Discussion",
+      "minutes": "{count} min",
+      "decisions": "Decisions",
+      "todo": "To do",
+      "you": "You",
+      "noOwner": "No one named",
+      "questions": "Open questions",
+      "talk": "Talk time",
+      "openDoc": "The notes",
+      "openMeeting": "The meeting in Simon Says",
+      "source": "Summarised by Simon Says from what was said and noted in the meeting."
+    }
   },
   "brief": {
     "subject": "Before {title} at {time}",

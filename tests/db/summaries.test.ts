@@ -341,6 +341,140 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(ev[0].detail).toMatchObject({ sent: 1, optedOut: 1 });
   });
 
+  // 0085: the structured summary. A fake summarizer (no Claude call leaves the test).
+  async function withTranscript(over: Record<string, unknown> = {}): Promise<string> {
+    const id = await meeting({ checkin_window: { startMs: 0, endMs: 90_000, closed: true, failures: 0 }, ...over });
+    const session = `el-${randomUUID()}`;
+    expect((await db().from("el_sessions").insert({ id: session, meeting_id: id, max_seconds: 3600 })).error).toBeNull();
+    expect((await db().from("speaker_map").insert([
+      { meeting_id: id, el_session_id: session, speaker_label: "speaker_0", display_name: "Anna Berg" },
+      { meeting_id: id, el_session_id: session, speaker_label: "speaker_1", display_name: "Erik Lund" },
+    ])).error).toBeNull();
+    const lines = ["Jag mår inte så bra idag, ärligt talat.", "Vi kör hackathon i mars.", "Jag bokar lokalen till fredag."];
+    const segs = lines.map((text, i) => ({
+      meeting_id: id,
+      el_session_id: session,
+      segment_index: i,
+      run_index: 0,
+      speaker: `speaker_${i % 2}`,
+      text,
+      start_ms: 60_000 * (i + 1),
+      end_ms: 60_000 * (i + 1) + 5000,
+      tick_no: 1,
+    }));
+    expect((await db().from("segments").insert(segs)).error).toBeNull();
+    return id;
+  }
+
+  const answer = {
+    title: "Styrelsemöte – hackathon och lokal",
+    gist: "Föreningen bestämde sig för ett hackathon i mars.",
+    topics: [{ name: "Hackathon", minutes: 2, bullets: ["Hålls i mars."] }],
+    decisions: ["Hackathon i mars."],
+    tasks: [{ owner: "Erik", text: "Boka lokal", due: "fredag" }],
+    open_questions: [],
+  };
+  const usage = { input: 1000, output: 200, cacheRead: 0, cacheWrite: 0, usd: 0.008 };
+
+  it("0085: one call over the transcript without the Må-runda; the structured e-mail; stored; never a second call", async () => {
+    await setMode("all");
+    const id = await withTranscript();
+    const seen: string[][] = [];
+    const summarizeMeeting = async (input: { transcript: string[] }) => (seen.push(input.transcript), { ok: true as const, value: answer, usage });
+    const f = { ...fakeMailer(), summarizeMeeting };
+    expect(await sendMeetingSummaries(id, f)).toMatchObject({ state: "sent", failed: 0 });
+    await setMode("missed");
+    expect(seen).toHaveLength(1);
+    // The check-in window (0–90 s) is left out; the names come from the speaker map.
+    expect(seen[0].join("\n")).not.toContain("mår inte");
+    expect(seen[0]).toEqual(["[00:02:00] Erik Lund: Vi kör hackathon i mars.", "[00:03:00] Anna Berg: Jag bokar lokalen till fredag."]);
+    // (Sara unsubscribed in an earlier test: Erik and the admin get it.)
+    // The structured e-mail only for who may read the transcript (transcript_visible): the admin, a
+    // member of a förening that shares it. Erik (no account) gets today's notes-only e-mail.
+    const toAdmin = f.sent.find((m) => m.to === admin.email)!;
+    expect(toAdmin.text).toMatch(/^Styrelsemöte – hackathon och lokal\n/);
+    expect(toAdmin.text).toContain("ATT GÖRA\nErik Lund\n- Boka lokal (fredag)");
+    expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon · 2 min\n- Hålls i mars.");
+    expect(toAdmin.text).toContain("TALTID\n- Anna Berg 56 %");
+    expect(toAdmin.text).toContain(answer.gist);
+    const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
+    expect(toErik.text).toMatch(/^Mötet /);
+    expect(toErik.text).toContain("Sara: Boka lokal");
+    for (const part of [answer.title, answer.gist, "DISKUSSION", "TALTID", "ATT GÖRA", "Hackathon i mars."]) expect(toErik.text).not.toContain(part);
+    expect(toAdmin.text).toContain(`Mötet i Simon Says: https://app.test/orgs/${orgId}/mote/${id}`);
+    const ev = (await db().from("meeting_events").select("detail").eq("meeting_id", id).eq("kind", "summary")).data!;
+    expect(ev).toHaveLength(1);
+    expect(ev[0].detail).toMatchObject({ state: "sent", ai: "ok" });
+    const row = (await db().from("meetings").select("summary_attempts, summary_lease_until").eq("id", id).single()).data!;
+    const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
+    expect(stored.summary).toMatchObject({ v: 1, title: answer.title, talk: [{ name: "Anna Berg", pct: 56 }, { name: "Erik Lund", pct: 44 }] });
+    expect(row.summary_attempts).toBe(1);
+    expect(row.summary_lease_until).toBeNull();
+    // The cron finds nothing to do and never calls again.
+    await sendPendingSummaries(f, { orgId });
+    expect(seen).toHaveLength(1);
+  });
+
+  it("0085: the meeting page shows the summary to a member with transcript access; never to a guest; the table is server-only", async () => {
+    const id = await withTranscript();
+    const summary = { v: 1, locale: "sv", title: "Styrelsemöte", gist: "Ett sammanfattat samtal.", topics: [{ name: "Hackathon", minutes: 2, bullets: ["Hålls i mars."] }], decisions: ["Hackathon i mars."], tasks: [], openQuestions: ["Vem betalar maten?"], talk: [{ name: "Anna Berg", pct: 60 }, { name: "Erik Lund", pct: 40 }], durationSeconds: 600, generatedAt: new Date().toISOString() };
+    expect((await db().from("meeting_ai_summaries").insert({ meeting_id: id, summary })).error).toBeNull();
+    expect((await db().from("meetings").update({ summary_state: "sent" }).eq("id", id)).error).toBeNull();
+    const { loadOrgMeeting } = await import("@/lib/home/meeting");
+    const asAdmin = (await loadOrgMeeting(admin.db as SupabaseClient, admin.id, orgId, id))!.aiSummary!;
+    expect(asAdmin.gist).toBe(summary.gist);
+    expect(asAdmin.topics).toHaveLength(1);
+    expect(asAdmin.talk).toHaveLength(2);
+    // A guest (0067) never reads the transcript: no summary at all.
+    const guest = await createTestUser("sumguest");
+    expect((await db().from("meeting_guests").insert({ meeting_id: id, user_id: guest.id, email: guest.email })).error).toBeNull();
+    const asGuest = (await loadOrgMeeting(guest.db as SupabaseClient, guest.id, orgId, id))!;
+    expect(asGuest.guest).toBe(true);
+    expect(asGuest.aiSummary).toBeNull();
+    // Server-only: neither a member (the admin) nor the guest can read the table through the API.
+    for (const u of [admin, member, guest]) {
+      const r = await u.db.from("meeting_ai_summaries").select("summary").eq("meeting_id", id);
+      expect(r.data ?? []).toEqual([]);
+    }
+    // The förening stops sharing its transcript: members lose it too.
+    expect((await db().from("orgs").update({ share_transcript: false }).eq("id", orgId)).error).toBeNull();
+    try {
+      expect((await loadOrgMeeting(admin.db as SupabaseClient, admin.id, orgId, id))!.aiSummary).toBeNull();
+    } finally {
+      await db().from("orgs").update({ share_transcript: true }).eq("id", orgId);
+    }
+  });
+
+  it("0085: a failed call (or the caps) sends today's e-mail, once, and never retries the call", async () => {
+    await setMode("all");
+    const id = await withTranscript();
+    let calls = 0;
+    const summarizeMeeting = async () => (calls++, { ok: false as const, reason: "request" as const, detail: "x", usage: null });
+    const f = { ...fakeMailer(), summarizeMeeting };
+    expect(await sendMeetingSummaries(id, f)).toMatchObject({ state: "sent", failed: 0 });
+    await setMode("missed");
+    const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
+    expect(toErik.text).toMatch(/^Mötet /);
+    expect(toErik.text).toContain("Sara: Boka lokal");
+    expect(toErik.text).not.toContain("DISKUSSION");
+    const ev = (await db().from("meeting_events").select("detail").eq("meeting_id", id).eq("kind", "summary")).data!;
+    expect(ev).toHaveLength(1);
+    expect(ev[0].detail).toMatchObject({ state: "sent", ai: "request" });
+    const mailed = f.sent.length;
+    expect((await db().from("meeting_ai_summaries").select("meeting_id").eq("meeting_id", id)).data).toEqual([]);
+    await sendPendingSummaries(f, { orgId });
+    expect(calls).toBe(1);
+    expect(f.sent).toHaveLength(mailed);
+  });
+
+  it("0085: another run's call still out: wait (nothing mailed, nothing closed)", async () => {
+    const id = await withTranscript({ summary_attempts: 1, summary_lease_until: new Date(Date.now() + 60_000).toISOString() });
+    const f = fakeMailer();
+    expect(await sendMeetingSummaries(id, f)).toBeNull();
+    expect(f.sent).toEqual([]);
+    expect((await db().from("meetings").select("summary_state").eq("id", id).single()).data!.summary_state).toBeNull();
+  });
+
   it("meeting_events accepts 'summary' and keeps the older kinds", async () => {
     const id = await meeting({}, false);
     for (const kind of ["summary", "checkin", "ended"]) {

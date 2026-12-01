@@ -9,10 +9,11 @@ import type { Mailer } from "@/lib/mail";
 import { stockholmDay, taskMode } from "@/lib/notes/tasks";
 import { appOrigin } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { summaryContent, type SummaryItem } from "./content";
-import { renderSummaryEmail } from "./email";
+import type { SummaryItem } from "./content";
+import { readStoredSummary } from "./rich";
+import { transcriptVisible } from "./visibility";
 import type { SummaryPerson } from "./recipients";
-import { accessFor } from "./send";
+import { accessFor, renderForRecipient } from "./send";
 
 // The growth loop's safety net (0067). The summary list loses everyone who gets the invite instead
 // (lib/summaries/send.ts marks those invites `summary_fallback`). If such an invite then does not go
@@ -127,23 +128,22 @@ async function sendOne(meetingId: string, personId: string, missed: boolean, dep
   const shared = new Set((must("shares", shares) as { user_id: string }[]).map((s) => s.user_id));
   const starterName = people.find((p) => m.started_by && p.member_user_id === m.started_by)?.name ?? null;
   const access = accessFor({ userId }, m, shared, origin, starterName, locale);
-  const mail = renderSummaryEmail({
+  // The meeting's stored structured summary (0085) when it has one; never a Claude call here.
+  const mail = renderForRecipient({
+    rich: await readStoredSummary(m.id),
+    canSeeTranscript: await transcriptVisible(userId, m.id, db),
     locale,
     orgName: org.name,
-    startedAt: m.started_at,
-    recipientName: person.name,
-    missed,
-    content: summaryContent(must("items", items) as SummaryItem[], {
-      agendaRoles: m.agenda_roles,
-      people,
-      forPerson: person,
-      today: stockholmDay(deps.now()),
-      requireFields: taskMode(org) === "require",
-    }),
-    buttonHref: access.href,
-    accessNote: access.note,
-    settingsHref: member?.role === "admin" ? `${origin}/orgs/${m.org_id}/installningar#sammanfattning` : null,
+    meeting: m,
+    recipient: { userId, missed, person },
+    people,
+    items: must("items", items) as SummaryItem[],
+    access,
+    origin,
+    isAdmin: member?.role === "admin",
     unsubscribeHref: emailPrefsUrl(email, "meeting_summary", origin),
+    today: stockholmDay(deps.now()),
+    requireFields: taskMode(org) === "require",
   });
   const result = await sendUserMailDetailed(
     deps.mailer,

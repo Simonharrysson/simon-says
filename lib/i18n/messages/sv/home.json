@@ -94,7 +94,14 @@
       "wordHint": "Öppnas i Word, Pages eller Google Docs",
       "pdf": "PDF",
       "pdfHint": "För att skriva ut eller arkivera"
-    }
+    },
+    "aiTitle": "Sammanfattning",
+    "aiDiscussion": "Diskussion",
+    "aiMinutes": "{count} min",
+    "aiQuestions": "Öppna frågor",
+    "aiTalk": "Taltid",
+    "aiTalkLabel": "{name}: {pct} procent av taltiden",
+    "aiSource": "Sammanfattat av Simon Says från det som sades och antecknades på mötet."
   },
   "openCount": "{count, plural, one {# öppen uppgift} other {# öppna uppgifter}}",
   "overdueCount": "{count, plural, one {# försenad} other {# försenade}}",

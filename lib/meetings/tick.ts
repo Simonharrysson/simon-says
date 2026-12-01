@@ -48,6 +48,7 @@ import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { addToIndex, segmentKey, type SegmentSource, type SourceIndex } from "@/lib/notes/sources";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
+import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
 import { applyTaskAnswers, markPlaceholders, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
 
 // Server-driven notes ticks (Task 10). One tick, under a per-meeting lease:
@@ -104,6 +105,8 @@ export interface TickDeps {
   random(): number;
   /** Agenda labels for the org dashboard (0028); best effort, never throws. */
   saveAgendaLabels: typeof saveAgendaLabels;
+  /** The structured summary's Claude call at the end (0085, lib/summaries/ai.ts). */
+  summarizeMeeting?: SummarizeMeetingFn;
 }
 
 function defaultDeps(): TickDeps {
@@ -128,6 +131,7 @@ function defaultDeps(): TickDeps {
     sleep,
     random: Math.random,
     saveAgendaLabels,
+    summarizeMeeting: summarizeMeeting(),
   };
 }
 
@@ -1429,7 +1433,7 @@ export async function finishMeeting(
     }
     // The summary e-mails (0037), best effort: never changes how the meeting ended. A Doc paused
     // at the end is skipped here; the cron sends once its final pass is written.
-    if (finalStatus === "done" && !getEnv().KILL_SWITCH) await trySendMeetingSummaries(meetingId, { mailer: deps.mailer, now: deps.now, sleep: deps.sleep }, { deadlineAt: deadline });
+    if (finalStatus === "done" && !getEnv().KILL_SWITCH) await trySendMeetingSummaries(meetingId, { mailer: deps.mailer, now: deps.now, sleep: deps.sleep, summarizeMeeting: deps.summarizeMeeting }, { deadlineAt: deadline });
     return "done";
   } catch (e) {
     console.error(`end ${meetingId}: attempt ${attempt}: ${errorText(e)}`);
@@ -1665,7 +1669,7 @@ export async function finalizeSweep(
 
   // Summaries (0037) the end didn't send: a Doc that was paused at the end, or a failed attempt.
   try {
-    summary.summaries = await sendPendingSummaries({ mailer: deps.mailer, now: deps.now, sleep: deps.sleep }, { orgId: opts.orgId, left, deadlineAt });
+    summary.summaries = await sendPendingSummaries({ mailer: deps.mailer, now: deps.now, sleep: deps.sleep, summarizeMeeting: deps.summarizeMeeting }, { orgId: opts.orgId, left, deadlineAt });
   } catch (e) {
     console.error(`sweep: summaries: ${errorText(e)}`);
   }
