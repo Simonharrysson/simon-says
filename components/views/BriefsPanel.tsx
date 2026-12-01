@@ -177,7 +177,7 @@ function BriefCard({ orgId, brief, detail, showNext, fmt }: { orgId: string; bri
           {open ? t("less") : t("more")}
         </Button>
       </div>
-      <div id={moreId} className={cn("grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")} inert={!open}>
+      <div id={moreId} className={cn("grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr] opacity-100" : "-mt-3 grid-rows-[0fr] opacity-0")} inert={!open}>
         <div className="min-h-0 overflow-hidden">
           <div className="flex flex-col gap-4 border-t border-line pt-4">
             {showNext && brief.watch.length > 0 && (
@@ -252,7 +252,7 @@ function WatchRow({ orgId, line, fmt, onReveal }: { orgId: string; line: BriefLi
 }
 
 const linkClass = cn(
-  "inline-flex h-6 flex-none items-center gap-1 rounded-sm px-1.5 text-sm font-medium tabular-nums text-ink-2",
+  "inline-flex h-6 flex-none items-center gap-1 rounded-sm px-1.5 text-sm font-medium tabular-nums text-ink-2 no-underline",
   "transition-[background-color,color,scale] duration-150 ease-out hover:bg-board hover:text-ink active:scale-[0.96]",
   "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink",
 );
