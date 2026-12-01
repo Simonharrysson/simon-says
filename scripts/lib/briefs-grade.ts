@@ -216,7 +216,8 @@ export function score(briefs: Brief[], grader: GraderAnswer): Score {
     const nextLine = b ? lines.find((l) => l.subject === b.subject && l.role === "next") : undefined;
     const knownId = nextLine ? correctKnown.get(nextLine.id) : null;
     nextCorrect[k] = Boolean(knownId && EXPECTED_NEXT[k].includes(knownId));
-    const g = b ? grader.briefs.find((x) => x.subject === b.subject) : undefined;
+    // The grader may name the subject as the brief does or by its key.
+    const g = b ? grader.briefs.find((x) => x.subject === b.subject || x.subject === k || subjectKey(x.subject) === k) : undefined;
     if (!b) problems.push(`missing subject: ${k}`);
     else if (!nextCorrect[k]) problems.push(`${b.subject}: card line "${b.next?.text ?? "(none)"}" is not one of ${EXPECTED_NEXT[k].join(", ")}`);
     usefulOk.push(Boolean(b && g?.has_relationship && g.has_status && nextCorrect[k]));

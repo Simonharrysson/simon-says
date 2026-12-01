@@ -1,6 +1,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { CustomerDetail, detailMeetings, type DetailMeeting } from "@/components/customers/CustomerDetail";
 import { CustomerSettings } from "@/components/customers/CustomerSettings";
+import { RebuildOnOpen } from "@/components/customers/RebuildOnOpen";
 import { AppLink } from "@/components/ui/AppLink";
 import type { FormAction } from "@/components/ui/ConfirmAction";
 import { IconArrowLeft } from "@/components/ui/icons";
@@ -46,6 +47,7 @@ export function CustomerView({
         {t("back")}
       </AppLink>
       <NoticeBanner notice={notice} />
+      <RebuildOnOpen orgId={orgId} stale={stale} />
 
       <Panel as="div">
         <CustomerDetail orgId={orgId} card={card} meetings={detailMeetings(card.detail, meetings)} showLines={!stale} headingLevel={1} />

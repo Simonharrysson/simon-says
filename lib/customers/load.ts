@@ -41,7 +41,8 @@ export async function viewerBriefs(db: SupabaseClient, orgId: string, userId: st
     details: briefs.map((b) => subjectDetail(b, loaded.history)),
     history: loaded.history,
     marks: loaded.marks,
-    stale: briefsStale(stored, loaded.basis),
+    // Nothing to read yet: nothing to build (no "reading" state for an empty history).
+    stale: loaded.history.length > 0 && briefsStale(stored, loaded.basis),
     generatedAt: stored && currentBasis(stored.basis) ? stored.generatedAt : null,
   };
 }

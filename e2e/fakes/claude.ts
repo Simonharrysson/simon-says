@@ -3,6 +3,7 @@ import { GOALS_SYSTEM_PROMPT } from "@/lib/dashboard/goals";
 import { ROLES_SYSTEM_PROMPT } from "@/lib/agenda/roles";
 import { BRIEF_PICK_SYSTEM_PROMPT } from "@/lib/brief/pick";
 import { STADGAR_SYSTEM_PROMPT } from "@/lib/formats/stadgar";
+import { BRIEF_SYSTEM_PROMPT } from "@/lib/history/briefs-input";
 import { DIGEST_SYSTEM_PROMPT } from "@/lib/history/digest";
 import { EXTRACT_SYSTEM_PROMPT } from "@/lib/history/extract-prompt";
 import { NAMES_SYSTEM_PROMPT } from "@/lib/names/extract";
@@ -23,7 +24,7 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory";
+export type ClaudeKind = "privat-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
@@ -39,6 +40,7 @@ const KINDS: [string, ClaudeKind][] = [
   [BRIEF_PICK_SYSTEM_PROMPT, "brief"],
   [BOARD_SYSTEM_PROMPT, "website-board"],
   [MEMORY_SYSTEM_PROMPT, "memory"],
+  [BRIEF_SYSTEM_PROMPT, "history-briefs"],
 ];
 
 export interface ClaudeCall {
@@ -181,6 +183,33 @@ function answer(kind: ClaudeKind, text: string): unknown {
               { section: "priorities", text: m.foreign, sources: ["00000000-0000-4000-8000-000000000000"] },
             ]
           : [],
+      };
+    }
+    case "history-briefs": {
+      // Kunder (0085): one subject per "Ämne/kund" in the history, its meetings, and its first task
+      // as the card's dated line (a promise with its item reference). Dated facts only.
+      const blocks = text.split(/\n(?=### M\d+ )/);
+      const by = new Map<string, { refs: string[]; task: { ref: string; text: string } | null }>();
+      for (const b of blocks) {
+        const head = /^### (M\d+) .*?Ämne\/kund: ([^·\n]+)/m.exec(b);
+        if (!head) continue;
+        const name = head[2].trim();
+        const entry = by.get(name) ?? { refs: [], task: null };
+        entry.refs.push(head[1]);
+        const task = /^Uppgifter:\n- (M\d+\.\d+) (?:\([^)]*\) )?(.+?)(?: \[[^\]]+\])?$/m.exec(b);
+        if (task && !/\[(?:markerad|avbockad|klar)/.test(b.split(task[1])[1]?.split("\n")[0] ?? "")) entry.task = { ref: task[1], text: task[2] };
+        by.set(name, entry);
+      }
+      return {
+        subjects: [...by].map(([subject, e]) => ({
+          subject,
+          description: "Kund i testet",
+          website: null,
+          brief: `Ni har haft ${e.refs.length} möten med ${subject}.`,
+          next: e.task ? { kind: "promise", text: `Du lovade: ${e.task.text}`.slice(0, 100), ref: e.task.ref } : null,
+          watch: [],
+          meetings: e.refs,
+        })),
       };
     }
     case "website-board":
