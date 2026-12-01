@@ -51,7 +51,6 @@ test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's pa
     moten: (p) => p.getByRole("heading", { name: "Röster", exact: true }),
     "efter-motet": (p) => p.getByRole("group", { name: "Sammanfattning efter mötet" }),
     funktioner: (p) => p.getByRole("heading", { name: "Funktioner", exact: true }),
-    claude: (p) => p.getByRole("heading", { name: "Vad Claude ska veta", exact: true }),
     radera: (p) => p.getByRole("heading", { name: "Radera föreningen" }),
   };
   for (const [del, ready] of Object.entries(sections)) {

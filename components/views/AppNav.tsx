@@ -25,7 +25,7 @@ const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" 
 
 /**
  * Top-rail links for the logged-in area (Hem = Mina uppgifter, the page after sign-in). On phones
- * the email and Logga ut drop out (Logga ut is also on the Konto page), so the rail never scrolls
+ * and small tablets (below 768 px) the email and Logga ut drop out (Logga ut is on the Konto page), so the rail never scrolls
  * sideways. The current section's pill slides to a clicked link at once (optimistic, like the
  * förening tabs), and a hover pill follows the mouse (components/motion/Slider.tsx).
  * Organisationer (0072) holds every org, föreningar and företag alike. With at least one org it
@@ -93,7 +93,7 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
           {email}
         </span>
       )}
-      <form action={signOut} className="max-[30rem]:hidden">
+      <form action={signOut} className="max-md:hidden">
         <SubmitButton variant="ghost" size="sm" pendingLabel={t("signingOut")}>
           {t("signOut")}
         </SubmitButton>

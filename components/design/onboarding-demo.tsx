@@ -126,7 +126,7 @@ function KlartDemo() {
 function VoicesDemo({ empty }: { empty?: boolean }) {
   return (
     <div className="mx-auto w-full max-w-[40rem] px-gutter">
-      <VoicesStep count={empty ? 0 : 3} />
+      <VoicesStep count={empty ? 0 : 3} total={5} />
     </div>
   );
 }

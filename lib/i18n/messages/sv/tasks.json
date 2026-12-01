@@ -60,6 +60,6 @@
   },
   "settings": {
     "label": "Fråga efter Vem, När och Klart när när mötet avslutas",
-    "hint": "Saknas något skrivs det ut i dokumentet, och när ni avslutar mötet får ni fylla i det om ni vill. Det går alltid att avsluta ändå."
+    "hint": "Det som saknas fyller ni i när mötet avslutas, om ni vill."
   }
 }

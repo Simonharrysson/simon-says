@@ -20,7 +20,7 @@ Konto → **Koppla till din AI** (`/installningar#ai`) has a tile per tool with 
 
 Not offered: Windsurf (its OAuth redirect URI is not documented, so it can't be allow-listed).
 
-**Koppla från:** Konto → **Koppla till din AI** → Koppla från. The assistant loses access on its next call. The same section lists the last 20 calls, showing tool and time only. The list names each connection's app and shows its mark from the redirect URI the grant was approved for (`mcp_grants.redirect_uri`, 0068, mapped by `redirectAudience`, the consent page's rule). A loopback URI shows as "App på din dator". The name the client registered is its own claim, so it shows only as secondary text ("Kallar sig …").
+**Koppla från:** Konto → **Koppla till din AI** → Koppla från. The assistant loses access on its next call. The calls are logged server-side (`mcp_audit`, kept 90 days) but not shown in Konto. The list names each connection's app and shows its mark from the redirect URI the grant was approved for (`mcp_grants.redirect_uri`, 0068, mapped by `redirectAudience`, the consent page's rule). A loopback URI shows as "App på din dator". The name the client registered is its own claim, so it shows only as secondary text ("Kallar sig …"), and only when it differs from the app's name.
 
 ## Tools
 
@@ -49,7 +49,7 @@ Design: `docs/superpowers/specs/2026-11-28-claude-tasks-memory-design.md`.
 - **Parked (2026-11-28):** the notes engine marks no new agent tasks. With `AGENT_TASKS_ENABLED=1` it writes that owner again, only when the meeting says it explicitly ("Claude ska …"); off (the default) it uses the prompt from before 0065 and drops an assistant owner. Existing agent tasks keep working (Hos Claude, `list_agent_tasks`, `update_agent_task`).
 - The runner sees the task in Mina uppgifter as **Hos Claude**, with Claude's status and note. So does everyone who sees the meeting, on its page.
 
-**Vad Claude ska veta** (Inställningar → Vad Claude ska veta; föreningar and Företag, admins)
+**Vad Claude ska veta** (no UI since the declutter, 2026-12: the Inställningar section, Uppdatera and the editor are gone; the table, `lib/memory` and `get_org_memory` stay, so existing pages are still read)
 - **Uppdatera** asks Claude for lines built from at most 40 of the newest meetings that **every member** can see (`org_memory_sources`).
 - Lines an admin wrote or changed are never replaced.
 - Every line is an attributed statement that stays true: "Sades i mötet 12 nov: kunden vill ha leverans i mars", linking to that meeting (older lines: all their source meetings). No speaker is ever named: note rows aren't tied to a confirmed speaker of a statement, and the app never guesses one. An admin's own or changed line shows "Tillagt av <admin>". No approval step: Uppdatera writes the page directly.

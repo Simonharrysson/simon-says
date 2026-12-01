@@ -134,6 +134,6 @@ export function MeetingFolderDetails({
 }
 
 /** Röster (0081): everyone adds their own voice under Konto; the förening sees how many have. */
-export function VoicesSetting({ count }: { count: number | null }) {
-  return <VoicesStep count={count} />;
+export function VoicesSetting({ count, total = null }: { count: number | null; total?: number | null }) {
+  return <VoicesStep count={count} total={total} />;
 }
