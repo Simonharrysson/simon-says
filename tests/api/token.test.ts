@@ -118,8 +118,8 @@ async function withGlobalUsage(row: { seconds?: number; usd?: number }, fn: () =
 const WS_PARAMS = {
   model_id: "scribe_v3_live",
   diarize: "true",
-  // Mötesspråk (0084): no setting and no saved language → Swedish, never auto-detect.
-  language_code: "sv",
+  // Mötesspråk: no setting → automatic (multilang), never a locked language.
+  multilang_mode: "true",
   include_timestamps: "true",
   include_language_detection: "true",
   audio_format: "pcm_16000",
@@ -234,7 +234,7 @@ describe.skipIf(!hasLocalSupabase)("POST /api/meetings/[id]/token", () => {
     const ws = new URL(body.wsUrl);
     expect(ws.origin + ws.pathname).toBe("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
     for (const [k, v] of Object.entries(WS_PARAMS)) expect(ws.searchParams.get(k), k).toBe(v);
-    expect(ws.searchParams.has("multilang_mode")).toBe(false);
+    expect(ws.searchParams.has("language_code")).toBe(false);
     expect(ws.searchParams.has("token")).toBe(false);
 
     const session = await sessionRow(body.sessionId);
@@ -242,7 +242,7 @@ describe.skipIf(!hasLocalSupabase)("POST /api/meetings/[id]/token", () => {
     expect((await meetingRow(id)).current_el_session_id).toBe(body.sessionId);
   });
 
-  it("Mötesspråk reaches the session: the förening's choice, else the starter's language; Privat: the owner's", async () => {
+  it("Mötesspråk reaches the session: the förening's explicit choice, else automatic; Privat: always automatic", async () => {
     const wsOf = async (meetingId: string) => {
       const res = await callToken(meetingId);
       expect(res.status).toBe(200);
@@ -250,11 +250,11 @@ describe.skipIf(!hasLocalSupabase)("POST /api/meetings/[id]/token", () => {
     };
     const { owner, orgId: langOrg } = await freshOrg("Språkföreningen");
     as(owner);
-    // Never chosen, owner's saved language English → English.
+    // Never chosen: automatic, whatever the owner's saved language (a lock ruins a meeting that switches).
     expect((await owner.db.rpc("set_my_locale", { p_locale: "en" })).error).toBeNull();
     let p = await wsOf(await live(langOrg, owner.id));
-    expect(p.get("language_code")).toBe("en");
-    expect(p.has("multilang_mode")).toBe(false);
+    expect(p.get("multilang_mode")).toBe("true");
+    expect(p.has("language_code")).toBe(false);
     // The förening chose Svenska (as its admin, through the column grant).
     expect((await owner.db.from("orgs").update({ meeting_language: "sv" }).eq("id", langOrg)).error).toBeNull();
     p = await wsOf(await live(langOrg, owner.id));
@@ -264,11 +264,12 @@ describe.skipIf(!hasLocalSupabase)("POST /api/meetings/[id]/token", () => {
     p = await wsOf(await live(langOrg, owner.id));
     expect(p.get("multilang_mode")).toBe("true");
     expect(p.has("language_code")).toBe(false);
-    // Privat ignores any setting: the owner's language.
+    // Privat ignores any setting: automatic.
     const privatId = await ensurePrivatSpace(owner.db);
     await adminClient().from("orgs").update({ meeting_language: "sv" }).eq("id", privatId);
     p = await wsOf(await live(privatId, owner.id));
-    expect(p.get("language_code")).toBe("en");
+    expect(p.get("multilang_mode")).toBe("true");
+    expect(p.has("language_code")).toBe(false);
   });
 
   it("dev override (ELEVENLABS_WS_URL): the session is booked as 'test' (no ElevenLabs hours or dollars)", async () => {

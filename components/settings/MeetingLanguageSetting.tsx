@@ -5,11 +5,12 @@ import { useTranslations } from "next-intl";
 import { hintClass } from "@/components/ui/Field";
 import { NativeSelect } from "@/components/ui/native-select";
 import { setMeetingLanguageAction } from "@/app/(app)/orgs/settings-actions";
-import { MEETING_LANGUAGES, type MeetingLanguage } from "@/lib/elevenlabs/language";
+import { type MeetingLanguage } from "@/lib/elevenlabs/language";
 import { SaveState, useSavedValue } from "./SaveState";
 
-type Choice = MeetingLanguage | "starter";
-const CHOICES: Choice[] = ["starter", ...MEETING_LANGUAGES];
+type Choice = MeetingLanguage;
+// Automatiskt first and the default: a locked language ruins a meeting that switches.
+const CHOICES: Choice[] = ["auto", "sv", "en"];
 
 /**
  * Inställningar → Möten → Under mötet: "Mötesspråk" (0084). The language the speech is written
@@ -19,7 +20,7 @@ const CHOICES: Choice[] = ["starter", ...MEETING_LANGUAGES];
 export function MeetingLanguageSetting({ orgId, value }: { orgId: string; value: MeetingLanguage | null }) {
   const t = useTranslations("org.settings.language");
   const id = useId();
-  const lang = useSavedValue<Choice>(value ?? "starter", async (v) => {
+  const lang = useSavedValue<Choice>(value ?? "auto", async (v) => {
     const r = await setMeetingLanguageAction(orgId, v);
     return r.ok ? null : r.message;
   });

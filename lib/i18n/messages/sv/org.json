@@ -164,12 +164,11 @@
     },
     "language": {
       "label": "Mötesspråk",
-      "hint": "Språket som talet skrivs ut på.",
+      "hint": "Automatiskt följer när ni byter språk.",
       "options": {
-        "starter": "Startarens språk",
-        "sv": "Svenska",
-        "en": "Engelska",
-        "auto": "Automatiskt (blandat)"
+        "sv": "Bara svenska",
+        "en": "Bara engelska",
+        "auto": "Automatiskt (rekommenderas)"
       }
     }
   },
