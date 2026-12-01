@@ -164,12 +164,11 @@
     },
     "language": {
       "label": "Meeting language",
-      "hint": "The language speech is written down in.",
+      "hint": "Automatic follows when you switch language.",
       "options": {
-        "starter": "Starter's language",
-        "sv": "Swedish",
-        "en": "English",
-        "auto": "Automatic (mixed)"
+        "sv": "Swedish only",
+        "en": "English only",
+        "auto": "Automatic (recommended)"
       }
     }
   },
