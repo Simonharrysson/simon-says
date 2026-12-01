@@ -86,7 +86,7 @@ export function CustomerSettings({ orgId, customerId, name, website, rename }: {
         <p className={`${hintClass} basis-full`}>{t("websiteHint")}</p>
       </form>
       <div className="flex flex-wrap items-center gap-3 pt-5">
-        <input ref={file} id="customer-logo" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
+        <input ref={file} id="customer-logo" type="file" aria-label={t("changeLogo")} tabIndex={-1} accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
         <Button variant="secondary" disabled={busy !== null} onClick={() => file.current?.click()}>
           {busy === "logo" ? t("saving") : t("changeLogo")}
         </Button>

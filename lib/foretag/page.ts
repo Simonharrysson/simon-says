@@ -94,8 +94,14 @@ export async function loadCustomerPage(db: SupabaseClient, orgId: string, custom
         .eq("section", "action")
     : { data: [], error: null };
   if (e3) throw new Error(`customer page: tasks: ${e3.message}`);
+  // Only tasks certainly open: a task carried on to a later meeting may have been closed there, so
+  // it is left out here (Mina uppgifter follows the whole chain).
+  const { data: carried } = ids.length
+    ? await db.from("note_items").select("carried_from_meeting, carried_from_id").in("carried_from_meeting", ids).not("carried_from_id", "is", null)
+    : { data: [] };
+  const carriedOn = new Set(((carried ?? []) as { carried_from_meeting: string; carried_from_id: string }[]).map((r) => `${r.carried_from_meeting}:${r.carried_from_id}`));
   const open = ((rows ?? []) as { meeting_id: string; id: string; text: string; owner: string | null; due: string | null; done: boolean | null; deleted_by_human: boolean; copy_of: string | null }[])
-    .filter((r) => !r.deleted_by_human && !r.done && !r.copy_of && r.text.trim());
+    .filter((r) => !r.deleted_by_human && !r.done && !r.copy_of && r.text.trim() && !carriedOn.has(`${r.meeting_id}:${r.id}`));
   return {
     customer: customer as { id: string; name: string; domain: string | null },
     meetings: (meetings ?? []) as (ForetagMeeting & { title?: string | null })[],
