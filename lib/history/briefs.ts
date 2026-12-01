@@ -4,7 +4,7 @@ import { oneShot } from "@/lib/notes/oneshot";
 import { BRIEF_JSON_SCHEMA, BRIEF_SYSTEM_PROMPT, BriefAnswerSchema, buildBriefUserText, finalizeBriefs, type BriefAnswer, type BriefContext } from "./briefs-input";
 import type { Brief, HistoryMeeting } from "./types";
 
-// Briefs (0082): ONE call over the viewer's history (imported notes + own meetings), oldest first.
+// Briefs (0083): ONE call over the viewer's history (imported notes + own meetings), oldest first.
 // The rules are in the prompt and enforced again in code (finalizeBriefs). The caller stores the
 // result for that viewer only.
 

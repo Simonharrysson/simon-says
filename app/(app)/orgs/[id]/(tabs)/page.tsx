@@ -13,8 +13,8 @@ import { summaryOptions } from "@/lib/summaries/recipients";
 import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
 import { OverviewView } from "@/components/views/OverviewView";
 import type { BriefsPanelProps } from "@/components/views/BriefsPanel";
-import { briefsStale, loadBriefHistory, loadStoredBriefs, viewerName } from "@/lib/history/briefs-store";
-import { subjectDetail } from "@/lib/history/briefs-input";
+import { briefsStale, loadBriefHistory, loadStoredBriefs } from "@/lib/history/briefs-store";
+import { subjectDetail, visibleBriefs } from "@/lib/history/briefs-input";
 import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
@@ -151,7 +151,7 @@ async function safeOverview(
 }
 
 /**
- * The viewer's briefs (0082) and the history behind them, read with their own client. Never
+ * The viewer's briefs (0083) and the history behind them, read with their own client. Never
  * breaks the page: a failure hides the briefs.
  */
 async function safeBriefs(
@@ -161,14 +161,16 @@ async function safeBriefs(
 ): Promise<Omit<BriefsPanelProps, "orgId"> | null> {
   if (!user) return null;
   try {
-    const viewer = await viewerName(db, orgId, user);
-    const [loaded, stored] = await Promise.all([loadBriefHistory(db, orgId, viewer), loadStoredBriefs(db, orgId, user.id)]);
-    const briefs = stored?.briefs ?? [];
+    // The most specific tier this viewer is entitled to (0083), read with their own client.
+    const loaded = await loadBriefHistory(db, orgId, user.id);
+    const stored = await loadStoredBriefs(db, orgId, loaded.tier);
+    // Never more than the viewer's history holds now (removed imports, a tier change).
+    const briefs = visibleBriefs(stored?.briefs ?? [], loaded.history);
     return {
       briefs,
       details: briefs.map((b) => subjectDetail(b, loaded.history)),
-      // Nothing to read: nothing to build (no call), an empty state instead.
-      stale: loaded.history.length > 0 && briefsStale(stored, loaded.basis),
+      // Rebuilt in the background on open; an empty history is stored as empty without a call.
+      stale: briefsStale(stored, loaded.basis),
       generatedAt: stored?.generatedAt ?? null,
     };
   } catch (err) {

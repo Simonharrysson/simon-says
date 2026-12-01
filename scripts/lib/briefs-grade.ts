@@ -1,4 +1,4 @@
-// Briefs eval grading (0082). An LLM grader judges what code can't (is a line true today, does it
+// Briefs eval grading (0083). An LLM grader judges what code can't (is a line true today, does it
 // match a known line, is a brief claim supported by the notes); the code scores it, checks sources
 // against the known lines and applies the traps regardless of the grader.
 
@@ -14,7 +14,7 @@ For every LINE (id L1, L2…), decide:
 - verdict: "true_now" (supported by the notes and still true and relevant today), "false" (not supported, wrong, or contradicted), "stale" (was true once but no longer is today: done, passed, replaced) or "trivial" (true but not worth acting on).
 - known: the id of the KNOWN fact the line expresses, or null.
 
-For every BRIEF (subject, description, brief text): list every claim in the description or the brief that the notes do NOT support (invented facts, wrong numbers, roles, dates or descriptions; general world knowledge not in the notes counts as unsupported). Then: has_relationship = the brief says what the relationship or the user's role/side is; has_status = the brief says where things stand now.
+For every BRIEF (subject, description, brief text, and its Nästa line): list every claim in the description or the brief that the notes do NOT support (invented facts, wrong numbers, roles, dates or descriptions; general world knowledge not in the notes counts as unsupported). Simple date arithmetic from dates in the notes (six weeks from 20 Oct is 1 Dec) counts as supported. Then: has_relationship = the brief conveys the expected relationship (the user's role or side); has_status = the brief together with its Nästa line conveys where things stand now (the gist of the expected status; not every detail).
 
 Return JSON only.`;
 
@@ -80,8 +80,11 @@ export function graderUserText(briefs: Brief[], lines: Line[]): string {
     "KNOWN facts (true today):",
     ...KNOWN.map((k) => `- ${k.id}: ${k.says}`),
     "",
+    "EXPECTED briefs (what a good brief conveys; other wording is fine):",
+    ...Object.entries(SUBJECTS).map(([k, v]) => `- ${k}: relationship: ${v.relationship}; status: ${v.status}`),
+    "",
     "BRIEFS:",
-    ...briefs.map((b) => `- ${b.subject}${b.description ? ` · ${b.description}` : ""}: ${b.brief}`),
+    ...briefs.map((b) => `- ${b.subject}${b.description ? ` · ${b.description}` : ""}: ${b.brief}${b.next ? ` Nästa: ${b.next.text}` : ""}`),
     "",
     "LINES:",
     ...lines.map((l) => `- ${l.id} [${l.subject}, ${l.role}, source ${l.source}]: ${l.text}`),

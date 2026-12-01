@@ -418,7 +418,7 @@ async function saveResults(db: SupabaseClient, job: JobRow, client: BatchClient,
       await finish(item, { state: "failed", reason: "save_failed" }, out.usage);
       continue;
     }
-    // The subject (0082): the service role writes the column directly; best effort.
+    // The subject (0083): the service role writes the column directly; best effort.
     if (out.protocol.subject) {
       const { error: subjectError } = await db.from("history_protocols").update({ subject: out.protocol.subject }).eq("id", protocolId).eq("org_id", job.org_id);
       if (subjectError) console.error(`import job: subject: ${subjectError.code ?? subjectError.message}`.slice(0, 200));

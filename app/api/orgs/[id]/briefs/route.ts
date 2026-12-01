@@ -16,9 +16,12 @@ const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
 
 /**
- * Builds the caller's briefs (0082) when theirs are missing or out of date: the history is read
- * with the caller's own client (only what they may read), claimed (claim_history_brief: one at a
- * time, 8 per 24 h), one Claude call, stored for the caller only. → `{ ok, fresh }`.
+ * Rebuilds the briefs (0083) of the caller's tier when they are missing or out of date. The
+ * history is read with the caller's own client (only what they may read) and decides the tier
+ * ("alla", "admins", or their own when they have "Bara jag" imports); one build per org at a time
+ * and 12 per org per 24 h (claim_history_brief); one Claude call; stored for that tier with the
+ * service role. → `{ ok, fresh }` (fresh: the page should refresh). Another build in progress is
+ * not an error: `{ ok: true, fresh: false }`.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const t = apiT(request);
@@ -33,11 +36,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!role) return fail("not_found", 404, t("api.orgNotFound"));
 
   const now = new Date();
-  let org, viewer, loaded, stored;
+  let org, loaded, stored;
   try {
     org = await getOrg(db, id);
-    viewer = await viewerName(db, id, user);
-    [loaded, stored] = await Promise.all([loadBriefHistory(db, id, viewer, now), loadStoredBriefs(db, id, user.id)]);
+    loaded = await loadBriefHistory(db, id, user.id, now);
+    stored = await loadStoredBriefs(db, id, loaded.tier);
   } catch (err) {
     console.error(`briefs: load: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
@@ -45,17 +48,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!org) return fail("not_found", 404, t("api.orgNotFound"));
   if (!briefsStale(stored, loaded.basis, now)) return NextResponse.json({ ok: true, fresh: false }, { headers: noStore });
   if (!loaded.history.length) {
-    await saveBriefs(db, id, loaded.basis, []);
+    // Nothing to read: stored as empty, no call.
+    await saveBriefs(id, loaded.tier, loaded.basis, []);
     return NextResponse.json({ ok: true, fresh: true }, { headers: noStore });
   }
 
-  const { data: allowed, error: claimError } = await db.rpc("claim_history_brief", { p_org_id: id });
+  const { data: claim, error: claimError } = await db.rpc("claim_history_brief", { p_org_id: id });
   if (claimError) {
     console.error(`briefs: claim: ${claimError.code ?? claimError.message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
   }
-  if (allowed !== true) return fail("rate_limited", 429, t("api.briefsRateLimited"));
+  if (claim === "busy") return NextResponse.json({ ok: true, fresh: false }, { headers: noStore });
+  if (claim !== "ok") return fail("rate_limited", 429, t("api.briefsRateLimited"));
 
+  // "du" only in briefs that one person reads; shared tiers speak to the organisation.
+  const viewer = loaded.tier.startsWith("user:") ? await viewerName(db, id, user) : null;
   const res = await buildBriefs({
     orgId: id,
     history: loaded.history,
@@ -65,7 +72,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (res.error === "spend") return fail("spend", 503, t("api.briefsSpend"));
     return fail(res.error, 502, t("api.briefsFailed"));
   }
-  if (!(await saveBriefs(db, id, loaded.basis, res.briefs))) return fail("error", 500, t("api.generic"));
-  console.info(`briefs: ${loaded.history.length} meetings → ${res.briefs.length} subjects, $${res.usage.usd.toFixed(3)}`);
+  if (!(await saveBriefs(id, loaded.tier, loaded.basis, res.briefs))) return fail("error", 500, t("api.generic"));
+  console.info(`briefs: ${loaded.history.length} meetings → ${res.briefs.length} subjects (${loaded.tier.startsWith("user:") ? "user" : loaded.tier}), $${res.usage.usd.toFixed(3)}`);
   return NextResponse.json({ ok: true, fresh: true }, { headers: noStore });
 }

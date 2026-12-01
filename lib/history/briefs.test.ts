@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import type { DashInput, DashItem, DashMeeting } from "@/lib/dashboard/overview";
 import type { HistoryMeeting } from "./types";
 
-// Briefs (0082): the pure parts and one scripted call. Fictional companies and names; no API call.
+// Briefs (0083): the pure parts and one scripted call. Fictional companies and names; no API call.
 
 const env = { KILL_SWITCH: false, GLOBAL_DAILY_USD: 25, ANTHROPIC_API_KEY: "test" };
 vi.mock("@/lib/env", () => ({ getEnv: () => env }));
 vi.mock("@/lib/db/usage", () => ({ dayUsd: async () => 0 }));
 vi.mock("@/lib/db/claude-usage", () => ({ recordClaudeUsage: async () => undefined }));
 
-const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
+const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, briefTier, visibleBriefs, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
 const { scrubHistory } = await import("./digest-input");
 const { buildBriefs } = await import("./briefs");
 const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
@@ -169,6 +169,35 @@ describe("finalizeBriefs", () => {
     const d = subjectDetail(b, h);
     expect(d.meetings.map((m) => m.id)).toEqual(["m-3", "p-2", "p-1"]);
     expect(d.meetings[0].tasks).toEqual([{ text: "Ringa banken", owner: "Ada", done: false }]);
+  });
+});
+
+describe("tiers (0083) and what the viewer still reads", () => {
+  it("the most specific tier: Bara jag → the user's own; admins-only or legacy-under-tree → admins; else alla", () => {
+    expect(briefTier("u1", ["org", "me"], false)).toBe("user:u1");
+    expect(briefTier("u1", ["org", "admins"], false)).toBe("admins");
+    expect(briefTier("u1", [null], true)).toBe("admins");
+    expect(briefTier("u1", [null, "org"], false)).toBe("alla");
+    expect(briefTier("u1", [], true)).toBe("alla");
+  });
+
+  it("drops briefs whose meetings are gone and lines whose source is gone", () => {
+    const h = briefHistory(hist);
+    const src = (id: string) => ({ id, date: "2026-10-04", source: "import" as const });
+    const briefs = [
+      { subject: "A", description: null, brief: "x", urgency: "later" as const, next: { kind: "promise" as const, text: "n", source: src("gone") }, watch: [{ kind: "plan" as const, text: "w", source: src("p-1") }], meetings: ["gone", "p-1"] },
+      { subject: "B", description: null, brief: "x", urgency: "later" as const, next: null, watch: [], meetings: ["gone"] },
+    ];
+    const out = visibleBriefs(briefs, h);
+    expect(out.map((b) => b.subject)).toEqual(["A"]);
+    expect(out[0]).toMatchObject({ next: null, meetings: ["p-1"] });
+    expect(out[0].watch).toHaveLength(1);
+  });
+
+  it("a shared tier speaks to the organisation, never 'du'", () => {
+    const text = buildBriefUserText(briefHistory(hist), { today: "2026-12-01", viewer: null, orgName: "X", orgKind: "förening" });
+    expect(text).toMatch(/skriv "ni"/);
+    expect(text).not.toMatch(/Du skriver för: /);
   });
 });
 

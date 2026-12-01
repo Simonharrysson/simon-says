@@ -13,7 +13,7 @@ import type { SubjectDetail } from "@/lib/history/briefs-input";
 import type { Brief, BriefLine, BriefSource } from "@/lib/history/types";
 import { cn } from "@/lib/utils";
 
-// The Översikt's headline (0082): per customer or subject, a short brief like a well-informed
+// The Översikt's headline (0083): per customer or subject, a short brief like a well-informed
 // colleague would give before you meet them, with ONE "Nästa" and its source (▶). "Visa mer"
 // opens the facts: what to keep an eye on, and the meetings with their decisions and tasks.
 // The briefs are the viewer's own (built from what they may read); out of date ones are rebuilt

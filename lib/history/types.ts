@@ -54,7 +54,7 @@ export interface DigestGoal {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Briefs (0082): per customer or subject, what a well-informed colleague tells you before you meet.
+// Briefs (0083): per customer or subject, what a well-informed colleague tells you before you meet.
 
 export const BRIEF_KINDS = ["promise", "rhythm", "plan", "money", "deadline", "parked", "decision"] as const;
 export type BriefKind = (typeof BRIEF_KINDS)[number];

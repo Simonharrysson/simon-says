@@ -66,7 +66,7 @@ export function ownHistory(orgId: string, input: DashInput): HistoryMeeting[] {
 
 /**
  * The history with people's names scrubbed ("en person"), for outputs every member sees (the
- * goals): imported notes keep names since 0082. Owners that were a name are dropped.
+ * goals): imported notes keep names since 0083. Owners that were a name are dropped.
  */
 export function scrubHistory(history: HistoryMeeting[], names: string[]): HistoryMeeting[] {
   const known = [...new Set(names.map(collapse).filter((n) => n.length >= 2))];

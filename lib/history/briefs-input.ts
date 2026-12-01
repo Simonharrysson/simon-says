@@ -11,7 +11,7 @@ import {
   type HistoryMeeting,
 } from "./types";
 
-// Briefs from the history (0082): per customer or subject, what a well-informed colleague would
+// Briefs from the history (0083): per customer or subject, what a well-informed colleague would
 // tell you before you meet them. Pure: the own-meeting builder (names KEPT: briefs are stored per
 // viewer and built from what that viewer may read), the prompt text, the schema and the code-side
 // checks on the answer (briefs.ts makes the call).
@@ -102,12 +102,38 @@ export function briefHistory(...parts: HistoryMeeting[][]): HistoryMeeting[] {
 }
 
 /** A stable fingerprint of the history (a different one: the stored briefs are out of date). */
-export function briefBasisInput(history: HistoryMeeting[], viewer: string): string {
-  return JSON.stringify([viewer, history.map((m) => [m.id, m.date, m.subject ?? null, m.title ?? null, m.items.map((i) => [i.kind, i.text, i.owner, i.done])])]);
+export function briefBasisInput(history: HistoryMeeting[], tier: string): string {
+  return JSON.stringify([tier, history.map((m) => [m.id, m.date, m.subject ?? null, m.title ?? null, m.items.map((i) => [i.kind, i.text, i.owner, i.done])])]);
 }
 
 const tag = (i: HistoryItem) => (i.topic ? `[${i.topic}] ` : "");
 const state = (i: HistoryItem) => (i.done === true ? " [klar]" : i.done === false ? " [ej klar]" : " [status okänd]");
+
+/** Where stored briefs belong (0083), like imported notes' audience (0082). */
+export type BriefTier = "alla" | "admins" | `user:${string}`;
+
+/**
+ * The tier a history read by this viewer belongs to: any "Bara jag" import → their own; anything
+ * not every member reads (audience 'admins', or a legacy row while the tree is on) → "admins";
+ * else "alla". Own meetings in the history are whole-org ones, which every member reads.
+ */
+export function briefTier(userId: string, audiences: (string | null)[], tree: boolean): BriefTier {
+  if (audiences.some((a) => a === "me")) return `user:${userId}`;
+  if (audiences.some((a) => a === "admins" || (a === null && tree))) return "admins";
+  return "alla";
+}
+
+/**
+ * Only what the viewer's current history still holds: a brief none of whose meetings remain is
+ * dropped, and so is any line whose source is gone (removed imports, a tier change).
+ */
+export function visibleBriefs(briefs: Brief[], history: HistoryMeeting[]): Brief[] {
+  const ids = new Set(history.map((m) => m.id));
+  const keep = (l: BriefLine | null) => (l && ids.has(l.source.id) ? l : null);
+  return briefs
+    .map((b) => ({ ...b, meetings: b.meetings.filter((id) => ids.has(id)), next: keep(b.next), watch: b.watch.filter((w) => ids.has(w.source.id)) }))
+    .filter((b) => b.meetings.length > 0);
+}
 
 /** The org's kind as the prompt names it (wording only; the rules are the same for every kind). */
 export const briefOrgKind = (preset: "forening" | "foretag" | "annat") => ({ forening: "förening", foretag: "företag", annat: "grupp" })[preset];
@@ -115,7 +141,7 @@ export const briefOrgKind = (preset: "forening" | "foretag" | "annat") => ({ for
 export interface BriefContext {
   /** YYYY-MM-DD, Stockholm. */
   today: string;
-  /** The viewer's name, as the notes would write it ("Simon Harrysson"), or null. */
+  /** The viewer's name ("Simon Harrysson") for briefs only they read (a "user:" tier); null when shared. */
   viewer: string | null;
   orgName: string;
   /** förening | företag | annat (wording only). */
@@ -145,7 +171,9 @@ export function buildBriefUserText(history: HistoryMeeting[], ctx: BriefContext)
   return [
     `Idag: ${ctx.today}.`,
     `Organisation: ${safe(ctx.orgName)} (${safe(ctx.orgKind)}).`,
-    ctx.viewer ? `Du skriver för: ${safe(ctx.viewer)} (när anteckningarna nämner hen är det "du").` : "Du skriver för en medlem i organisationen.",
+    ctx.viewer
+      ? `Du skriver för: ${safe(ctx.viewer)} (när anteckningarna nämner hen är det "du").`
+      : 'Du skriver för alla i organisationen: skriv "ni" om organisationen och använd personers namn, aldrig "du".',
     "",
     `<historik möten="${history.length}" från="${history[0]?.date ?? ""}" till="${history.at(-1)?.date ?? ""}">`,
     body,
@@ -172,6 +200,8 @@ For each subject write, in warm, plain Swedish (keep people's names exactly as w
 - meetings: the references of every meeting about this subject.
 
 Rules:
+- Address the reader as the header says: "du" for the named person you write for; when you write for the whole organisation, "ni" and people's names, never "du".
+- Only say since when ("sedan juli") when the notes say when the relationship or work started; the date of a first meeting is not a start date.
 - Every claim must come from the notes. Do not invent descriptions, roles, terms, numbers, dates or names. If something is unknown, leave it out.
 - Only what is TRUE TODAY (the date at the top): a task marked [klar] is done; a promise or plan that a later meeting shows was carried out, cancelled or replaced is not open; a deadline that has passed is either overdue (if nothing says it was met) or gone. Count months from the last meeting to today before you call a rhythm broken.
 - Dates in lines: short Swedish form ("4 okt", "12 mars 2025" if another year).

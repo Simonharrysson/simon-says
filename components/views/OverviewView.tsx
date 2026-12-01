@@ -19,7 +19,7 @@ import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult }
 import { ProtocolUpload } from "./ProtocolUpload";
 import { BriefsPanel, type BriefsPanelProps } from "./BriefsPanel";
 
-// The org's "Översikt" tab: first the viewer's briefs per customer or subject (0082, BriefsPanel),
+// The org's "Översikt" tab: first the viewer's briefs per customer or subject (0083, BriefsPanel),
 // then the goals (Mål) and the import of old notes. The basis line is computed on the server
 // (lib/dashboard); this view runs the goals proposal.
 
@@ -60,7 +60,7 @@ export interface OverviewViewProps {
   importJob?: JobView | null;
   /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
-  /** The viewer's briefs (0082); null: unavailable (hidden). */
+  /** The viewer's briefs (0083); null: unavailable (hidden). */
   briefs?: Omit<BriefsPanelProps, "orgId"> | null;
 }
 
