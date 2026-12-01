@@ -128,14 +128,14 @@ describe("createMeetingDoc", () => {
     expect(g.filesCreate.mock.calls[1][0].requestBody.parents).toEqual(["newfolder"]);
   });
 
-  it("writes header + four headings with named ranges, all with the tabId", async () => {
+  it("writes header + five headings (Diskuterat for discussion points) with named ranges, all with the tabId", async () => {
     const r = await createMeetingDoc(auth, input);
     const reqs = g.batchUpdate.mock.calls[0][0].requestBody.requests;
     expect(reqs[0]).toEqual({
       updateDocumentTabProperties: { tabProperties: { tabId: "t.0", title: "Anteckningar" }, fields: "title" },
     });
     expect(reqs[1].insertText).toEqual({
-      text: `${INITIAL_HEADER}\nNärvarande\nBeslut\nAtt göra\nPågår nu`,
+      text: `${INITIAL_HEADER}\nNärvarande\nBeslut\nAtt göra\nDiskuterat\nPågår nu`,
       location: { index: 1, tabId: "t.0" },
     });
     const ranges = reqs.filter((q: { createNamedRange?: unknown }) => q.createNamedRange).map((q: { createNamedRange: { name: string; range: object } }) => q.createNamedRange);
@@ -144,13 +144,14 @@ describe("createMeetingDoc", () => {
       `ss-${M}-sec-attendees`,
       `ss-${M}-sec-decision`,
       `ss-${M}-sec-action`,
+      `ss-${M}-sec-note`,
       `ss-${M}-sec-now`,
     ]);
     const h = INITIAL_HEADER.length;
     expect(ranges[0].range).toEqual({ tabId: "t.0", startIndex: 1, endIndex: 1 + h });
     expect(ranges[1].range).toEqual({ tabId: "t.0", startIndex: 2 + h, endIndex: 2 + h + "Närvarande".length });
     const styles = reqs.filter((q: { updateParagraphStyle?: unknown }) => q.updateParagraphStyle).map((q: { updateParagraphStyle: { range: object; paragraphStyle: object } }) => q.updateParagraphStyle);
-    expect(styles).toHaveLength(4);
+    expect(styles).toHaveLength(5);
     expect(styles[0]).toEqual({
       range: { tabId: "t.0", startIndex: 2 + h, endIndex: 2 + h + "Närvarande".length },
       paragraphStyle: { namedStyleType: "HEADING_3" },
@@ -167,6 +168,7 @@ describe("createMeetingDoc", () => {
         attendees: `ss-${M}-sec-attendees`,
         decision: `ss-${M}-sec-decision`,
         action: `ss-${M}-sec-action`,
+        note: `ss-${M}-sec-note`,
         now: `ss-${M}-sec-now`,
       },
       place: "own_folder",

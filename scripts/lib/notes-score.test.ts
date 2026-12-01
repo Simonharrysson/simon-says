@@ -190,3 +190,62 @@ describe("concrete tasks: done_when", () => {
     expect(s.recall.filter((l) => l.startsWith("WRONG"))).toHaveLength(2);
   });
 });
+
+describe("discussion points (Diskuterat, meetings without an agenda)", () => {
+  const expected: Expected = {
+    decisions: [{ key: "D1", text: "Vi öppnar 1 juni", match: [["1 juni"]] }],
+    points: {
+      min: 2,
+      max: 3,
+      byMs: 300_000,
+      topics: [
+        { key: "P1", text: "Personalen i sommar", match: [["personal*"]] },
+        { key: "P2", text: "Tillståndet", match: [["tillstånd*"]] },
+      ],
+    },
+    must_not: [{ key: "M1", text: "Small talk as a point", sections: ["note"], match: [["väder*"]] }],
+  };
+  const final = [
+    item("n1", "decision", "Vi öppnar 1 juni"),
+    item("n2", "note", "Personalen: två elever på dagtid, kvällarna delas"),
+    item("n3", "note", "Tillståndet kostar 4 800 kr och tar sex veckor"),
+  ];
+  const live = (atMs: number, items: NotesItem[]) => ({ atMs, items });
+
+  it("passes with the points in range, every topic covered, live in time and at a calm pace", () => {
+    const ticks = [live(90_000, []), live(240_000, [final[1]]), live(480_000, [final[1], final[2]]), live(700_000, final)];
+    const s = score(final, expected, ticks);
+    expect(s.points).toEqual({ count: 2, problems: [] });
+    expect(scorePasses(s)).toBe(true);
+  });
+
+  it("fails when the points only appear in the final pass (the empty-protokoll bug)", () => {
+    const s = score(final, expected, [live(240_000, []), live(480_000, []), live(700_000, [final[0]])]);
+    expect(s.points?.problems).toEqual(["none live by 300 s of meeting time"]);
+    expect(scorePasses(s)).toBe(false);
+  });
+
+  it("fails on too few, too many or a missing topic", () => {
+    expect(score([final[0], final[1]], expected).points?.problems).toEqual(["1 in the final notes, want 2–3", "P2 missing: Tillståndet"]);
+    const many = [...final, item("n4", "note", "a"), item("n5", "note", "b")];
+    expect(score(many, expected).points?.problems).toEqual(["4 in the final notes, want 2–3"]);
+  });
+
+  it("fails on transcript-like pace: more than one point per two minutes live", () => {
+    const burst = [item("a", "note", "x"), item("b", "note", "y"), item("c", "note", "z")];
+    const s = score(final, expected, [live(150_000, burst)]);
+    expect(s.points?.problems).toEqual(["3 live at tick 1 (150 s), at most 2 (one per 2 min)"]);
+  });
+
+  it("small talk as a point is a must_not hit; fixtures without points are not scored on them", () => {
+    expect(score([...final, item("n9", "note", "Väderprognosen för veckan")], expected).mustNot).toHaveLength(1);
+    expect(score(final, { decisions: expected.decisions }).points).toBeUndefined();
+  });
+
+  it("checkExpected catches a bad points block", () => {
+    expect(checkExpected({ points: { min: 3, max: 2 } })).toEqual(["points: min 3 / max 2 out of order"]);
+    expect(checkExpected({ points: { min: 0, max: 1, topics: [{ key: "P1", text: "Glass", match: [["mejeri*"]] }] } })).toEqual([
+      "P1: text does not satisfy its match",
+    ]);
+  });
+});

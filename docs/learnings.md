@@ -537,3 +537,18 @@ sub-point lands *before* our "– " lines), " Klart!" appended to our tasks-sect
   start (`resolveDue`: dates, "3 dec", "3/12", weekdays, "imorgon"; anything else is no date, never
   overdue). Carried tasks keep their source's, and the Doc marks them "(fredag, försenad)" against the
   new meeting's day, so the line is stable across ticks.
+
+## Diskuterat: discussion points without an agenda
+
+- A meeting without an agenda (v1 layout: org meetings with Enkel, Privat) used to note only attendees,
+  decisions, tasks and "Pågår nu": the v1 schema had no `note` section, so 14 minutes of real discussion
+  with no decision yet left the protokoll empty. The v1 prompt and `OPS_JSON_SCHEMA` now offer `note`
+  ("Diskuterat"): one factual line per real sub-topic, names kept, changed in place as it develops, at
+  most about one per 2–3 minutes, never small talk and never a copy of the "now" line or a decision.
+  Agenda mode is unchanged (its prompt hash is still the pinned one).
+- New v1 Docs get a "Diskuterat" heading between "Att göra" and "Pågår nu". A Doc made before it has no
+  `note` range: its points go after "Att göra" (`planRender`), never under "Pågår nu".
+- Eval: `expected.points` (min/max, `topics`, `byMs`) scores the final count, each topic, that a point is
+  live by `byMs` (not only written in the final pass) and the pace (≤ 1 per 2 minutes live). Fixture
+  `fixtures/notes/diskuterat` (fictional café, 12 min: three sub-topics and small talk, no decision for
+  ten minutes, then one decision).
