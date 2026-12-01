@@ -51,7 +51,7 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
 
   // 3. Kalender: one question, one line (Simon Says only reads), one button; skip (never pushed).
   await expect(page.getByRole("heading", { name: "Ska vi hålla koll på era möten?" })).toBeVisible();
-  await expect(page.getByText(/läser bara kalendern och ändrar aldrig något i den/)).toBeVisible();
+  await expect(page.getByText(/Bara läsning/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
   await page.getByRole("button", { name: "Hoppa över" }).click();
 

@@ -120,8 +120,8 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   // 3. Kalender: one question in a company's words (your own calendar; guests become customers),
   // Simon Says only reads, and one button. Leave for later here.
   await expect(page.getByRole("heading", { name: "Ska vi hålla koll på dina möten?" })).toBeVisible();
-  await expect(page.getByText(/läser bara kalendern och ändrar aldrig något i den/)).toBeVisible();
-  await expect(page.getByText(/Gästerna blir kunder av sig själva/)).toBeVisible();
+  await expect(page.getByText(/Bara läsning/)).toBeVisible();
+  await expect(page.getByText(/Gäster blir kunder av sig själva/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
   await expectAccessible(page);
   await shoot(page, info, "3-kalender");
@@ -313,7 +313,7 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
 
   // Era tidigare möten: files, not Google Drive (bug 4); no cost talk while the beta is free (D).
   await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toBeVisible();
-  await expect(page.getByText(/Ladda upp era gamla protokoll som PDF, Word eller text/)).toBeVisible();
+  await expect(page.getByText(/PDF, Word eller text\. Gärna ett helt verksamhetsår/)).toBeVisible();
   await expect(page.getByText(/Google Drive/)).toHaveCount(0);
   await expect(page.getByText(/kostar/)).toHaveCount(0);
   await expect(page.getByText("Välj filer eller dra hit dem")).toBeVisible();
