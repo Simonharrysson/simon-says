@@ -2,10 +2,12 @@ import { orgModules } from "@/lib/orgs/modules";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { CustomerView } from "@/components/foretag/CustomerView";
+import { loadCustomerGrid } from "@/lib/customers/load";
+import { refreshCustomerLogo } from "@/lib/customers/logos";
 import { isUuid } from "@/lib/db/ids";
 import { getOrg, myRole } from "@/lib/db/orgs";
-import { listTeams } from "@/lib/foretag/teams";
 import { loadCustomerPage } from "@/lib/foretag/page";
 import type { Locale } from "@/lib/i18n/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -17,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("foretag"))("customers.title"), robots: { index: false, follow: false } };
 }
 
-/** A Företag customer (0050): its meetings the viewer may see and their open tasks. Members only. */
+/** A customer (0050, 0086): what the viewer may read about them (RLS and their brief tier). Members only. */
 export default async function CustomerPage({ params, searchParams }: { params: Promise<{ id: string; contextId: string }>; searchParams: Promise<{ fel?: string }> }) {
   const { id, contextId } = await params;
   const { fel } = await searchParams;
@@ -30,18 +32,31 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const org = await getOrg(db, id);
   // The Kunder module (0072): off, the customer pages are gone too (the data stays).
   if (!org || !orgModules(org).customers) notFound();
-  const [page, groups, role] = await Promise.all([loadCustomerPage(db, id, contextId), listTeams(db, id), myRole(db, id)]);
-  if (!page) notFound();
+  const role = await myRole(db, id);
+  if (!role) notFound();
+  const [page, grid] = await Promise.all([loadCustomerPage(db, id, contextId), loadCustomerGrid(db, id, { id: user.id, isAdmin: role === "admin" }, true)]);
+  const card = grid.cards.find((c) => c.id === contextId);
+  if (!page || !card) notFound();
+  const logo = grid.fetchLogos.find((c) => c.id === contextId);
+  if (logo) after(() => refreshCustomerLogo(id, logo.id, logo.host).then(() => undefined).catch(() => undefined));
   const locale = (await getLocale()) as Locale;
   return (
     <CustomerView
       orgId={id}
-      customer={page.customer}
-      meetings={page.meetings}
+      card={card}
+      meetings={page.meetings.map((m) => ({
+        id: m.id,
+        date: m.started_at.slice(0, 10),
+        source: "simonsays" as const,
+        label: m.title?.trim() || null,
+        live: m.status === "live" || m.status === "ending",
+        decisions: [],
+        tasks: [],
+      }))}
       openTasks={page.openTasks}
-      groups={groups}
       notice={orgNotice(fel, undefined, locale)}
       rename={role === "admin" ? renameCustomerAction : null}
+      stale={grid.stale}
     />
   );
 }

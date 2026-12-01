@@ -69,13 +69,6 @@
     "failed": "Läget kunde inte uppdateras.",
     "emptyTitle": "Inget att ta upp just nu",
     "empty": "När det finns möten eller importerade anteckningar visas läget per kund eller ämne här.",
-    "nothing": "Inget som behöver göras just nu.",
-    "outdated": "Från {date}.",
-    "urgency": {
-      "overdue": "Försenat",
-      "soon": "Snart",
-      "later": "Öppet",
-      "quiet": "Lugnt"
-    }
+    "outdated": "Från {date}."
   }
 }

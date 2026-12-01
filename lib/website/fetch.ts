@@ -68,6 +68,8 @@ export interface SafeFetchOptions {
    * The address checks are skipped because nothing leaves the machine; URL rules still apply.
    */
   e2eRoot?: string;
+  /** Hosts this fetch may reach (the first URL and every redirect hop); any other stops it as "bad_url". */
+  allowHost?: (host: string) => boolean;
 }
 
 /** The URL rules (https, default port, no credentials, a real host). Null when refused. */
@@ -169,6 +171,7 @@ export async function safeFetch(raw: string | URL, opts: SafeFetchOptions): Prom
   try {
     for (let hop = 0; ; hop++) {
       if (!url) return { ok: false, reason: "bad_url" };
+      if (opts.allowHost && !opts.allowHost(url.hostname.replace(/^\[|\]$/g, "").toLowerCase())) return { ok: false, reason: "bad_url" };
       let address: Address | null = null;
       if (!opts.e2eRoot) {
         const host = url.hostname.replace(/^\[|\]$/g, "");

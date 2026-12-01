@@ -1,226 +1,102 @@
-import type { BriefsPanelProps } from "@/components/views/BriefsPanel";
+import type { CustomerCard } from "@/lib/customers/cards";
+import type { Brief, BriefSource } from "@/lib/history/types";
 
-// Fictional briefs for the /design Översikt (an advisory firm and its customers). No real company,
-// person or content: the same invented world as scripts/lib/briefs-fixtures.ts.
+// Fictional customers for the /design Kunder grid (an advisory firm and its customers). No real
+// company, person or content: the same invented world as scripts/lib/briefs-fixtures.ts. Lines are
+// dated facts from the notes, never a status.
 
-export const demoBriefs: Omit<BriefsPanelProps, "orgId"> = {
-  "briefs": [
-    {
-      "subject": "Bergvik Cykel",
-      "description": "Cykelverkstad i Nacka",
-      "brief": "Du är rådgivare sedan juli, en timme i månaden för 600 kr per tillfälle. Verkstaden har fyra anställda och säljer även begagnade cyklar, och fokus i höst är lagret och marginalen på reservdelar. Lagret är räknat till ca 240 000 kr med mycket gamla delar.",
-      "urgency": "overdue",
-      "next": {
-        "kind": "promise",
-        "text": "Skicka mallen för lagerinventering som du lovade",
-        "source": {
-          "id": "a4",
-          "date": "2026-10-07",
-          "source": "import"
-        }
-      },
-      "watch": [
-        {
-          "kind": "rhythm",
-          "text": "Ni brukar ses första veckan varje månad, senast 7 okt – novembermötet saknas",
-          "source": {
-            "id": "a4",
-            "date": "2026-10-07",
-            "source": "import"
-          }
-        },
-        {
-          "kind": "decision",
-          "text": "Rea på gamla delar diskuterades, inget beslut ännu",
-          "source": {
-            "id": "a4",
-            "date": "2026-10-07",
-            "source": "import"
-          }
-        },
-        {
-          "kind": "parked",
-          "text": "En andra mekaniker är parkerad till februari",
-          "source": {
-            "id": "a4",
-            "date": "2026-10-07",
-            "source": "import"
-          }
-        }
-      ],
-      "meetings": [
-        "a1",
-        "a2",
-        "a3",
-        "a4"
-      ]
-    },
-    {
-      "subject": "Skatteverket",
-      "description": "Momsregistrering för Lindgren Rådgivning",
-      "brief": "Du väntar på besked från Skatteverket om momsregistreringen för Lindgren Rådgivning. Handläggaren lovade den 20 okt besked inom sex veckor, och den tiden går ut i dag.",
-      "urgency": "soon",
-      "next": {
-        "kind": "promise",
-        "text": "Ring Skatteverket och ange ärendenummer 2026-4471 om inget besked kommit",
-        "source": {
-          "id": "s1",
-          "date": "2026-10-20",
-          "source": "import"
-        }
-      },
-      "watch": [],
-      "meetings": [
-        "s1"
-      ]
-    },
-    {
-      "subject": "Tallbo Sport",
-      "description": "Svenskt sportmärke, gym och kläder",
-      "brief": "Du hjälper Tallbo med en lojalitetsapp för gymmedlemmarna sedan september. De har 12 gym i Mellansverige och en pilot på två gym planeras under våren. Demon 20 okt gick bra och nu behöver Sara ett skriftligt erbjudande.",
-      "urgency": "soon",
-      "next": {
-        "kind": "deadline",
-        "text": "Skicka ett skriftligt erbjudande till Sara senast 12 dec, så det kommer med i budgeten",
-        "source": {
-          "id": "00000000-0000-4000-8000-000000000374",
-          "date": "2026-11-03",
-          "source": "simonsays"
-        }
-      },
-      "watch": [
-        {
-          "kind": "money",
-          "text": "Pris per användare är öppet; Sara antydde 15–25 kr per användare och månad",
-          "source": {
-            "id": "00000000-0000-4000-8000-000000000374",
-            "date": "2026-11-03",
-            "source": "simonsays"
-          }
-        },
-        {
-          "kind": "plan",
-          "text": "Pilot på två gym under våren, datum inte satt",
-          "source": {
-            "id": "t1",
-            "date": "2026-09-15",
-            "source": "import"
-          }
-        },
-        {
-          "kind": "parked",
-          "text": "Integration med webshoppen är parkerad till våren 2027",
-          "source": {
-            "id": "00000000-0000-4000-8000-000000000374",
-            "date": "2026-11-03",
-            "source": "simonsays"
-          }
-        }
-      ],
-      "meetings": [
-        "t1",
-        "00000000-0000-4000-8000-000000000374"
-      ]
-    }
+const src = (id: string, date: string, source: BriefSource["source"] = "import"): BriefSource => ({ id, date, source });
+
+const bergvik: Brief = {
+  subject: "Bergvik Cykel",
+  description: "Cykelverkstad i Nacka",
+  brief: "Du är rådgivare åt Johan sedan juli, en timme i månaden för 600 kr. Verkstaden har fyra anställda. Lagret räknades till ca 240 000 kr i oktober.",
+  next: { kind: "promise", text: "Du lovade Johan en mall för lagerinventering.", source: src("a4", "2026-10-07"), item: "0123456789abcdef" },
+  watch: [
+    { kind: "parked", text: "En andra mekaniker parkerades till februari.", source: src("a4", "2026-10-07"), item: "1123456789abcdef" },
+    { kind: "decision", text: "Rea på gamla delar diskuterades, utan beslut.", source: src("a4", "2026-10-07"), item: "2123456789abcdef" },
   ],
-  "details": [
-    {
-      "meetings": [
-        {
-          "id": "a4",
-          "date": "2026-10-07",
-          "source": "import",
-          "label": "Bergvik Cykel oktober",
-          "decisions": [],
-          "tasks": [
-            {
-              "text": "Skicka en mall för lagerinventering",
-              "owner": "Maja Lindgren",
-              "done": false
-            }
-          ]
-        },
-        {
-          "id": "a3",
-          "date": "2026-09-09",
-          "source": "import",
-          "label": "Bergvik Cykel september",
-          "decisions": [],
-          "tasks": []
-        },
-        {
-          "id": "a2",
-          "date": "2026-08-12",
-          "source": "import",
-          "label": "Bergvik Cykel augusti",
-          "decisions": [
-            "Höja priset på slangar och däck med 10 % från 1 september"
-          ],
-          "tasks": [
-            {
-              "text": "Ta fram en enkel prislista för reservdelar",
-              "owner": "Maja Lindgren",
-              "done": true
-            }
-          ]
-        },
-        {
-          "id": "a1",
-          "date": "2026-07-08",
-          "source": "import",
-          "label": "Bergvik Cykel – uppstart",
-          "decisions": [],
-          "tasks": []
-        }
-      ]
-    },
-    {
-      "meetings": [
-        {
-          "id": "s1",
-          "date": "2026-10-20",
-          "source": "import",
-          "label": "Samtal Skatteverket",
-          "decisions": [],
-          "tasks": []
-        }
-      ]
-    },
-    {
-      "meetings": [
-        {
-          "id": "00000000-0000-4000-8000-000000000374",
-          "date": "2026-11-03",
-          "source": "simonsays",
-          "label": "Tallbo follow-up",
-          "decisions": [],
-          "tasks": [
-            {
-              "text": "Skicka skriftligt erbjudande senast 12 december",
-              "owner": "Maja Lindgren",
-              "done": false
-            }
-          ]
-        },
-        {
-          "id": "t1",
-          "date": "2026-09-15",
-          "source": "import",
-          "label": "Tallbo Sport intro",
-          "decisions": [
-            "Pilot på två gym under våren"
-          ],
-          "tasks": [
-            {
-              "text": "Boka en demo med Saras team",
-              "owner": "Maja Lindgren",
-              "done": true
-            }
-          ]
-        }
-      ]
-    }
-  ],
-  "stale": false,
-  "generatedAt": "2026-11-24T08:00:00Z"
+  meetings: ["a1", "a2", "a3", "a4"],
+  website: null,
+  customerId: null,
 };
+
+const tallbo: Brief = {
+  subject: "Tallbo Sport",
+  description: "Svenskt sportmärke",
+  brief: "Du hjälper Tallbo med en lojalitetsapp för gymmedlemmar. Tallbo har 12 gym i Mellansverige. Demon hölls 20 okt.",
+  next: { kind: "deadline", text: "Sara behöver en skriftlig offert senast 12 dec.", source: src("t2", "2026-11-03"), item: "3123456789abcdef" },
+  watch: [
+    { kind: "money", text: "Sara nämnde 15–25 kr per användare och månad.", source: src("t2", "2026-11-03"), item: "4123456789abcdef" },
+    { kind: "plan", text: "Ni beslöt en pilot på två gym under våren, utan datum.", source: src("t1", "2026-09-15"), item: "5123456789abcdef" },
+  ],
+  meetings: ["t1", "t2", "m-live"],
+  website: "tallbo.example",
+  customerId: "c-tallbo",
+};
+
+const skv: Brief = {
+  subject: "Skatteverket",
+  description: "Momsregistrering",
+  brief: "Ett ärende om momsregistrering för Lindgren Rådgivning.",
+  next: { kind: "plan", text: "Handläggaren lovade besked inom sex veckor.", source: src("s1", "2026-10-20"), item: "6123456789abcdef" },
+  watch: [],
+  meetings: ["s1"],
+  website: null,
+  customerId: null,
+};
+
+const meeting = (id: string, date: string, label: string | null, decisions: string[], tasks: { text: string; owner: string | null; done: boolean | null }[], source: BriefSource["source"] = "import") => ({ id, date, source, label, decisions, tasks });
+
+export const demoCards: CustomerCard[] = [
+  {
+    key: "c-tallbo",
+    id: null,
+    name: "Tallbo Sport",
+    description: tallbo.description,
+    line: tallbo.next,
+    lastMet: "2026-11-28",
+    logoAt: null,
+    website: "tallbo.example",
+    brief: tallbo,
+    detail: {
+      meetings: [
+        meeting("m-live", "2026-11-28", "Offert och pilot", ["Piloten börjar med gymmet i Västerås"], [{ text: "Skicka offertutkast", owner: "Maja Lindgren", done: null }], "simonsays"),
+        meeting("t2", "2026-11-03", null, [], [{ text: "Maja skickar offerten", owner: "Maja Lindgren", done: null }]),
+        meeting("t1", "2026-09-15", null, ["Pilot på två gym under våren"], [{ text: "Maja bokar en demo", owner: "Maja Lindgren", done: true }]),
+      ],
+    },
+  },
+  {
+    key: "s:skatteverket",
+    id: null,
+    name: "Skatteverket",
+    description: skv.description,
+    line: skv.next,
+    lastMet: "2026-10-20",
+    logoAt: null,
+    website: null,
+    brief: skv,
+    detail: { meetings: [meeting("s1", "2026-10-20", "Samtal Skatteverket", [], [{ text: "Maja ringer och anger ärendenumret", owner: "Maja Lindgren", done: null }])] },
+  },
+  {
+    key: "s:bergvik cykel",
+    id: null,
+    name: "Bergvik Cykel",
+    description: bergvik.description,
+    line: bergvik.next,
+    lastMet: "2026-10-07",
+    logoAt: null,
+    website: null,
+    brief: bergvik,
+    detail: {
+      meetings: [
+        meeting("a4", "2026-10-07", null, [], [{ text: "Maja skickar en mall för lagerinventering", owner: "Maja Lindgren", done: null }]),
+        meeting("a3", "2026-09-09", null, [], [{ text: "Johan räknar lagret till oktober", owner: "Johan Bergvik", done: null }]),
+        meeting("a2", "2026-08-12", null, ["Höja priset på slangar och däck med 10 % från 1 september"], [{ text: "Maja tar fram en prislista", owner: "Maja Lindgren", done: true }]),
+        meeting("a1", "2026-07-08", null, ["Maja är rådgivare från juli"], []),
+      ],
+    },
+  },
+  { key: "c-kvarn", id: null, name: "Kvarnbacken Bageri", description: null, line: null, lastMet: "2026-09-30", logoAt: null, website: "kvarnbacken.example", brief: null, detail: null },
+];

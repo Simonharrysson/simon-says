@@ -25,7 +25,7 @@ export interface CalendarApi {
   getEvent(calendarId: string, eventId: string): Promise<CalendarEvent | null>;
 }
 
-const EVENT_FIELDS = "id,status,summary,start(dateTime),end(dateTime),organizer(email),attendees(email,displayName,responseStatus,resource)";
+const EVENT_FIELDS = "id,status,summary,start(dateTime),end(dateTime),organizer(email,self),attendees(email,displayName,responseStatus,resource,self)";
 
 export function calendarApi(opts: {
   accessToken: () => Promise<string>;

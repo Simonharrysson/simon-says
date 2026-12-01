@@ -175,3 +175,21 @@ describe("unmatchedGuests (0067)", () => {
     expect(guests).toEqual([{ email: "oskar@gast.se", name: "Oskar Ek", response: "needsAction" }]);
   });
 });
+
+describe("parseEvent: self flags (0086)", () => {
+  it("keeps Google's organizer.self and attendee.self only when true", () => {
+    const e = parseEvent({
+      id: "e1",
+      summary: "Avstämning",
+      start: { dateTime: "2026-12-01T15:30:00Z" },
+      end: { dateTime: "2026-12-01T16:30:00Z" },
+      organizer: { email: "viktor@kund.example", self: false },
+      attendees: [
+        { email: "viktor@kund.example", responseStatus: "accepted" },
+        { email: "me@byran.example", responseStatus: "accepted", self: true },
+      ],
+    });
+    expect(e?.organizerSelf).toBeUndefined();
+    expect(e?.attendees.map((a) => a.self ?? false)).toEqual([false, true]);
+  });
+});
