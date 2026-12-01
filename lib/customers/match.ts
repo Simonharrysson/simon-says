@@ -61,10 +61,3 @@ export function monogram(name: string): string {
   const pick = w.length > 1 ? `${[...w[0]][0]}${[...w[1]][0]}` : [...w[0]].slice(0, 2).join("");
   return pick.toLocaleUpperCase("sv");
 }
-
-/** A calm tint for the monogram, stable per name: one of a few neutral hues (an index 0–5). */
-export function monogramTone(name: string): number {
-  let h = 0;
-  for (const ch of normName(name)) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-  return h % 6;
-}

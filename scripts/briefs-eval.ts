@@ -6,9 +6,10 @@
  *   npm run eval:briefs -- --paid --budget 1         # paid; every answer cached by request hash
  *   npm run eval:briefs -- --cache-only               # regrade cached answers, refuses any paid call
  *
- * Prints line precision (true today, not stale, right source), recall of the known lines,
- * whether each "Nästa" is right, brief faithfulness and usefulness, the subject extraction, and
- * the spend. Spend goes to .notes-replay/spend-briefs.json; a call is refused when the ledger plus
+ * Prints THE number since 0085: unsupported claims (every description, brief sentence and dated
+ * line the grader can't find in the notes, plus any inference word and trap; target 0, the run
+ * exits 1 otherwise), then line precision, recall of the known facts, whether each card line is
+ * right, usefulness, the subject extraction, and the spend. Spend goes to .notes-replay/spend-briefs.json; a call is refused when the ledger plus
  * its estimate would pass --budget (USD, default 1). Reads ANTHROPIC_API_KEY from the environment
  * or ~/simon-says-private/.env; never prints it.
  */
@@ -22,7 +23,7 @@ import { extractProtocol } from "@/lib/history/extract";
 import { buildBriefs } from "@/lib/history/briefs";
 import { briefHistory } from "@/lib/history/briefs-input";
 import type { HistoryMeeting } from "@/lib/history/types";
-import { MEETINGS, ORG_KIND, ORG_NAME, SUBJECTS, TODAY, VIEWER, type SubjectKey } from "./lib/briefs-fixtures";
+import { MEETINGS, ORG_KIND, ORG_NAME, OWN_MEETINGS, SUBJECTS, TODAY, VIEWER, type SubjectKey } from "./lib/briefs-fixtures";
 import { gradeWithModel, linesOf, score } from "./lib/briefs-grade";
 import { apiKey, ledgerAdd, ledgerTotal } from "./lib/notes-run";
 
@@ -95,31 +96,36 @@ async function main() {
 
   console.log("\n== briefs");
   const res = await buildBriefs(
-    { orgId: null, history: briefHistory(history), context: { today: TODAY, viewer: VIEWER, orgName: ORG_NAME, orgKind: ORG_KIND } },
+    { orgId: null, history: briefHistory(history, OWN_MEETINGS), context: { today: TODAY, viewer: VIEWER, orgName: ORG_NAME, orgKind: ORG_KIND } },
     { client: c, checkSpend: false },
   );
   if (!res.ok) throw new Error(`briefs failed: ${res.error}`);
   for (const b of res.briefs) {
-    console.log(`\n${b.subject}${b.description ? ` · ${b.description}` : ""}  [${b.urgency}]`);
+    console.log(`\n${b.subject}${b.description ? ` · ${b.description}` : ""}${b.website ? ` · ${b.website}` : ""}  meetings: ${b.meetings.join(",")}`);
     console.log(`  ${b.brief}`);
-    if (b.next) console.log(`  Nästa: ${b.next.text}  ▶ ${b.next.source.id} ${b.next.source.date}`);
-    for (const w of b.watch) console.log(`  · ${w.text}  ▶ ${w.source.id}`);
+    if (b.next) console.log(`  Kort: ${b.next.source.date}: ${b.next.text}  ▶ ${b.next.source.id}${b.next.item ? " (item)" : ""}`);
+    for (const w of b.watch) console.log(`  · ${w.source.date}: ${w.text}  ▶ ${w.source.id}`);
   }
 
   console.log("\n== grading");
-  const g = await gradeWithModel(res.briefs, c);
+  const ss = res.briefs.find((b) => b.meetings.includes("ss1"));
+  console.log(`\nSimon Says meeting without a subject (ss1) landed on: ${ss?.subject ?? "NONE"}`);
+  const notes = [...MEETINGS.map((m) => ({ id: m.id, title: m.title, text: m.text })), ...OWN_MEETINGS.map((m) => ({ id: m.id, title: `Simon Says-möte ${m.date}: ${m.title}`, text: m.items.map((i) => `${i.kind === "decision" ? "Beslut" : "Uppgift"}: ${i.owner ? `(${i.owner}) ` : ""}${i.text}`).join("\n") }))];
+  const g = await gradeWithModel(res.briefs, c, notes);
   if ("error" in g) throw new Error(`grader failed: ${g.error}`);
   const s = score(res.briefs, g.answer);
   const pct = (x: number) => `${Math.round(x * 100)}%`;
+  console.log(`UNSUPPORTED CLAIMS: ${s.unsupported} of ${s.claims}${s.unsupported ? `\n  ${s.unsupportedClaims.join("\n  ")}` : ""}`);
   console.log(`lines: ${s.correctLines}/${s.lines} correct → precision ${pct(s.precision)}`);
   console.log(`recall of required known lines: ${s.requiredFound.length}/${s.requiredFound.length + s.requiredMissed.length} → ${pct(s.recall)}${s.requiredMissed.length ? ` (missed: ${s.requiredMissed.join(", ")})` : ""}`);
-  console.log(`Nästa right: ${JSON.stringify(s.nextCorrect)}`);
-  console.log(`faithful briefs: ${pct(s.faithful)} · useful (relationship + status + right Nästa): ${pct(s.useful)}`);
+  console.log(`card line right: ${JSON.stringify(s.nextCorrect)}`);
+  console.log(`useful (relationship + status + right card line): ${pct(s.useful)}`);
   console.log(`subjects extracted right: ${subjectsRight}/${MEETINGS.length}`);
   if (s.problems.length) console.log(`problems:\n  ${s.problems.join("\n  ")}`);
   console.log(`\nspend this run: $${spentThisRun.toFixed(4)} · ledger: $${ledgerTotal(LEDGER).toFixed(4)}`);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "last.json"), JSON.stringify({ briefs: res.briefs, lines: linesOf(res.briefs), grader: g.answer, score: s }, null, 2));
+  if (s.unsupported > 0 || ss === undefined || !SUBJECTS.tallbo.match.test(ss.subject)) process.exitCode = 1;
 }
 
 main().catch((e) => {

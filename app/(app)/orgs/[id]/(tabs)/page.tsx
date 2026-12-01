@@ -12,9 +12,11 @@ import { SummarySettingsForm } from "@/components/views/SummarySettingsForm";
 import { summaryOptions } from "@/lib/summaries/recipients";
 import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
 import { OverviewView } from "@/components/views/OverviewView";
-import type { BriefsPanelProps } from "@/components/views/BriefsPanel";
-import { briefsStale, loadBriefHistory, loadStoredBriefs } from "@/lib/history/briefs-store";
-import { subjectDetail, visibleBriefs } from "@/lib/history/briefs-input";
+import { after } from "next/server";
+import { CustomerGrid, type CustomerGridProps } from "@/components/customers/CustomerGrid";
+import { CustomersPointer } from "@/components/customers/CustomersPointer";
+import { loadCustomerGrid, type CustomerGrid as CustomerGridData } from "@/lib/customers/load";
+import { refreshCustomerLogo } from "@/lib/customers/logos";
 import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
@@ -70,9 +72,7 @@ import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
 import { orgTab, orgTabHref, sectionForCode } from "@/lib/orgs/tabs";
 import { orgModules, orgWording } from "@/lib/orgs/modules";
 import { OrgModules } from "@/components/settings/OrgModules";
-import { CustomersPanel } from "@/components/foretag/CustomersPanel";
 import { PeoplePanel } from "@/components/groups/PeoplePanel";
-import { listCustomers, type CustomerRow } from "@/lib/db/foretag";
 import { boardRows } from "@/lib/people/board";
 import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import type { PersonRow } from "@/lib/groups/people";
@@ -156,31 +156,28 @@ async function safeOverview(
 }
 
 /**
- * The viewer's briefs (0083) and the history behind them, read with their own client. Never
- * breaks the page: a failure hides the briefs.
+ * The customers (0085): the viewer's briefs (their tier, 0083) and the customers they may read,
+ * one card per customer, read with their own client. Never breaks the page: a failure hides them.
+ * Icons not fetched yet are fetched after the response (from the customer's own site only).
  */
-async function safeBriefs(
+async function safeCustomerGrid(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   orgId: string,
-  user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null,
+  user: { id: string } | null,
   isAdmin: boolean,
-): Promise<Omit<BriefsPanelProps, "orgId"> | null> {
+  withCustomers: boolean,
+): Promise<CustomerGridData | null> {
   if (!user) return null;
   try {
-    // The most specific tier this viewer is entitled to (0083), read with their own client.
-    const loaded = await loadBriefHistory(db, orgId, user.id, isAdmin);
-    const stored = await loadStoredBriefs(db, orgId, loaded.tier);
-    // Never more than the viewer's history holds now (removed imports, a tier change).
-    const briefs = visibleBriefs(stored?.briefs ?? [], loaded.history);
-    return {
-      briefs,
-      details: briefs.map((b) => subjectDetail(b, loaded.history)),
-      // Rebuilt in the background on open; an empty history is stored as empty without a call.
-      stale: briefsStale(stored, loaded.basis),
-      generatedAt: stored?.generatedAt ?? null,
-    };
+    const grid = await loadCustomerGrid(db, orgId, { id: user.id, isAdmin }, withCustomers);
+    if (grid.fetchLogos.length) {
+      after(async () => {
+        for (const c of grid.fetchLogos) await refreshCustomerLogo(orgId, c.id, c.host).catch(() => null);
+      });
+    }
+    return grid;
   } catch (err) {
-    console.error("org page: briefs unavailable", (err as Error)?.message);
+    console.error("org page: customers unavailable", (err as Error)?.message);
     return null;
   }
 }
@@ -247,19 +244,6 @@ async function loadGroupSettings(db: Awaited<ReturnType<typeof createSupabaseSer
   }
 }
 
-/** Kunder (0072): the customers and how many visible meetings each has, as the user; a failed read shows none. */
-async function safeCustomers(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<{ rows: CustomerRow[]; counts: Record<string, number> }> {
-  try {
-    const [rows, meetings] = await Promise.all([listCustomers(db, orgId), db.from("meetings").select("context_id").eq("org_id", orgId).not("context_id", "is", null)]);
-    const counts: Record<string, number> = {};
-    for (const m of (meetings.data ?? []) as { context_id: string }[]) counts[m.context_id] = (counts[m.context_id] ?? 0) + 1;
-    return { rows, counts };
-  } catch (err) {
-    console.error(`org page: customers: ${(err as Error).message}`);
-    return { rows: [], counts: {} };
-  }
-}
-
 /** Group names by id (0054), read as the user; a failed read only leaves the names out. */
 async function safeGroupNames(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<Map<string, string> | null> {
   try {
@@ -315,7 +299,9 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
-  const briefs = tab === "oversikt" ? await safeBriefs(db, id, userResult.data.user ?? null, role === "admin") : null;
+  // Kunder (0085) is THE customer view; Översikt points to it, or (no Kunder) shows the subjects grid.
+  const grid = tab === "oversikt" || (modules.customers && tab === "kunder") ? await safeCustomerGrid(db, id, userResult.data.user ?? null, role === "admin", modules.customers) : null;
+  const gridProps = (g: CustomerGridData): Omit<CustomerGridProps, "orgId"> => ({ cards: g.cards, stale: g.stale, generatedAt: g.generatedAt });
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
@@ -347,8 +333,6 @@ export default async function OrgPage({
   const [shared, flags] = await Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]);
   // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
   const groupNames = modules.tree && tab === "moten" ? await safeGroupNames(db, id) : null;
-  // Kunder (0050, 0072): read as the viewer (RLS), only on its tab.
-  const customers = modules.customers && tab === "kunder" ? await safeCustomers(db, id) : null;
   // People placed in the tree: the Funktioner off confirm says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   const tp = await getTranslations("foretag.picker.forening");
@@ -450,7 +434,7 @@ export default async function OrgPage({
       tabs={{
         active: tab,
         href: (t) => orgTabHref(org.id, t),
-        customers: modules.customers ? customers ? <CustomersPanel orgId={org.id} customers={customers.rows} counts={customers.counts} /> : null : undefined,
+        customers: modules.customers ? tab === "kunder" && grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null : undefined,
         // Personer (0050, 0072): the tree, read by everyone (RLS), edited by admins.
         people: modules.tree ? (tab === "personer" && tree && me ? <PeoplePanel orgId={org.id} isAdmin={isAdmin} userId={me} groups={tree.groups} people={tree.people} members={members ?? []} /> : null) : undefined,
         overview:
@@ -462,7 +446,15 @@ export default async function OrgPage({
               goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
               goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
               historyCount={dashboard?.historyCount ?? 0}
-              briefs={briefs}
+              customers={
+                grid ? (
+                  modules.customers ? (
+                    <CustomersPointer orgId={org.id} count={grid.cards.length} latest={grid.cards[0]?.lastMet ? { name: grid.cards[0].name, date: grid.cards[0].lastMet } : null} />
+                  ) : (
+                    <CustomerGrid orgId={org.id} {...gridProps(grid)} />
+                  )
+                ) : null
+              }
               loadError={!dashboard}
               importAccess={{
                 driveReadonly,

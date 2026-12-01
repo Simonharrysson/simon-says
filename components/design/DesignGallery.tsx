@@ -52,7 +52,9 @@ import { MeetingMoreMenu } from "@/components/views/MeetingMoreMenu";
 import type { HeroState } from "@/lib/meetings/next-meeting";
 import type { DraftItem, MeetingType } from "@/lib/prepare/types";
 import { OverviewView, type GoalsPhase, type OverviewGoal, type OverviewViewProps } from "@/components/views/OverviewView";
-import { demoBriefs } from "./briefs-demo";
+import { demoCards } from "./briefs-demo";
+import { CustomerGrid } from "@/components/customers/CustomerGrid";
+import { CustomerDetail } from "@/components/customers/CustomerDetail";
 import type { Overview } from "@/lib/dashboard/overview";
 import { StatusView } from "@/components/views/StatusView";
 import { STYRELSEPROTOKOLL, VECKOMOTE } from "@/lib/formats/standard";
@@ -218,7 +220,7 @@ const demoImportFiles = {
 };
 
 /** The förening page on its Översikt tab (fictional data, overview-demo.ts). */
-function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, historyCount, briefs }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; historyCount?: number; briefs?: OverviewViewProps["briefs"] }) {
+function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, historyCount, customers }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; historyCount?: number; customers?: OverviewViewProps["customers"] }) {
   return (
     <AppChrome>
       <OrgDetailView
@@ -233,7 +235,7 @@ function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, 
         tabs={{
           active: "oversikt",
           href: orgTabsHref,
-          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} historyCount={historyCount} initialGoalsPhase={goalsPhase} briefs={briefs} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
+          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} historyCount={historyCount} initialGoalsPhase={goalsPhase} customers={customers} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
         }}
         actions={actions}
       />
@@ -954,9 +956,16 @@ const render: Record<string, () => ReactNode> = {
     </AppChrome>
   ),
   "org-overview": () => <OverviewDemo />,
-  "org-overview-briefs": () => <OverviewDemo briefs={{ ...demoBriefs, demo: true }} />,
-  "org-overview-briefs-reading": () => <OverviewDemo briefs={{ briefs: [], details: [], stale: true, generatedAt: null, demo: true, demoState: "updating" }} />,
-  "org-overview-briefs-empty": () => <OverviewDemo briefs={{ briefs: [], details: [], stale: false, generatedAt: null, demo: true }} />,
+  "org-overview-briefs": () => <OverviewDemo customers={<CustomerGrid orgId={ORG_ID} cards={demoCards} stale={false} generatedAt={null} demo now={OVERVIEW_NOW} />} />,
+  "org-overview-briefs-reading": () => <OverviewDemo customers={<CustomerGrid orgId={ORG_ID} cards={[]} stale generatedAt={null} demo demoState="updating" now={OVERVIEW_NOW} />} />,
+  "org-overview-briefs-empty": () => <OverviewDemo customers={<CustomerGrid orgId={ORG_ID} cards={[]} stale={false} generatedAt={null} demo now={OVERVIEW_NOW} />} />,
+  "customer-detail": () => (
+    <div className="mx-auto w-full max-w-[48rem] px-gutter">
+      <div data-slot="card" className="rounded-lg bg-surface p-6 shadow-panel">
+        <CustomerDetail orgId={ORG_ID} card={demoCards[0]} demo now={OVERVIEW_NOW} headingLevel={1} />
+      </div>
+    </div>
+  ),
   "org-overview-goals": () => <OverviewDemo goalsPhase={{ phase: "editor", ...demoProposal }} />,
   "org-overview-import-access": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access" } }} />,
   "org-overview-import-declined": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access", consent: "nej" } }} />,
