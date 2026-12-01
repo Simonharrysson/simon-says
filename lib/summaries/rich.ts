@@ -1,0 +1,117 @@
+import "server-only";
+import { logEvent } from "@/lib/db/events";
+import type { ItemRole } from "@/lib/db/types";
+import type { Locale } from "@/lib/i18n/config";
+import { localeForUser } from "@/lib/i18n/user-locale";
+import { readMeetingSeconds } from "@/lib/meetings/duration";
+import { claudeAllowed } from "@/lib/notes/oneshot";
+import { meetingTranscript, promptLine } from "@/lib/privat/send";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isUnnamedSpeaker, parseStoredSummary, summarizeMeeting, talkShares, toStored, type StoredSummary, type SummarizeMeetingFn } from "./ai";
+import { promptNotes, type SummaryItem } from "./content";
+
+// The structured summary of a förening's or Företag's meeting (0086), made once when the summary
+// e-mails are handled (lib/summaries/send.ts) and stored on meetings.ai_summary. Never blocks the
+// e-mails: anything short of a stored summary is "none" and the notes-only e-mail goes out.
+//
+// At most one Claude call per meeting, like Privat (0045): the call is counted (summary_attempts
+// 0 → 1) and leased (summary_lease_until) before it is made. While another run's call is out the
+// answer is "wait" (the caller returns; the cron comes back). One attempt only: a run that finds
+// an attempt but no summary sends the notes-only e-mail, so everyone gets the same layout.
+// Not for a test meeting or a Privat möte (unchanged). Logs and events hold reasons only.
+
+export type RichSummaryResult = { status: "ready"; summary: StoredSummary } | { status: "none"; reason: string } | { status: "wait" };
+
+/** Don't start the call with less time than this before the caller's deadline. */
+export const RICH_MIN_CALL_MS = 60_000;
+const CALL_TIMEOUT_MS = 90_000;
+/** How long a counted attempt holds the meeting: the call's timeout plus room to store it. */
+const LEASE_MS = CALL_TIMEOUT_MS + 60_000;
+
+export interface RichSummaryContext {
+  meeting: { id: string; org_id: string; started_at: string; started_by: string | null; private?: boolean | null; is_test?: boolean | null; agenda_roles: Record<string, ItemRole> | null };
+  orgName: string;
+  items: SummaryItem[];
+  /** Names of the people present, for the prompt (owners resolve to these). */
+  presentNames: string[];
+}
+
+interface Row {
+  ai_summary: unknown;
+  summary_attempts: number | null;
+  summary_lease_until: string | null;
+  checkin_window: { startMs: number | null; endMs: number | null } | null;
+  ended_at: string | null;
+}
+
+/** The stored summary of a meeting, or null (also when the column isn't there yet). */
+export async function readStoredSummary(meetingId: string): Promise<StoredSummary | null> {
+  const res = await supabaseAdmin().from("meetings").select("ai_summary").eq("id", meetingId).maybeSingle();
+  return res.error ? null : parseStoredSummary((res.data as { ai_summary?: unknown } | null)?.ai_summary);
+}
+
+export async function richSummary(
+  ctx: RichSummaryContext,
+  deps: { now(): Date; summarizeMeeting?: SummarizeMeetingFn },
+  left: () => number,
+): Promise<RichSummaryResult> {
+  const m = ctx.meeting;
+  if (m.is_test || m.private) return { status: "none", reason: "scope" };
+  const db = supabaseAdmin();
+  // Read on its own: a database without 0086 only loses the summary (never the e-mails).
+  const res = await db.from("meetings").select("ai_summary, summary_attempts, summary_lease_until, checkin_window, ended_at").eq("id", m.id).maybeSingle();
+  if (res.error || !res.data) return { status: "none", reason: "column" };
+  const row = res.data as Row;
+  const stored = parseStoredSummary(row.ai_summary);
+  if (stored) return { status: "ready", summary: stored };
+  const now = deps.now();
+  if ((row.summary_attempts ?? 0) >= 1) {
+    return row.summary_lease_until && Date.parse(row.summary_lease_until) > now.getTime() ? { status: "wait" } : { status: "none", reason: "attempted" };
+  }
+
+  const lines = await meetingTranscript(m.id, { skip: row.checkin_window });
+  if (!lines.length) return { status: "none", reason: "no_transcript" };
+  if (left() < RICH_MIN_CALL_MS) return { status: "wait" };
+  if (!(await claudeAllowed().catch(() => false))) {
+    await logEvent(m.id, "summary", { ai: "spend" });
+    return { status: "none", reason: "spend" };
+  }
+  const counted = await db
+    .from("meetings")
+    .update({ summary_attempts: 1, summary_lease_until: new Date(now.getTime() + LEASE_MS).toISOString() })
+    .eq("id", m.id)
+    .eq("summary_attempts", 0)
+    .select("id");
+  if (counted.error) return { status: "none", reason: "claim" };
+  if (!(counted.data as unknown[]).length) return { status: "wait" }; // another run is on it
+
+  const locale: Locale = await localeForUser(m.started_by, db);
+  const durationSeconds = await readMeetingSeconds({ id: m.id, started_at: m.started_at, ended_at: row.ended_at }).catch(() => null);
+  const named = [...new Set(lines.map((l) => l.speaker).filter((s) => !isUnnamedSpeaker(s)))];
+  const summarize = deps.summarizeMeeting ?? summarizeMeeting();
+  const answer = await summarize(
+    {
+      locale,
+      orgName: ctx.orgName,
+      startedAt: m.started_at,
+      durationSeconds,
+      people: [...new Set([...ctx.presentNames, ...named])],
+      notes: promptNotes(ctx.items, m.agenda_roles),
+      transcript: lines.map(promptLine),
+    },
+    { orgId: m.org_id, timeoutMs: Math.max(10_000, Math.min(CALL_TIMEOUT_MS, left() - 30_000)) },
+  );
+  if (!answer.ok) {
+    await db.from("meetings").update({ summary_lease_until: null }).eq("id", m.id);
+    await logEvent(m.id, "summary", { ai: answer.reason });
+    return { status: "none", reason: answer.reason };
+  }
+  const summary = toStored(answer.value, { locale, talk: talkShares(lines), durationSeconds, now: deps.now() });
+  const saved = await db.from("meetings").update({ ai_summary: summary, summary_lease_until: null }).eq("id", m.id).is("ai_summary", null).select("id");
+  if (saved.error) {
+    console.error(`summary ${m.id}: store: ${saved.error.message}`.slice(0, 300));
+    return { status: "none", reason: "store" };
+  }
+  await logEvent(m.id, "summary", { ai: "ok", usd: Math.round(answer.usage.usd * 10_000) / 10_000 });
+  return { status: "ready", summary };
+}

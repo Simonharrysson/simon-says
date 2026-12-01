@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { fixturePeople, fixtureSummary } from "./__fixtures__/rich-summary";
+import { groupTasks, renderRichSummaryEmail, type RichEmailInput } from "./rich-email";
+import { renderForRecipient } from "./send";
+import type { SummaryItem } from "./content";
+
+const base: RichEmailInput = {
+  locale: "sv",
+  orgName: "Exempelföreningen",
+  startedAt: "2026-11-24T17:05:00Z",
+  summary: fixtureSummary,
+  recipient: { id: "p-anna" },
+  people: fixturePeople,
+  docHref: "https://docs.google.com/document/d/abc/edit",
+  meetingHref: "https://app.test/orgs/o1/mote/m1",
+  accessNote: null,
+  settingsHref: null,
+  unsubscribeHref: "https://app.test/mejl?t=tok&k=meeting_summary",
+};
+
+/** Index of each needle in the haystack, failing when one is missing. */
+const at = (hay: string, needles: string[]) =>
+  needles.map((n) => {
+    const i = hay.indexOf(n);
+    expect(i, `missing: ${n}`).toBeGreaterThanOrEqual(0);
+    return i;
+  });
+
+describe("structured summary e-mail (0086)", () => {
+  it("HTML has the sections in Pocket AI order", () => {
+    const { html: page } = renderRichSummaryEmail(base);
+    // The card only (the <title> and the inbox preview come before it).
+    const html = page.slice(page.indexOf("<h1"));
+    const pos = at(html, [
+      "Styrelsemöte – budget 2027, vårens hackathon och ny lokal",
+      "Exempelföreningen · tisdag 24 november · 42 min",
+      "Styrelsen beslutade om budgeten",
+      ">Diskussion<",
+      "Budget 2027",
+      ">Beslut<",
+      ">Att göra<",
+      ">Öppna frågor<",
+      ">Taltid<",
+      ">Protokollet<",
+      ">Mötet i Simon Says<",
+    ]);
+    expect([...pos].sort((a, b) => a - b)).toEqual(pos);
+    // Topics with minutes say so; a topic without minutes says nothing.
+    expect(html).toMatch(/Budget 2027 <span[^>]*>&middot; 14 min</);
+    expect(html).not.toMatch(/Ny lokal <span/);
+  });
+
+  it("Att göra: 'Du' first (by name, first name or role), then each person, nobody last", () => {
+    const groups = groupTasks(fixtureSummary, "p-anna", fixturePeople);
+    expect(groups.map((g) => (g.mine ? "Du" : g.name))).toEqual(["Du", "Erik Lund", "Sara Holm", null]);
+    // "Anna" and "ordförande" are both Anna Berg.
+    expect(groups[0].tasks.map((x) => x.text)).toEqual(["Boka visning av lokalen på Storgatan", "Kalla till extra möte om lokalen"]);
+    const { text, html } = renderRichSummaryEmail(base);
+    expect(text).toContain("ATT GÖRA\nDu\n- Boka visning av lokalen på Storgatan\n- Kalla till extra möte om lokalen (nästa vecka)\nErik Lund\n- Skicka den antagna budgeten till medlemmarna (fredag)");
+    expect(text).toContain("Ingen utsedd\n- Ta fram en affisch för hackathonet");
+    const [du, erik] = at(html, [">Du<", ">Erik Lund<"]);
+    expect(du).toBeLessThan(erik);
+    // For Erik, his own tasks are "Du" and Anna's carry her name.
+    const forErik = renderRichSummaryEmail({ ...base, recipient: { id: "p-erik" } }).text;
+    expect(forErik).toContain("ATT GÖRA\nDu\n- Skicka den antagna budgeten till medlemmarna (fredag)\nAnna Berg\n");
+  });
+
+  it("Taltid only when the speakers are known; links only where the recipient may go", () => {
+    const none = renderRichSummaryEmail({ ...base, summary: { ...fixtureSummary, talk: [] }, meetingHref: null });
+    expect(none.html).not.toContain("Taltid");
+    expect(none.html).not.toContain("Mötet i Simon Says");
+    expect(renderRichSummaryEmail(base).html).toMatch(/>Anna Berg<\/td>.*46 %/s);
+  });
+
+  it("English labels; the summary's own text as written", () => {
+    const { html, text } = renderRichSummaryEmail({ ...base, locale: "en" });
+    expect(text).toContain("DISCUSSION");
+    expect(text).toContain("TO DO\nYou\n");
+    expect(html).toContain("Open questions");
+    expect(html).toContain("Budget 2027");
+    expect(html + text).not.toMatch(/minutes/i);
+  });
+
+  it("escapes every model text and link", () => {
+    const evil = renderRichSummaryEmail({
+      ...base,
+      summary: { ...fixtureSummary, title: "<script>alert(1)</script>", gist: `"><img src=x>`, topics: [{ name: "<b>x</b>", minutes: 1, bullets: ["<i>y</i>"] }] },
+      docHref: `https://x.test/?a="><script>`,
+    });
+    expect(evil.html).not.toMatch(/<script>|<img|<b>x|<i>y/);
+  });
+
+  it("matches the snapshot", async () => {
+    await expect(renderRichSummaryEmail(base).html).toMatchFileSnapshot("./__snapshots__/rich-email.sv.html");
+    await expect(renderRichSummaryEmail(base).text).toMatchFileSnapshot("./__snapshots__/rich-email.sv.txt");
+  });
+});
+
+describe("renderForRecipient: the fallback", () => {
+  const common = {
+    locale: "sv" as const,
+    orgName: "Exempelföreningen",
+    meeting: { id: "m1", org_id: "o1", started_at: "2026-11-24T17:05:00Z", agenda_roles: null },
+    recipient: { userId: "u1", missed: false, person: { id: "p-anna", name: "Anna Berg", role: "ordförande" } },
+    people: fixturePeople,
+    items: [
+      { id: "n1", section: "decision", kind: "decision", text: "Vi kör hackathon", owner: null, due: null, position: 1 },
+      { id: "n2", section: "action", kind: "task", text: "Boka lokal", owner: "Anna", due: null, position: 2 },
+    ] as SummaryItem[],
+    access: { href: "https://docs.google.com/document/d/abc/edit", note: null },
+    origin: "https://app.test",
+    isAdmin: false,
+    unsubscribeHref: "https://app.test/mejl",
+    today: "2026-11-24",
+    requireFields: false,
+  };
+
+  it("no structured summary (failed call, caps): today's notes-only e-mail", () => {
+    const mail = renderForRecipient({ ...common, rich: null });
+    expect(mail.text).toMatch(/^Mötet 24 november\n\nHej Anna!/);
+    expect(mail.text).toContain("DINA UPPGIFTER\n- Boka lokal");
+    expect(mail.html).toContain("Öppna protokollet");
+    expect(mail.html).not.toContain("Diskussion");
+  });
+
+  it("with one: the structured e-mail, the Doc and the meeting page as links", () => {
+    const mail = renderForRecipient({ ...common, rich: fixtureSummary });
+    expect(mail.subject).toBe("Sammanfattning: Exempelföreningen 24 november");
+    expect(mail.text).toContain("DISKUSSION");
+    expect(mail.text).toContain("Protokollet: https://docs.google.com/document/d/abc/edit");
+    expect(mail.text).toContain("Mötet i Simon Says: https://app.test/orgs/o1/mote/m1");
+    // Without an account: no meeting page link; without a Doc: the page once, not twice.
+    const guest = renderForRecipient({ ...common, rich: fixtureSummary, recipient: { ...common.recipient, userId: null } });
+    expect(guest.text).not.toContain("Mötet i Simon Says");
+    const noDoc = renderForRecipient({ ...common, rich: fixtureSummary, access: { href: "https://app.test/orgs/o1/mote/m1", note: null } });
+    expect(noDoc.text).not.toContain("Protokollet:");
+    expect(noDoc.text).toContain("Mötet i Simon Says: https://app.test/orgs/o1/mote/m1");
+  });
+});

@@ -1,4 +1,5 @@
 import type { SummaryEmailInput } from "@/lib/summaries/email";
+import { fixturePeople, fixtureSummary } from "@/lib/summaries/__fixtures__/rich-summary";
 
 // Fictional summary e-mails for the /design gallery and the screenshot script
 // (emails/summary/shoot.sh). Exempelföreningen, made-up people and links.
@@ -61,6 +62,23 @@ export const demoSummaryEmails: Record<"missed" | "admin" | "short", SummaryEmai
     buttonHref: "https://docs.google.com/document/d/exempel/edit",
     accessNote: "Protokollet är ett Google-dokument. Kommer du inte åt det, be Anna Berg dela det med dig.",
     settingsHref: null,
+    unsubscribeHref,
+  },
+};
+
+/** The structured summary e-mail (0086), from the fictional fixture the tests use. */
+export const demoRichEmails: Record<"rich", import("@/lib/summaries/rich-email").RichEmailInput> = {
+  rich: {
+    locale: "sv",
+    orgName: "Exempelföreningen",
+    startedAt: "2026-11-24T17:00:00Z",
+    summary: fixtureSummary,
+    recipient: { id: "p-anna" },
+    people: fixturePeople,
+    docHref: "https://docs.google.com/document/d/demo/edit",
+    meetingHref: `${APP}/orgs/${ORG}/mote/00000000-0000-4000-8000-0000000000bb`,
+    accessNote: null,
+    settingsHref: `${APP}/orgs/${ORG}/installningar#sammanfattning`,
     unsubscribeHref,
   },
 };

@@ -8,6 +8,7 @@ import { firstSourceMs, readMoments, type MomentLine } from "@/lib/meetings/mome
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { docUrl } from "@/lib/ui/meetings";
+import { parseStoredSummary, type StoredSummary } from "@/lib/summaries/ai";
 import { canTick, countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
@@ -57,6 +58,8 @@ export interface OrgMeetingPage {
   guest?: boolean;
   /** Admins only: the meeting's guest grants (0067), live or revoked, for the attendee list. */
   guests?: MeetingGuest[];
+  /** The structured summary (0086), the same one the e-mail was made from; null: none. */
+  aiSummary?: StoredSummary | null;
 }
 
 export interface MeetingGuest {
@@ -235,5 +238,6 @@ export function buildOrgMeeting(input: {
     tasks,
     isAdmin,
     docUrl: m.doc_id ? docUrl(m.doc_id) : null,
+    aiSummary: parseStoredSummary((m as { ai_summary?: unknown }).ai_summary),
   };
 }

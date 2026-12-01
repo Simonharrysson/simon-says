@@ -14,6 +14,9 @@ import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import { translator } from "@/lib/i18n/translator";
 import { localeForEmail, localesForUsers } from "@/lib/i18n/user-locale";
 import { renderSummaryEmail } from "./email";
+import { renderRichSummaryEmail } from "./rich-email";
+import { richSummary, type RichSummaryResult } from "./rich";
+import type { SummarizeMeetingFn, StoredSummary } from "./ai";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import { sendPrivatSummary } from "@/lib/privat/send";
 import { viewerPeople } from "@/lib/foretag/audience";
@@ -44,6 +47,8 @@ export interface SummaryDeps {
   sleep?(ms: number): Promise<void>;
   /** A Privat recording's Claude summary (tests replace it); default: the real call. */
   summarize?: SummarizeFn;
+  /** A förening's or Företag's structured summary (0086; tests replace it); default: the real call. */
+  summarizeMeeting?: SummarizeMeetingFn;
 }
 
 /** Pause between two e-mails of one meeting: stays under Resend's default rate limit. */
@@ -79,6 +84,63 @@ interface MeetingForSummary {
   summary_state: SummaryState | null;
   /** 0050: a Privat möte (starter + attendees + admins), in any org with or once with groups. */
   private?: boolean | null;
+}
+
+/**
+ * The e-mail for one recipient: the structured summary's layout (0086) when the meeting has one,
+ * else the notes-only e-mail. Shared with fallback.ts.
+ */
+export function renderForRecipient(o: {
+  rich: StoredSummary | null;
+  locale: Locale;
+  orgName: string;
+  meeting: { id: string; org_id: string; started_at: string; agenda_roles: Record<string, ItemRole> | null };
+  recipient: Pick<Recipient, "userId" | "missed"> & { person: SummaryPerson };
+  people: SummaryPerson[];
+  items: SummaryItem[];
+  access: { href: string; note: string | null };
+  origin: string;
+  isAdmin: boolean;
+  unsubscribeHref: string;
+  today: string;
+  requireFields: boolean;
+}) {
+  const settingsHref = o.isAdmin ? `${o.origin}/orgs/${o.meeting.org_id}/installningar#sammanfattning` : null;
+  if (o.rich) {
+    const meetingHref = o.recipient.userId ? `${o.origin}/orgs/${o.meeting.org_id}/mote/${o.meeting.id}` : null;
+    return renderRichSummaryEmail({
+      locale: o.locale,
+      orgName: o.orgName,
+      startedAt: o.meeting.started_at,
+      summary: o.rich,
+      recipient: o.recipient.person,
+      people: o.people,
+      // Never the same page twice: without a Doc the access link is the meeting page.
+      docHref: o.access.href === meetingHref ? null : o.access.href,
+      meetingHref,
+      accessNote: o.access.note,
+      settingsHref,
+      unsubscribeHref: o.unsubscribeHref,
+    });
+  }
+  return renderSummaryEmail({
+    locale: o.locale,
+    orgName: o.orgName,
+    startedAt: o.meeting.started_at,
+    recipientName: o.recipient.person.name,
+    missed: o.recipient.missed,
+    content: summaryContent(o.items, {
+      agendaRoles: o.meeting.agenda_roles,
+      people: o.people,
+      forPerson: o.recipient.person,
+      today: o.today,
+      requireFields: o.requireFields,
+    }),
+    buttonHref: o.access.href,
+    accessNote: o.access.note,
+    settingsHref,
+    unsubscribeHref: o.unsubscribeHref,
+  });
 }
 
 /** Where "Öppna protokollet" goes for this recipient, and the line under it. */
@@ -148,6 +210,7 @@ export async function sendMeetingSummaries(
   let unnamedVoices = 0;
   let requireFields = false;
   let unmatchedNames = 0;
+  let presentNames: string[] = [];
   if (m.is_test) {
     state = "test";
   } else {
@@ -190,6 +253,7 @@ export async function sendMeetingSummaries(
         startedBy: m.started_by,
       });
       unnamedVoices = attendance.unnamedVoices;
+      presentNames = people.filter((p) => attendance.present.has(p.id)).map((p) => p.name);
       unmatchedNames = attendance.unmatchedNames;
       if (isForetag) {
         // The meeting's group + attendees, only accounts that can see it; neutral wording (no "missed").
@@ -236,6 +300,23 @@ export async function sendMeetingSummaries(
       state = recipients.length ? "sending" : mode === "missed" && !attendance.certain ? "uncertain" : "none";
     }
   }
+
+  // The structured summary (0086), once, for every meeting with notes of its own (also when nobody
+  // is mailed: the meeting page shows it). Anything short of a stored one: the notes-only e-mail.
+  let rich: RichSummaryResult = { status: "none", reason: "scope" };
+  if (!m.is_test && !m.private && hasOwnNotes(items, m.agenda_roles)) {
+    rich = await richSummary(
+      { meeting: m, orgName, items, presentNames },
+      { now: deps.now, summarizeMeeting: deps.summarizeMeeting },
+      () => (opts.deadlineAt ? opts.deadlineAt.getTime() - deps.now().getTime() : Infinity),
+    ).catch((e: Error): RichSummaryResult => {
+      console.error(`summary ${m.id}: ai: ${e.message}`.slice(0, 300));
+      return { status: "none", reason: "error" };
+    });
+    // Another run's call is out, or too little time for it: the cron comes back.
+    if (rich.status === "wait") return null;
+  }
+  const richReady = rich.status === "ready" ? rich.summary : null;
 
   const stamp = { summary_at: deps.now().toISOString() };
   if (state !== "sending") {
@@ -303,23 +384,20 @@ export async function sendMeetingSummaries(
     // the account that signs in with their address (0043); Swedish when neither is known.
     const locale = r.userId ? (accountLocales.get(r.userId) ?? defaultLocale) : await localeForEmail(r.email, db);
     const access = accessFor(r, m, shared, origin, starterName, locale);
-    const email = renderSummaryEmail({
+    const email = renderForRecipient({
+      rich: richReady,
       locale,
       orgName,
-      startedAt: m.started_at,
-      recipientName: r.person.name,
-      missed: r.missed,
-      content: summaryContent(items, {
-        agendaRoles: m.agenda_roles,
-        people,
-        forPerson: r.person,
-        today: stockholmDay(deps.now()),
-        requireFields,
-      }),
-      buttonHref: access.href,
-      accessNote: access.note,
-      settingsHref: r.isAdmin ? `${origin}/orgs/${m.org_id}/installningar#sammanfattning` : null,
+      meeting: m,
+      recipient: r,
+      people,
+      items,
+      access,
+      origin,
+      isAdmin: r.isAdmin,
       unsubscribeHref: emailPrefsUrl(r.email, "meeting_summary", origin),
+      today: stockholmDay(deps.now()),
+      requireFields,
     });
     // Through the e-mail gate (0039): an address or account that said no to meeting summaries
     // (Konto, /mejl, the one-click header) gets nothing; a check that can't be answered sends nothing.

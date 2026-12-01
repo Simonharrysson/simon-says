@@ -10,6 +10,7 @@ import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
 import { CHECKIN_SYSTEM_PROMPT } from "@/lib/notes/checkin";
 import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
 import { PRIVAT_SUMMARY_SYSTEM_PROMPT } from "@/lib/privat/summary";
+import { MEETING_SUMMARY_SYSTEM_PROMPT } from "@/lib/summaries/ai";
 import { BOARD_SYSTEM_PROMPT } from "@/lib/website/board";
 import { MEMORY_SYSTEM_PROMPT } from "@/lib/memory/prompt";
 import { FAKE_BOARD } from "./website";
@@ -23,10 +24,11 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory";
+export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
+  [MEETING_SUMMARY_SYSTEM_PROMPT, "meeting-summary"],
   [AGENDA_SYSTEM_PROMPT, "agenda-notes"],
   [SYSTEM_PROMPT, "notes"],
   [NAMES_SYSTEM_PROMPT, "names"],
@@ -120,6 +122,16 @@ function answer(kind: ClaudeKind, text: string): unknown {
         previous: keys.map((id, i) => ({ id, status: i === 0 ? "done" : "open" })),
       };
     }
+    case "meeting-summary":
+      // A förening's structured summary (0086): built from the scripted decision and task.
+      return {
+        title: SCRIPTED.title,
+        gist: `Mötet handlade om ${SCRIPTED.title.toLowerCase()}.`,
+        topics: [{ name: SCRIPTED.title, minutes: 1, bullets: [SCRIPTED.decision] }],
+        decisions: text.includes(SCRIPTED.decision) ? [SCRIPTED.decision] : [],
+        tasks: text.includes(SCRIPTED.action) ? [{ owner: SCRIPTED.actionOwner, text: SCRIPTED.action, due: SCRIPTED.actionDue }] : [],
+        open_questions: [],
+      };
     case "checkin":
       return { start_at: null, end_at: null };
     case "stadgar":
