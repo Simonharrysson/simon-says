@@ -71,7 +71,7 @@ async function loadCountedMeetings(db: SupabaseClient, orgId: string, columns: s
 export async function loadOverview(db: SupabaseClient, orgId: string): Promise<Overview> {
   const [meetings, imported] = await Promise.all([
     loadCountedMeetings(db, orgId, "id, org_id, started_at, status, is_test"),
-    loadImportedHistory(db, orgId).catch((err: Error) => {
+    loadImportedHistory(db, orgId, "viewer").catch((err: Error) => {
       console.error("overview: imported protocols unavailable", err?.message);
       return [];
     }),

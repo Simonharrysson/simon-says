@@ -10,6 +10,7 @@ import { protocolDate } from "./extract-prompt";
 import type { BatchCounts, ItemState, ItemView, JobProposal, JobStatus, JobView } from "./progress";
 import { loadImportedHistory } from "./store";
 import type { HistoryMeeting } from "./types";
+import type { ImportAudience } from "./audience";
 
 // Protocol import jobs (0036). Every function takes the SERVICE-ROLE client: the routes check
 // that the caller is an admin of the förening first; the cron has no user at all.
@@ -37,6 +38,8 @@ interface JobRow {
   mode: "direct" | "batch";
   status: JobStatus;
   via_listing: boolean;
+  /** Who reads what the job saves (0082); null on a job from before it (the legacy rule). */
+  audience: ImportAudience | null;
   total: number;
   estimate_usd: number | string;
   cost_usd: number | string;
@@ -74,7 +77,7 @@ interface ItemRow {
 }
 
 const JOB_COLUMNS =
-  "id, org_id, created_by, mode, status, via_listing, total, estimate_usd, cost_usd, batch_id, counts, polled_at, poll_errors, proposal, proposal_error, failure, created_at, ended_at, finished_at, seen_at";
+  "id, org_id, created_by, mode, status, via_listing, audience, total, estimate_usd, cost_usd, batch_id, counts, polled_at, poll_errors, proposal, proposal_error, failure, created_at, ended_at, finished_at, seen_at";
 const ITEM_COLUMNS =
   "id, position, drive_file_id, section, sections, label, state, reason, heading_date, date_inferred, file_date, protocol_id, meeting_date, date_from, attempts, started_at, finished_at";
 
@@ -162,7 +165,7 @@ export type CreateResult = { ok: true; jobId: string } | { ok: false; error: "bu
 
 async function insertJob(
   db: SupabaseClient,
-  input: { orgId: string; userId: string; mode: "direct" | "batch"; viaListing: boolean; estimateUsd: number; spendRoom: number; items: NewItem[] },
+  input: { orgId: string; userId: string; mode: "direct" | "batch"; viaListing: boolean; audience: ImportAudience; estimateUsd: number; spendRoom: number; items: NewItem[] },
 ): Promise<CreateResult> {
   const { data, error } = await db.rpc("create_history_import_job", {
     p_org_id: input.orgId,
@@ -187,11 +190,22 @@ async function insertJob(
     console.error(`import job: create: ${error.message}`.slice(0, 200));
     return { ok: false, error: "error" };
   }
-  return { ok: true, jobId: data as string };
+  const jobId = data as string;
+  // The audience before anything is read (0082). Never a job without it: one that cannot be
+  // marked is failed at once (its items never run, the cron never saves for it).
+  const { error: audienceError } = await db.from("history_import_jobs").update({ audience: input.audience }).eq("id", jobId);
+  if (audienceError) {
+    console.error(`import job: audience: ${audienceError.message}`.slice(0, 200));
+    const now = new Date().toISOString();
+    await db.from("history_import_items").update({ state: "skipped", reason: "error", finished_at: now }).eq("job_id", jobId).in("state", ["waiting", "reading"]);
+    await db.from("history_import_jobs").update({ status: "failed", failure: "error", finished_at: now }).eq("id", jobId);
+    return { ok: false, error: "error" };
+  }
+  return { ok: true, jobId };
 }
 
 /** A direct job: the browser drives the items (no Doc is read here). */
-export function createDirectJob(db: SupabaseClient, input: { orgId: string; userId: string; viaListing: boolean; estimateUsd: number; items: NewItem[] }) {
+export function createDirectJob(db: SupabaseClient, input: { orgId: string; userId: string; viaListing: boolean; audience: ImportAudience; estimateUsd: number; items: NewItem[] }) {
   return insertJob(db, { ...input, mode: "direct", spendRoom: 0 });
 }
 
@@ -203,7 +217,7 @@ export function createDirectJob(db: SupabaseClient, input: { orgId: string; user
 export async function createBatchJob(
   db: SupabaseClient,
   client: BatchClient,
-  input: { orgId: string; userId: string; viaListing: boolean; estimateUsd: number; spendRoom: number; items: NewItem[] },
+  input: { orgId: string; userId: string; viaListing: boolean; audience: ImportAudience; estimateUsd: number; spendRoom: number; items: NewItem[] },
 ): Promise<CreateResult> {
   const created = await insertJob(db, { ...input, mode: "batch" });
   if (!created.ok) return created;
@@ -412,6 +426,7 @@ async function saveResults(db: SupabaseClient, job: JobRow, client: BatchClient,
       p_meeting_date: when.date,
       p_date_from: when.dateFrom,
       p_items: out.protocol.items,
+      ...(job.audience ? { p_audience: job.audience } : {}),
     });
     if (error) {
       console.error(`import job: save: ${error.message}`.slice(0, 200));
@@ -480,7 +495,8 @@ async function runDigest(db: SupabaseClient, job: JobRow, notesClient: NotesClie
   let merged: HistoryMeeting[];
   let names: string[];
   try {
-    const [input, imported] = await Promise.all([loadOverviewInput(db, job.org_id), loadImportedHistory(db, job.org_id)]);
+    // The goals go to every member: only protocols every member reads (0082).
+    const [input, imported] = await Promise.all([loadOverviewInput(db, job.org_id), loadImportedHistory(db, job.org_id, "everyone")]);
     names = input.people.map((p) => p.name);
     merged = mergeHistory(imported, ownHistory(job.org_id, input));
   } catch (err) {

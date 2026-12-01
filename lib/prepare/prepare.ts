@@ -25,6 +25,7 @@ import { hasTree } from "@/lib/foretag/tree";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { docUrl } from "@/lib/ui/meetings";
 import { followupSource, importedCarried, type ImportedItem } from "./carry-source";
+import { everyoneFilter } from "@/lib/history/store";
 import { goalSuggestionsFor } from "./goals-load";
 import { followupKey, planCarried, planItemRanges, prepKey, prepMeeting, type DocLine, type Journal } from "./doc";
 import { runReprepare } from "./reprepare";
@@ -112,11 +113,13 @@ interface Sources {
  * The newest imported protocol of the org on or before `date` (0032); null when
  * there is none or it can't be read (a failed read never fails the draft).
  */
-async function latestProtocol(orgId: string, date: string): Promise<{ id: string; date: string } | null> {
+async function latestProtocol(orgId: string, date: string, tree: boolean): Promise<{ id: string; date: string } | null> {
   const { data, error } = await supabaseAdmin()
     .from("history_protocols")
     .select("id, meeting_date")
     .eq("org_id", orgId)
+    // The agenda Doc goes to every member: only protocols every member reads (0082).
+    .or(everyoneFilter(tree))
     .lte("meeting_date", date)
     .order("meeting_date", { ascending: false })
     .order("imported_at", { ascending: false })
@@ -141,9 +144,9 @@ async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType,
   const scope = hasTree(org) ? { groupId: null } : null;
   const [prev, protocol, ppl] = await Promise.all([
     hasFollowup ? previousMeetingOfKinds(orgId, now, kindsOfType(type), db, scope) : Promise.resolve(null),
-    // Imported old minutes (0032) are the admins' only when the tree is on (0074): the agenda Doc
-    // goes to every member, so such an org carries from its own meetings only.
-    hasFollowup && !scope ? latestProtocol(orgId, date) : Promise.resolve(null),
+    // Imported old minutes (0032) carry only when every member reads them (0082): the agenda Doc
+    // goes to every member.
+    hasFollowup ? latestProtocol(orgId, date, hasTree(org)) : Promise.resolve(null),
     db.from("people").select("id, name, role").eq("org_id", orgId),
   ]);
   if (ppl.error) throw new Error(`prepare: people: ${ppl.error.message}`);
@@ -173,7 +176,7 @@ async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType,
   // Recurring topics (Översikt) and "Mål att ta upp" (the approved goals, todo #12), read with
   // the caller's client (RLS); neither ever fails the draft.
   let topics: { label: string; meetings: number }[] = [];
-  const goalsP = goalSuggestionsFor(userDb, orgId, now);
+  const goalsP = goalSuggestionsFor(userDb, orgId, now, "everyone");
   try {
     topics = recurringTopics(orgId, await loadOverviewInput(userDb, orgId));
   } catch (err) {

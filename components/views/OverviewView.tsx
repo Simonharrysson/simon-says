@@ -33,6 +33,8 @@ export type GoalsPhase =
   | { phase: "proposing" }
   /** `warning`: the daily limit (429), which resets by itself. */
   | { phase: "error"; message: string; tone?: "warning" }
+  /** An import only some members read (0082): done, no goals proposal (goals are everyone's). */
+  | { phase: "notice"; message: string }
   | { phase: "editor"; goals: OverviewGoal[]; explanation?: string; suggestions?: GoalSuggestion[]; notice?: string }
   /** "Läs in gamla protokoll" (todo #7). `consent`: back from Google's drive.readonly consent. */
   | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number }
@@ -58,11 +60,13 @@ export interface OverviewViewProps {
   importJob?: JobView | null;
   /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
+  /** The org uses the tree: an import starts on "Bara jag" (0082). */
+  tree?: boolean;
 }
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   const locale = useLocale();
   if (loadError) {
@@ -76,7 +80,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
   return (
     <div className="flex flex-col gap-6">
       <p className="text-sm text-ink-3 max-w-[68ch]">{basisLine(o, now, locale)}</p>
-      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} />
+      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} />
     </div>
   );
 }
@@ -93,6 +97,7 @@ function GoalsPanel({
   initial,
   importAccess = { driveReadonly: false, email: null, meetingFolder: null },
   docless = false,
+  tree = false,
 }: {
   orgId: string;
   isAdmin: boolean;
@@ -103,6 +108,7 @@ function GoalsPanel({
   initial?: GoalsPhase;
   importAccess?: ImportAccess;
   docless?: boolean;
+  tree?: boolean;
 }) {
   const t = useTranslations("overview");
   const common = useTranslations("common");
@@ -150,6 +156,10 @@ function GoalsPanel({
     ].filter(Boolean);
     if (!r.imported) {
       setView({ phase: "error", message: parts.join(" ") || t("noneImported") });
+      return;
+    }
+    if (r.audience && r.audience !== "org") {
+      setView({ phase: "notice", message: parts.join(" ") });
       return;
     }
     void propose(parts.join(" "));
@@ -205,6 +215,7 @@ function GoalsPanel({
       {view.phase === "upload" ? (
         <ProtocolUpload
           orgId={orgId}
+          tree={tree}
           onDone={imported}
           onCancel={() => {
             router.refresh();
@@ -214,6 +225,7 @@ function GoalsPanel({
       ) : view.phase === "import" ? (
         <HistoryImport
           orgId={orgId}
+          tree={tree}
           access={importAccess}
           consent={view.consent}
           initial={view.initial}
@@ -246,6 +258,7 @@ function GoalsPanel({
             </p>
           )}
           {view.phase === "error" && <Banner tone={view.tone ?? "danger"}>{view.message}</Banner>}
+          {view.phase === "notice" && <Banner tone="success">{view.message}</Banner>}
           {goals.length > 0 ? (
             <ol className="flex flex-col gap-3" aria-labelledby="goals-title">
               {goals.map((g, i) => (

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { listGoals } from "@/lib/dashboard/load";
 import type { DashInput, DashItem, DashMeeting } from "@/lib/dashboard/overview";
+import { everyoneFilter, orgTree, type HistoryScope } from "@/lib/history/store";
 import type { HistoryItem, HistoryMeeting } from "@/lib/history/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { goalMeetings, MAX_GOAL_SUGGESTIONS, suggestGoals, type GoalSuggestion } from "./goals";
@@ -18,7 +19,9 @@ const MAX_ROWS = 2000;
  * The förening's meetings and imported protocols in the window, only the columns the rule reads
  * (bounded: the start screen loads this on every open).
  */
-async function windowInput(db: SupabaseClient, orgId: string, from: string): Promise<{ own: Pick<DashInput, "meetings" | "items">; imported: HistoryMeeting[] }> {
+async function windowInput(db: SupabaseClient, orgId: string, from: string, scope: HistoryScope): Promise<{ own: Pick<DashInput, "meetings" | "items">; imported: HistoryMeeting[] }> {
+  let protocolsQuery = db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId).gte("meeting_date", from.slice(0, 10));
+  if (scope === "everyone") protocolsQuery = protocolsQuery.or(everyoneFilter(await orgTree(db, orgId)));
   const [meetingsRes, protocolsRes] = await Promise.all([
     db
       .from("meetings")
@@ -29,7 +32,7 @@ async function windowInput(db: SupabaseClient, orgId: string, from: string): Pro
       .gte("started_at", from)
       .order("started_at", { ascending: false })
       .limit(60),
-    db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId).gte("meeting_date", from.slice(0, 10)).order("meeting_date").limit(60),
+    protocolsQuery.order("meeting_date").limit(60),
   ]);
   if (meetingsRes.error) throw new Error(`meetings: ${meetingsRes.error.message}`);
   const meetings = (meetingsRes.data ?? []) as DashMeeting[];
@@ -72,12 +75,16 @@ async function windowInput(db: SupabaseClient, orgId: string, from: string): Pro
   return { own: { meetings, items }, imported };
 }
 
-export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, now = new Date()): Promise<GoalSuggestion[]> {
+/**
+ * `scope` (lib/history/store.ts): "viewer" on the caller's own start screen; "everyone" when the
+ * suggestions go into something every member receives (the prepared agenda Doc).
+ */
+export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, now = new Date(), scope: HistoryScope = "viewer"): Promise<GoalSuggestion[]> {
   try {
     const goals = await listGoals(userDb, orgId);
     if (!goals.length) return [];
     const from = new Date(now.getTime() - GOAL_WINDOW_DAYS * 86_400_000).toISOString();
-    const { own, imported } = await windowInput(userDb, orgId, from);
+    const { own, imported } = await windowInput(userDb, orgId, from, scope);
     return suggestGoals(goals, goalMeetings(orgId, own, imported), now, { from });
   } catch (err) {
     console.error(`goals: suggestions unavailable: ${(err as Error).message}`);

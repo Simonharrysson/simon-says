@@ -180,7 +180,7 @@ export const onboardingRender: Record<string, () => ReactNode> = {
   ),
   "onboarding-5-upload": () => (
     <Frame step="protokoll" done={["namn", "styrelsen", "mapp"]} skipped={["kalender"]} logo={DEMO_LOGO} footer={<FinishFooter />}>
-      <HistoryStep importHref="#" historyCount={0} upload={<ProtocolUpload orgId={ORG_ID} onDone={noop} />} />
+      <HistoryStep importHref="#" historyCount={0} upload={<ProtocolUpload orgId={ORG_ID} tree={false} onDone={noop} />} />
     </Frame>
   ),
   "onboarding-6": () => <VoicesDemo />,

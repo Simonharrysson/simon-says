@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { hasTree } from "@/lib/foretag/tree";
+import { defaultAudience, parseAudience, type ImportAudience } from "./audience";
 import type { HistoryItem, HistoryKind, HistoryMeeting } from "./types";
 
-// Imported protocols (0032) read with the caller's client (RLS: members of the org) and written
-// through save_history_protocol (admins only). Items are read in pages past PostgREST's cap.
+// Imported protocols (0032) read with the caller's client (RLS: each batch's audience, 0082) and
+// written through save_history_protocol (admins only). Items are read in pages past PostgREST's cap.
 
 const PAGE = 1000;
 
@@ -30,18 +32,43 @@ interface ItemRow {
 }
 
 /**
- * Every imported protocol of the org as history meetings, oldest first. None while the org uses
- * the tree ("Vem ser vad"): imported notes belong to no team, so only admins may read them (0074),
- * and the callers here (goals, the digest, Översikt) feed things every member sees.
+ * Who the history is read for:
+ * - "viewer": what the caller's client may read (RLS, 0082: each batch's audience). Only with a
+ *   signed-in user's client, for a screen that user alone sees (Översikt, the start screen).
+ * - "everyone": only protocols EVERY member reads (audience 'org', or a row from before 0082
+ *   while the tree is off), for what every member receives (the org's goals, the agenda Doc).
+ *   Filtered here, so it is safe with the service-role client too.
  */
-export async function loadImportedHistory(db: SupabaseClient, orgId: string): Promise<HistoryMeeting[]> {
-  const { data: org, error: orgError } = await db.from("orgs").select("groups_enabled").eq("id", orgId).maybeSingle();
-  if (orgError) throw new Error(`history: org: ${orgError.message}`);
-  if ((org as { groups_enabled?: boolean } | null)?.groups_enabled) return [];
-  const { data, error } = await db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId).order("meeting_date");
+export type HistoryScope = "viewer" | "everyone";
+
+/** Does the org use the tree (a Företag, or a förening with groups)? */
+export async function orgTree(db: SupabaseClient, orgId: string): Promise<boolean> {
+  const { data, error } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(`history: org: ${error.message}`);
+  return hasTree(data as { kind?: string; groups_enabled?: boolean } | null);
+}
+
+/** The PostgREST filter for protocols every member reads (see everyoneReads). */
+export function everyoneFilter(tree: boolean): string {
+  return tree ? "audience.eq.org" : "audience.eq.org,audience.is.null";
+}
+
+/** The audience a new import is saved with: the admin's valid pick, else the default for the org. */
+export async function importAudience(db: SupabaseClient, orgId: string, raw: unknown): Promise<{ ok: true; audience: ImportAudience } | { ok: false }> {
+  if (raw === undefined || raw === null) return { ok: true, audience: defaultAudience(await orgTree(db, orgId)) };
+  const audience = parseAudience(raw);
+  return audience ? { ok: true, audience } : { ok: false };
+}
+
+/** Every imported protocol of the org the scope reads, as history meetings, oldest first. */
+export async function loadImportedHistory(db: SupabaseClient, orgId: string, scope: HistoryScope): Promise<HistoryMeeting[]> {
+  let query = db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId);
+  if (scope === "everyone") query = query.or(everyoneFilter(await orgTree(db, orgId)));
+  const { data, error } = await query.order("meeting_date");
   if (error) throw new Error(`history: protocols: ${error.message}`);
   const protocols = (data ?? []) as { id: string; meeting_date: string }[];
   if (!protocols.length) return [];
+  const visible = new Set(protocols.map((p) => p.id));
   const rows: ItemRow[] = [];
   for (let from = 0; ; from += PAGE) {
     const res = await db
@@ -53,7 +80,7 @@ export async function loadImportedHistory(db: SupabaseClient, orgId: string): Pr
       .range(from, from + PAGE - 1);
     if (res.error) throw new Error(`history: items: ${res.error.message}`);
     const page = (res.data ?? []) as ItemRow[];
-    rows.push(...page);
+    rows.push(...page.filter((r) => visible.has(r.protocol_id)));
     if (page.length < PAGE) break;
   }
   const byProtocol = new Map<string, HistoryItem[]>();
@@ -67,9 +94,11 @@ export async function loadImportedHistory(db: SupabaseClient, orgId: string): Pr
 
 export async function saveImportedProtocol(
   db: SupabaseClient,
-  input: { orgId: string; driveFileId: string; section: number; sections: number; date: string; dateFrom: "doc" | "file"; items: HistoryItem[] },
+  input: { orgId: string; driveFileId: string; section: number; sections: number; date: string; dateFrom: "doc" | "file"; items: HistoryItem[]; audience?: ImportAudience | null },
 ): Promise<{ ok: true; id: string } | { ok: false; code: string | null; message: string }> {
+  // null: a job from before 0082 (no audience on it) saves as before, under the legacy rule.
   const { data, error } = await db.rpc("save_history_protocol", {
+    ...(input.audience ? { p_audience: input.audience } : {}),
     p_org_id: input.orgId,
     p_drive_file_id: input.driveFileId,
     p_section: input.section,

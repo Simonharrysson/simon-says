@@ -14,6 +14,7 @@ import { formatName } from "@/lib/formats/standard";
 import { orgDefaultFormat } from "@/lib/formats/store";
 import { orgModules } from "@/lib/orgs/modules";
 import { listTeams } from "@/lib/foretag/teams";
+import { hasTree } from "@/lib/foretag/tree";
 import { historySummary } from "@/lib/history/store";
 import { safeCalendarConnected, upcomingWeekCount } from "@/lib/calendar/load";
 import { calendarResult } from "@/lib/calendar/events";
@@ -124,6 +125,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     folderSet: Boolean(org.meeting_folder_id),
     folderName: org.meeting_folder_name ?? null,
     docMode: docModeOf(org),
+    tree: hasTree(org),
     profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null },
   };
   const treeActions = { setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction };

@@ -47,7 +47,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const [input, imported] = await Promise.all([
       loadOverviewInput(db, id),
       // Before 0032 is applied (deploy order) the tables are missing: the proposal works as before.
-      loadImportedHistory(db, id).catch((err: Error) => {
+      // Approved goals are the whole org's: only protocols every member reads (0082).
+      loadImportedHistory(db, id, "everyone").catch((err: Error) => {
         console.error(`goals/propose: history: ${err.message}`.slice(0, 200));
         return [];
       }),

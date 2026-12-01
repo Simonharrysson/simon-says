@@ -34,24 +34,29 @@ describe.skipIf(!hasLocalSupabase)("imported protocols (0032)", () => {
     expect(again.ok).toBe(true);
 
     expect(await historySummary(member.db, orgId)).toEqual({ count: 2, first: "2025-08-26", last: "2025-09-02" });
-    const h = await loadImportedHistory(member.db, orgId);
+    const h = await loadImportedHistory(member.db, orgId, "viewer");
     expect(h.map((m) => m.date)).toEqual(["2025-08-26", "2025-09-02"]);
     expect(h[1].items).toEqual([...items("Starta spelkafé, version 2")]);
     expect(await historySummary(outsider.db, orgId)).toEqual({ count: 0, first: null, last: null });
   });
 
-  it("tree on: goals, the digest and Översikt get no imported notes, even through the service role; tree off brings them back", async () => {
+  it("rows from before 0082 (no audience), tree on: admins only; never what everyone receives, even through the service role; tree off brings them back", async () => {
     const svc = adminClient();
-    const before = await loadImportedHistory(svc, orgId);
+    const before = await loadImportedHistory(svc, orgId, "everyone");
     expect(before.length).toBeGreaterThan(0);
     await svc.from("orgs").update({ groups_enabled: true }).eq("id", orgId);
     try {
-      expect(await loadImportedHistory(svc, orgId)).toEqual([]);
-      expect(await loadImportedHistory(admin.db, orgId)).toEqual([]);
+      expect(await loadImportedHistory(svc, orgId, "everyone")).toEqual([]);
+      expect(await loadImportedHistory(admin.db, orgId, "everyone")).toEqual([]);
+      expect(await loadImportedHistory(member.db, orgId, "viewer")).toEqual([]);
+      expect(((await member.db.from("history_items").select("text").eq("org_id", orgId)).data ?? []).length).toBe(0);
+      // The admin's own Översikt still shows them (0074: admins read them).
+      expect((await loadImportedHistory(admin.db, orgId, "viewer")).length).toBe(before.length);
     } finally {
       await svc.from("orgs").update({ groups_enabled: false }).eq("id", orgId);
     }
-    expect((await loadImportedHistory(svc, orgId)).length).toBe(before.length);
+    expect((await loadImportedHistory(svc, orgId, "everyone")).length).toBe(before.length);
+    expect((await loadImportedHistory(member.db, orgId, "viewer")).length).toBe(before.length);
   });
 
   it("members cannot save or clear, nobody writes the tables directly, bad input refused", async () => {
@@ -119,8 +124,87 @@ describe.skipIf(!hasLocalSupabase)("imported protocols (0032)", () => {
     const { data, error } = await admin.db.rpc("clear_history_protocols", { p_org_id: orgId });
     expect(error).toBeNull();
     expect(data).toBe(2);
-    expect(await loadImportedHistory(admin.db, orgId)).toEqual([]);
+    expect(await loadImportedHistory(admin.db, orgId, "viewer")).toEqual([]);
     const { count } = await adminClient().from("history_items").select("*", { count: "exact", head: true }).eq("org_id", orgId);
     expect(count).toBe(0);
+  });
+});
+
+describe.skipIf(!hasLocalSupabase)("who sees an import (0082)", () => {
+  let importer: TestUser;
+  let otherAdmin: TestUser;
+  let member: TestUser;
+  let orgId: string;
+  const svc = () => adminClient();
+  const ids: Record<string, string> = {};
+
+  const texts = async (u: TestUser) => ((await loadImportedHistory(u.db, orgId, "viewer")).flatMap((m) => m.items.map((i) => i.text)) as string[]).sort();
+  const itemTexts = async (u: TestUser) => ((await u.db.from("history_items").select("text").eq("org_id", orgId)).data ?? []).map((r) => r.text as string).sort();
+
+  beforeAll(async () => {
+    [importer, otherAdmin, member] = await Promise.all([createTestUser("aimporter"), createTestUser("aotheradmin"), createTestUser("amember")]);
+    const r = await createOrg(importer.db, "Schackklubben Löparen");
+    if (!r.ok) throw new Error("org setup failed");
+    orgId = r.id;
+    const { data } = await svc().from("orgs").select("invite_code").eq("id", orgId).single();
+    expect(await joinOrg(member.db, data!.invite_code as string)).toBe(orgId);
+    expect(await joinOrg(otherAdmin.db, data!.invite_code as string)).toBe(orgId);
+    await svc().from("org_members").update({ role: "admin" }).eq("org_id", orgId).eq("user_id", otherAdmin.id);
+    for (const [audience, day] of [["me", "01"], ["admins", "02"], ["org", "03"]] as const) {
+      const saved = await saveImportedProtocol(importer.db, {
+        orgId,
+        driveFileId: `doc-aud-${audience}-xxxx`,
+        date: `2025-03-${day}`,
+        section: 0,
+        sections: 1,
+        dateFrom: "doc",
+        items: [{ kind: "decision", text: `Beslut ${audience}`, topic: null, owner: null, done: null }],
+        audience,
+      });
+      if (!saved.ok) throw new Error(saved.message);
+      ids[audience] = saved.id;
+    }
+  });
+
+  it("stores the pick on the protocol; a bad audience is refused", async () => {
+    const { data } = await svc().from("history_protocols").select("id, audience").eq("org_id", orgId);
+    expect(Object.fromEntries((data ?? []).map((r) => [r.id, r.audience]))).toEqual({ [ids.me]: "me", [ids.admins]: "admins", [ids.org]: "org" });
+    const bad = await importer.db.rpc("save_history_protocol", {
+      p_org_id: orgId,
+      p_drive_file_id: "doc-aud-bad-xxxx",
+      p_section: 0,
+      p_sections: 1,
+      p_meeting_date: "2025-03-04",
+      p_date_from: "doc",
+      p_items: [],
+      p_audience: "world",
+    });
+    expect(bad.error?.code).toBe("22023");
+  });
+
+  it("Bara jag: only the importer; Admins: the admins; Alla: every member (protocols and items alike)", async () => {
+    expect(await texts(importer)).toEqual(["Beslut admins", "Beslut me", "Beslut org"]);
+    expect(await texts(otherAdmin)).toEqual(["Beslut admins", "Beslut org"]);
+    expect(await texts(member)).toEqual(["Beslut org"]);
+    expect(await itemTexts(importer)).toEqual(["Beslut admins", "Beslut me", "Beslut org"]);
+    expect(await itemTexts(otherAdmin)).toEqual(["Beslut admins", "Beslut org"]);
+    expect(await itemTexts(member)).toEqual(["Beslut org"]);
+    expect((await historySummary(member.db, orgId)).count).toBe(1);
+  });
+
+  it("what everyone receives (goals, the agenda Doc) reads only Alla, for anyone and through the service role, tree on or off", async () => {
+    for (const tree of [false, true]) {
+      await svc().from("orgs").update({ groups_enabled: tree }).eq("id", orgId);
+      for (const db of [svc(), importer.db, otherAdmin.db, member.db]) {
+        expect((await loadImportedHistory(db, orgId, "everyone")).flatMap((m) => m.items.map((i) => i.text))).toEqual(["Beslut org"]);
+      }
+    }
+    await svc().from("orgs").update({ groups_enabled: false }).eq("id", orgId);
+  });
+
+  it("an outsider reads nothing", async () => {
+    const outsider = await createTestUser("aoutsider");
+    expect(await texts(outsider)).toEqual([]);
+    expect(await itemTexts(outsider)).toEqual([]);
   });
 });

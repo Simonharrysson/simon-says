@@ -48,7 +48,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (job.status === "canceling" || (job.mode === "batch" && job.status === "running")) return fail("not_runnable", 409, t("api.waitForBatch"));
   // The folder browser's read access is the admin's own: only the admin who picked these Docs
   // (the job stands in for their listing's tickets) may open them with it.
-  if (job.via_listing && job.created_by !== guard.userId) {
+  // "Bara jag" (0082) is the creator's own: another admin's run would save it as theirs.
+  if ((job.via_listing || job.audience === "me") && job.created_by !== guard.userId) {
     return fail("not_creator", 403, t("api.notCreator"));
   }
 
@@ -68,6 +69,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     section: item.section as number,
     sections: item.sections as number,
     viaListing: job.via_listing,
+    audience: job.audience,
   }, { locale: requestLocale(request) });
   const finishedAt = new Date().toISOString();
   if (res.ok) {

@@ -7,6 +7,8 @@ import { Button, Spinner } from "@/components/ui/button";
 import { IconCheck, IconDoc, IconUpload, IconX } from "@/components/ui/icons";
 import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { cn } from "@/lib/utils";
+import { defaultAudience, type ImportAudience } from "@/lib/history/audience";
+import { AudiencePicker } from "./AudiencePicker";
 import { PrivacyNote, type ImportResult } from "./HistoryImport";
 
 // "Läs in gamla protokoll" from files (0074): PDF, Word (.docx) or text, up to 20 files of at most
@@ -36,8 +38,22 @@ interface Row {
 const okName = (n: string) => /\.(pdf|docx|txt)$/i.test(n);
 const isoDay = (ms: number) => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString().slice(0, 10) : undefined);
 
-export function ProtocolUpload({ orgId, onDone, onCancel, cancelLabel }: { orgId: string; onDone: (r: ImportResult) => void; onCancel?: () => void; cancelLabel?: string }) {
+export function ProtocolUpload({
+  orgId,
+  tree,
+  onDone,
+  onCancel,
+  cancelLabel,
+}: {
+  orgId: string;
+  /** The org uses the tree: the import starts on "Bara jag" (0082). */
+  tree: boolean;
+  onDone: (r: ImportResult) => void;
+  onCancel?: () => void;
+  cancelLabel?: string;
+}) {
   const t = useTranslations("history.upload");
+  const [audience, setAudience] = useState<ImportAudience>(() => defaultAudience(tree));
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -104,7 +120,7 @@ export function ProtocolUpload({ orgId, onDone, onCancel, cancelLabel }: { orgId
         let bad = 0;
         for (let i = 0; i < total; i++) {
           set(key, { s: "importing", done: i + 1, total });
-          const res = await api({ action: "import", path, name: file.name, modified, section: i, sections: total });
+          const res = await api({ action: "import", path, name: file.name, modified, section: i, sections: total, audience });
           if (res.ok) {
             decisions += Number(res.json.decisions ?? 0);
             tasks += Number(res.json.tasks ?? 0);
@@ -136,7 +152,7 @@ export function ProtocolUpload({ orgId, onDone, onCancel, cancelLabel }: { orgId
     }
     setRunning(false);
     setStopped(stop);
-    onDone({ imported, failed, stopped: stop });
+    onDone({ imported, failed, stopped: stop, audience });
   };
 
   const onDrop = (e: DragEvent) => {
@@ -208,6 +224,7 @@ export function ProtocolUpload({ orgId, onDone, onCancel, cancelLabel }: { orgId
         </ul>
       )}
       {stopped && <Banner tone="warning">{stopped}</Banner>}
+      <AudiencePicker value={audience} onChange={setAudience} disabled={running} />
       <PrivacyNote />
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="primary" onClick={() => void run()} loading={running} disabled={running || queued === 0}>

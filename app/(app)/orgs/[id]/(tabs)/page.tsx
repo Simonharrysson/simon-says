@@ -76,7 +76,7 @@ import { ForeningGroups } from "@/components/groups/ForeningGroups";
 import type { PersonRow } from "@/lib/groups/people";
 import { listTeams } from "@/lib/foretag/teams";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
-import type { GroupRow } from "@/lib/foretag/tree";
+import { hasTree, type GroupRow } from "@/lib/foretag/tree";
 import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
 import {
   addPersonAction,
@@ -429,6 +429,7 @@ export default async function OrgPage({
               }}
               importJob={importJob}
               docless={startsDocless(org)}
+              tree={hasTree(org)}
               initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
             />
           ) : undefined,
@@ -503,7 +504,7 @@ export default async function OrgPage({
             stuckShares={stuckShares}
             stuckOwners={stuckOwners}
             docMode={docModeOf(org)}
-            uploadPanel={<DoclessPanel orgId={org.id} />}
+            uploadPanel={<DoclessPanel orgId={org.id} tree={hasTree(org)} />}
           />
         ) : undefined
       }
