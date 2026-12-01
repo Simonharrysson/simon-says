@@ -47,7 +47,7 @@ test("Kunder: imported notes make a customer card; it opens the customer; Gjort 
   await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText("Kund i testet");
   await expect(card).toContainText(/1 okt(?: 2026)?: Du lovade: Skicka ett skriftligt förslag till Gunnel/);
-  await expect(card).toContainText(/Möte 5 nov/);
+  await expect(card).toContainText(/Senast 5 nov/);
   // Only certain claims: never a status.
   await expect(page.getByText(/Försenat|Snart|Väntar på dig/)).toHaveCount(0);
   await expectAccessible(page);
@@ -64,7 +64,8 @@ test("Kunder: imported notes make a customer card; it opens the customer; Gjort 
   await page.getByRole("link", { name: /Kvarnbacken Bageri/ }).click();
   await expect(page.getByRole("heading", { name: "Kvarnbacken Bageri", level: 1 })).toBeVisible();
   await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible();
-  await expect(page.getByText("Beslut: Fast pris per månad")).toBeVisible();
+  // Möten: one line per meeting (date · title), nothing repeated.
+  await expect(page.getByText("Beslut: Fast pris per månad")).toHaveCount(0);
   await expectAccessible(page);
   expect(formatOffenders("kund", await auditBorders(page))).toEqual([]);
   await page.getByRole("button", { name: /Markera som gjort: Du lovade: Skicka ett skriftligt förslag/ }).click();
@@ -78,7 +79,7 @@ test("Kunder: imported notes make a customer card; it opens the customer; Gjort 
   // Gjort never blanks the rest: the brief is still shown, not held back for a rebuild.
   await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible();
   await page.goto(`/orgs/${id}?flik=kunder`);
-  await expect(page.getByRole("link", { name: /Kvarnbacken Bageri/ })).toContainText(/Möte 5 nov/);
+  await expect(page.getByRole("link", { name: /Kvarnbacken Bageri/ })).toContainText(/Senast 5 nov/);
   await expect(page.getByText("Uppdaterar …")).toHaveCount(0);
 });
 

@@ -4,6 +4,7 @@ import { currentBasis, subjectDetail, visibleBriefs, type DoneMark, type Subject
 import { briefsStale, loadBriefHistory, loadStoredBriefs } from "@/lib/history/briefs-store";
 import type { Brief, HistoryMeeting } from "@/lib/history/types";
 import { customerCards, type CustomerCard, type CustomerRecord } from "./cards";
+import { LOGO_RETRY_DAYS } from "./logos";
 
 // What Kunder (and Översikt in an org without Kunder) shows (0085), read as the viewer: their own
 // briefs (the most specific tier they are entitled to, 0083) and the customers they may read (RLS
@@ -55,8 +56,6 @@ export interface CustomerGrid {
   fetchLogos: { id: string; host: string }[];
 }
 
-/** Days between icon attempts on a site that had none. */
-export const LOGO_RETRY_DAYS = 14;
 
 export async function loadCustomerGrid(db: SupabaseClient, orgId: string, viewer: { id: string; isAdmin: boolean }, withCustomers: boolean, now = new Date()): Promise<CustomerGrid> {
   const [b, customers, meetings] = await Promise.all([

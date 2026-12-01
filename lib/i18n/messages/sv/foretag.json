@@ -52,7 +52,7 @@
     "intro": "Alla du har möten med: från kalendern, dina möten och importerade anteckningar.",
     "emptyTitle": "Inga kunder än",
     "emptyText": "Efter ditt första möte eller din första import dyker kunderna upp här.",
-    "lastMet": "Möte {date}",
+    "lastMet": "Senast {date}",
     "updating": "Uppdaterar …",
     "reading": "Simon Says läser dina möten …",
     "failed": "Kunde inte uppdateras.",
@@ -84,7 +84,9 @@
     "pointerCount": "{count, plural, =0 {Inga kunder än} one {# kund} other {# kunder}}",
     "pointerOpen": "Öppna Kunder",
     "pointerLatest": "Senast: {name}, {date}",
-    "settingsTitle": "Ändra kunden"
+    "settingsTitle": "Ändra kunden",
+    "notThisCustomer": "Inte denna kund",
+    "notThisHint": "Anteckningarna om {subject} gäller en annan kund."
   },
   "people": {
     "admin": "Admin"

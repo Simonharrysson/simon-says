@@ -3,17 +3,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BriefTier } from "@/lib/history/briefs-input";
 import type { Brief } from "@/lib/history/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { findCustomer } from "./match";
+import { findCustomer, normName } from "./match";
 
 // Every subject in the briefs is a customer (0085): before a tier's briefs are stored, each
 // subject is linked to its `contexts` row, made when missing. Service role (the caller built the
 // briefs from what the viewer may read, and the row's tier says who may read it):
 // - a Simon Says meeting in the brief that has a customer → that customer;
-// - else a customer the tier may use, by name or domain (findCustomer). A shared tier widens a
-//   narrower customer to itself ('alla' briefs show the name to every member anyway; 'admins' to
-//   every admin); a private tier ('user:<id>') never takes another admin's private customer;
+// - else a customer the tier may use with exactly the same name, or the name its domain gives
+//   (findCustomer: no prefixes, no fuzzy matches). A shared tier ('alla', 'admins') NEVER uses a
+//   private ('user:<id>') customer, and no row's tier is ever changed: a private customer stays
+//   its admin's alone, whatever a shared brief names;
 // - else a new customer with the brief's tier ('admins' for an 'alla' subject that rests on a Simon
 //   Says meeting: not every member may see that meeting).
+// A subject an admin unlinked ("Inte denna kund", customer_unlinks) never goes back to that customer.
 // Only in orgs with Kunder (0072); never deletes or merges rows (meetings cascade on delete).
 
 interface Row {
@@ -24,20 +26,14 @@ interface Row {
   tier: string | null;
 }
 
-const RANK: Record<string, number> = { alla: 0, admins: 1 };
-const rank = (tier: string | null) => (tier === null ? 0 : (RANK[tier] ?? 2));
-
-/** Can a brief of `tier` use a customer of `rowTier`? (Its meeting rule aside.) */
+/** Can a brief of `tier` use a customer of `rowTier`? A private row only by its own tier. */
 export function usable(rowTier: string | null, tier: BriefTier): boolean {
-  if (tier === "alla" || tier === "admins") return true;
   return rowTier === null || rowTier === "alla" || rowTier === "admins" || rowTier === tier;
 }
 
-/** The tier a used customer should have after a brief of `tier` named it: the wider of the two (null stays null unless the brief is for everyone). */
-export function widened(rowTier: string | null, tier: BriefTier): string | null {
-  if (tier === "alla") return "alla";
-  if (rowTier === null) return null;
-  return rank(tier) < rank(rowTier) ? tier : rowTier;
+/** May a brief of `tier` write what its notes say (the website) onto a row of `rowTier`? Only when everyone who reads the row reads the brief too. */
+export function mayWrite(rowTier: string | null, tier: BriefTier): boolean {
+  return tier === "alla" || rowTier === tier;
 }
 
 export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs: Brief[], db: SupabaseClient = supabaseAdmin()): Promise<Brief[]> {
@@ -65,6 +61,12 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
     }
   }
 
+  // "Inte denna kund" (0085): subject → customers it must never be linked to again.
+  const unlinked = new Set<string>();
+  const ul = await db.from("customer_unlinks").select("context_id, subject").eq("org_id", orgId).limit(2000);
+  for (const r of (ul.data ?? []) as { context_id: string; subject: string }[]) unlinked.add(`${r.context_id}|${r.subject}`);
+  const allowed = (r: Row, subject: string) => !unlinked.has(`${r.id}|${normName(subject)}`);
+
   const out: Brief[] = [];
   const taken = new Set<string>();
   for (const b of briefs) {
@@ -74,16 +76,14 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
     const tierFor: BriefTier = tier === "alla" && b.meetings.some((id) => ownIds.has(id)) ? "admins" : tier;
     let row: Row | null = null;
     const viaMeeting = b.meetings.map((id) => own.get(id)).find(Boolean);
-    if (viaMeeting) row = rows.find((r) => r.id === viaMeeting) ?? null;
-    if (!row) row = findCustomer(b.subject, rows.filter((r) => usable(r.tier, tierFor) && !taken.has(r.id)));
+    if (viaMeeting) row = rows.find((r) => r.id === viaMeeting && allowed(r, b.subject)) ?? null;
+    if (!row) row = findCustomer(b.subject, rows.filter((r) => usable(r.tier, tierFor) && !taken.has(r.id) && allowed(r, b.subject)));
     if (row) {
       const patch: Record<string, unknown> = {};
-      const next = viaMeeting && row.id === viaMeeting ? row.tier : widened(row.tier, tierFor);
-      if (next !== row.tier) patch.tier = next;
-      if (b.website && !row.website) patch.website = b.website;
+      if (b.website && !row.website && mayWrite(row.tier, tierFor)) patch.website = b.website;
       if (Object.keys(patch).length) {
         const { error } = await db.from("contexts").update(patch).eq("id", row.id);
-        if (error) console.error(`customers: widen: ${error.code ?? error.message}`.slice(0, 200));
+        if (error) console.error(`customers: website: ${error.code ?? error.message}`.slice(0, 200));
         else Object.assign(row, patch);
       }
     } else {
@@ -98,7 +98,7 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
       } else if (ins.error.code === "23505") {
         // The name is taken in a namespace this tier can't use (or a build raced us): no customer.
         const again = await db.from("contexts").select("id, name, domain, website, tier").eq("org_id", orgId).ilike("name", b.subject.slice(0, 80)).limit(5);
-        row = ((again.data ?? []) as Row[]).find((r) => usable(r.tier, tierFor)) ?? null;
+        row = ((again.data ?? []) as Row[]).find((r) => usable(r.tier, tierFor) && allowed(r, b.subject) && findCustomer(b.subject, [r])) ?? null;
       } else console.error(`customers: create: ${ins.error.code ?? ins.error.message}`.slice(0, 200));
     }
     if (row) taken.add(row.id);

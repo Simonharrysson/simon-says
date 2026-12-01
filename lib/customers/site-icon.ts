@@ -2,7 +2,9 @@ import sharp from "sharp";
 import { checkUrl, safeFetch, type SafeFetchOptions } from "@/lib/website/fetch";
 import { decodeEntities, decodeHtml } from "@/lib/website/html";
 
-// A customer's icon from the customer's OWN website (0085), never from a logo service. Tried in
+// A customer's icon from the customer's OWN website (0085), never from a logo service. Every URL
+// (the first, each redirect hop, an icon the page links to) must be on the customer's own site:
+// the same registrable domain (siteOf) as its website; anything else stops the fetch. Tried in
 // order: /apple-touch-icon.png, the icons the start page names (<link rel="icon" …>, largest
 // first), /favicon.ico. Every request goes through safeFetch (lib/website/fetch.ts: https only,
 // the default port, every resolved address public and the connection pinned to it, each redirect
@@ -24,6 +26,29 @@ export type IconFailure = "no_icon" | "bad_host";
 export type IconResult = { ok: true; png: Uint8Array; from: string } | { ok: false; reason: IconFailure };
 
 type Net = Pick<SafeFetchOptions, "resolve" | "transport" | "e2eRoot" | "signal">;
+
+/** Second-level labels under which a site is one label further left (bergvik.co.uk). */
+const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov", "edu", "or", "ne", "go"]);
+
+/**
+ * The registrable domain (eTLD+1) of a host: "www.shop.bergvik.se" → "bergvik.se",
+ * "cdn.bergvik.co.uk" → "bergvik.co.uk". Conservative: a two-letter country code with a known
+ * second level keeps three labels. IP addresses and single labels: null (never a site).
+ */
+export function siteOf(host: string): string | null {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (!/^[a-z0-9.-]+$/.test(h) || /^[\d.]+$/.test(h)) return null;
+  const labels = h.split(".").filter(Boolean);
+  if (labels.length < 2) return null;
+  const n = labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVEL.has(labels.at(-2)!) ? 3 : 2;
+  return labels.slice(-n).join(".");
+}
+
+/** Is `host` on the same site (registrable domain) as `own`? */
+export const sameSite = (host: string, own: string) => {
+  const a = siteOf(host);
+  return a !== null && a === siteOf(own);
+};
 
 type Raster = "png" | "jpeg" | "webp" | "gif";
 
@@ -62,7 +87,7 @@ export function pngFromIco(b: Uint8Array): Uint8Array | null {
 }
 
 /** The icons a page names in <link rel="…icon…" href> (no SVG, no data:), largest declared size first. */
-export function iconLinks(html: string, base: URL): URL[] {
+export function iconLinks(html: string, base: URL, site: string = base.hostname): URL[] {
   const head = html.slice(0, 100_000);
   const out: { url: URL; side: number }[] = [];
   for (const tag of head.match(/<link\b[^>]{0,1000}>/gi) ?? []) {
@@ -76,7 +101,8 @@ export function iconLinks(html: string, base: URL): URL[] {
     const type = (attr("type") ?? "").toLowerCase();
     if (!href || /^data:/i.test(href) || type.includes("svg") || /\.svg(?:[?#]|$)/i.test(href)) continue;
     const url = checkUrl(href, base);
-    if (!url) continue;
+    // Only the customer's own site: an icon on a CDN or another domain is never fetched.
+    if (!url || !sameSite(url.hostname, site)) continue;
     const side = Math.max(0, ...(attr("sizes") ?? "").split(/\s+/).map((s) => Number(/^(\d+)x\d+$/i.exec(s)?.[1] ?? 0)));
     out.push({ url, side: rel.includes("apple-touch-icon") && !side ? 180 : side });
   }
@@ -112,11 +138,12 @@ export async function iconPng(bytes: Uint8Array): Promise<Uint8Array | null> {
 /** The customer's icon from `host` (a bare host name, e.g. "bergvik.se"). Never throws. */
 export async function fetchSiteIcon(host: string, net: Net = {}): Promise<IconResult> {
   const origin = checkUrl(`https://${host}/`);
-  if (!origin || origin.pathname !== "/" || origin.search) return { ok: false, reason: "bad_host" };
+  if (!origin || origin.pathname !== "/" || origin.search || !siteOf(origin.hostname)) return { ok: false, reason: "bad_host" };
+  const own = { ...net, allowHost: (h: string) => sameSite(h, origin.hostname) };
   let requests = 0;
   const image = async (url: URL): Promise<Uint8Array | null> => {
     if (requests++ >= MAX_REQUESTS) return null;
-    const r = await safeFetch(url, { ...net, accept: IMAGE_TYPES, maxBytes: ICON_MAX_BYTES });
+    const r = await safeFetch(url, { ...own, accept: IMAGE_TYPES, maxBytes: ICON_MAX_BYTES });
     return r.ok ? iconPng(r.bytes) : null;
   };
   const tried = new Set<string>();
@@ -131,9 +158,9 @@ export async function fetchSiteIcon(host: string, net: Net = {}): Promise<IconRe
   if (touch) return touch;
   if (requests < MAX_REQUESTS) {
     requests++;
-    const page = await safeFetch(origin, { ...net, accept: ["text/html", "application/xhtml+xml"], maxBytes: PAGE_MAX_BYTES });
+    const page = await safeFetch(origin, { ...own, accept: ["text/html", "application/xhtml+xml"], maxBytes: PAGE_MAX_BYTES });
     if (page.ok) {
-      for (const link of iconLinks(decodeHtml(page.bytes, page.charset), page.url)) {
+      for (const link of iconLinks(decodeHtml(page.bytes, page.charset), page.url, origin.hostname)) {
         const got = await attempt(link);
         if (got) return got;
       }

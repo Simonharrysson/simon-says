@@ -15,8 +15,8 @@ export type { DetailMeeting };
 import { logoSrc } from "./CustomerGrid";
 
 // One customer (0085): the brief (one line per idea), the dated facts from the notes with their
-// source (▶) and "Gjort" for a promise, and every meeting with them (▶ opens a Simon Says
-// meeting; an imported one is shown here: its decisions and tasks, never the notes text). Only what
+// source (▶) and "Gjort" for a promise, and every meeting with them, one line each (date · title;
+// ▶ opens a Simon Says meeting). Nothing twice. Only what
 // the notes or the app say: nothing is called late, open or waiting.
 
 export function CustomerDetail({
@@ -93,7 +93,12 @@ export function CustomerDetail({
         <CustomerLogo name={card.name} src={logoSrc(orgId, card)} size={56} />
         <div className="min-w-0">
           <H className={cn("font-semibold wrap-anywhere", headingLevel === 1 ? "text-2xl" : "text-xl")}>{card.name}</H>
-          <p className="text-sm text-ink-3">{[card.description, card.website].filter(Boolean).join(" · ") || " "}</p>
+          <p className="text-sm text-ink-3">
+            {card.description && <span>{card.description}</span>}
+            {card.description && card.website && " · "}
+            {card.website && <span>{card.website}</span>}
+            {!card.description && !card.website && "\u00a0"}
+          </p>
         </div>
       </header>
 
@@ -151,7 +156,7 @@ export function CustomerDetail({
           </h3>
           <ol className="flex flex-col divide-y divide-line">
             {rows.map((m) => (
-              <li key={m.id} id={rowId(m.id)} tabIndex={-1} className="flex flex-col gap-1 py-2.5 outline-none focus-visible:bg-sunk">
+              <li key={m.id} id={rowId(m.id)} tabIndex={-1} className="py-2.5 outline-none focus-visible:bg-sunk">
                 <div className="flex items-baseline gap-2 text-sm">
                   <span className="tabular-nums text-ink-2">{fmt(m.date)}</span>
                   <span className="min-w-0 flex-1 truncate text-ink-3">{m.label ?? (m.source === "import" ? t("imported") : "")}</span>
@@ -164,20 +169,6 @@ export function CustomerDetail({
                     </Link>
                   )}
                 </div>
-                {m.decisions.map((d, k) => (
-                  <p key={`d${k}`} className="text-sm">
-                    <span className="text-ink-3">{t("decisionsLabel")}: </span>
-                    {d}
-                  </p>
-                ))}
-                {m.tasks.map((task, k) => (
-                  <p key={`t${k}`} className={cn("text-sm", task.done === true && "text-ink-3")}>
-                    <span className="text-ink-3">{t("tasksLabel")}: </span>
-                    {task.owner ? `${task.owner}: ` : ""}
-                    {task.text}
-                    {task.done === true ? ` (${t("taskDone")})` : ""}
-                  </p>
-                ))}
               </li>
             ))}
           </ol>

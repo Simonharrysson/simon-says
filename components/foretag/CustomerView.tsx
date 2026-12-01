@@ -77,7 +77,7 @@ export function CustomerView({
 
       {rename && card.id && (
         <Panel title={t("settingsTitle")} titleId="customer-settings-title">
-          <CustomerSettings orgId={orgId} customerId={card.id} name={card.name} website={card.website} rename={rename} />
+          <CustomerSettings orgId={orgId} customerId={card.id} name={card.name} website={card.website} rename={rename} subject={card.brief?.subject ?? null} />
         </Panel>
       )}
     </div>

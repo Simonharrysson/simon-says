@@ -127,7 +127,7 @@ export function CustomerGrid({ orgId, cards, stale, generatedAt, demo = false, d
       ) : (
         <ol ref={list} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {cards.map((c) => (
-            <li key={c.key} data-flip={c.key} className="min-w-0">
+            <li key={c.key} data-flip={c.key} className="min-w-0 self-start">
               <Card orgId={orgId} card={c} showLine={showLine} fmt={fmt} onOpen={() => setOpen(c.key)} />
             </li>
           ))}
@@ -147,7 +147,7 @@ export function CustomerGrid({ orgId, cards, stale, generatedAt, demo = false, d
 }
 
 const cardClass = cn(
-  "group/card flex h-full min-h-[9.5rem] w-full flex-col gap-3 rounded-lg bg-surface p-5 text-left text-ink no-underline shadow-panel",
+  "group/card flex w-full flex-col gap-3 rounded-lg bg-surface p-5 text-left text-ink no-underline shadow-panel",
   // Clickable: a gentle lift on hover, a press on click; none of it under reduced motion.
   "transition-[translate,box-shadow,scale] duration-200 ease-out hover:shadow-lift motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.99]",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
@@ -164,15 +164,18 @@ function Card({ orgId, card, showLine, fmt, onOpen }: { orgId: string; card: Cus
           <p className="truncate text-sm text-ink-3">{card.description ?? card.website ?? " "}</p>
         </div>
       </div>
-      <p className="line-clamp-2 min-h-[2lh] text-sm text-ink-2">
-        {showLine && card.line ? (
-          <>
-            <span className="tabular-nums text-ink-3">{fmt(card.line.source.date)}: </span>
-            {card.line.text}
-          </>
-        ) : null}
-      </p>
-      <p className="mt-auto text-xs tabular-nums text-ink-3">{card.lastMet ? t("lastMet", { date: fmt(card.lastMet) }) : " "}</p>
+      {card.line && (
+        // Space kept while the line is held back (briefs rebuilding): no jump when it appears.
+        <p className="line-clamp-2 min-h-[2lh] text-sm text-ink-2">
+          {showLine ? (
+            <>
+              <span className="tabular-nums text-ink-3">{fmt(card.line.source.date)}: </span>
+              {card.line.text}
+            </>
+          ) : null}
+        </p>
+      )}
+      {card.lastMet && <p className="text-xs tabular-nums text-ink-3">{t("lastMet", { date: fmt(card.lastMet) })}</p>}
     </>
   );
   if (card.id)

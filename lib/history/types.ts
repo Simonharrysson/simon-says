@@ -33,6 +33,8 @@ export interface HistoryMeeting {
   subject?: string | null;
   /** An own meeting's short title (0048). */
   title?: string | null;
+  /** 0085: the calendar invite it was (title and guests' names), for the brief only; never stored. */
+  calendar?: string | null;
 }
 
 export const GOAL_STATUSES = ["current", "achieved", "dropped", "stale"] as const;

@@ -1,6 +1,6 @@
 import type { SubjectDetail } from "@/lib/history/briefs-input";
 import type { Brief, BriefLine } from "@/lib/history/types";
-import { findCustomer, normName } from "./match";
+import { normName } from "./match";
 
 // The Kunder grid (0085): one card per customer, whether the viewer knows them from calendar
 // meetings (a `contexts` row with a domain), from the briefs (imports and Simon Says meetings),
@@ -32,9 +32,8 @@ export interface CustomerCard {
 }
 
 /**
- * Customers and briefs → cards, newest meeting first (then by name). A brief joins its customer by
- * the id it was stored with, else by name or domain (findCustomer); a brief with no customer is a
- * card of its own (an org without Kunder). Meetings: { customer id, YYYY-MM-DD } the viewer sees.
+ * Customers and briefs → cards, newest meeting first (then by name). A brief joins the customer it
+ * was linked to (its stored id); a brief with no customer the viewer reads is a card of its own. Meetings: { customer id, YYYY-MM-DD } the viewer sees.
  */
 export function customerCards(input: {
   customers: CustomerRecord[];
@@ -51,8 +50,9 @@ export function customerCards(input: {
   input.briefs.forEach((b, i) => {
     const detail = input.details[i] ?? null;
     const met = detail?.meetings[0]?.date ?? null;
-    const byId = b.customerId ? input.customers.find((c) => c.id === b.customerId) : undefined;
-    const c = byId ?? findCustomer(b.subject, input.customers);
+    // Only the customer it was linked to when it was built (never a guess by name here: an admin's
+    // "Inte denna kund" must hold, and a customer the viewer can't read is simply not there).
+    const c = b.customerId ? input.customers.find((x) => x.id === b.customerId) : undefined;
     const card = c ? cards.get(c.id)! : undefined;
     if (card && !card.brief) {
       card.description = b.description;

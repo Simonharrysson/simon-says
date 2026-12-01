@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import type { Address, RawResponse, Transport } from "@/lib/website/fetch";
-import { fetchSiteIcon, iconLinks, iconPng, pngFromIco, sniffIcon } from "./site-icon";
+import { fetchSiteIcon, iconLinks, iconPng, pngFromIco, sameSite, siteOf, sniffIcon } from "./site-icon";
 
 // The customer icon fetch (0085) with a fake resolver and transport: only the customer's own site,
 // only public addresses (each redirect hop too), only real raster images, re-encoded. Fictional hosts.
@@ -83,7 +83,17 @@ describe("sniff and decode", () => {
     expect(await iconPng(await png(16))).toBeNull();
   });
 
-  it("reads <link rel=icon> hrefs, largest first, no SVG or data:", () => {
+  it("siteOf: the registrable domain; sameSite only within it", () => {
+    expect(siteOf("www.shop.kund.example")).toBe("kund.example");
+    expect(siteOf("cdn.kund.co.uk")).toBe("kund.co.uk");
+    expect(siteOf("10.0.0.1")).toBeNull();
+    expect(siteOf("localhost")).toBeNull();
+    expect(sameSite("www.kund.example", "kund.example")).toBe(true);
+    expect(sameSite("kund.example.evil.example", "kund.example")).toBe(false);
+    expect(sameSite("other.co.uk", "kund.co.uk")).toBe(false);
+  });
+
+  it("reads <link rel=icon> hrefs on the customer's own site, largest first, no SVG or data:", () => {
     const html = `<head>
       <link rel="icon" href="/small.png" sizes="16x16">
       <link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -91,7 +101,11 @@ describe("sniff and decode", () => {
       <link rel="shortcut icon" href="data:image/png;base64,AAAA">
       <link rel="icon" href="/big.png" sizes="192x192">
       <link rel="stylesheet" href="/a.css">`;
-    expect(iconLinks(html, new URL("https://kund.example/")).map((u) => u.href)).toEqual(["https://kund.example/big.png", "https://cdn.kund.example/touch.png", "https://kund.example/small.png"]);
+    expect(iconLinks(html + '<link rel="icon" href="https://cdn.other.example/x.png" sizes="512x512">', new URL("https://kund.example/")).map((u) => u.href)).toEqual([
+      "https://kund.example/big.png",
+      "https://cdn.kund.example/touch.png",
+      "https://kund.example/small.png",
+    ]);
   });
 });
 
@@ -127,6 +141,26 @@ describe("fetchSiteIcon", () => {
     const priv = net({ "lan.example": ["192.168.1.2"] }, {});
     expect(await fetchSiteIcon("lan.example", priv)).toEqual({ ok: false, reason: "no_icon" });
     expect(priv.seen).toEqual([]);
+  });
+
+  it("never leaves the customer's own site: a redirect or an icon link to another domain stops, even to a public address", async () => {
+    const page = `<link rel="icon" href="https://cdn.annan.example/i.png" sizes="64x64">`;
+    const n = net(
+      { "kund.example": [PUBLIC], "annan.example": [PUBLIC], "cdn.annan.example": [PUBLIC] },
+      {
+        "https://kund.example/apple-touch-icon.png": { location: "https://annan.example/a.png" },
+        "https://kund.example/": { type: "text/html", body: page },
+        "https://kund.example/favicon.ico": { location: "https://annan.example/favicon.ico" },
+        "https://annan.example/a.png": { body: await png(64) },
+        "https://cdn.annan.example/i.png": { body: await png(64) },
+        "https://annan.example/favicon.ico": { body: await png(64) },
+      },
+    );
+    expect(await fetchSiteIcon("kund.example", n)).toEqual({ ok: false, reason: "no_icon" });
+    expect(n.seen.some((u) => u.includes("annan.example"))).toBe(false);
+    // A redirect within the site is fine (apex → www).
+    const w = net({ "kund.example": [PUBLIC], "www.kund.example": [PUBLIC] }, { "https://kund.example/apple-touch-icon.png": { location: "https://www.kund.example/apple-touch-icon.png" }, "https://www.kund.example/apple-touch-icon.png": { body: await png(64) } });
+    expect(await fetchSiteIcon("kund.example", w)).toMatchObject({ ok: true });
   });
 
   it("refuses a host that isn't one (a path, a port, an address with credentials)", async () => {

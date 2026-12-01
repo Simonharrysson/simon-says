@@ -85,8 +85,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
   return (
     <div className="flex flex-col gap-6">
       {customers}
-      <p className="text-sm text-ink-3 max-w-[68ch]">{basisLine(o, now, locale)}</p>
-      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
+      <GoalsPanel basis={basisLine(o, now, locale)} orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
     </div>
   );
 }
@@ -95,6 +94,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
 // Goals
 
 function GoalsPanel({
+  basis,
   orgId,
   isAdmin,
   goals,
@@ -106,6 +106,8 @@ function GoalsPanel({
   tree = false,
   goalsTier = "alla",
 }: {
+  /** "Målen bygger på 11 avslutade möten …": what the goals rest on, inside the goals card. */
+  basis: string;
   orgId: string;
   isAdmin: boolean;
   goals: OverviewGoal[];
@@ -216,6 +218,7 @@ function GoalsPanel({
         ) : undefined
       }
     >
+      <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{basis}</p>
       {view.phase === "upload" ? (
         <ProtocolUpload
           orgId={orgId}

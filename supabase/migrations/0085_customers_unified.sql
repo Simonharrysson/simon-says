@@ -16,8 +16,11 @@
 --   the line's item key, so the line is hidden at once and the next build knows it was done. Read
 --   with the brief's own tier rules; written by the server (service role) after it found the line
 --   in the viewer's own briefs.
--- - customer_for_domain: a calendar guest's domain adopts a customer of the same name that has no
---   domain yet (the one the briefs created), instead of making a second one named by the domain.
+-- - customer_unlinks: "Inte denna kund" (admins): a brief subject that must never be linked to that
+--   customer again (written by the server after it checked the admin; read by the server only).
+-- - customer_for_domain: a calendar guest's domain adopts a SHARED customer of the same name that
+--   has no domain yet (one the briefs made for everyone), instead of making a second one named by
+--   the domain. It never changes a tier and never touches a private ('admins' or 'user:') row.
 
 alter table public.contexts
   add column tier text check (tier is null or tier in ('alla', 'admins') or tier ~ '^user:[0-9a-f-]{36}$'),
@@ -109,7 +112,24 @@ create trigger org_members_drop_user_customers
   after update of role or delete on public.org_members
   for each row execute function public.org_members_drop_user_customers();
 
--- The calendar path (0050/0072): adopt a same-name customer without a domain before creating one.
+create table public.customer_unlinks (
+  org_id uuid not null references public.orgs on delete cascade,
+  context_id uuid not null references public.contexts on delete cascade,
+  -- The subject as lib/customers/match.ts normName writes it.
+  subject text not null check (length(subject) between 1 and 80),
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (context_id, subject)
+);
+create index customer_unlinks_org_idx on public.customer_unlinks (org_id);
+alter table public.customer_unlinks enable row level security;
+revoke all on table public.customer_unlinks from anon, authenticated, service_role;
+grant select, insert, update, delete on table public.customer_unlinks to service_role;
+
+-- The calendar path (0050/0072): adopt a same-name SHARED customer without a domain before
+-- creating one. Never a private one, never a tier change: a calendar meeting makes its customer
+-- readable by everyone who sees the meeting, so it may only be one every member already reads
+-- ('alla') or a calendar customer (null).
 create or replace function public.customer_for_domain(p_org_id uuid, p_domain text, p_name text)
 returns uuid
 language plpgsql volatile security definer set search_path = ''
@@ -126,23 +146,14 @@ begin
   if v_id is not null then
     return v_id;
   end if;
-  -- The customer the briefs made (no domain yet) with this name: it is this one. A private one
-  -- turns into a calendar customer (its meeting is visible to admins anyway).
   select c.id into v_id from public.contexts c
    where c.org_id = p_org_id and c.domain is null and lower(btrim(c.name)) = lower(v_name)
-     -- A private one only when no shared one has the name (it becomes shared below).
-     and (c.tier is null or c.tier !~ '^user:' or not exists (
-       select 1 from public.contexts c2
-        where c2.org_id = p_org_id and lower(btrim(c2.name)) = lower(v_name) and (c2.tier is null or c2.tier !~ '^user:')))
-   order by (c.tier is null) desc, (c.tier = 'alla') desc, (c.tier = 'admins') desc, c.created_at
+     and (c.tier is null or c.tier = 'alla')
+   order by (c.tier is null) desc, c.created_at
    limit 1
    for update;
   if v_id is not null then
-    update public.contexts
-       set domain = v_domain,
-           website = coalesce(website, v_domain),
-           tier = case when tier ~ '^user:' then null else tier end
-     where id = v_id;
+    update public.contexts set domain = v_domain, website = coalesce(website, v_domain) where id = v_id;
     return v_id;
   end if;
   if exists (select 1 from public.contexts c where c.org_id = p_org_id and lower(btrim(c.name)) = lower(v_name) and (c.tier is null or c.tier !~ '^user:')) then

@@ -11,11 +11,26 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 // Admins on a customer's page (0085): its name, its website (the icon is fetched from it, never
 // from a logo service) and "Byt logga". One quiet section, rows divided by hairlines (no boxes).
 
-export function CustomerSettings({ orgId, customerId, name, website, rename }: { orgId: string; customerId: string; name: string; website: string | null; rename: FormAction }) {
+export function CustomerSettings({
+  orgId,
+  customerId,
+  name,
+  website,
+  rename,
+  subject = null,
+}: {
+  orgId: string;
+  customerId: string;
+  name: string;
+  website: string | null;
+  rename: FormAction;
+  /** The brief subject linked to this customer: "Inte denna kund" unlinks it for good. */
+  subject?: string | null;
+}) {
   const t = useTranslations("foretag.customers");
   const router = useRouter();
   const [site, setSite] = useState(website ?? "");
-  const [busy, setBusy] = useState<"site" | "logo" | null>(null);
+  const [busy, setBusy] = useState<"site" | "logo" | "unlink" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
@@ -48,6 +63,20 @@ export function CustomerSettings({ orgId, customerId, name, website, rename }: {
     } finally {
       setBusy(null);
       if (file.current) file.current.value = "";
+    }
+  };
+
+  const unlink = async () => {
+    if (!subject) return;
+    setBusy("unlink");
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/customers/${customerId}/unlink`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject }) });
+      const json = (await res.json().catch(() => null)) as { message?: string } | null;
+      if (!res.ok) return setMsg({ ok: false, text: json?.message ?? t("doneFailed") });
+      router.push(`/orgs/${orgId}?flik=kunder`);
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -94,6 +123,14 @@ export function CustomerSettings({ orgId, customerId, name, website, rename }: {
           {msg?.text}
         </p>
       </div>
+      {subject && (
+        <div className="mt-5 flex flex-wrap items-center gap-3 pt-5">
+          <Button variant="secondary" disabled={busy !== null} onClick={() => void unlink()}>
+            {busy === "unlink" ? t("saving") : t("notThisCustomer")}
+          </Button>
+          <p className={hintClass}>{t("notThisHint", { subject })}</p>
+        </div>
+      )}
     </div>
   );
 }

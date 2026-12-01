@@ -2,7 +2,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getOrg } from "@/lib/db/orgs";
 import { getEnv } from "@/lib/env";
+import { calendarHints } from "@/lib/customers/calendar-link";
 import { linkBriefCustomers } from "@/lib/customers/link";
+import { orgModules } from "@/lib/orgs/modules";
 import { presetOfKind } from "@/lib/orgs/modules";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { buildBriefs } from "./briefs";
@@ -38,6 +40,19 @@ export async function rebuildBriefs(
   }
   if (!org) return { ok: false, error: "not_found" };
   if (!briefsStale(stored, loaded.basis, now)) return { ok: true, fresh: false };
+  // 0085: the viewer's recent meetings without a customer get it from their calendar invite (a
+  // guest's company domain), and the invite's title and guests reach the brief as a hint.
+  const kind = (org as { kind?: string | null }).kind;
+  const hints = kind === "privat" ? new Map<string, string>() : await calendarHints(orgId, user.id, orgModules(org as never).customers, now);
+  if (hints.size) {
+    try {
+      loaded = await loadBriefHistory(db, orgId, user.id, isAdmin, now);
+    } catch (err) {
+      console.error(`briefs: reload: ${(err as Error).message}`.slice(0, 200));
+      return { ok: false, error: "error" };
+    }
+  }
+  const history = hints.size ? loaded.history.map((m) => (m.id && hints.has(m.id) ? { ...m, calendar: hints.get(m.id)! } : m)) : loaded.history;
   if (!loaded.history.length) {
     // Nothing to read: stored as empty, no call.
     await saveBriefs(orgId, loaded.tier, loaded.basis, []);
@@ -58,7 +73,7 @@ export async function rebuildBriefs(
   const viewer = loaded.tier.startsWith("user:") ? await viewerName(db, orgId, user) : null;
   const res = await buildBriefs({
     orgId,
-    history: loaded.history,
+    history,
     context: { today: todayStockholm(now), viewer, orgName: org.name ?? "", orgKind: briefOrgKind(presetOfKind((org as { kind?: string | null }).kind)) },
   });
   const usd = res.usage?.usd ?? 0;

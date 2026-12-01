@@ -239,6 +239,7 @@ export function buildBriefUserText(history: HistoryMeeting[], ctx: BriefContext)
     if (m.subject) head.push(`Ämne/kund: ${m.subject}`);
     if (m.title) head.push(`Titel: ${m.title}`);
     const lines = [head.join(" · ")];
+    if (m.calendar) lines.push(m.calendar.replace(/\s+/g, " ").slice(0, 240));
     const topics = m.items.filter((i) => i.kind === "topic").map((i) => i.text);
     if (topics.length) lines.push(`Punkter: ${topics.join("; ")}`);
     let k = 0;
@@ -275,7 +276,7 @@ export const BRIEF_SYSTEM_PROMPT = `You read the meeting history of an organisat
 
 The history is a list of meetings, each with a reference (M1, M2…), a date, sometimes the customer or subject it is about and a title, its agenda items (Punkter), and its decisions (Beslut), tasks (Uppgifter, with owner) and status lines (Läge), each with an item reference (M3.2 = meeting 3, item 2). A task tagged [markerad gjord i appen DATE], [avbockad i Simon Says] or [klar enligt anteckningarna] is done. An untagged task is UNKNOWN: the notes only say it was agreed, never whether it was done.
 
-Group the meetings by customer or subject: a customer, partner or counterpart ("Revelo"), or, for meetings with no counterpart, a recurring topic or project ("Vårkonferensen"). Simon Says meetings often have no subject: place each by what its items are about (a meeting about one customer's sales belongs to that customer). One customer is one subject, even when the notes name it in several ways ("Revelo Cyklar" and "Revelo"): use the shortest name the notes use. A general internal meeting is not a subject by itself. Leave out subjects with nothing that matters (finished, trivial or only formalities).
+Group the meetings by customer or subject: a customer, partner or counterpart ("Revelo"), or, for meetings with no counterpart, a recurring topic or project ("Vårkonferensen"). Simon Says meetings often have no subject: a "Kalender:" line (the calendar invite's title and guests) says who the meeting was with; otherwise place each by what its items are about (a meeting about one customer's sales belongs to that customer). One customer is one subject, even when the notes name it in several ways ("Revelo Cyklar" and "Revelo"): use the shortest name the notes use. A general internal meeting is not a subject by itself. Leave out subjects with nothing that matters (finished, trivial or only formalities).
 
 For each subject:
 - subject: the name.

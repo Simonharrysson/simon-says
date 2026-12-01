@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
 import { linkBriefCustomers } from "@/lib/customers/link";
+import { unlinkSubject } from "@/lib/customers/unlink";
 import type { Brief } from "@/lib/history/types";
 
 // Kunder, one concept (0085) against the local stack: a customer born from the briefs carries its
@@ -43,24 +44,56 @@ describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
     expect(upd.data ?? []).toEqual([]);
   });
 
-  it("two admins' private customers may share a name; a shared brief widens a private one to its tier", async () => {
+  it("two admins' private customers may share a name", async () => {
     const [mine] = await linkBriefCustomers(orgId, `user:${bo.id}`, [brief("Bergvik Cykel")], adminClient());
     const annas = (await anna.db.from("contexts").select("id").eq("org_id", orgId).eq("name", "Bergvik Cykel").single()).data!.id as string;
     expect(mine.customerId).not.toBe(annas);
-    // An 'alla' brief names Tallbo, which was Anna's private customer: everyone reads it now.
-    const [t] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Tallbo Sport")], adminClient());
-    const [shared] = await linkBriefCustomers(orgId, "alla", [brief("Tallbo")], adminClient());
-    expect(shared.customerId).toBe(t.customerId);
-    expect(await names(cia)).toContain("Tallbo Sport");
-    expect(await names(bo)).toContain("Tallbo Sport");
   });
 
-  it("a calendar guest's domain adopts the same-name customer (no second one named by the domain)", async () => {
+  it("a shared brief NEVER takes or widens a private customer, same or similar name: a new shared one instead", async () => {
+    const svc = adminClient();
+    const [priv] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Revelo", { website: "revelo-hemlig.example" })], adminClient());
+    const [similar] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Revelo Förvärv")], adminClient());
+    const [shared] = await linkBriefCustomers(orgId, "alla", [brief("Revelo")], adminClient());
+    const [admins] = await linkBriefCustomers(orgId, "admins", [brief("Revelo Förvärv")], adminClient());
+    expect(shared.customerId).not.toBe(priv.customerId);
+    expect(admins.customerId).not.toBe(similar.customerId);
+    // The private rows are unchanged: their tier, their website.
+    expect((await svc.from("contexts").select("tier, website").eq("id", priv.customerId!).single()).data).toEqual({ tier: `user:${anna.id}`, website: "revelo-hemlig.example" });
+    expect((await svc.from("contexts").select("tier").eq("id", similar.customerId!).single()).data).toEqual({ tier: `user:${anna.id}` });
+    // A member reads the shared "Revelo" only, never the private website; Bo never Anna's rows.
+    const rows = (u: TestUser) => u.db.from("contexts").select("id, website").eq("org_id", orgId).ilike("name", "revelo%");
+    expect(((await rows(cia)).data ?? []).map((r) => r.id)).toEqual([shared.customerId]);
+    expect(((await rows(cia)).data ?? []).some((r) => r.website === "revelo-hemlig.example")).toBe(false);
+    expect(((await rows(bo)).data ?? []).map((r) => r.id).sort()).toEqual([shared.customerId, admins.customerId].sort());
+  });
+
+  it("matches only the exact name (or the domain's name): no prefix", async () => {
+    const [a] = await linkBriefCustomers(orgId, "alla", [brief("Tallbo")], adminClient());
+    const [b] = await linkBriefCustomers(orgId, "alla", [brief("Tallbo Sport")], adminClient());
+    expect(b.customerId).not.toBe(a.customerId);
+  });
+
+  it("a calendar guest's domain adopts the same-name SHARED customer, never a private one, and never changes a tier", async () => {
+    const svc = adminClient();
     const [k] = await linkBriefCustomers(orgId, "alla", [brief("Kvarnen", { website: "kvarnen.example" })], adminClient());
-    const id = must("domain", await adminClient().rpc("customer_for_domain", { p_org_id: orgId, p_domain: "kvarnen.example", p_name: "Kvarnen" }));
+    const id = must("domain", await svc.rpc("customer_for_domain", { p_org_id: orgId, p_domain: "kvarnen.example", p_name: "Kvarnen" }));
     expect(id).toBe(k.customerId);
-    const row = (await adminClient().from("contexts").select("domain, website, tier").eq("id", k.customerId!).single()).data;
-    expect(row).toEqual({ domain: "kvarnen.example", website: "kvarnen.example", tier: "alla" });
+    expect((await svc.from("contexts").select("domain, website, tier").eq("id", k.customerId!).single()).data).toEqual({ domain: "kvarnen.example", website: "kvarnen.example", tier: "alla" });
+    const [p] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Hemliga AB", { website: "hemliga-privat.example" })], adminClient());
+    const other = must("domain2", await svc.rpc("customer_for_domain", { p_org_id: orgId, p_domain: "hemliga.example", p_name: "Hemliga AB" }));
+    expect(other).not.toBe(p.customerId);
+    expect((await svc.from("contexts").select("domain, website, tier").eq("id", p.customerId!).single()).data).toEqual({ domain: null, website: "hemliga-privat.example", tier: `user:${anna.id}` });
+  });
+
+  it("Inte denna kund: the subject is never linked to that customer again", async () => {
+    const svc = adminClient();
+    const [first] = await linkBriefCustomers(orgId, "alla", [brief("Norrsken")], adminClient());
+    expect(await unlinkSubject(orgId, first.customerId!, "Norrsken", anna.id, svc)).toBe(true);
+    const [again] = await linkBriefCustomers(orgId, "alla", [brief("Norrsken")], adminClient());
+    expect(again.customerId).not.toBe(first.customerId);
+    // A member can't read the unlinks (server only).
+    expect((await cia.db.from("customer_unlinks").select("subject").eq("org_id", orgId)).data ?? []).toEqual([]);
   });
 
   it("a meeting with the customer keeps it readable by those who see the meeting", async () => {

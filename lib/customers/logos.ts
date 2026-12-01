@@ -45,16 +45,32 @@ export async function saveCustomerLogo(orgId: string, customerId: string, png: U
   return e2 ? null : at;
 }
 
+/** Days between icon attempts on a site that had none (and the claim's window). */
+export const LOGO_RETRY_DAYS = 14;
+
 /**
- * Fetches the customer's icon from its own site (lib/customers/site-icon.ts) and stores it; the
- * attempt is stamped either way, so a site without one isn't asked again for a while. → logo_at.
+ * Fetches the customer's icon from its own site (lib/customers/site-icon.ts) and stores it. Claimed
+ * first: the attempt is stamped (logo_tried_at) only if nobody tried within LOGO_RETRY_DAYS, so
+ * many page views start one fetch, and a site without an icon isn't asked again for a while. → logo_at.
  */
-export async function refreshCustomerLogo(orgId: string, customerId: string, host: string): Promise<string | null> {
+export async function refreshCustomerLogo(orgId: string, customerId: string, host: string, now = new Date()): Promise<string | null> {
+  const cutoff = new Date(now.getTime() - LOGO_RETRY_DAYS * 86_400_000).toISOString();
+  const { data: claim, error } = await supabaseAdmin()
+    .from("contexts")
+    .update({ logo_tried_at: now.toISOString() })
+    .eq("id", customerId)
+    .eq("org_id", orgId)
+    .is("logo_at", null)
+    .or(`logo_tried_at.is.null,logo_tried_at.lt.${cutoff}`)
+    .select("id");
+  if (error) {
+    console.error(`customers: logo claim: ${error.code ?? error.message}`.slice(0, 200));
+    return null;
+  }
+  if (!claim?.length) return null;
   const r = await fetchSiteIcon(host, { e2eRoot: e2eWebRoot() });
   if (r.ok) return saveCustomerLogo(orgId, customerId, r.png);
   console.info(`customers: no icon (${r.reason})`);
-  const { error } = await supabaseAdmin().from("contexts").update({ logo_tried_at: new Date().toISOString() }).eq("id", customerId).eq("org_id", orgId);
-  if (error) console.error(`customers: logo tried: ${error.code ?? error.message}`.slice(0, 200));
   return null;
 }
 
