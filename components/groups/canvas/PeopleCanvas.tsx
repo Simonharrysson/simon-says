@@ -57,6 +57,11 @@ const PERSON_MIME = "application/x-simon-person";
 const GRID = 16;
 /** Room for the "Utan plats" tray (top left) and the toolbar (top right) when fitting the view. */
 const FIT = { padding: { top: "84px", left: "264px", right: "48px", bottom: "56px" }, maxZoom: 1 } as const;
+/** On a phone the canvas is ~360 px wide: 264 px of room on the left leaves no space, the fit gives
+ *  up and a card ends up on the canvas's edge (borders.spec: two borders touching). Air all round. */
+const FIT_NARROW = { padding: { top: "84px", left: "24px", right: "24px", bottom: "56px" }, maxZoom: 1 } as const;
+const NARROW_PX = 640;
+const fitFor = () => (typeof window !== "undefined" && window.innerWidth < NARROW_PX ? FIT_NARROW : FIT);
 const CARD = { width: 240, height: 96, gapX: 40, gapY: 88 };
 /** A box of co-heads (0075): a label, then one row per head. Its height is set, never measured late (no jump). */
 const BOX = { label: 36, row: 52, pad: 10 };
@@ -130,7 +135,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
   useEffect(() => {
     if (!measured || fitted) return;
     let live = true;
-    void Promise.resolve(flow.fitView({ ...FIT, duration: 0 })).finally(() => live && setFitted(true));
+    void Promise.resolve(flow.fitView({ ...fitFor(), duration: 0 })).finally(() => live && setFitted(true));
     return () => {
       live = false;
     };
@@ -564,7 +569,7 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
     const layout = layoutTree(rows, sizes);
     const spot = nextFreeSpot(layout.values(), CARD);
     setNodes((nds) => nds.map((n) => (n.type === "add" ? { ...n, position: spot } : layout.has(n.id) ? { ...n, position: layout.get(n.id)! } : n)));
-    window.setTimeout(() => void flow.fitView({ ...FIT, duration: prefersReducedMotion() ? 0 : 450 }), 30);
+    window.setTimeout(() => void flow.fitView({ ...fitFor(), duration: prefersReducedMotion() ? 0 : 450 }), 30);
     const r = await run(() => api.savePositions(orgId, [...layout].map(([id, p]) => ({ id, ...p }))));
     if (!r?.ok) say(t("failed"), "error");
   }, [api, flow, orgId, rows, run, say, sizes, t]);
@@ -694,8 +699,8 @@ function Canvas({ data, api }: { data: CanvasData; api: CanvasApi }) {
           snapToGrid={snapOn}
           snapGrid={[GRID, GRID]}
           fitView
-          fitViewOptions={FIT}
-          defaultViewport={{ x: 264, y: 84, zoom: 1 }}
+          fitViewOptions={fitFor()}
+          defaultViewport={{ x: fitFor() === FIT_NARROW ? 24 : 264, y: 84, zoom: 1 }}
           minZoom={0.2}
           maxZoom={1.75}
           nodeDragThreshold={2}
