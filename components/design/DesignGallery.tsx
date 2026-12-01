@@ -697,7 +697,7 @@ function SettingsDemo({ section }: { section: SettingsSectionId }) {
                 connect={noopAction}
               />
             }
-            voiceSettings={<VoicesSetting count={3} />}
+            voiceSettings={<VoicesSetting count={3} total={5} />}
             summarySettings={<SummarySettingsDemo />}
             formatCard={<FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={noopAction} />}
             startMeetingHref="#"

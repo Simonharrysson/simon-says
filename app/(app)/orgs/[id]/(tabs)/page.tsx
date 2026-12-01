@@ -506,7 +506,7 @@ export default async function OrgPage({
           />
         ) : undefined
       }
-      voiceSettings={settings ? <VoicesSetting count={voiceCount} /> : undefined}
+      voiceSettings={settings ? <VoicesSetting count={voiceCount} total={members?.length ?? null} /> : undefined}
       calendarSettings={
         settings && me ? (
           // Google's answer streams in; the rest of the page never waits for it (todo #14). The

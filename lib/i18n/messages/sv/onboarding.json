@@ -76,7 +76,7 @@
     },
     "roster": {
       "title": "Röster (valfritt)",
-      "lead": "Simon Says kan lära sig vem som pratar, så att ni slipper namnrundan varje gång."
+      "lead": "Slipp namnrundan."
     },
     "klart": {
       "title": "Nu är ni redo",
@@ -336,10 +336,21 @@
     "countTextUpload": "Filerna hamnar i en lista och läses in först när du trycker Läs in."
   },
   "voices": {
-    "own": "Var och en lägger in sin egen röst under Konto",
-    "ownText": "Det tar 20 sekunder. Då står namnen vid det som sägs i mötet, utan namnrunda. Ingen kan lägga in någon annans röst, och var och en kan ta bort sin när som helst. Den som inte har lagt in sin röst känns inte igen.",
-    "count": "{count, plural, =0 {Ingen i föreningen har lagt in sin röst än.} one {# i föreningen har lagt in sin röst.} other {# i föreningen har lagt in sin röst.}}",
-    "yours": "Lägg in din röst"
+    "status": "{count} av {total} har lagt in sin röst",
+    "statusNoTotal": "{count} har lagt in sin röst",
+    "hint": "Var och en gör det under Konto, 20 sekunder.",
+    "more": "Läs mer",
+    "yours": "Lägg in din röst",
+    "demo": {
+      "label": "Exempel: när någon har lagt in sin röst står namnet vid det hen säger, i stället för Talare 2.",
+      "unknown": "Talare 2",
+      "name1": "Anna",
+      "name2": "Erik",
+      "name3": "Sara",
+      "line1": "Vi kör den 12 mars.",
+      "line2": "Jag bokar lokalen.",
+      "line3": "Då tar jag maten."
+    }
   },
   "done": {
     "isDone": ": klart",
