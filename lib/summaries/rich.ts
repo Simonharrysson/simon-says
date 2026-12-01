@@ -29,6 +29,8 @@ export type RichSummaryResult = { status: "ready"; summary: StoredSummary; ai?: 
 /** Don't start the call with less time than this before the caller's deadline. */
 export const RICH_MIN_CALL_MS = 60_000;
 const CALL_TIMEOUT_MS = 90_000;
+/** After this long past the meeting's end, no more waiting for time to make the call. */
+export const RICH_MAX_WAIT_MS = 30 * 60_000;
 /** How long a counted attempt holds the meeting: the call's timeout plus room to store it. */
 const LEASE_MS = CALL_TIMEOUT_MS + 60_000;
 
@@ -75,7 +77,10 @@ export async function richSummary(
 
   const lines = await meetingTranscript(m.id, { skip: row.checkin_window });
   if (!lines.length) return { status: "none", reason: "no_transcript" };
-  if (left() < RICH_MIN_CALL_MS) return { status: "wait" };
+  // Too little time: the cron comes back, but never for long (the e-mails must not wait on it).
+  if (left() < RICH_MIN_CALL_MS) {
+    return row.ended_at && now.getTime() - Date.parse(row.ended_at) > RICH_MAX_WAIT_MS ? { status: "none", reason: "late" } : { status: "wait" };
+  }
   if (!(await claudeAllowed().catch(() => false))) return { status: "none", reason: "spend", ai: "spend" };
   const counted = await db
     .from("meetings")

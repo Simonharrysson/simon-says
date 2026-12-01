@@ -124,12 +124,14 @@ function answer(kind: ClaudeKind, text: string): unknown {
     }
     case "meeting-summary":
       // A förening's structured summary (0086): built from the scripted decision and task.
+      // Its own strings: the meeting page shows it above the notes' decisions and tasks, so the
+      // scripted decision, task and title must not appear twice there.
       return {
-        title: SCRIPTED.title,
-        gist: `Mötet handlade om ${SCRIPTED.title.toLowerCase()}.`,
-        topics: [{ name: SCRIPTED.title, minutes: 1, bullets: [SCRIPTED.decision] }],
-        decisions: text.includes(SCRIPTED.decision) ? [SCRIPTED.decision] : [],
-        tasks: text.includes(SCRIPTED.action) ? [{ owner: SCRIPTED.actionOwner, text: SCRIPTED.action, due: SCRIPTED.actionDue }] : [],
+        title: "Styrelsemöte – planering",
+        gist: "Mötet gick igenom planeringen.",
+        topics: [{ name: "Planering", minutes: 1, bullets: ["Planeringen togs upp."] }],
+        decisions: ["Planeringen godkändes."],
+        tasks: [{ owner: SCRIPTED.actionOwner, text: "Följa upp planeringen", due: null }],
         open_questions: [],
       };
     case "checkin":
