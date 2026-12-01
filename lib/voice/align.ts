@@ -9,8 +9,8 @@
 //   skew; the spike measured ~5 s);
 // - pyannote's turns are seconds from the start of the chunk file.
 // A job's turns are put on the lines' clock by the chunk's start plus one shift per chunk: the
-// shift (within ±SEARCH_MS) that makes the most of each line's talk fall on a single voice, the
-// one closest to the meeting's previous shift on a tie. The shifted turns are stored (voice_turns),
+// shift (within ±SEARCH_MS, or ±WALL_SEARCH_MS when the lines have browser times) that makes the
+// most of each line's talk fall on a single voice, the one closest to the meeting's previous shift on a tie. The shifted turns are stored (voice_turns),
 // and every read gives each line the voice that overlaps it most.
 
 /** pyannote confidence (0–100): at least this names the line. */
@@ -111,8 +111,16 @@ export function turnsFromOutput(output: IdentifyOutput | null | undefined, label
 // ---------------------------------------------------------------------------------------------
 // The shift
 
-/** How far a chunk's turns may be moved to meet the lines. */
+/** How far a chunk's turns may be moved to meet lines placed by the meeting's start (no browser time). */
 export const SEARCH_MS = 10_000;
+/**
+ * How far, when the lines have browser times (wall_start_at): the chunk's start is on the same
+ * clock, so only the recorder's start-up is left. The purity score can't tell people apart when
+ * only some of them are enrolled (it rewards any line under the known voice, whoever said it), so
+ * a wide search there slid turns onto other people's lines: a real meeting (2026-12) got shifts
+ * of up to ±10 s on 40% of its chunks while its true offset was ~0, and lost half its names.
+ */
+export const WALL_SEARCH_MS = 1000;
 export const STEP_MS = 250;
 /** A shift farther from the prior must win by this much (share of the lines' time) per second. */
 const PRIOR_COST_PER_S = 0.004;
@@ -149,17 +157,19 @@ function purity(lines: LineTime[], turns: { userId: string; startMs: number; end
 
 /**
  * Put a chunk's turns on the lines' clock: chunk start + seconds + the best shift (ms). `lines` are
- * the meeting's lines near the chunk, `chunkMs` its length. With nothing to compare (too few lines,
+ * the meeting's lines near the chunk, `chunkMs` its length, `searchMs` how far to look (SEARCH_MS,
+ * or WALL_SEARCH_MS for lines with browser times). With nothing to compare (too few lines,
  * or one voice all through and no boundary to line up) the prior wins.
  */
-export function chooseShift(chunkStartMs: number, turns: ChunkTurn[], lines: LineTime[], priorMs = 0, chunkMs = 30_000): number {
-  const prior = Math.max(-SEARCH_MS, Math.min(SEARCH_MS, Math.round(priorMs / STEP_MS) * STEP_MS));
+export function chooseShift(chunkStartMs: number, turns: ChunkTurn[], lines: LineTime[], priorMs = 0, chunkMs = 30_000, searchMs = SEARCH_MS): number {
+  const reach = Math.max(0, Math.round(searchMs / STEP_MS) * STEP_MS);
+  const prior = Math.max(-reach, Math.min(reach, Math.round(priorMs / STEP_MS) * STEP_MS));
   if (!turns.length || !lines.length) return prior;
   const base = turns.map((t) => ({ userId: t.userId, startMs: chunkStartMs + t.start * 1000, endMs: chunkStartMs + t.end * 1000 }));
   const end = Math.max(chunkStartMs + chunkMs, ...base.map((t) => t.endMs));
   let bestShift = prior;
   let bestScore = -Infinity;
-  for (let d = -SEARCH_MS; d <= SEARCH_MS; d += STEP_MS) {
+  for (let d = -reach; d <= reach; d += STEP_MS) {
     const { share, inside } = purity(lines, base.map((t) => ({ ...t, startMs: t.startMs + d, endMs: t.endMs + d })), chunkStartMs + d, end + d);
     if (inside < MIN_COMPARE_MS) continue;
     const score = share - (Math.abs(d - prior) / 1000) * PRIOR_COST_PER_S;

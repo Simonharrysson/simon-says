@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { chooseShift, lineTime, placeTurns, priorShift, SEARCH_MS, turnsFromOutput, WALL_SEARCH_MS, type IdentifyOutput, type VoiceTurn } from "./align";
+import { labelVoices, nameLines, type VoiceSegment, type VoiceUser } from "./lines";
+import { pickName } from "./precedence";
+
+// Regression (2026-12): a real meeting where the owner's enrolled voice matched at ~87 on every
+// chunk, yet his lines weren't named. Only he was enrolled, so the shift search (±10 s) slid his
+// turns onto the others' lines on 40% of the chunks. Fictional people, ids and times; the shape is
+// the real one: two ElevenLabs sessions with a pause between, 30 s chunks on the browser's clock,
+// lines with browser times, one enrolled voice at 87.
+
+const OWNER = "11111111-1111-4111-8111-111111111111";
+const USERS = new Map<string, VoiceUser>([[OWNER, { name: "Ada Owner", personId: "pppppppp-pppp-4ppp-8ppp-pppppppppppp" }]]);
+const T0 = Date.parse("2026-12-01T09:00:00.000Z");
+const CHUNK_MS = 30_000;
+const PAUSE_MS = 3 * 60_000;
+
+type Seg = VoiceSegment & { speaker: string; who: "owner" | "b" | "c" };
+
+/**
+ * One session's talk, chunk by chunk: the owner says two short things, the others talk longer.
+ * pyannote's turns run a little past the owner's words (it keeps his breath and trailing silence).
+ */
+function session(id: string, wallStart: number, chunks: number, ownerLabel: string) {
+  const segs: Seg[] = [];
+  const pattern: { who: Seg["who"]; at: number; ms: number }[] = [
+    { who: "owner", at: 1000, ms: 2200 },
+    { who: "b", at: 4000, ms: 7000 },
+    { who: "owner", at: 12_000, ms: 1800 },
+    { who: "c", at: 14_500, ms: 6500 },
+    { who: "b", at: 21_500, ms: 7500 },
+  ];
+  const label = { owner: ownerLabel, b: ownerLabel === "speaker_0" ? "speaker_1" : "speaker_0", c: "speaker_2" } as const;
+  let i = 0;
+  for (let c = 0; c < chunks; c++) {
+    for (const p of pattern) {
+      const startMs = c * CHUNK_MS + p.at; // ElevenLabs audio time in this session
+      segs.push({
+        el_session_id: id,
+        segment_index: i++,
+        run_index: 0,
+        speaker: label[p.who],
+        who: p.who,
+        start_ms: startMs,
+        end_ms: startMs + p.ms,
+        wall_start_at: new Date(wallStart + startMs).toISOString(),
+      });
+    }
+  }
+  return segs;
+}
+
+/** The recorder's chunks: they start a little after the socket (browser clock), 30 s each. */
+function chunksFor(segs: Seg[], wallStart: number, chunks: number, firstSeq: number) {
+  const out: { seq: number; startedAt: number; output: IdentifyOutput }[] = [];
+  for (let c = 0; c < chunks; c++) {
+    const startedAt = wallStart + c * CHUNK_MS + 350; // the recorder's start-up
+    const mine = segs.filter((s) => s.who === "owner" && Math.floor(s.start_ms / CHUNK_MS) === c);
+    const identification = mine.map((s) => ({
+      speaker: OWNER,
+      diarizationSpeaker: "SPEAKER_00",
+      match: OWNER,
+      start: (Date.parse(s.wall_start_at!) - startedAt) / 1000 - 0.3,
+      end: (Date.parse(s.wall_start_at!) + (s.end_ms! - s.start_ms) - startedAt) / 1000 + 1.6,
+    }));
+    out.push({ seq: firstSeq + c, startedAt, output: { identification, voiceprints: [{ speaker: "SPEAKER_00", match: OWNER, confidence: { [OWNER]: 87 } }] } });
+  }
+  return out;
+}
+
+/** What collectVoiceJob does per chunk, in order: turns, the shift, the placed turns. */
+function collect(chunks: ReturnType<typeof chunksFor>, segs: Seg[], meetingStart: number, searchMs: number): VoiceTurn[] {
+  const placed: VoiceTurn[] = [];
+  const shifts: number[] = [];
+  for (const c of chunks) {
+    const turns = turnsFromOutput(c.output, new Set([OWNER]));
+    const lines = segs
+      .map((s) => ({ key: `${s.el_session_id}:${s.segment_index}:${s.run_index}`, ...lineTime(s, meetingStart) }))
+      .filter((l) => l.startMs >= c.startedAt - 15_000 && l.startMs <= c.startedAt + CHUNK_MS + 15_000);
+    const shift = chooseShift(c.startedAt, turns, lines, priorShift(shifts), CHUNK_MS, searchMs);
+    shifts.push(shift);
+    placed.push(...placeTurns(c.startedAt, turns, shift));
+  }
+  return placed;
+}
+
+describe("Röster: two sessions, a pause, one enrolled voice at 87", () => {
+  const meetingStart = T0 - 1200; // the server's clock, before the socket opened
+  const s1Wall = T0;
+  const s2Wall = T0 + 6 * CHUNK_MS + PAUSE_MS;
+  // ElevenLabs numbers labels per session: the owner is speaker_1 first, speaker_0 after the pause.
+  const s1 = session("el-session-1", s1Wall, 6, "speaker_1");
+  const s2 = session("el-session-2", s2Wall, 6, "speaker_0");
+  const segs = [...s1, ...s2];
+  const chunks = [...chunksFor(s1, s1Wall, 6, 0), ...chunksFor(s2, s2Wall, 6, 6)];
+  const keyOf = (s: Seg) => `${s.el_session_id}:${s.segment_index}:${s.run_index}`;
+  const owners = segs.filter((s) => s.who === "owner");
+  const others = segs.filter((s) => s.who !== "owner");
+
+  it("names every one of the owner's lines, in both sessions, and nobody else's", () => {
+    const voices = nameLines(segs, meetingStart, collect(chunks, segs, meetingStart, WALL_SEARCH_MS), USERS);
+    expect(owners.filter((s) => voices.lines.get(keyOf(s))?.name === "Ada Owner")).toHaveLength(owners.length);
+    expect(others.filter((s) => voices.lines.has(keyOf(s)))).toHaveLength(0);
+    for (const s of owners) expect(voices.lines.get(keyOf(s))).toMatchObject({ level: "match", confidence: 87 });
+  });
+
+  it("the live page's list: the owner's label in each session gets his name by voice", () => {
+    const voices = nameLines(segs, meetingStart, collect(chunks, segs, meetingStart, WALL_SEARCH_MS), USERS);
+    const byLabel = labelVoices(segs, voices, (s) => `${s.el_session_id}::${(s as Seg).speaker}`);
+    for (const key of ["el-session-1::speaker_1", "el-session-2::speaker_0"]) {
+      const picked = pickName({ name: null, namedBy: null }, byLabel.get(key));
+      expect(picked).toMatchObject({ name: "Ada Owner", source: "voice", needsConfirm: false });
+    }
+    expect(byLabel.has("el-session-1::speaker_0")).toBe(false);
+    expect(byLabel.has("el-session-2::speaker_1")).toBe(false);
+  });
+
+  it("the old ±10 s search slid his turns onto the others' lines (the bug)", () => {
+    const voices = nameLines(segs, meetingStart, collect(chunks, segs, meetingStart, SEARCH_MS), USERS);
+    const named = owners.filter((s) => voices.lines.has(keyOf(s))).length;
+    const wrong = others.filter((s) => voices.lines.has(keyOf(s))).length;
+    expect(named).toBeLessThan(owners.length / 2);
+    expect(wrong).toBeGreaterThan(0);
+  });
+
+  it("a person's own naming still beats the voice (precedence unchanged)", () => {
+    const voices = nameLines(segs, meetingStart, collect(chunks, segs, meetingStart, WALL_SEARCH_MS), USERS);
+    const byLabel = labelVoices(segs, voices, (s) => `${s.el_session_id}::${(s as Seg).speaker}`);
+    expect(pickName({ name: "Someone Else", namedBy: "human" }, byLabel.get("el-session-1::speaker_1"))).toMatchObject({ name: "Someone Else", source: "human" });
+  });
+});
