@@ -111,3 +111,5 @@ deployment), not on Vercel (`VERCEL`/`VERCEL_ENV` unset), and `SUPABASE_URL` a l
 5. Call `expectAccessible(page)` on new pages and dialogs (fails on serious/critical axe).
 6. Tag the title `@phone` to also run it at 390 px.
 7. A test that fails because the app is wrong is a bug: report it, don't bend the test.
+
+- CI runs 7 shards with 2 workers each: a GitHub runner has 2 cores and also runs `next dev` and Supabase; 4 browsers per runner starved it and made tests time out at random.
