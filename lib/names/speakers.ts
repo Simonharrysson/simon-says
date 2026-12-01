@@ -18,7 +18,7 @@ export interface HeardLabel {
   talk_ms: number;
 }
 
-export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean };
+export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean; voice_off?: boolean };
 
 // The label text lives with the client's turns (lib/live/turns.ts); re-exported for the server.
 export { speakerLabelText };
@@ -124,6 +124,9 @@ export function mergeSpeakers(entries: (Entry & { personId?: string | null })[])
         no: first.no,
       };
       if (list.some((e) => e.byVoice)) merged.byVoice = true;
+      const also = [...new Set(list.flatMap((e) => e.alsoVoices ?? []))].filter((n) => n !== merged.displayName);
+      if (also.length) merged.alsoVoices = also;
+      else delete merged.alsoVoices;
       if (rest.length) {
         merged.aliases = rest.map((e) => ({ elSessionId: e.elSessionId, speakerLabel: e.speakerLabel }));
         // Each label it stands for, by its own number: "Inte samma person" takes one back out.
@@ -187,7 +190,7 @@ export async function loadSpeakerView(
     db.from("el_sessions").select("id, started_at, name_round_at").eq("meeting_id", meeting.id),
     db
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off")
       .eq("meeting_id", meeting.id),
     db.from("people").select("id, name").eq("org_id", meeting.org_id),
     withRecent
@@ -268,22 +271,48 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
     segments.push(...((page ?? []) as (VoiceSegment & { speaker: string })[]));
     if ((page ?? []).length < 1000) break;
   }
-  const voices = nameLines(segments, Date.parse(meeting.started_at as string), data.turns, data.users);
-  const byLabel = labelVoices(segments, voices, (s) => {
+  const voices = nameLines(segments, Date.parse(meeting.started_at as string), data.turns, data.users, data.enrolled);
+  const labelKey = (s: VoiceSegment) => {
     const raw = (s as VoiceSegment & { speaker: string }).speaker;
     return raw === "unknown" ? null : `${s.el_session_id}::${resolveSpeaker(bySession.get(s.el_session_id) ?? [], raw).label}`;
+  };
+  const byLabel = labelVoices(segments, voices, labelKey);
+  const rowOf = (sessionId: string, label: string) => rows.find((r) => r.el_session_id === sessionId && r.speaker_label === label);
+  const labelOf = (sp: S, row: SpeakerRow | undefined) => ({
+    name: sp.displayName,
+    namedBy: row?.named_by ?? null,
+    needsConfirm: sp.needsConfirm,
+    personId: row?.person_id ?? null,
+    split: row?.split === true,
+    voiceOff: row?.voice_off === true,
+    enrolled: Boolean(sp.displayName && row?.person_id && data.enrolled.has(row.person_id)),
   });
+  // The names the label's own lines carry by voice (precedence per line), for "även Simon (röst)".
+  const lineNames = new Map<string, Set<string>>();
+  for (const s of segments) {
+    const key = labelKey(s);
+    const v = key && voices.lines.get(`${s.el_session_id}:${s.segment_index}:${s.run_index}`);
+    if (!key || !v) continue;
+    const sp = speakers.find((x) => `${x.elSessionId}::${x.speakerLabel}` === key);
+    if (!sp) continue;
+    const p = pickName(labelOf(sp, rowOf(sp.elSessionId, sp.speakerLabel)), v);
+    if (p.source === "voice" && p.name) lineNames.set(key, (lineNames.get(key) ?? new Set()).add(p.name));
+  }
   return speakers.map((sp) => {
-    const voice = byLabel.get(`${sp.elSessionId}::${sp.speakerLabel}`);
-    if (!voice) return sp;
-    const row = rows.find((r) => r.el_session_id === sp.elSessionId && r.speaker_label === sp.speakerLabel);
-    const p = pickName({ name: sp.displayName, namedBy: row?.named_by ?? null, needsConfirm: sp.needsConfirm, personId: row?.person_id ?? null, split: row?.split === true }, voice);
-    return {
-      ...sp,
-      displayName: p.name,
-      needsConfirm: p.needsConfirm,
-      personId: p.personId ?? sp.personId,
-      ...(p.source === "voice" || p.source === "suggest" ? { byVoice: true } : {}),
-    };
+    const key = `${sp.elSessionId}::${sp.speakerLabel}`;
+    const voice = byLabel.get(key);
+    const row = rowOf(sp.elSessionId, sp.speakerLabel);
+    const p = voice ? pickName(labelOf(sp, row), voice) : null;
+    const out = p
+      ? {
+          ...sp,
+          displayName: p.name,
+          needsConfirm: p.needsConfirm,
+          personId: p.personId ?? sp.personId,
+          ...(p.source === "voice" || p.source === "suggest" ? { byVoice: true } : {}),
+        }
+      : sp;
+    const also = [...(lineNames.get(key) ?? [])].filter((n) => n !== out.displayName);
+    return also.length ? { ...out, alsoVoices: also } : out;
   });
 }

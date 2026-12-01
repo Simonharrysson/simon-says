@@ -429,6 +429,46 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
     expect(row?.split).toBe(true);
   });
 
+  it("Röster: a guest-named label shows \"även {name} (röst)\" for lines at ≥ 85; Stämmer inte turns the voice off there", async () => {
+    const { id, session } = await meeting();
+    const s1 = await session(600);
+    // Fictional: a guest and the starter (an enrolled voice) under one label.
+    await say(id, s1, "speaker_0", "gästen säger något", 1000);
+    await say(id, s1, "speaker_0", "ägaren säger något", 5000);
+    await say(id, s1, "speaker_0", "gästen igen", 9000);
+    current.db = starter.db;
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", displayName: "Gustav Gäst" })).status).toBe(200);
+    const admin = adminClient();
+    const { data: m } = await admin.from("meetings").select("started_at").eq("id", id).single();
+    const t0 = Date.parse(m!.started_at as string);
+    const { error: te } = await admin.from("voice_turns").insert({
+      meeting_id: id, seq: 0, turn: 0, user_id: starter.id,
+      start_at: new Date(t0 + 4900).toISOString(), end_at: new Date(t0 + 6100).toISOString(), confidence: 90,
+    });
+    if (te) throw new Error(te.message);
+    const voiceName = async () => ((await admin.rpc("voice_names", { p_meeting_id: id, p_user_ids: [starter.id] })).data as { name: string | null }[])[0]?.name;
+    // The starter's name in the org: their linked person (fictional), if the org has none yet.
+    if (!(await voiceName())) {
+      const { error: pe } = await admin.from("people").insert({ org_id: orgId, name: "Ada Ägare", member_user_id: starter.id });
+      if (pe) throw new Error(pe.message);
+    }
+    const owner = await voiceName();
+    expect(owner).toBeTruthy();
+
+    let view = await get(id);
+    expect(view.speakers).toEqual([expect.objectContaining({ elSessionId: s1, speakerLabel: "speaker_0", displayName: "Gustav Gäst", alsoVoices: [owner] })]);
+
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: true })).status).toBe(200);
+    view = await get(id);
+    expect(view.speakers).toEqual([expect.objectContaining({ speakerLabel: "speaker_0", displayName: "Gustav Gäst" })]);
+    expect(view.speakers[0].alsoVoices).toBeUndefined();
+    const { data: row } = await admin.from("speaker_map").select("voice_off, display_name").eq("meeting_id", id).eq("el_session_id", s1).eq("speaker_label", "speaker_0").single();
+    expect(row).toEqual({ voice_off: true, display_name: "Gustav Gäst" });
+    // Only members who may run the meeting.
+    current.db = outsider.db;
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: true })).status).toBe(404);
+  });
+
   it("Klar: skipped under the kill switch, 409 when not live", async () => {
     const { id, session } = await meeting();
     await session(600);

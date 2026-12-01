@@ -29,6 +29,7 @@ export function SpeakerList({
   quotes,
   onAssign,
   onSeparate,
+  onVoiceOff,
   bare,
   divided,
   focusRequest,
@@ -41,6 +42,8 @@ export function SpeakerList({
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   /** "Inte samma person": take one label back out of a merged entry. */
   onSeparate?: (part: SpeakerKey) => void;
+  /** "Stämmer inte" on "även Simon (röst)": no voice names this entry in this meeting. */
+  onVoiceOff?: (speaker: SpeakerKey) => void;
   /** Inside the live surface: no frame of its own. */
   bare?: boolean;
   /** Below another section in the surface: a hairline above. */
@@ -128,6 +131,7 @@ export function SpeakerList({
                       onEdit={(on) => setEditing(on ? key : null)}
                       onAssign={assign}
                       onSeparate={onSeparate}
+                      onVoiceOff={onVoiceOff}
                       draft={drafts.has(key)}
                       onDraft={(on) => setDraft(key, on)}
                     />
@@ -162,6 +166,7 @@ function SpeakerRow({
   onEdit,
   onAssign,
   onSeparate,
+  onVoiceOff,
   draft,
   onDraft,
 }: {
@@ -172,6 +177,7 @@ function SpeakerRow({
   onEdit: (on: boolean) => void;
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   onSeparate?: (part: SpeakerKey) => void;
+  onVoiceOff?: (speaker: SpeakerKey) => void;
   /** Its name field is in use: keep it, even once the (optimistic) name is set. */
   draft: boolean;
   onDraft: (on: boolean) => void;
@@ -227,6 +233,23 @@ function SpeakerRow({
           )}
         </span>
       </div>
+      {speaker.alsoVoices?.length ? (
+        // Röster: some of this label's lines carry another recognised voice; one tap if that's wrong.
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-ink-3">
+          <IconMic size={12} aria-hidden="true" />
+          {speaker.alsoVoices.map((name) => t("alsoVoice", { name })).join(", ")}
+          {onVoiceOff && (
+            <button
+              type="button"
+              onClick={() => onVoiceOff({ elSessionId: speaker.elSessionId, speakerLabel: speaker.speakerLabel })}
+              aria-label={t("voiceWrongLabel", { name: speaker.alsoVoices.join(", ") })}
+              className="-my-2 inline-flex min-h-11 cursor-pointer items-center rounded-md px-1.5 font-semibold text-ink-2 underline-offset-2 transition-colors duration-120 hover:bg-sunk hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100"
+            >
+              {t("voiceWrong")}
+            </button>
+          )}
+        </p>
+      ) : null}
       {!named && quotes.length > 0 && (
         // What this voice said: the way to tell who it is.
         <ul className="flex flex-col gap-1 text-sm text-ink-2" aria-label={t("saidLabel", { label: speaker.label })}>

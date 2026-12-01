@@ -183,12 +183,18 @@ export function chooseShift(chunkStartMs: number, turns: ChunkTurn[], lines: Lin
 }
 
 /**
- * The shift for a chunk as the job applies it: ±WALL_SEARCH_MS when every line near it has a
- * browser time (`wall`), else ±SEARCH_MS (a line placed by the meeting's start).
+ * The shift for a chunk as the job applies it: ±WALL_SEARCH_MS when most of the lines near it have
+ * a browser time (`wall`), else ±SEARCH_MS (lines placed by the meeting's start, or no lines yet:
+ * then nothing is compared and the prior stands, within the wide window).
  */
 export function chunkShift(chunkStartMs: number, turns: ChunkTurn[], lines: (LineTime & { wall: boolean })[], priorMs = 0, chunkMs = 30_000): number {
-  const searchMs = lines.every((l) => l.wall) ? WALL_SEARCH_MS : SEARCH_MS;
-  return chooseShift(chunkStartMs, turns, lines.map(({ wall: _w, ...l }) => l), priorMs, chunkMs, searchMs);
+  return chooseShift(chunkStartMs, turns, lines.map(({ wall: _w, ...l }) => l), priorMs, chunkMs, shiftWindow(lines));
+}
+
+/** How far to search: WALL_SEARCH_MS when a majority of the lines have browser times. */
+export function shiftWindow(lines: { wall: boolean }[]): number {
+  const wall = lines.filter((l) => l.wall).length;
+  return lines.length > 0 && wall * 2 > lines.length ? WALL_SEARCH_MS : SEARCH_MS;
 }
 
 /** The chunk's turns on the lines' clock. */

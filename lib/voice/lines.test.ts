@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseShift, chunkShift, lineTime, placeTurns, priorShift, SEARCH_MS, turnsFromOutput, type IdentifyOutput, type VoiceTurn } from "./align";
+import { chooseShift, chunkShift, lineTime, placeTurns, priorShift, SEARCH_MS, shiftWindow, turnsFromOutput, WALL_SEARCH_MS, type IdentifyOutput, type VoiceTurn } from "./align";
 import { labelVoices, nameLines, type VoiceSegment, type VoiceUser } from "./lines";
 import { pickName, VOICE_OVER_HUMAN } from "./precedence";
 
@@ -177,5 +177,31 @@ describe("Röster: a line's own voice at ≥ VOICE_OVER_HUMAN beats a person's n
 
   it("a whole label's voice (no line confidence) never beats a person's naming", () => {
     expect(pickName(gustav, { name: "Ada Owner", personId: null, level: "match" })).toMatchObject({ name: "Gustav", source: "human" });
+  });
+});
+
+describe("shiftWindow: the narrow search only when most lines have browser times", () => {
+  const w = (n: number, of: number) => Array.from({ length: of }, (_, i) => ({ wall: i < n }));
+  it("no lines yet: the wide window (nothing proves the clock)", () => expect(shiftWindow([])).toBe(SEARCH_MS));
+  it("a majority with browser times: narrow", () => {
+    expect(shiftWindow(w(3, 3))).toBe(WALL_SEARCH_MS);
+    expect(shiftWindow(w(3, 5))).toBe(WALL_SEARCH_MS);
+  });
+  it("half or fewer: wide", () => {
+    expect(shiftWindow(w(2, 4))).toBe(SEARCH_MS);
+    expect(shiftWindow(w(0, 4))).toBe(SEARCH_MS);
+  });
+});
+
+describe("rule 0's limits: an enrolled named person, Stämmer inte", () => {
+  const sure = { name: "Ada Owner", personId: "p-ada", level: "match" as const, confidence: 92 };
+  it("a label named for someone with an enrolled voice keeps that name, even against a line at 92", () => {
+    expect(pickName({ name: "Gustav", namedBy: "human", personId: "p-g", enrolled: true }, sure)).toMatchObject({ name: "Gustav", source: "human" });
+    expect(pickName({ name: "Gustav", namedBy: "human", personId: "p-g" }, sure)).toMatchObject({ name: "Ada Owner", source: "voice" });
+  });
+  it("voice_off: no voice names the label or its lines, named or not", () => {
+    expect(pickName({ name: "Gustav", namedBy: "human", voiceOff: true }, sure)).toMatchObject({ name: "Gustav", source: "human" });
+    expect(pickName({ name: null, namedBy: null, voiceOff: true }, sure)).toMatchObject({ name: null, source: "label" });
+    expect(pickName({ name: "Gustav", namedBy: "round", voiceOff: true }, sure)).toMatchObject({ name: "Gustav", source: "round" });
   });
 });

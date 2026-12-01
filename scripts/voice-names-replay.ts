@@ -49,12 +49,14 @@ async function main() {
     status: string;
   }[];
   const map = must(
-    await db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split").eq("meeting_id", meetingId),
+    await db.from("speaker_map").select("*").eq("meeting_id", meetingId),
     "speaker_map",
-  ) as (SpeakerMapRow & { el_session_id: string; needs_confirm: boolean; named_by: "human" | "round" | null; split: boolean })[];
-  const ids = [...new Set(turns.map((t) => t.user_id))];
+  ) as (SpeakerMapRow & { el_session_id: string; needs_confirm: boolean; named_by: "human" | "round" | null; split: boolean; voice_off: boolean })[];
+  const cands = must(await db.rpc("voice_candidates", { p_meeting_id: meetingId }).select("user_id"), "candidates") as { user_id: string }[];
+  const ids = [...new Set([...turns.map((t) => t.user_id), ...cands.map((c) => c.user_id)])];
   const names = must(await db.rpc("voice_names", { p_meeting_id: meetingId, p_user_ids: ids }), "voice_names") as { user_id: string; name: string | null; person_id: string | null }[];
   const users = new Map<string, VoiceUser>(names.filter((n) => n.name).map((n) => [n.user_id, { name: n.name!, personId: n.person_id }]));
+  const enrolled = new Set(names.map((n) => n.person_id).filter((p): p is string => Boolean(p)));
 
   const meetingStart = Date.parse(meeting.started_at);
   const job = new Map(jobs.map((j) => [j.seq, j]));
@@ -98,7 +100,7 @@ async function main() {
       const res = resolveSpeaker(rows, s.speaker);
       const row = rows.find((r) => r.speaker_label === res.label);
       const named = res.displayName !== res.label;
-      const p = pickName({ name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId, split: row?.split === true }, v);
+      const p = pickName({ name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId, split: row?.split === true, voiceOff: row?.voice_off === true, enrolled: Boolean(named && res.personId && enrolled.has(res.personId)) }, v);
       if (p.source === "voice") {
         shownByVoice++;
         shownPer[s.speaker] = (shownPer[s.speaker] ?? 0) + 1;

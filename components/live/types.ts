@@ -37,6 +37,11 @@ export interface Speaker extends SpeakerKey {
   aliases?: SpeakerKey[];
   /** The aliases with their own "Talare n", for "Inte samma person" (take one back out). */
   parts?: (SpeakerKey & { label: string })[];
+  /**
+   * Röster: other names this entry's lines carry by a recognised voice ("även Simon (röst)"), with
+   * "Stämmer inte" to turn the voice off for the entry in this meeting.
+   */
+  alsoVoices?: string[];
 }
 
 /** Every key a speaker entry stands for: its own, then its aliases. */

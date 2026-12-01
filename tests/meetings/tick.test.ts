@@ -172,6 +172,19 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
     expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
   });
 
+  it("no override when the person a human named the label for is enrolled themselves, nor after Stämmer inte (voice_off)", () => {
+    const erik = { el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", person_id: "p-erik", named_by: "human" as const };
+    const enrolled = { ...voices, enrolled: new Set(["p-erik"]) };
+    expect(tick.buildTranscript(segs, sessions, [erik], null, enrolled).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.transcriptLines(segs, sessions, [erik], enrolled).map((l) => l.speaker).slice(0, 3)).toEqual(["Erik", "Erik", "Erik"]);
+    const off = [{ ...erik, person_id: null, voice_off: true }];
+    expect(tick.buildTranscript(segs, sessions, off, null, voices).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.attendeesText(off, segs, sessions, voices)).not.toContain("Anna");
+    // voice_off on an unnamed label: no voice names it or its lines either.
+    const unnamed = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", voice_off: true }];
+    expect(tick.transcriptLines(segs, sessions, unnamed, voices).map((l) => l.speaker).slice(0, 3)).toEqual(["S1-speaker_0", "S1-speaker_0", "S1-speaker_0"]);
+  });
+
   it("a label taken out by Inte samma person stays unnamed, recognised voice or not", () => {
     const split = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", named_by: "human" as const, split: true }];
     expect(tick.buildTranscript(segs, sessions, split, null, voices).speakerNames["S1-speaker_0"]).toBeUndefined();

@@ -183,7 +183,7 @@ export interface SessionRead {
   started_at: string;
 }
 
-export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean };
+export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean; voice_off?: boolean };
 
 /** Session → 1-based number in start order (stable: sessions only get added later). */
 function sessionNumbers(sessions: SessionRead[]): Map<string, number> {
@@ -204,7 +204,7 @@ function sortSegments(segments: SegmentRead[], numbers: Map<string, number>): Se
 
 const oneLine = (s: string) => s.replace(/\s*\n\s*/g, " ").trim();
 
-function resolver(sessions: SessionRead[], speakers: SpeakerRead[]) {
+function resolver(sessions: SessionRead[], speakers: SpeakerRead[], enrolled: Set<string> = new Set()) {
   const numbers = sessionNumbers(sessions);
   const bySession = new Map<string, SpeakerRead[]>();
   for (const s of speakers) bySession.set(s.el_session_id, [...(bySession.get(s.el_session_id) ?? []), s]);
@@ -220,7 +220,15 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[]) {
     const row = (bySession.get(sessionId) ?? []).find((r) => r.speaker_label === res.label);
     const named = res.displayName !== res.label;
     return pickName(
-      { name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId, split: row?.split === true },
+      {
+        name: named ? res.displayName : null,
+        namedBy: row?.named_by ?? null,
+        needsConfirm: Boolean(row?.needs_confirm),
+        personId: res.personId,
+        split: row?.split === true,
+        voiceOff: row?.voice_off === true,
+        enrolled: Boolean(named && res.personId && enrolled.has(res.personId)),
+      },
       voice,
     );
   };
@@ -269,7 +277,7 @@ export function buildTranscript(
   window?: CheckinWindow | null,
   voices: MeetingVoices = NO_VOICES,
 ): { blocks: string[]; speakerNames: Record<string, string>; sources: SegmentSource[][] } {
-  const r = resolver(sessions, speakers);
+  const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
   // Röster: lines whose recognised voice differs from their label's name. Sent blocks never change
   // (prompt cache), so these go to the speaker-name map as time ranges: `S1-speaker_3 00:12:31–00:12:58`.
@@ -312,7 +320,7 @@ export function buildTranscript(
 
 /** Doc transcript lines for assigned segments not written yet: display name if known, else `S<n>-<label>`. */
 export function transcriptLines(segments: SegmentRead[], sessions: SessionRead[], speakers: SpeakerRead[], voices: MeetingVoices = NO_VOICES): TranscriptLine[] {
-  const r = resolver(sessions, speakers);
+  const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
   return sortSegments(segments, r.numbers)
     .filter((s) => s.tick_no !== null && s.transcript_written_at === null)
@@ -392,7 +400,7 @@ const CHECKIN_CONTEXT_LINES = 20;
  * segment come last, by name. "" when nobody is named (the row is then not rendered).
  */
 export function attendeesText(speakers: SpeakerRead[], segments: SegmentRead[] = [], sessions: SessionRead[] = [], voices: MeetingVoices = NO_VOICES): string {
-  const r = resolver(sessions, speakers);
+  const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
   const first = new Map<string, number>();
   for (const s of segments) {
@@ -720,7 +728,7 @@ async function loadContext(meeting: MeetingRow) {
     db().from("el_sessions").select("id, started_at").eq("meeting_id", meeting.id),
     db()
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off")
       .eq("meeting_id", meeting.id),
     db().from("note_items").select("*").eq("meeting_id", meeting.id).order("section").order("position"),
     // "*": taskMode also reads the space kind once there is one (orgs.kind, Privat).

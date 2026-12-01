@@ -167,7 +167,10 @@
     "failed": "Couldn't save. Try again.",
     "byVoice": "known voice",
     "notSame": "Not the same person:",
-    "separate": "Not the same person: {label}"
+    "separate": "Not the same person: {label}",
+    "alsoVoice": "also {name} (voice)",
+    "voiceWrong": "Not right",
+    "voiceWrongLabel": "Not right: {name} isn't heard here"
   },
   "consent": {
     "errors": {
