@@ -10,6 +10,7 @@ import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
 import { CHECKIN_SYSTEM_PROMPT } from "@/lib/notes/checkin";
 import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
 import { PRIVAT_SUMMARY_SYSTEM_PROMPT } from "@/lib/privat/summary";
+import { MEETING_SUMMARY_SYSTEM_PROMPT } from "@/lib/summaries/ai";
 import { BOARD_SYSTEM_PROMPT } from "@/lib/website/board";
 import { MEMORY_SYSTEM_PROMPT } from "@/lib/memory/prompt";
 import { TIPS_SYSTEM_PROMPT } from "@/lib/live/tips";
@@ -24,10 +25,11 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "tips";
+export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "tips";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
+  [MEETING_SUMMARY_SYSTEM_PROMPT, "meeting-summary"],
   [AGENDA_SYSTEM_PROMPT, "agenda-notes"],
   [SYSTEM_PROMPT, "notes"],
   [NAMES_SYSTEM_PROMPT, "names"],
@@ -122,6 +124,18 @@ function answer(kind: ClaudeKind, text: string): unknown {
         previous: keys.map((id, i) => ({ id, status: i === 0 ? "done" : "open" })),
       };
     }
+    case "meeting-summary":
+      // A förening's structured summary (0086): built from the scripted decision and task.
+      // Its own strings: the meeting page shows it above the notes' decisions and tasks, so the
+      // scripted decision, task and title must not appear twice there.
+      return {
+        title: "Styrelsemöte – planering",
+        gist: "Mötet gick igenom planeringen.",
+        topics: [{ name: "Planering", minutes: 1, bullets: ["Planeringen togs upp."] }],
+        decisions: ["Planeringen godkändes."],
+        tasks: [{ owner: SCRIPTED.actionOwner, text: "Följa upp planeringen", due: null }],
+        open_questions: [],
+      };
     case "checkin":
       return { start_at: null, end_at: null };
     case "stadgar":

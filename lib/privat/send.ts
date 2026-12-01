@@ -78,10 +78,22 @@ export function notesLines(rows: Pick<NoteItemRow, "section" | "text" | "owner" 
     .map((r) => `${label[r.section] ?? r.section}${r.owner ? ` (${r.owner})` : ""}: ${r.text}${r.due ? ` (${r.due})` : ""}`);
 }
 
-async function transcriptFor(meetingId: string): Promise<string[]> {
+/**
+ * A meeting's transcript lines, every line sent to the notes engine (written to a Doc or not), named
+ * by Röster and the speaker map. `skip`: a window of the meeting (ms from its start) left out, the
+ * Må-runda (checkin_window) for a förening's summary. Also used by lib/summaries/rich.ts.
+ */
+export async function meetingTranscript(
+  meetingId: string,
+  opts: { skip?: { startMs: number | null; endMs: number | null } | null } = {},
+): Promise<import("@/lib/docs/transcript").TranscriptLine[]> {
   // Loaded lazily: lib/meetings/tick imports the summary sender (end hook).
   const { transcriptLines } = await import("@/lib/meetings/tick");
   const db = supabaseAdmin();
+  const skipFrom = opts.skip?.startMs ?? null;
+  const skipTo = opts.skip?.endMs ?? null;
+  // Like transcript_moment_lines (0069): a line that starts inside the window is left out.
+  const inWindow = (ms: number) => skipFrom !== null && ms >= skipFrom && (skipTo === null || ms < skipTo);
   const segments: import("@/lib/meetings/tick").SegmentRead[] = [];
   for (let from = 0; ; from += 1000) {
     const page = must(
@@ -98,7 +110,7 @@ async function transcriptFor(meetingId: string): Promise<string[]> {
         .range(from, from + 999),
     ) as import("@/lib/meetings/tick").SegmentRead[];
     // Every line, written to the Doc or not (a Privat meeting has none).
-    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })));
+    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })).filter((s) => !inWindow(s.start_ms)));
     if (page.length < 1000) break;
   }
   if (!segments.length) return [];
@@ -110,9 +122,14 @@ async function transcriptFor(meetingId: string): Promise<string[]> {
   const startedAt = (must("meeting", meeting) as { started_at: string } | null)?.started_at;
   // Röster: the recorder's own recognised voice names their lines.
   const voices = startedAt ? await loadMeetingVoices(meetingId, startedAt, segments) : NO_VOICES;
-  return transcriptLines(segments, must("sessions", sessions) as never, must("speakers", speakers) as never, voices).map(
-    (l) => `[${formatTimestamp(l.atMs)}] ${l.speaker}: ${l.text.replace(/\s*\n\s*/g, " ").trim()}`,
-  );
+  return transcriptLines(segments, must("sessions", sessions) as never, must("speakers", speakers) as never, voices);
+}
+
+/** A transcript line as the prompts read it: "[00:01:05] Anna: …". */
+export const promptLine = (l: { atMs: number; speaker: string; text: string }) => `[${formatTimestamp(l.atMs)}] ${l.speaker}: ${l.text.replace(/\s*\n\s*/g, " ").trim()}`;
+
+async function transcriptFor(meetingId: string): Promise<string[]> {
+  return (await meetingTranscript(meetingId)).map(promptLine);
 }
 
 /** Close the claim with an outcome (from null or from `sending`). False: someone else did. */

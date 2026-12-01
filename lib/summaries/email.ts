@@ -136,7 +136,7 @@ export function renderSummaryText(i: SummaryEmailInput): string {
 // ---------------------------------------------------------------------------------------------
 // HTML
 
-const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+export const SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
 function list(t: Translator, items: string[], more: number, cls = "ink", color = "#171717"): string {
   const rows = items.map(
@@ -152,7 +152,7 @@ function list(t: Translator, items: string[], more: number, cls = "ink", color =
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows.join("")}</table>`;
 }
 
-function sectionTitle(title: string): string {
+export function sectionTitle(title: string): string {
   return `<p class="ink-3" style="margin:0 0 12px 0; font-family:${SANS}; font-size:13px; line-height:20px; font-weight:600; letter-spacing:0.02em; text-transform:uppercase; color:#666666;">${title}</p>`;
 }
 
@@ -209,73 +209,12 @@ export function renderSummaryHtml(i: SummaryEmailInput): string {
     `<a class="link" href="${escapeHtml(i.unsubscribeHref)}" target="_blank" style="color:#0068d6; text-decoration:none;">${escapeHtml(t("emails.summary.unsubscribe"))}</a>`,
   ];
 
-  return `<!doctype html>
-<html lang="${i.locale ?? defaultLocale}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="x-apple-disable-message-reformatting">
-<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
-<title>${escapeHtml(subject)}</title>
-<!--[if mso]>
-<noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
-<style>table,td,p,a,h1,span{font-family:Arial,Helvetica,sans-serif !important;}.wm{font-family:Georgia,'Times New Roman',serif !important;}</style>
-<![endif]-->
-<style>
-  :root { color-scheme: light dark; supported-color-schemes: light dark; }
-  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
-  a { text-decoration: none; }
-  @media (max-width: 599px) {
-    .card-pad { padding: 32px 24px !important; }
-    .outer-pad { padding: 16px 12px !important; }
-    .h1 { font-size: 26px !important; line-height: 32px !important; }
-    .btn-full { width: 100% !important; }
-    .btn-full a { display: block !important; text-align: center !important; }
-  }
-  @media (prefers-color-scheme: dark) {
-    .bg-board { background-color: #000000 !important; }
-    .bg-card { background-color: #0a0a0a !important; border-color: #2e2e2e !important; }
-    .bg-sunk { background-color: #1a1a1a !important; }
-    .ink { color: #ededed !important; }
-    .ink-2 { color: #bdbdbd !important; }
-    .ink-3 { color: #a1a1a1 !important; }
-    .rule { border-color: #2e2e2e !important; }
-    .btn-td { background-color: #ededed !important; }
-    .btn-a { color: #0a0a0a !important; }
-    .link { color: #52a8ff !important; }
-  }
-  /* Outlook.com dark mode */
-  [data-ogsc] .ink { color: #ededed !important; }
-  [data-ogsc] .ink-2 { color: #bdbdbd !important; }
-  [data-ogsc] .ink-3 { color: #a1a1a1 !important; }
-  [data-ogsc] .link { color: #52a8ff !important; }
-  [data-ogsb] .bg-board { background-color: #000000 !important; }
-  [data-ogsb] .bg-card { background-color: #0a0a0a !important; }
-  [data-ogsb] .bg-sunk { background-color: #1a1a1a !important; }
-</style>
-</head>
-<body class="bg-board" style="margin:0; padding:0; background-color:#fafafa;">
-  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#fafafa; opacity:0;">
-    ${escapeHtml(previewText(i))}
-    &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
-  </div>
-
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-board" style="background-color:#fafafa;">
-    <tr>
-      <td align="center" class="outer-pad" style="padding:48px 16px;">
-        <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px; margin:0 auto;">
-          <tr>
-            <td style="padding:0 4px 20px 4px;">
-              <span class="wm ink" style="font-family:'Instrument Serif',Georgia,'Times New Roman',serif; font-size:26px; line-height:30px; font-weight:400; color:#171717; letter-spacing:-0.01em;">Simon Says</span>
-            </td>
-          </tr>
-          <tr>
-            <td class="bg-card card-pad" style="background-color:#ffffff; border:1px solid #ebebeb; border-radius:8px; padding:48px 48px 40px 48px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  return emailShell({
+    locale: i.locale ?? defaultLocale,
+    docTitle: subject,
+    preview: previewText(i),
+    footer: `${footer[0]}<br>${footer[1]}${footer[2]}`,
+    card: `              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td>
                     <h1 class="ink h1" style="margin:0 0 16px 0; font-family:${SANS}; font-size:32px; line-height:38px; font-weight:600; letter-spacing:-0.8px; color:#171717;">${escapeHtml(title)}</h1>
@@ -304,11 +243,88 @@ export function renderSummaryHtml(i: SummaryEmailInput): string {
                     : ""
                 }
               </table>
+`,
+  });
+}
+
+/**
+ * The e-mail's frame in design A: the wordmark, one white card (`card`: its rows), the grey footer
+ * line (`footer`: inline HTML). Shared by the notes-only and the structured summary e-mail.
+ */
+export function emailShell(o: { locale: Locale; docTitle: string; preview: string; card: string; footer: string }): string {
+  return `<!doctype html>
+<html lang="${o.locale}" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${escapeHtml(o.docTitle)}</title>
+<!--[if mso]>
+<noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+<style>table,td,p,a,h1,span{font-family:Arial,Helvetica,sans-serif !important;}.wm{font-family:Georgia,'Times New Roman',serif !important;}</style>
+<![endif]-->
+<style>
+  :root { color-scheme: light dark; supported-color-schemes: light dark; }
+  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+  a { text-decoration: none; }
+  @media (max-width: 599px) {
+    .card-pad { padding: 32px 24px !important; }
+    .outer-pad { padding: 16px 12px !important; }
+    .h1 { font-size: 26px !important; line-height: 32px !important; }
+    .btn-full { width: 100% !important; }
+    .btn-full a { display: block !important; text-align: center !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .bg-board { background-color: #000000 !important; }
+    .bg-card { background-color: #0a0a0a !important; border-color: #2e2e2e !important; }
+    .bg-sunk { background-color: #1a1a1a !important; }
+    .ink { color: #ededed !important; }
+    .ink-2 { color: #bdbdbd !important; }
+    .ink-3 { color: #a1a1a1 !important; }
+    .rule { border-color: #2e2e2e !important; }
+    .btn-td { background-color: #ededed !important; }
+    .btn-a { color: #0a0a0a !important; }
+    .link { color: #52a8ff !important; }
+    .bar-fill { background-color: #a1a1a1 !important; }
+  }
+  /* Outlook.com dark mode */
+  [data-ogsc] .ink { color: #ededed !important; }
+  [data-ogsc] .ink-2 { color: #bdbdbd !important; }
+  [data-ogsc] .ink-3 { color: #a1a1a1 !important; }
+  [data-ogsc] .link { color: #52a8ff !important; }
+  [data-ogsb] .bg-board { background-color: #000000 !important; }
+  [data-ogsb] .bg-card { background-color: #0a0a0a !important; }
+  [data-ogsb] .bg-sunk { background-color: #1a1a1a !important; }
+  [data-ogsb] .bar-fill { background-color: #a1a1a1 !important; }
+</style>
+</head>
+<body class="bg-board" style="margin:0; padding:0; background-color:#fafafa;">
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:#fafafa; opacity:0;">
+    ${escapeHtml(o.preview)}
+    &#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg-board" style="background-color:#fafafa;">
+    <tr>
+      <td align="center" class="outer-pad" style="padding:48px 16px;">
+        <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px; margin:0 auto;">
+          <tr>
+            <td style="padding:0 4px 20px 4px;">
+              <span class="wm ink" style="font-family:'Instrument Serif',Georgia,'Times New Roman',serif; font-size:26px; line-height:30px; font-weight:400; color:#171717; letter-spacing:-0.01em;">Simon Says</span>
             </td>
           </tr>
           <tr>
+            <td class="bg-card card-pad" style="background-color:#ffffff; border:1px solid #ebebeb; border-radius:8px; padding:48px 48px 40px 48px;">
+${o.card}            </td>
+          </tr>
+          <tr>
             <td style="padding:24px 4px 0 4px;">
-              <p class="ink-3" style="margin:0; font-family:${SANS}; font-size:13px; line-height:20px; color:#666666;">${footer[0]}<br>${footer[1]}${footer[2]}</p>
+              <p class="ink-3" style="margin:0; font-family:${SANS}; font-size:13px; line-height:20px; color:#666666;">${o.footer}</p>
             </td>
           </tr>
         </table>

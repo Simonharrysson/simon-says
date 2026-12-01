@@ -12,6 +12,7 @@ import { formatDuration } from "@/lib/format";
 import type { SummaryStatus } from "@/lib/meetings/recap";
 import { longDay } from "@/lib/privat/format";
 import { meetingDayLabel } from "@/lib/home/tasks";
+import { MeetingSummary } from "./MeetingSummary";
 import { MeetingTasks } from "./MeetingTasks";
 import { DecisionList } from "./DecisionList";
 import { DownloadMeeting } from "./DownloadMeeting";
@@ -180,6 +181,8 @@ export function OrgMeetingView({
               </div>
             )}
           </Panel>
+
+          {page.aiSummary && <MeetingSummary summary={page.aiSummary} />}
 
           <Panel flush title={t("meeting.decisionsTitle")} titleId="decisions-title">
             <div className={panelPadClass}>
