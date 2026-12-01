@@ -60,8 +60,6 @@
     "noTasks": "Inga uppgifter antecknades på mötet.",
     "noOwner": "Ingen ansvarig",
     "openDoc": "Öppna dokumentet",
-    "docHint": "Hela protokollet, med allt som sades och skrevs, finns i dokumentet.",
-    "canTickHint": "Du kan bocka av dina egna uppgifter här.",
     "adminTickHint": "Som admin kan du bocka av alla uppgifter här.",
     "ended": "Mötet är avslutat",
     "recapTitle": "I korthet",
