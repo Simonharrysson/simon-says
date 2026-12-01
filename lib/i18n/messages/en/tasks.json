@@ -60,6 +60,6 @@
   },
   "settings": {
     "label": "Ask for Who, When and Done when as the meeting ends",
-    "hint": "Anything missing is written out in the document, and when you end the meeting you can fill it in if you like. You can always end anyway."
+    "hint": "Fill in anything missing when the meeting ends, if you like."
   }
 }
