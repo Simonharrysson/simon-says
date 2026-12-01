@@ -21,18 +21,13 @@
   "errorClient": "Simon Says känner inte igen appen som försökte koppla sig. Ta bort kopplingen i Claude och lägg till den igen.",
   "errorRedirect": "Appen försökte skicka dig vidare till en adress den inte har registrerat. Av säkerhetsskäl stoppades det.",
   "panelTitle": "Koppla till din AI",
-  "panelIntro": "Fråga din AI om dina möten, beslut och uppgifter. Den ser bara det du själv ser, och du kan koppla från när du vill.",
-  "panelEmpty": "Inget kopplat än.",
-  "connectedAt": "Kopplad {date}",
+  "panelIntro": "Fråga din AI om dina möten.",
   "lastUsed": "senast använd {date}",
   "neverUsed": "inte använd än",
   "revoke": "Koppla från",
   "revoking": "Kopplar från…",
   "revokeConfirm": "{client} kommer inte längre åt dina möten. Du kan koppla igen när du vill.",
   "revokeFailed": "Det gick inte att koppla från. Försök igen.",
-  "auditTitle": "Senaste anrop",
-  "auditIntro": "Vad assistenterna har gjort: verktyg och tid, aldrig innehåll.",
-  "auditFailed": "misslyckades",
   "accessTo": "Åtkomsten går till: {host}",
   "appClaude": "Claude",
   "appLocal": "en app på din dator",
@@ -42,89 +37,59 @@
   "appChatgpt": "ChatGPT",
   "appCursor": "Cursor",
   "appVscode": "VS Code",
-  "connectedTitle": "Kopplat nu",
+  "connectedTitle": "Kopplat",
   "addAnother": "Koppla en till",
   "pickLabel": "Välj ditt AI-verktyg",
-  "stepsTitle": "Koppla {tool}",
   "addressLabel": "Adressen till Simon Says",
   "commandLabel": "Kommando",
   "configLabel": "MCP-inställning",
   "newTab": "(öppnas i en ny flik)",
-  "openClaude": "Öppna Claude",
-  "openChatgpt": "Öppna ChatGPT",
   "addToCursor": "Lägg till i Cursor",
   "addToVscode": "Lägg till i VS Code",
   "addToVscodeInsiders": "VS Code Insiders",
-  "tryIt": "Testa: fråga <b>”Vad beslutade vi på senaste mötet?”</b>",
+  "tryIt": "Testa: ”Vad beslutade vi senast?”",
   "revokeTitle": "Koppla från {client}?",
   "tools": {
-    "claude": {
-      "desc": "Webben, datorn och mobilen"
-    },
-    "chatgpt": {
-      "desc": "Business och Enterprise"
-    },
-    "cursor": {
-      "desc": "Ett klick i editorn"
-    },
-    "vscode": {
-      "desc": "Copilot i agentläge"
-    },
-    "claude-code": {
-      "desc": "Ett kommando i terminalen"
-    },
-    "gemini": {
-      "desc": "Ett kommando i terminalen"
-    },
     "other": {
-      "name": "Annat verktyg",
-      "desc": "Allt som stöder MCP med inloggning"
+      "name": "Annat"
     }
   },
   "steps": {
     "claude": {
-      "1": "Öppna Claude och gå till <b>Customize → Connectors</b>.",
-      "2": "Klicka på <b>+ Add</b> och välj <b>Add custom connector</b>.",
-      "3": "Döp den till <b>Simon Says</b> och klistra in adressen:",
-      "4": "Klicka på <b>Connect</b>, logga in med Google och godkänn."
+      "do": "Lägg till en anpassad koppling i Claude (<link>Customize → Connectors</link>) med adressen:",
+      "then": "Logga in med Google när Claude frågar."
     },
     "chatgpt": {
-      "note": "Kräver ChatGPT Business, Enterprise eller Edu, på webben. I Business är det en admin som lägger till den.",
-      "1": "Öppna ChatGPT och gå till <b>Plugins</b>.",
-      "2": "Klicka på <b>+</b> och välj <b>Add custom MCP server</b>.",
-      "3": "Döp den till <b>Simon Says</b> och klistra in adressen under <b>Connection</b>:",
-      "4": "Välj OAuth som inloggning, kryssa i <b>I understand and want to continue</b> och klicka på <b>Create as a plugin</b>.",
-      "5": "Logga in med Google och godkänn."
+      "do": "Lägg till en egen MCP-server i <link>ChatGPT</link> (Plugins → +) med adressen:",
+      "then": "Välj OAuth och logga in med Google. Kräver Business, Enterprise eller Edu."
     },
     "cursor": {
-      "1": "Klicka på <b>Lägg till i Cursor</b>. Cursor öppnas och frågar om du vill installera <b>simon-says</b>.",
-      "2": "Installera och logga in med Google när Cursor ber om det, och godkänn. Servern syns sedan under <b>Customize</b> i Cursors sidomeny.",
-      "3": "Fungerar inte länken? Lägg in det här i <b>~/.cursor/mcp.json</b>:"
+      "do": "Installera med ett klick:",
+      "then": "Logga in med Google när Cursor frågar.",
+      "manual": "Eller lägg in i <b>~/.cursor/mcp.json</b>:"
     },
     "vscode": {
-      "1": "Klicka på <b>Lägg till i VS Code</b> och välj <b>Install</b>.",
-      "2": "Eller: kör <b>MCP: Add Server</b> i kommandopaletten, välj <b>HTTP</b> och klistra in adressen:",
-      "3": "Tillåt inloggningen när VS Code frågar, logga in med Google och godkänn. Fråga sedan i Copilot Chat, i agentläge."
+      "do": "Installera med ett klick:",
+      "then": "Logga in med Google när VS Code frågar. Fråga sedan Copilot i agentläge.",
+      "manual": "Eller kör <b>MCP: Add Server</b>, välj HTTP och klistra in adressen:"
     },
     "claude-code": {
-      "1": "Kör i terminalen:",
-      "2": "Starta Claude Code, skriv <b>/mcp</b>, välj <b>simon-says</b> och sedan <b>Authenticate</b>.",
-      "3": "Logga in med Google och godkänn i webbläsaren."
+      "do": "Kör i terminalen:",
+      "then": "Skriv <b>/mcp</b> i Claude Code, välj simon-says och Authenticate."
     },
     "gemini": {
-      "1": "Kör i terminalen:",
-      "2": "Skriv <b>/mcp auth simon-says</b> i Gemini CLI.",
-      "3": "Logga in med Google och godkänn i webbläsaren."
+      "do": "Kör i terminalen:",
+      "then": "Skriv <b>/mcp auth simon-says</b> i Gemini CLI och logga in med Google."
     },
     "other": {
-      "1": "Lägg till en MCP-server med adressen:",
-      "2": "Eller klistra in det här i verktygets MCP-inställningar:",
-      "3": "Verktyget behöver stödja MCP över HTTP med OAuth. Logga in med Google och godkänn."
+      "do": "Lägg till en MCP-server (HTTP med OAuth) med adressen:",
+      "then": "Logga in med Google när verktyget frågar.",
+      "manual": "Eller som JSON:"
     }
   },
-  "pickHint": "Välj ett verktyg för att se hur du kopplar det.",
   "officialGuide": "Officiell guide från {tool}",
-  "mcpGuide": "Om MCP (modelcontextprotocol.io)",
+  "mcpGuide": "Om MCP",
   "appLocalShort": "App på din dator",
-  "registeredAs": "Kallar sig ”{client}”"
+  "registeredAs": "Kallar sig ”{client}”",
+  "manual": "Manuellt"
 }

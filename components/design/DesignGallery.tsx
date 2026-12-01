@@ -1299,7 +1299,6 @@ const render: Record<string, () => ReactNode> = {
                       ? []
                       : [{ id: "g1", client_name: "Claude", created_at: "2026-11-20T10:00:00Z", last_used_at: "2026-11-30T08:15:00Z", app: "claude" }]
                   }
-                  audit={state === "all" ? [] : [{ id: 1, tool: "search_meetings", ok: true, at: "2026-11-30T08:15:00Z" }]}
                   revoke={noopAction}
                   mcpUrl="https://simonsays.example/mcp"
                 />

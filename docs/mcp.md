@@ -20,7 +20,7 @@ Konto → **Koppla till din AI** (`/installningar#ai`) has a tile per tool with 
 
 Not offered: Windsurf (its OAuth redirect URI is not documented, so it can't be allow-listed).
 
-**Koppla från:** Konto → **Koppla till din AI** → Koppla från. The assistant loses access on its next call. The same section lists the last 20 calls, showing tool and time only. The list names each connection's app and shows its mark from the redirect URI the grant was approved for (`mcp_grants.redirect_uri`, 0068, mapped by `redirectAudience`, the consent page's rule). A loopback URI shows as "App på din dator". The name the client registered is its own claim, so it shows only as secondary text ("Kallar sig …").
+**Koppla från:** Konto → **Koppla till din AI** → Koppla från. The assistant loses access on its next call. The calls are logged server-side (`mcp_audit`, kept 90 days) but not shown in Konto. The list names each connection's app and shows its mark from the redirect URI the grant was approved for (`mcp_grants.redirect_uri`, 0068, mapped by `redirectAudience`, the consent page's rule). A loopback URI shows as "App på din dator". The name the client registered is its own claim, so it shows only as secondary text ("Kallar sig …"), and only when it differs from the app's name.
 
 ## Tools
 
