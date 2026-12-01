@@ -33,7 +33,7 @@ describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
   const names = async (u: TestUser) => ((await u.db.from("contexts").select("name").eq("org_id", orgId).order("name")).data ?? []).map((r) => r.name as string);
 
   it("a private brief's subject is a private customer: only its admin reads it", async () => {
-    const [b] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Bergvik Cykel")]);
+    const [b] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Bergvik Cykel")], adminClient());
     expect(b.customerId).toBeTruthy();
     expect(await names(anna)).toContain("Bergvik Cykel");
     expect(await names(bo)).not.toContain("Bergvik Cykel");
@@ -44,19 +44,19 @@ describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
   });
 
   it("two admins' private customers may share a name; a shared brief widens a private one to its tier", async () => {
-    const [mine] = await linkBriefCustomers(orgId, `user:${bo.id}`, [brief("Bergvik Cykel")]);
+    const [mine] = await linkBriefCustomers(orgId, `user:${bo.id}`, [brief("Bergvik Cykel")], adminClient());
     const annas = (await anna.db.from("contexts").select("id").eq("org_id", orgId).eq("name", "Bergvik Cykel").single()).data!.id as string;
     expect(mine.customerId).not.toBe(annas);
     // An 'alla' brief names Tallbo, which was Anna's private customer: everyone reads it now.
-    const [t] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Tallbo Sport")]);
-    const [shared] = await linkBriefCustomers(orgId, "alla", [brief("Tallbo")]);
+    const [t] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Tallbo Sport")], adminClient());
+    const [shared] = await linkBriefCustomers(orgId, "alla", [brief("Tallbo")], adminClient());
     expect(shared.customerId).toBe(t.customerId);
     expect(await names(cia)).toContain("Tallbo Sport");
     expect(await names(bo)).toContain("Tallbo Sport");
   });
 
   it("a calendar guest's domain adopts the same-name customer (no second one named by the domain)", async () => {
-    const [k] = await linkBriefCustomers(orgId, "alla", [brief("Kvarnen", { website: "kvarnen.example" })]);
+    const [k] = await linkBriefCustomers(orgId, "alla", [brief("Kvarnen", { website: "kvarnen.example" })], adminClient());
     const id = must("domain", await adminClient().rpc("customer_for_domain", { p_org_id: orgId, p_domain: "kvarnen.example", p_name: "Kvarnen" }));
     expect(id).toBe(k.customerId);
     const row = (await adminClient().from("contexts").select("domain, website, tier").eq("id", k.customerId!).single()).data;
@@ -64,7 +64,7 @@ describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
   });
 
   it("a meeting with the customer keeps it readable by those who see the meeting", async () => {
-    const [p] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Mötesbolaget")]);
+    const [p] = await linkBriefCustomers(orgId, `user:${anna.id}`, [brief("Mötesbolaget")], adminClient());
     expect(await names(cia)).not.toContain("Mötesbolaget");
     must(
       "meeting",
@@ -78,7 +78,7 @@ describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
       "meeting",
       await adminClient().from("meetings").insert({ org_id: orgId, started_by: anna.id, doc_id: "doc", notes_tab_id: "t.0", status: "done", private: true }).select("id").single(),
     ) as { id: string };
-    const [b] = await linkBriefCustomers(orgId, "alla", [brief("Möteskunden AB", { meetings: [m.id] })]);
+    const [b] = await linkBriefCustomers(orgId, "alla", [brief("Möteskunden AB", { meetings: [m.id] })], adminClient());
     expect((await adminClient().from("contexts").select("tier").eq("id", b.customerId!).single()).data).toEqual({ tier: "admins" });
     expect(await names(cia)).not.toContain("Möteskunden AB");
     expect(await names(bo)).toContain("Möteskunden AB");

@@ -1,5 +1,6 @@
 import { useLocale, useTranslations } from "next-intl";
-import { CustomerDetail, detailMeetings, type DetailMeeting } from "@/components/customers/CustomerDetail";
+import { CustomerDetail } from "@/components/customers/CustomerDetail";
+import { detailMeetings, type DetailMeeting } from "@/lib/customers/detail";
 import { CustomerSettings } from "@/components/customers/CustomerSettings";
 import { RebuildOnOpen } from "@/components/customers/RebuildOnOpen";
 import { AppLink } from "@/components/ui/AppLink";

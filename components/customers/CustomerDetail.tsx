@@ -6,35 +6,18 @@ import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { CustomerCard } from "@/lib/customers/cards";
 import { shortDate } from "@/lib/customers/date";
-import type { SubjectDetail } from "@/lib/history/briefs-input";
+import { detailMeetings, type DetailMeeting } from "@/lib/customers/detail";
 import type { BriefLine, BriefSource } from "@/lib/history/types";
 import { cn } from "@/lib/utils";
 import { CustomerLogo } from "./CustomerLogo";
+
+export type { DetailMeeting };
 import { logoSrc } from "./CustomerGrid";
 
 // One customer (0085): the brief (one line per idea), the dated facts from the notes with their
 // source (▶) and "Gjort" for a promise, and every meeting with them (▶ opens a Simon Says
 // meeting; an imported one is shown here: its decisions and tasks, never the notes text). Only what
 // the notes or the app say: nothing is called late, open or waiting.
-
-export interface DetailMeeting {
-  id: string;
-  date: string;
-  source: "import" | "simonsays";
-  label: string | null;
-  /** A Simon Says meeting still running: ▶ opens the live page. */
-  live?: boolean;
-  decisions: string[];
-  tasks: { text: string; owner: string | null; done: boolean | null }[];
-}
-
-/** The brief's meetings and the customer's own (calendar) meetings, newest first, once each. */
-export function detailMeetings(detail: SubjectDetail | null, own: DetailMeeting[] = []): DetailMeeting[] {
-  const by = new Map<string, DetailMeeting>();
-  for (const m of detail?.meetings ?? []) by.set(m.id, m);
-  for (const m of own) by.set(m.id, { ...m, decisions: by.get(m.id)?.decisions ?? m.decisions, tasks: by.get(m.id)?.tasks ?? m.tasks });
-  return [...by.values()].sort((a, b) => b.date.localeCompare(a.date));
-}
 
 export function CustomerDetail({
   orgId,
