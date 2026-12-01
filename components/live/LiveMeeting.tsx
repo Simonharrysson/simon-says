@@ -23,6 +23,7 @@ import { LiveTranscript, type ShownTurn } from "./LiveTranscript";
 import { ResumeMeeting } from "./ResumeMeeting";
 import { SpeakerList } from "./SpeakerList";
 import { TasksPanel } from "./TasksPanel";
+import { TipsPanel, type LiveTip } from "./TipsPanel";
 import { LiveNotes } from "./LiveNotes";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndStats, TaskAnswer, TaskView } from "@/lib/notes/tasks";
@@ -122,6 +123,8 @@ export interface LiveMeetingProps {
   onStop: (answers?: TaskAnswer[], stats?: EndStats) => void;
   /** The Avsluta answers arrived after the meeting had already ended elsewhere: not saved. */
   answersLost?: boolean;
+  /** "Tips från Claude" (private, the starter only); undefined: no panel. */
+  tips?: { on: boolean; onToggle: (on: boolean) => void; tips: LiveTip[]; onDismiss: (id: string) => void };
   /** This meeting's tasks ("Uppgifter"); undefined: not loaded yet (no panel). */
   tasks?: TaskView[];
   /**
@@ -397,9 +400,19 @@ export function LiveMeeting(p: LiveMeetingProps) {
               {!nameRound && (
                 <aside className="flex min-w-0 flex-col border-l border-line max-[52rem]:border-t max-[52rem]:border-l-0">
                   {p.tasks && <TasksPanel bare tasks={p.tasks} />}
+                  {p.tips && (
+                    <TipsPanel
+                      divided={Boolean(p.tasks)}
+                      on={p.tips.on}
+                      onToggle={p.tips.onToggle}
+                      tips={p.tips.tips}
+                      onDismiss={p.tips.onDismiss}
+                      paused={p.phase === "paused"}
+                    />
+                  )}
                   <SpeakerList
                     bare
-                    divided={Boolean(p.tasks)}
+                    divided={Boolean(p.tasks) || Boolean(p.tips)}
                     speakers={p.speakers}
                     people={p.people}
                     quotes={quotes}

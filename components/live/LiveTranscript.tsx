@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { IconArrowDown, IconMic, IconMicOff, IconPause } from "@/components/ui/icons";
 import { tailText } from "@/lib/format";
@@ -24,12 +24,35 @@ export interface ShownTurn {
 /** Within this many px of the bottom counts as "at the bottom" (the view follows new lines). */
 const STICK_PX = 32;
 
+/** "Visa text" remembered in this browser (the person running meetings on this laptop). */
+const SHOW_TEXT_KEY = "simon-says.live.showText";
+
+function readShowText(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(SHOW_TEXT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeShowText(on: boolean): void {
+  try {
+    window.localStorage.setItem(SHOW_TEXT_KEY, on ? "1" : "0");
+  } catch {
+    // Private mode or blocked storage: the choice just isn't remembered.
+  }
+}
+
 /**
  * Who said what, live: the last turns with their speaker, the half-heard line growing at the
  * bottom (display only, never stored), older turns fading up and out of a fixed-height window
  * (no layout shift). Read-only; it follows new lines unless the reader scrolled up, and then
  * offers "Till senaste". The mic ring on the left follows the input level, still when the mic
  * hears nothing, so a dead mic shows.
+ *
+ * The text is hidden by default (it pulled the eye from the notes in a real meeting): a slim row
+ * with the mic ring, the status and a quiet "Visa text", remembered in this browser. Voices are
+ * named in the speaker list either way (it shows what each unnamed voice said).
  */
 export function LiveTranscript({
   turns,
@@ -52,6 +75,15 @@ export function LiveTranscript({
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const [away, setAway] = useState(false);
+  // Only mounted once the meeting runs (never server-rendered), so the saved choice is read at once.
+  const [showText, setShowText] = useState(readShowText);
+  const textId = useId();
+  const toggleText = () =>
+    setShowText((on) => {
+      writeShowText(!on);
+      if (!on) stuck.current = true;
+      return !on;
+    });
 
   const toBottom = useCallback(() => {
     const el = scroller.current;
@@ -77,12 +109,12 @@ export function LiveTranscript({
   // New lines and a growing partial: follow them while the reader is at the bottom.
   useLayoutEffect(() => {
     if (stuck.current) toBottom();
-  }, [turns, partial, toBottom]);
+  }, [turns, partial, toBottom, showText]);
   // After fonts and the rows' first layout settle (the window is anchored to the newest line).
   useEffect(() => {
     const id = requestAnimationFrame(() => stuck.current && toBottom());
     return () => cancelAnimationFrame(id);
-  }, [toBottom]);
+  }, [toBottom, showText]);
   // A turn opening (its height animates) keeps growing after layout: follow that too.
   useEffect(() => {
     const el = content.current;
@@ -92,7 +124,7 @@ export function LiveTranscript({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [toBottom]);
+  }, [toBottom, showText]);
 
   const ring = Math.max(0, Math.min(1, (level ?? 0) * 4));
   const icon = mode === "paused" ? <IconPause size={18} /> : mode === "silent" ? <IconMicOff size={18} /> : <IconMic size={18} />;
@@ -100,8 +132,20 @@ export function LiveTranscript({
   const line = partial.trim();
   const nothing = turns.length === 0 && !line;
 
+  const toggle = (
+    <button
+      type="button"
+      onClick={toggleText}
+      aria-expanded={showText}
+      aria-controls={showText ? textId : undefined}
+      className="-my-1 inline-flex min-h-9 flex-none cursor-pointer items-center rounded-md px-2 text-sm font-semibold text-ink-3 transition-[color,background-color,scale] duration-120 hover:bg-surface hover:text-ink active:scale-[0.97] motion-reduce:active:scale-100"
+    >
+      {showText ? tt("hide") : tt("show")}
+    </button>
+  );
+
   return (
-    <section className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-4 border-t border-line bg-board px-6 py-3 max-[30rem]:gap-3 max-[30rem]:px-4" data-mode={mode} aria-label={tt("label")}>
+    <section className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-4 border-t border-line bg-board px-6 py-3 max-[30rem]:gap-3 max-[30rem]:px-4" data-mode={mode} data-text={showText ? "shown" : "hidden"} aria-label={tt("label")}>
       <span
         className={cn("relative mt-1 grid size-9 place-items-center rounded-full bg-surface", mode === "live" ? "text-red" : "text-ink-3")}
         aria-hidden="true"
@@ -115,7 +159,13 @@ export function LiveTranscript({
           />
         )}
       </span>
-      <div className="relative min-w-0">
+      {!showText ? (
+        // Text hidden: one calm line, the same height whatever is said.
+        <p className="mt-1 flex min-h-9 min-w-0 items-center text-sm text-ink-3">
+          <span className="truncate">{status ?? t("listening")}</span>
+        </p>
+      ) : (
+      <div className="relative min-w-0 motion-safe:animate-panel-in" id={textId}>
         <div
           ref={scroller}
           onScroll={onScroll}
@@ -179,6 +229,8 @@ export function LiveTranscript({
           </button>
         )}
       </div>
+      )}
+      <div className="mt-1 flex min-h-9 items-center">{toggle}</div>
     </section>
   );
 }

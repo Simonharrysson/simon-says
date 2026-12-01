@@ -391,7 +391,9 @@
     "label": "Who said what",
     "turns": "What was said",
     "nameThis": "Say who {label} is",
-    "toLatest": "To latest"
+    "toLatest": "To latest",
+    "show": "Show text",
+    "hide": "Hide text"
   },
   "protocol": {
     "label": "Don't write in the meeting document",
@@ -407,5 +409,20 @@
     "text": "Running since {time} in {org}. Join to see the notes.",
     "join": "Join",
     "back": "Back to {org}"
+  },
+  "tips": {
+    "title": "Tips",
+    "toggle": "Tips from Claude",
+    "empty": "Show up as the talk moves on.",
+    "paused": "Paused.",
+    "private": "Only you see them. Not saved.",
+    "dismiss": "Hide tip",
+    "listLabel": "Tips right now",
+    "kinds": {
+      "question": "Ask",
+      "risk": "Risk",
+      "idea": "Idea",
+      "next": "Next step"
+    }
   }
 }

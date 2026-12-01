@@ -25,6 +25,7 @@ import { LiveMeeting, type LiveNotice } from "./LiveMeeting";
 import type { NameRoundEntry } from "./NameRound";
 import type { AssignResult, ConnectionState, LivePhase, PersonOption, Speaker, SpeakerChoice, SpeakerKey } from "./types";
 import { speakerKeys } from "./types";
+import type { LiveTip, LiveTipKind } from "./TipsPanel";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
 import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { EndAsk } from "./EndTasksDialog";
@@ -38,6 +39,8 @@ const SPEAKERS_POLL_NAME_ROUND_MS = 4000;
 const SPEAKERS_POLL_MS = 15_000;
 /** How often "Uppgifter" is re-read while the meeting runs (a tick is ~45 s). */
 const TASKS_POLL_MS = 20_000;
+/** "Tips från Claude": asked this often while live (the server spaces and caps the calls too). */
+const TIPS_EVERY_MS = 150_000;
 /** Avsluta waits at most this long for the tasks before asking the usual question (never blocks). */
 const TASKS_ASK_TIMEOUT_MS = 5000;
 /**
@@ -82,6 +85,34 @@ export interface LiveMeetingInfo {
   isTest?: boolean;
   /** Started with "Skriv inte i protokollet": no Doc, and the notes say the protokoll is left alone. */
   protocolUntouched?: boolean;
+  /** "Tips från Claude": this user started the meeting (only they get the private tips). */
+  tips?: boolean;
+}
+
+/** "Tips från Claude" on or off, remembered in this browser; null: never chosen (on for the starter). */
+const TIPS_KEY = "simon-says.live.tips";
+function readTipsPref(): boolean | null {
+  try {
+    const v = window.localStorage.getItem(TIPS_KEY);
+    return v === "1" ? true : v === "0" ? false : null;
+  } catch {
+    return null;
+  }
+}
+function writeTipsPref(on: boolean): void {
+  try {
+    window.localStorage.setItem(TIPS_KEY, on ? "1" : "0");
+  } catch {
+    // Not remembered: fine.
+  }
+}
+/** How often the page asks for tips. The e2e suite (never production) may shorten it. */
+function tipsEveryMs(): number {
+  if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
+    const v = (window as unknown as { __tipsEveryMs?: unknown }).__tipsEveryMs;
+    if (typeof v === "number" && v > 0) return v;
+  }
+  return TIPS_EVERY_MS;
 }
 
 export interface LiveMeetingControllerProps {
@@ -745,6 +776,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
         lastTickOkAt: null,
         docPaused: false,
         captureSource: source,
+        // This user starts it: the private tips are theirs.
+        tips: true,
       };
       setMeeting(m);
       if (privatStart) privatMeetingId.current = m.id;
@@ -859,6 +892,56 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const t = setInterval(() => void loadSpeakers(), pollMs);
     return () => clearInterval(t);
   }, [polling, pollMs, speakersUrl, loadSpeakers]);
+
+  // "Tips från Claude" (private, the starter's screen only): every TIPS_EVERY_MS while live and
+  // on, ask the server for 0–2 pointers. Off when paused. The switch is remembered in this browser.
+  const tipsAllowed = Boolean(meeting?.tips) && !meeting?.isTest;
+  const [tipsOn, setTipsOnState] = useState(true);
+  useEffect(() => {
+    const saved = readTipsPref();
+    if (saved !== null) setTipsOnState(saved);
+  }, []);
+  const setTipsOn = useCallback((on: boolean) => {
+    setTipsOnState(on);
+    writeTipsPref(on);
+  }, []);
+  const [tips, setTips] = useState<LiveTip[]>([]);
+  const shownTips = useRef<string[]>([]);
+  const tipsRunning = tipsAllowed && tipsOn && phase === "live" && Boolean(meeting?.id);
+  useEffect(() => {
+    if (!tipsRunning || !meeting?.id) return;
+    const id = meeting.id;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const every = tipsEveryMs();
+    const ask = async () => {
+      try {
+        const res = await fetch(`/api/meetings/${id}/tips`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ shown: shownTips.current.slice(-6) }),
+          signal: AbortSignal.timeout(30_000),
+        });
+        if (res.ok && !stop) {
+          const body = (await res.json()) as { tips?: { kind: LiveTipKind; text: string }[] };
+          const fresh = (body.tips ?? []).filter((t) => typeof t?.text === "string" && t.text);
+          if (fresh.length) {
+            shownTips.current = [...shownTips.current, ...fresh.map((t) => t.text)].slice(-12);
+            // The newest pointers replace the old ones: what is said now is what matters.
+            setTips(fresh.map((t, i) => ({ id: `${Date.now()}-${i}`, kind: t.kind, text: t.text })));
+          }
+        }
+      } catch {
+        // Next round.
+      }
+      if (!stop) timer = setTimeout(() => void ask(), every);
+    };
+    timer = setTimeout(() => void ask(), every);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [tipsRunning, meeting?.id]);
 
   // "Uppgifter" (concrete tasks) follows the server like the speaker list, more calmly.
   const [tasks, setTasks] = useState<TaskView[] | undefined>(undefined);
@@ -1315,6 +1398,11 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onStop={onStop}
       answersLost={props.answersLost}
       tasks={tasks}
+      tips={
+        tipsAllowed
+          ? { on: tipsOn, onToggle: setTipsOn, tips, onDismiss: (id: string) => setTips((all) => all.filter((x) => x.id !== id)) }
+          : undefined
+      }
       liveNotes={meeting ? { notes } : undefined}
       protocolUntouched={protocolUntouched}
       askTasks={askTasks}

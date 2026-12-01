@@ -50,7 +50,7 @@ const WARM = [
   "/api/voice/enrol",
   "/api/meetings",
   "/api/meetings/test",
-  ...["", "/audio", "/doc-access", "/end", "/heartbeat", "/pause", "/resume", "/segments", "/speakers", "/tasks", "/token"].map(
+  ...["", "/audio", "/doc-access", "/end", "/heartbeat", "/pause", "/resume", "/segments", "/speakers", "/tasks", "/tips", "/token"].map(
     (p) => `/api/meetings/00000000-0000-4000-8000-000000000000${p}`,
   ),
   ...["", "/agenda-candidates", "/board-from-website", "/format", "/formats", "/formats/propose", "/formats/stadgar", "/goals", "/history", "/history/upload", "/invites", "/logo", "/meeting-folder", "/onboarding/formats", "/onboarding/stadgar", "/task-fields"].map(
