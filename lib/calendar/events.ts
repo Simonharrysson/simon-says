@@ -11,6 +11,8 @@ export interface CalendarEvent {
   attendees: CalendarAttendee[];
   /** The organiser's address (lower case), when Google gives one. Set only when present. */
   organizer?: string;
+  /** The calendar's own user organised it (Google's organizer.self). Set only when true. */
+  organizerSelf?: true;
 }
 
 export interface CalendarAttendee {
@@ -18,6 +20,8 @@ export interface CalendarAttendee {
   name: string | null;
   /** Google's responseStatus: needsAction | declined | tentative | accepted. */
   response: string | null;
+  /** This guest is the calendar's own user (Google's attendee.self). Set only when true. */
+  self?: true;
 }
 
 /** One calendar in the user's list. */
@@ -67,8 +71,8 @@ export function parseEvent(raw: unknown): CalendarEvent | null {
     summary?: unknown;
     start?: { dateTime?: unknown };
     end?: { dateTime?: unknown };
-    organizer?: { email?: unknown };
-    attendees?: { email?: unknown; displayName?: unknown; responseStatus?: unknown; resource?: unknown }[];
+    organizer?: { email?: unknown; self?: unknown };
+    attendees?: { email?: unknown; displayName?: unknown; responseStatus?: unknown; resource?: unknown; self?: unknown }[];
   } | null;
   if (!e || typeof e.id !== "string" || e.status === "cancelled") return null;
   const start = typeof e.start?.dateTime === "string" ? Date.parse(e.start.dateTime) : NaN;
@@ -80,6 +84,7 @@ export function parseEvent(raw: unknown): CalendarEvent | null {
       email: typeof a.email === "string" && a.email.includes("@") ? a.email.trim().toLowerCase() : null,
       name: typeof a.displayName === "string" && a.displayName.trim() ? cleanTitle(a.displayName) : null,
       response: typeof a.responseStatus === "string" ? a.responseStatus : null,
+      ...(a.self === true ? { self: true as const } : {}),
     }));
   const organizer = typeof e.organizer?.email === "string" && e.organizer.email.includes("@") ? e.organizer.email.trim().toLowerCase() : null;
   return {
@@ -89,6 +94,7 @@ export function parseEvent(raw: unknown): CalendarEvent | null {
     end: new Date(Math.max(end, start)).toISOString(),
     attendees,
     ...(organizer ? { organizer } : {}),
+    ...(e.organizer?.self === true ? { organizerSelf: true as const } : {}),
   };
 }
 
