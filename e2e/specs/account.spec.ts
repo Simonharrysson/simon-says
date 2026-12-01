@@ -38,6 +38,13 @@ test("Konto: sections start closed with a summary, open and are remembered, #ai 
   await page.keyboard.press("Enter");
   await expect(toggle(page, "Mejl från Simon Says")).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("switch", { name: /^Inbjudningar/ })).toBeHidden();
+  // The arrow of an OPEN section closes it too (rotated, it once painted above the row target).
+  await toggle(page, "Mejl från Simon Says").click();
+  await expect(toggle(page, "Mejl från Simon Says")).toHaveAttribute("aria-expanded", "true");
+  const arrowBox = await page.locator("section#mejl > div").first().locator("svg").last().boundingBox();
+  if (!arrowBox) throw new Error("no arrow");
+  await page.mouse.click(arrowBox.x + arrowBox.width / 2, arrowBox.y + arrowBox.height / 2);
+  await expect(toggle(page, "Mejl från Simon Says")).toHaveAttribute("aria-expanded", "false");
 
   // A link to #ai opens that section on a fresh load.
   await page.goto("/orgs");
