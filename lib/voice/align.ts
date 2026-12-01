@@ -118,7 +118,8 @@ export const SEARCH_MS = 10_000;
  * clock, so only the recorder's start-up is left. The purity score can't tell people apart when
  * only some of them are enrolled (it rewards any line under the known voice, whoever said it), so
  * a wide search there slid turns onto other people's lines: a real meeting (2026-12) got shifts
- * of up to ±10 s on 40% of its chunks while its true offset was ~0, and lost half its names.
+ * of 2.5–10 s on 19 of its 57 chunks while its true offset was ~0, and lost a third of the owner's
+ * lines.
  */
 export const WALL_SEARCH_MS = 1000;
 export const STEP_MS = 250;
@@ -179,6 +180,15 @@ export function chooseShift(chunkStartMs: number, turns: ChunkTurn[], lines: Lin
     }
   }
   return bestShift;
+}
+
+/**
+ * The shift for a chunk as the job applies it: ±WALL_SEARCH_MS when every line near it has a
+ * browser time (`wall`), else ±SEARCH_MS (a line placed by the meeting's start).
+ */
+export function chunkShift(chunkStartMs: number, turns: ChunkTurn[], lines: (LineTime & { wall: boolean })[], priorMs = 0, chunkMs = 30_000): number {
+  const searchMs = lines.every((l) => l.wall) ? WALL_SEARCH_MS : SEARCH_MS;
+  return chooseShift(chunkStartMs, turns, lines.map(({ wall: _w, ...l }) => l), priorMs, chunkMs, searchMs);
 }
 
 /** The chunk's turns on the lines' clock. */

@@ -8,7 +8,7 @@
  *   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npx tsx scripts/voice-names-replay.ts <meeting-id>
  */
 import { createClient } from "@supabase/supabase-js";
-import { chooseShift, lineTime, placeTurns, priorShift, SEARCH_MS, WALL_SEARCH_MS, type ChunkTurn, type VoiceTurn } from "@/lib/voice/align";
+import { chunkShift, lineTime, placeTurns, priorShift, type ChunkTurn, type VoiceTurn } from "@/lib/voice/align";
 import { nameLines, type VoiceSegment, type VoiceUser } from "@/lib/voice/lines";
 import { pickName } from "@/lib/voice/precedence";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
@@ -75,9 +75,8 @@ async function main() {
         .filter((s) => !atJobTime || Date.parse(s.created_at) <= Date.parse(j.updated_at))
         .map((s) => ({ s, ...lineTime(s, meetingStart) }))
         .filter((l) => l.startMs >= start - LINE_MARGIN_MS && l.startMs <= start + c.duration_ms + LINE_MARGIN_MS);
-      const onWall = near.every((l) => Boolean(l.s.wall_start_at));
-      const lines = near.map((l) => ({ key: `${l.s.el_session_id}:${l.s.segment_index}:${l.s.run_index}`, startMs: l.startMs, endMs: l.endMs }));
-      const shift = chooseShift(start, raw, lines, priorShift(shifts), c.duration_ms, onWall ? WALL_SEARCH_MS : SEARCH_MS);
+      const lines = near.map((l) => ({ key: `${l.s.el_session_id}:${l.s.segment_index}:${l.s.run_index}`, startMs: l.startMs, endMs: l.endMs, wall: Boolean(l.s.wall_start_at) }));
+      const shift = chunkShift(start, raw, lines, priorShift(shifts), c.duration_ms);
       if (raw.length) shifts.push(shift);
       out.push(...placeTurns(start, raw, shift));
     }

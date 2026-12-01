@@ -4,7 +4,7 @@ import { AUDIO_BUCKET, audioPath } from "@/lib/audio/upload";
 import { decrypt } from "@/lib/crypto";
 import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { chooseShift, lineTime, placeTurns, priorShift, SEARCH_MS, turnsFromOutput, WALL_SEARCH_MS, type IdentifyOutput, type LineTime } from "./align";
+import { chunkShift, lineTime, placeTurns, priorShift, turnsFromOutput, type IdentifyOutput, type LineTime } from "./align";
 import { getJob, PyannoteError, startIdentify } from "./pyannote";
 import { chunkSeconds, identifyUsd, reserveVoiceSpend, voiceAccessLost, voiceBlockedToday } from "./spend";
 
@@ -247,11 +247,11 @@ export async function collectVoiceJob(meetingId: string, seq: number, expectJobI
   const chunkStart = Date.parse(chunk.started_at as string);
   const chunkMs = Number(chunk.duration_ms);
   const meetingStart = Date.parse(meeting.started_at as string);
-  const near = turns.length ? await linesNear(meetingId, meetingStart, chunkStart - LINE_MARGIN_MS, chunkStart + chunkMs + LINE_MARGIN_MS) : { lines: [], onWall: true };
+  const lines = turns.length ? await linesNear(meetingId, meetingStart, chunkStart - LINE_MARGIN_MS, chunkStart + chunkMs + LINE_MARGIN_MS) : [];
   const prior = priorShift(((prev ?? []) as { offset_ms: number | null }[]).map((p) => p.offset_ms).reverse());
-  // Lines with browser times share the chunk's clock: a narrow search (WALL_SEARCH_MS). A chunk
-  // whose lines haven't arrived yet (they land 15–45 s after the audio) gets the prior.
-  const shift = chooseShift(chunkStart, turns, near.lines, prior, chunkMs, near.onWall ? WALL_SEARCH_MS : SEARCH_MS);
+  // Lines with browser times share the chunk's clock: a narrow search (chunkShift). A chunk whose
+  // lines haven't arrived yet (they land 15–45 s after the audio) gets the prior.
+  const shift = chunkShift(chunkStart, turns, lines, prior, chunkMs);
   const placed = placeTurns(chunkStart, turns, shift);
   const { data: applied, error: ae } = await db().rpc("apply_voice_result", {
     p_meeting_id: meetingId,
@@ -274,10 +274,10 @@ export async function collectVoiceJob(meetingId: string, seq: number, expectJobI
 }
 
 /**
- * The meeting's lines around a time window, on the lines' clock; `onWall`: none of them is placed by
- * the meeting's start (an older page's line without a browser time).
+ * The meeting's lines around a time window, on the lines' clock; `wall`: the line has a browser time
+ * (else it is placed by the meeting's start: an older page's line).
  */
-async function linesNear(meetingId: string, meetingStartMs: number, fromMs: number, toMs: number): Promise<{ lines: LineTime[]; onWall: boolean }> {
+async function linesNear(meetingId: string, meetingStartMs: number, fromMs: number, toMs: number): Promise<(LineTime & { wall: boolean })[]> {
   const iso = (ms: number) => new Date(ms).toISOString();
   const { data, error } = await db()
     .from("segments")
@@ -289,10 +289,7 @@ async function linesNear(meetingId: string, meetingStartMs: number, fromMs: numb
     .limit(500);
   if (error) throw new Error(`voice: lines: ${error.message}`);
   const rows = (data ?? []) as { el_session_id: string; segment_index: number; run_index: number; start_ms: number; end_ms: number; wall_start_at: string | null }[];
-  return {
-    lines: rows.map((s) => ({ key: `${s.el_session_id}:${s.segment_index}:${s.run_index}`, ...lineTime(s, meetingStartMs) })),
-    onWall: rows.every((s) => Boolean(s.wall_start_at)),
-  };
+  return rows.map((s) => ({ key: `${s.el_session_id}:${s.segment_index}:${s.run_index}`, ...lineTime(s, meetingStartMs), wall: Boolean(s.wall_start_at) }));
 }
 
 /** The 5-minute cron: submit what is queued, collect what pyannote has finished. */
