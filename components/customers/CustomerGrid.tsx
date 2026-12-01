@@ -161,7 +161,7 @@ function Card({ orgId, card, showLine, fmt, onOpen }: { orgId: string; card: Cus
         <CustomerLogo name={card.name} src={logoSrc(orgId, card)} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold leading-snug">{card.name}</p>
-          <p className="truncate text-sm text-ink-3">{card.description ?? " "}</p>
+          <p className="truncate text-sm text-ink-3">{card.description ?? card.website ?? " "}</p>
         </div>
       </div>
       <p className="line-clamp-2 min-h-[2lh] text-sm text-ink-2">
