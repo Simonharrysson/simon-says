@@ -73,7 +73,7 @@ export function renderRichText(i: RichEmailInput): string {
   const t = tr(i);
   const s = i.summary;
   const upper = (x: string) => x.toLocaleUpperCase(i.locale ?? defaultLocale);
-  const out: string[] = [s.title, metaLine(i), "", s.gist, ""];
+  const out: string[] = [s.title, metaLine(i), "", ...(s.gist ? [s.gist, ""] : [])];
   if (s.topics.length) {
     out.push(upper(t("emails.summary.rich.discussion")), "");
     for (const topic of s.topics) {
@@ -188,8 +188,9 @@ export function renderRichHtml(i: RichEmailInput): string {
                 <tr>
                   <td style="padding:0 0 28px 0;">
                     <h1 class="ink h1" style="margin:0 0 8px 0; font-family:${SANS}; font-size:26px; line-height:32px; font-weight:600; letter-spacing:-0.5px; color:#171717;">${escapeHtml(s.title)}</h1>
-                    ${P("ink-3", "padding:0 0 20px 0; font-size:14px; line-height:20px; color:#666666;", escapeHtml(metaLine(i)))}
-                    ${P("ink", "font-size:17px; line-height:26px; font-weight:600; color:#171717;", escapeHtml(s.gist))}
+                    ${P("ink-3", `padding:0${s.gist ? " 0 20px 0" : ""}; font-size:14px; line-height:20px; color:#666666;`, escapeHtml(metaLine(i)))}${
+                      s.gist ? `\n                    ${P("ink", "font-size:17px; line-height:26px; font-weight:600; color:#171717;", escapeHtml(s.gist))}` : ""
+                    }
                   </td>
                 </tr>
                 ${blocks.join("\n                ")}${
@@ -206,14 +207,14 @@ export function renderRichHtml(i: RichEmailInput): string {
                 }
               </table>
 `;
-  return emailShell({ locale: i.locale ?? defaultLocale, docTitle: s.title, preview: s.gist, card, footer });
+  return emailShell({ locale: i.locale ?? defaultLocale, docTitle: s.title, preview: s.gist || s.title, card, footer });
 }
 
 /** Subject, preview, HTML and text for one recipient. */
 export function renderRichSummaryEmail(i: RichEmailInput): RenderedEmail {
   return {
     subject: summarySubject(i.orgName, i.startedAt, i.locale),
-    preview: i.summary.gist,
+    preview: i.summary.gist || i.summary.title,
     html: renderRichHtml(i),
     text: renderRichText(i),
   };

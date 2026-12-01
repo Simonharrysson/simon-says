@@ -16,7 +16,8 @@ import { localeForEmail, localesForUsers } from "@/lib/i18n/user-locale";
 import { renderSummaryEmail } from "./email";
 import { renderRichSummaryEmail } from "./rich-email";
 import { richSummary, type RichSummaryResult } from "./rich";
-import type { SummarizeMeetingFn, StoredSummary } from "./ai";
+import { forViewer, type SummarizeMeetingFn, type StoredSummary } from "./ai";
+import { transcriptVisible } from "./visibility";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import { sendPrivatSummary } from "@/lib/privat/send";
 import { viewerPeople } from "@/lib/foretag/audience";
@@ -92,6 +93,8 @@ interface MeetingForSummary {
  */
 export function renderForRecipient(o: {
   rich: StoredSummary | null;
+  /** The recipient may read the transcript (transcript_visible): else no Diskussion, Taltid or gist. */
+  canSeeTranscript: boolean;
   locale: Locale;
   orgName: string;
   meeting: { id: string; org_id: string; started_at: string; agenda_roles: Record<string, ItemRole> | null };
@@ -112,7 +115,7 @@ export function renderForRecipient(o: {
       locale: o.locale,
       orgName: o.orgName,
       startedAt: o.meeting.started_at,
-      summary: o.rich,
+      summary: forViewer(o.rich, o.canSeeTranscript),
       recipient: o.recipient.person,
       people: o.people,
       // Never the same page twice: without a Doc the access link is the meeting page.
@@ -388,6 +391,7 @@ export async function sendMeetingSummaries(
     const access = accessFor(r, m, shared, origin, starterName, locale);
     const email = renderForRecipient({
       rich: richReady,
+      canSeeTranscript: richReady ? await transcriptVisible(r.userId, m.id, db) : false,
       locale,
       orgName,
       meeting: m,

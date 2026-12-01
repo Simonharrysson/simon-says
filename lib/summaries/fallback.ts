@@ -11,6 +11,7 @@ import { appOrigin } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { SummaryItem } from "./content";
 import { readStoredSummary } from "./rich";
+import { transcriptVisible } from "./visibility";
 import type { SummaryPerson } from "./recipients";
 import { accessFor, renderForRecipient } from "./send";
 
@@ -130,6 +131,7 @@ async function sendOne(meetingId: string, personId: string, missed: boolean, dep
   // The meeting's stored structured summary (0086) when it has one; never a Claude call here.
   const mail = renderForRecipient({
     rich: await readStoredSummary(m.id),
+    canSeeTranscript: await transcriptVisible(userId, m.id, db),
     locale,
     orgName: org.name,
     meeting: m,

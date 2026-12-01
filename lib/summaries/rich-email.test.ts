@@ -113,6 +113,7 @@ describe("renderForRecipient: the fallback", () => {
     unsubscribeHref: "https://app.test/mejl",
     today: "2026-11-24",
     requireFields: false,
+    canSeeTranscript: true,
   };
 
   it("no structured summary (failed call, caps): today's notes-only e-mail", () => {
@@ -135,5 +136,24 @@ describe("renderForRecipient: the fallback", () => {
     const noDoc = renderForRecipient({ ...common, rich: fixtureSummary, access: { href: "https://app.test/orgs/o1/mote/m1", note: null } });
     expect(noDoc.text).not.toContain("Protokollet:");
     expect(noDoc.text).toContain("Mötet i Simon Says: https://app.test/orgs/o1/mote/m1");
+  });
+
+  it("without access to the transcript (a guest, no account, transcript not shared): no gist, Diskussion or Taltid", () => {
+    const withAccess = renderForRecipient({ ...common, rich: fixtureSummary });
+    expect(withAccess.text).toContain("DISKUSSION");
+    expect(withAccess.text).toContain("TALTID");
+    expect(withAccess.text).toContain(fixtureSummary.gist);
+    const without = renderForRecipient({ ...common, rich: fixtureSummary, canSeeTranscript: false, recipient: { ...common.recipient, userId: null } });
+    for (const out of [without.text, without.html]) {
+      expect(out).not.toMatch(/Diskussion|DISKUSSION|Taltid|TALTID/);
+      expect(out).not.toContain(fixtureSummary.gist);
+      expect(out).not.toContain("Budget 2027");
+      expect(out).not.toContain("Anna Berg</td>");
+    }
+    // What the notes also hold stays: title, Beslut, Att göra ("Du" first), Öppna frågor.
+    expect(without.text).toMatch(/^Styrelsemöte – budget 2027, vårens hackathon och ny lokal\nExempelföreningen · tisdag 24 november · 42 min\n\nBESLUT\n/);
+    expect(without.text).toContain("ATT GÖRA\nDu\n");
+    expect(without.text).toContain("ÖPPNA FRÅGOR");
+    expect(without.preview).toBe(fixtureSummary.title);
   });
 });

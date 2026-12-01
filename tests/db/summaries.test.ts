@@ -394,6 +394,14 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(toErik.text).toContain("ATT GÖRA\nDu\n- Boka lokal (fredag)");
     const toAdmin = f.sent.find((m) => m.to === admin.email)!;
     expect(toAdmin.text).toContain("ATT GÖRA\nErik Lund\n- Boka lokal (fredag)");
+    // What was said (gist, Diskussion, Taltid) only for who may read the transcript (transcript_visible):
+    // the admin, a member of a förening that shares it; not Erik (no account).
+    expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon · 2 min\n- Hålls i mars.");
+    expect(toAdmin.text).toContain("TALTID\n- Anna Berg 56 %");
+    expect(toAdmin.text).toContain(answer.gist);
+    expect(toErik.text).not.toMatch(/DISKUSSION|TALTID/);
+    expect(toErik.text).not.toContain(answer.gist);
+    expect(toErik.text).toContain("BESLUT\n- Hackathon i mars.");
     expect(toAdmin.text).toContain(`Mötet i Simon Says: https://app.test/orgs/${orgId}/mote/${id}`);
     const ev = (await db().from("meeting_events").select("detail").eq("meeting_id", id).eq("kind", "summary")).data!;
     expect(ev).toHaveLength(1);
@@ -405,6 +413,30 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     // The cron finds nothing to do and never calls again.
     await sendPendingSummaries(f, { orgId });
     expect(seen).toHaveLength(1);
+  });
+
+  it("0086: the meeting page shows what was said to a member with transcript access, never to a guest", async () => {
+    const id = await withTranscript();
+    const summary = { v: 1, locale: "sv", title: "Styrelsemöte", gist: "Ett sammanfattat samtal.", topics: [{ name: "Hackathon", minutes: 2, bullets: ["Hålls i mars."] }], decisions: ["Hackathon i mars."], tasks: [], openQuestions: ["Vem betalar maten?"], talk: [{ name: "Anna Berg", pct: 60 }, { name: "Erik Lund", pct: 40 }], durationSeconds: 600, generatedAt: new Date().toISOString() };
+    expect((await db().from("meetings").update({ ai_summary: summary, summary_state: "sent" }).eq("id", id)).error).toBeNull();
+    const { loadOrgMeeting } = await import("@/lib/home/meeting");
+    const asAdmin = (await loadOrgMeeting(admin.db as SupabaseClient, admin.id, orgId, id))!.aiSummary!;
+    expect(asAdmin.gist).toBe(summary.gist);
+    expect(asAdmin.topics).toHaveLength(1);
+    expect(asAdmin.talk).toHaveLength(2);
+    // A guest (0067) never reads the transcript: title, decisions and open questions only.
+    const guest = await createTestUser("sumguest");
+    expect((await db().from("meeting_guests").insert({ meeting_id: id, user_id: guest.id, email: guest.email })).error).toBeNull();
+    const asGuest = (await loadOrgMeeting(guest.db as SupabaseClient, guest.id, orgId, id))!;
+    expect(asGuest.guest).toBe(true);
+    expect(asGuest.aiSummary).toMatchObject({ title: summary.title, gist: "", topics: [], talk: [], decisions: summary.decisions, openQuestions: summary.openQuestions });
+    // The förening stops sharing its transcript: members lose it too.
+    expect((await db().from("orgs").update({ share_transcript: false }).eq("id", orgId)).error).toBeNull();
+    try {
+      expect((await loadOrgMeeting(admin.db as SupabaseClient, admin.id, orgId, id))!.aiSummary).toMatchObject({ gist: "", topics: [], talk: [] });
+    } finally {
+      await db().from("orgs").update({ share_transcript: true }).eq("id", orgId);
+    }
   });
 
   it("0086: a failed call (or the caps) sends today's e-mail, once, and never retries the call", async () => {

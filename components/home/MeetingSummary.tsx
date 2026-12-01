@@ -10,10 +10,12 @@ import type { StoredSummary } from "@/lib/summaries/ai";
  */
 export function MeetingSummary({ summary }: { summary: StoredSummary }) {
   const t = useTranslations("home");
+  // Without access to the transcript (forViewer) only the open questions may be left; none: no panel.
+  if (!summary.gist && !summary.topics.length && !summary.openQuestions.length && !summary.talk.length) return null;
   return (
     <Panel title={t("meeting.aiTitle")} titleId="ai-summary-title">
       <div className="flex flex-col gap-5">
-        <p className="text-base font-semibold text-pretty wrap-anywhere">{summary.gist}</p>
+        {summary.gist && <p className="text-base font-semibold text-pretty wrap-anywhere">{summary.gist}</p>}
 
         {summary.topics.length > 0 && (
           <section aria-labelledby="ai-topics-title" className="flex flex-col gap-3">
@@ -43,7 +45,7 @@ export function MeetingSummary({ summary }: { summary: StoredSummary }) {
         )}
 
         {summary.openQuestions.length > 0 && (
-          <section aria-labelledby="ai-questions-title" className="flex flex-col gap-2 border-t border-line pt-4">
+          <section aria-labelledby="ai-questions-title" className="flex flex-col gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
             <h3 id="ai-questions-title" className="text-sm font-semibold text-ink-3">
               {t("meeting.aiQuestions")}
             </h3>
