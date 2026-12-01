@@ -140,9 +140,15 @@ export async function meetingMoments(userId: string, meetingId: string, rows: Ho
  * role (the table is server-only) after that check; a failed read shows no panel.
  */
 async function viewerSummary(userId: string, meetingId: string): Promise<StoredSummary | null> {
-  if (!(await transcriptVisible(userId, meetingId))) return null;
-  const { readStoredSummary } = await import("@/lib/summaries/rich");
-  return readStoredSummary(meetingId);
+  try {
+    if (!(await transcriptVisible(userId, meetingId))) return null;
+    const { readStoredSummary } = await import("@/lib/summaries/rich");
+    return await readStoredSummary(meetingId);
+  } catch (err) {
+    // Like the moments: a failed read shows no summary rather than failing the page.
+    console.error(`loadOrgMeeting: summary: ${(err as Error).message}`.slice(0, 200));
+    return null;
+  }
 }
 
 /**
