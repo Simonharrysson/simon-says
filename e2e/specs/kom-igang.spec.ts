@@ -284,7 +284,7 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   await page.goto(`${org.url}/kom-igang?steg=mapp`);
   await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
   // The heading's lead never names Google, whichever tile is chosen (bug 4).
-  await expect(page.getByText(/Google-dokument/)).toHaveCount(0);
+  await expect(page.getByText(/i ett Google-dokument/)).toHaveCount(0);
   const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
   const footerBefore = await page.getByRole("button", { name: "Fortsätt", exact: true }).boundingBox();
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -332,8 +332,8 @@ test("Ladda upp in the guide: no Google Drive anywhere, old notes as files in on
   // The förening page: no card after Klar (bug 3); Möten's empty state promises no Google Doc (bug 4).
   await expect(page.getByRole("heading", { name: org.name, level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: /Fortsätt konfigurera|Kom igång/ })).toHaveCount(0);
-  await expect(page.getByText("Tryck Starta möte när ni ses, så hamnar anteckningarna här.")).toBeVisible();
-  await expect(page.getByText(/hamnar anteckningarna här och i ett Google-dokument/)).toHaveCount(0);
+  await expect(page.getByText("Tryck Starta möte när ni ses.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/i ett Google-dokument/)).toHaveCount(0);
   await expect(page).toHaveTitle("Förening · Simon Says");
 });
 

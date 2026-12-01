@@ -45,7 +45,7 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page �
   }).toPass({ timeout: 30_000 });
   await expect(page.getByText("Sparat")).toBeVisible();
   await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
-  await expect(page.getByText(/Ert eget format och dagordningar \(Förbered möte\) kräver Google Drive just nu/)).toBeVisible();
+  await expect(page.getByText("Eget format och Förbered möte kräver Google Drive. Möten körs i formatet Enkel.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
   await expectAccessible(page);
   await shot(page, info, "settings", offenders);
