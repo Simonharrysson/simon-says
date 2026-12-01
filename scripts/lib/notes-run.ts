@@ -177,6 +177,7 @@ const HEADINGS: [NotesSection, string][] = [
   ["attendees", "Närvarande"],
   ["decision", "Beslut"],
   ["action", "Att göra"],
+  ["note", "Diskuterat"],
   ["now", "Pågår nu"],
 ];
 

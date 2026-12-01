@@ -57,7 +57,8 @@ export type NotesOp =
 // constrained decoding; `toNotesOp` turns it into a NotesOp and rejects incomplete ones.
 
 
-export const SECTIONS = ["decision", "action", "now", "attendees"] as const;
+// "note" (Diskuterat): the main discussion points of a meeting without an agenda.
+export const SECTIONS = ["decision", "action", "note", "now", "attendees"] as const;
 
 export const RawOpSchema = z.object({
   op: z.enum(["add", "change", "remove"]),

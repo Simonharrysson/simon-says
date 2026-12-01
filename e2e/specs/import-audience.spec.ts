@@ -36,6 +36,6 @@ test("import with Bara jag: shows in the importer's Översikt, not a member's @p
 
   // A member's Översikt: nothing imported.
   const { page: memberPage } = await signedIn(member, `${org.url}?flik=oversikt`);
-  await expect(memberPage.getByText("Målen kan föreslås när föreningen har haft sina första möten med Simon Says.")).toBeVisible();
+  await expect(memberPage.getByText("Mål kan föreslås efter de första mötena.")).toBeVisible();
   await expect(memberPage.getByText(/importerat protokoll|importerade protokoll/)).toHaveCount(0);
 });

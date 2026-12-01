@@ -61,13 +61,13 @@ describe("fake Google", () => {
     await appendTranscript(a, doc.docId, doc.transcriptTabId!, [{ at: new Date("2026-11-26T17:01:00Z"), speaker: "Anna", text: "Hej allihop." }] as never);
     const view = fakes.google.docView(doc.docId)!;
     expect(view.tabs.map((t) => t.title)).toEqual(["Anteckningar", "Transkript"]);
-    expect(view.tabs[0].text).toContain("LIVE · uppdaterad –\nNärvarande\nBeslut\nAtt göra\nPågår nu");
+    expect(view.tabs[0].text).toContain("LIVE · uppdaterad –\nNärvarande\nBeslut\nAtt göra\nDiskuterat\nPågår nu");
     expect(view.tabs[1].text).toContain("Hej allihop.");
 
     // The named ranges are where the notes code expects them.
     const got = (await docsApi(a).documents.get({ documentId: doc.docId, includeTabsContent: true })).data;
     const tab = readTab(got, doc.notesTabId);
-    expect(tab.ranges.map((r) => r.parts[0].text)).toEqual(["LIVE · uppdaterad –", "Närvarande", "Beslut", "Att göra", "Pågår nu"]);
+    expect(tab.ranges.map((r) => r.parts[0].text)).toEqual(["LIVE · uppdaterad –", "Närvarande", "Beslut", "Att göra", "Diskuterat", "Pågår nu"]);
 
     // The folder is found again, not created twice.
     const folders = await driveApi(a).files.list({ q: "mimeType='application/vnd.google-apps.folder' and name='Simon Says – Testföreningen' and trashed=false and 'me' in owners" });

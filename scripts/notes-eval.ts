@@ -100,7 +100,15 @@ const worstOf = (rs: Run[], pick: (s: Score) => { ok: number; total: number }) =
 function printTable(runs: Run[]) {
   const names = [...new Set(runs.map((r) => r.name))];
   const agenda = runs.some((r) => expectedOf(r.name).agenda);
-  const head = ["fixture", "min", "n", "churn", "strict", "recall", "must_not", "live2+", "(1 tick)", ...(agenda ? ["place", "roles", "followup", "leaks"] : []), "$", "$/h", "bars"];
+  const points = runs.some((r) => r.score.points);
+  /** Discussion points of the worst run: the final count, "!" when a points bar failed, "–" when not checked. */
+  const pointsCell = (rs: Run[]) => {
+    const checked = rs.filter((r) => r.score.points);
+    if (!checked.length) return "–";
+    const w = checked.reduce((a, r) => (r.score.points!.problems.length > a.score.points!.problems.length ? r : a));
+    return `${w.score.points!.count}${w.score.points!.problems.length ? "!" : ""}`;
+  };
+  const head = ["fixture", "min", "n", "churn", "strict", "recall", "must_not", "live2+", "(1 tick)", ...(points ? ["points"] : []), ...(agenda ? ["place", "roles", "followup", "leaks"] : []), "$", "$/h", "bars"];
   const body = names.map((n) => {
     const rs = runs.filter((r) => r.name === n);
     const worst = rs.reduce((w, r) => (r.score.found - r.score.total < w.score.found - w.score.total ? r : w));
@@ -114,6 +122,7 @@ function printTable(runs: Run[]) {
       String(max(rs.map((r) => r.score.mustNot.length))),
       String(max(rs.map((r) => r.score.mustNotPersistent.length))),
       String(max(rs.map((r) => r.score.mustNotLive.length))),
+      ...(points ? [pointsCell(rs)] : []),
       ...(agenda
         ? [
             frac(worstOf(rs, (s) => s.placement).score.placement),
@@ -139,6 +148,7 @@ function printTable(runs: Run[]) {
     String(sum(runs.map((r) => r.score.mustNot.length))),
     String(sum(runs.map((r) => r.score.mustNotPersistent.length))),
     String(sum(runs.map((r) => r.score.mustNotLive.length))),
+    ...(points ? [String(runs.filter((r) => r.score.points?.problems.length).length ? "!" : "")] : []),
     ...(agenda
       ? [
           frac({ ok: sum(runs.map((r) => r.score.placement.ok)), total: sum(runs.map((r) => r.score.placement.total)) }),
@@ -159,6 +169,7 @@ function printTable(runs: Run[]) {
   console.log("\nn = runs; a fixture row shows its worst run (ALL: totals over all runs, median churn, $/h over all meeting time).");
   console.log("churn = median per-tick churn (plan metric); strict = text/owner/due/removals, 'now' excl.;");
   console.log("must_not = in the final notes; live2+ = live for 2+ ticks in a row (both fail the bar); (1 tick) = warning.");
+  if (points) console.log("points = Diskuterat lines in the final notes (worst run); ! = a points bar failed (count, topics, live in time, pace).");
   if (agenda) {
     console.log("place = decisions/tasks under the expected agenda item (bar >= 90 %); roles = owner shown by role; followup = Från förra veckan done flags;");
     console.log("leaks = items under a Från förra veckan item; with --hide-checkin also Må-runda content in the final or live notes or items under the Må-runda (all but place must be exact).");

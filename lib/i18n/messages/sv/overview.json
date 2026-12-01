@@ -1,7 +1,7 @@
 {
   "loadErrorTitle": "Översikten kunde inte laddas",
   "loadErrorText": "Ladda om sidan om en liten stund. Mötena och dokumenten påverkas inte.",
-  "basisNone": "Målen kan föreslås när föreningen har haft sina första möten med Simon Says.",
+  "basisNone": "Mål kan föreslås efter de första mötena.",
   "since": " sedan {date}",
   "basisOwn": "Målen bygger på {own, plural, one {# avslutat möte} other {# avslutade möten}}{since}. Testmöten räknas inte.",
   "basisImported": "Målen bygger på {imported, plural, one {# importerat protokoll} other {# importerade protokoll}}{since}. Möten med Simon Says räknas in efter det första mötet.",

@@ -450,24 +450,26 @@ export function planRender(
     groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text)] });
   }
 
-  for (const [section, items] of pending) {
-    // After the section's last item still in the Doc (any state but removed now), else its anchor,
-    // else the end of the tab.
+  /** End of the section's last item still in the Doc (any state but removed now), else of its anchor. */
+  const sectionEnd = (section: NoteSection): { after: number; afterItem: boolean } | null => {
     let after: number | null = null;
-    let afterItem = false;
     for (const row of rows) {
       if (row.section !== section || !row.range_name || removed.has(row.id)) continue;
       const span = itemSpan(tab, row.range_name);
-      if (span && (after === null || span.paraEnd > after)) {
-        after = span.paraEnd;
-        afterItem = true;
-      }
+      if (span && (after === null || span.paraEnd > after)) after = span.paraEnd;
     }
-    if (after === null) {
-      const anchor = sectionAnchor(meeting, section);
-      const span = anchor ? itemSpan(tab, anchor) : null;
-      after = span ? span.paraEnd : lastIndex;
-    }
+    if (after !== null) return { after, afterItem: true };
+    const anchor = sectionAnchor(meeting, section);
+    const span = anchor ? itemSpan(tab, anchor) : null;
+    return span ? { after: span.paraEnd, afterItem: false } : null;
+  };
+
+  for (const [section, items] of pending) {
+    // After the section's end, else the end of the tab. A Doc made before "Diskuterat" existed
+    // has no note heading: its notes go after "Att göra" (never under "Pågår nu").
+    const end = sectionEnd(section) ?? (section === "note" && !sectionAnchor(meeting, "note") ? sectionEnd("action") : null);
+    const after = end?.after ?? lastIndex;
+    const afterItem = end?.afterItem ?? false;
     // Insert "\n<line>\n<line>…" just before that paragraph's newline: it is split after its text,
     // which stays as it was.
     const at = after - 1;
