@@ -161,7 +161,9 @@ export function AccountSection({
           )}
           <IconChevronDown
             className={cn(
-              "shrink-0 text-ink-3 transition-[rotate,color] duration-(--dur-press) [transition-timing-function:var(--ease-press)]",
+              // A rotated icon paints above the trigger's full-row ::after and would swallow the
+              // click while open: it is decoration only, the row is the target.
+              "pointer-events-none shrink-0 text-ink-3 transition-[rotate,color] duration-(--dur-press) [transition-timing-function:var(--ease-press)]",
               "group-hover/section:text-ink group-data-[state=open]/section:rotate-180",
               shown === undefined && "ml-auto",
             )}
