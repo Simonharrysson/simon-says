@@ -28,8 +28,32 @@ than a full run needs; CI lifts them for its own stack (`sed` in the `e2e` job).
 Pages without a database (landing, login, integritet) run without the stack:
 `E2E_NO_DB=1 npx playwright test public`.
 
-CI: the `e2e` job in `.github/workflows/ci.yml` starts its own Supabase, runs the suite with 4
-workers and uploads `playwright-report/` and `test-results/` (traces) as an artifact.
+CI: the five `e2e-shard` jobs in `.github/workflows/ci.yml` each start their own Supabase, run one
+shard of the suite with 4 workers and upload `playwright-report/` and `test-results/` (traces) as
+an artifact; the `e2e` job is the required check over all shards.
+
+### Keeping it stable (why the shards were flaky)
+
+The suite runs against `next dev`, not a production build: the e2e mode (`lib/e2e/guard.ts`) is
+off under `NODE_ENV=production` by design. Under `next dev` with parallel workers, three things
+made tests flaky, and the rules below keep them out:
+
+- **Pre-warm every route.** `next dev` compiles a route on its first request (8–12 s under four
+  workers). `e2e/global-setup.ts` requests every page and API route once before any spec. When
+  you add a route, add it to `WARM` there (`WARM_SIGNED_OUT` for a GET that acts on its link).
+- **No HMR reloads.** Each compile, on any route and in any worker, was broadcast over the HMR socket to every
+  open page as a Fast Refresh or server component refresh. That re-rendered pages mid-test and
+  dropped client state (an open menu, a half-filled form, focus). `guardContext` in
+  `e2e/fixtures.ts` relays the socket but drops those rebuild messages. Don't block the socket
+  outright: React's debug channel uses it too, and pages stop hydrating without it.
+- **Keep every test well under its timeout.** Aim for under half. A long flow becomes several
+  tests that each set up their own org (seed via the service role, as `seedCompany` in
+  `foretag.spec.ts` does), keeping every assertion. Don't raise timeouts or retries to get a
+  slow test to pass.
+- **Balanced shards.** Playwright's `--shard` cuts the alphabetical list into equal counts, which
+  put most of the long flows in shard 1 (19 min against 7 and 10). `e2e/shard.mjs` assigns whole
+  files by duration from `e2e/durations.json`. After a big change, refresh that file from a CI
+  run's per-test times. A file that isn't listed counts as 60 s.
 
 ### How the fakes work
 
@@ -87,3 +111,5 @@ deployment), not on Vercel (`VERCEL`/`VERCEL_ENV` unset), and `SUPABASE_URL` a l
 5. Call `expectAccessible(page)` on new pages and dialogs (fails on serious/critical axe).
 6. Tag the title `@phone` to also run it at 390 px.
 7. A test that fails because the app is wrong is a bug: report it, don't bend the test.
+
+- CI runs 7 shards with 2 workers each: a GitHub runner has 2 cores and also runs `next dev` and Supabase; 4 browsers per runner starved it and made tests time out at random.

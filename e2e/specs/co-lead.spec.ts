@@ -73,12 +73,22 @@ async function liu(db: SupabaseClient, email: (n: string) => string) {
   return { orgId, url: `/orgs/${orgId}?flik=personer`, top, simons, hannas, ivars, p, users, emails, admin };
 }
 
-test("Leder tillsammans: drag onto a card, choose, one card for three; visibility per level; Möte för; Lämna", async ({ page, db, signedIn, newEmail }) => {
+/** Martin and Daniel lead together with Simon (0075), as the canvas leaves it: one team, three heads, all three at the top. */
+async function coHeads(db: SupabaseClient, c: Awaited<ReturnType<typeof liu>>) {
+  must("co-heads", await db.from("group_heads").insert([c.p.Martin, c.p.Daniel].map((person_id) => ({ group_id: c.simons, person_id }))));
+}
+
+const headsOf = async (db: SupabaseClient, group: string) =>
+  (must("heads", await db.from("group_heads").select("person_id").eq("group_id", group)) as { person_id: string }[]).map((r) => r.person_id).sort();
+
+// One flow in three tests, each on a company of its own: the canvas makes the box; who sees what
+// with it; one of the three leaves it.
+
+test("Leder tillsammans: drag onto a card, choose, one card for three", async ({ page, db, newEmail }) => {
   test.skip(test.info().project.name !== "desktop", "the canvas is the desktop view");
-  test.setTimeout(240_000);
+  test.setTimeout(120_000);
   const c = await liu(db, newEmail);
-  const heads = async () =>
-    ((must("heads", await db.from("group_heads").select("person_id").eq("group_id", c.simons)) as { person_id: string }[]).map((r) => r.person_id).sort());
+  const heads = () => headsOf(db, c.simons);
 
   await page.goto(c.url);
   const canvas = page.getByRole("region", { name: "Personerna som karta" });
@@ -94,7 +104,7 @@ test("Leder tillsammans: drag onto a card, choose, one card for three; visibilit
   await expect(choice.getByRole("button", { name: /Rapporterar till Simon Topp/ })).toBeVisible();
   await shot(page, "1-valet");
   // The keyboard (the choice takes focus): never a pointer landing on a card that is settling back.
-  await choice.getByRole("button", { name: /Leder tillsammans med Simon Topp/ }).press("Enter");
+  await choice.getByRole("button", { name: /Leder tillsammans med Simon Topp/ }).press("Enter", { timeout: 15_000 });
   await expect(page.getByRole("status").filter({ hasText: "Martin Topp leder nu tillsammans med Simon Topp." })).toBeVisible();
   await expect.poll(heads, { timeout: 15_000 }).toEqual([c.p.Simon, c.p.Martin].sort());
 
@@ -118,6 +128,13 @@ test("Leder tillsammans: drag onto a card, choose, one card for three; visibilit
   await saved(page);
   await expectAccessible(page);
   await shot(page, "2-en-ruta");
+});
+
+test("Leder tillsammans: visibility per level; Möte för names the shared team", async ({ db, signedIn, newEmail }) => {
+  test.skip(test.info().project.name !== "desktop", "the canvas spec's flow: desktop");
+  test.setTimeout(120_000);
+  const c = await liu(db, newEmail);
+  await coHeads(db, c);
 
   // Visibility per level (the database's rule, through the app's own RPC): meetings for Mia's team,
   // for the box's level (the top), and for the box's team.
@@ -147,6 +164,19 @@ test("Leder tillsammans: drag onto a card, choose, one card for three; visibilit
   await m.goto(`/meetings/ny/${c.orgId}`);
   await expect(m.getByRole("option", { name: "Simon, Martin och Daniels team" }).or(m.getByText("Simon, Martin och Daniels team")).first()).toBeAttached({ timeout: 30_000 });
   await shot(m, "3-mote-for");
+});
+
+test("Leder tillsammans: Lämna from the box's menu; the others keep it", async ({ page, db, newEmail }) => {
+  test.skip(test.info().project.name !== "desktop", "the canvas is the desktop view");
+  test.setTimeout(120_000);
+  const c = await liu(db, newEmail);
+  await coHeads(db, c);
+  const heads = () => headsOf(db, c.simons);
+
+  await page.goto(c.url);
+  const canvas = page.getByRole("region", { name: "Personerna som karta" });
+  await expect(canvas).toBeVisible({ timeout: 30_000 });
+  await expect(canvas.locator('[data-box="Simon Topp · Martin Topp · Daniel Topp"]')).toBeVisible({ timeout: 15_000 });
 
   // Lämna, from the box's menu (Enter on the card): the others keep it; Hanna still reports to it.
   await canvas.locator('.react-flow__node:has([data-box="Simon Topp · Martin Topp · Daniel Topp"])').focus();

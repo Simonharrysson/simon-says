@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
 // Organisationer (0072): Föreningar and Företag are one concept. The top rail is Hem · Privat ·
@@ -11,6 +11,14 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
 };
 
 /** A full-page screenshot in the report (checked by eye at desktop and 390 px). */
+/** Turn a switch to `on`. A click that lands before the page has hydrated does nothing: again until it shows. */
+async function flip(toggle: Locator, on: boolean) {
+  await expect(async () => {
+    if ((await toggle.getAttribute("aria-checked", { timeout: 2000 })) !== String(on)) await toggle.click({ timeout: 2000 });
+    await expect(toggle).toHaveAttribute("aria-checked", String(on), { timeout: 3000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 async function snap(page: Page, name: string) {
   await test.info().attach(name, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 }
@@ -73,7 +81,7 @@ test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company
   await expectAccessible(page);
   await snap(page, "funktioner-foretag");
 
-  await panel.getByRole("switch", { name: "Kunder" }).click();
+  await flip(panel.getByRole("switch", { name: "Kunder" }), true);
   await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(true);
   await page.reload();
   await expect(tabs.getByRole("link", { name: "Kunder" })).toBeVisible();
@@ -82,7 +90,7 @@ test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company
   await expect(page.getByText("Inga kunder än")).toBeVisible();
 
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
-  await panel.getByRole("switch", { name: "Kunder" }).click();
+  await flip(panel.getByRole("switch", { name: "Kunder" }), false);
   await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(false);
   await page.reload();
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
