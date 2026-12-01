@@ -12,7 +12,8 @@ import { findCustomer } from "./match";
 // - else a customer the tier may use, by name or domain (findCustomer). A shared tier widens a
 //   narrower customer to itself ('alla' briefs show the name to every member anyway; 'admins' to
 //   every admin); a private tier ('user:<id>') never takes another admin's private customer;
-// - else a new customer with the brief's tier.
+// - else a new customer with the brief's tier ('admins' for an 'alla' subject that rests on a Simon
+//   Says meeting: not every member may see that meeting).
 // Only in orgs with Kunder (0072); never deletes or merges rows (meetings cascade on delete).
 
 interface Row {
@@ -53,22 +54,31 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
   }
   const rows = (ctx.data ?? []) as Row[];
   const meetingIds = [...new Set(briefs.flatMap((b) => b.meetings))];
+  // The briefs' Simon Says meetings (and their customer, when they have one).
   const own = new Map<string, string>();
+  const ownIds = new Set<string>();
   if (meetingIds.length) {
-    const { data } = await db.from("meetings").select("id, context_id").eq("org_id", orgId).in("id", meetingIds.slice(0, 500)).not("context_id", "is", null);
-    for (const m of (data ?? []) as { id: string; context_id: string }[]) own.set(m.id, m.context_id);
+    const { data } = await db.from("meetings").select("id, context_id").eq("org_id", orgId).in("id", meetingIds.slice(0, 500));
+    for (const m of (data ?? []) as { id: string; context_id: string | null }[]) {
+      ownIds.add(m.id);
+      if (m.context_id) own.set(m.id, m.context_id);
+    }
   }
 
   const out: Brief[] = [];
   const taken = new Set<string>();
   for (const b of briefs) {
+    // A Simon Says meeting is read by those who can see it (groups, private meetings), not by
+    // every member: a subject that rests on one never becomes an 'alla' customer (admins instead;
+    // whoever sees the meeting still gets the card from their own brief).
+    const tierFor: BriefTier = tier === "alla" && b.meetings.some((id) => ownIds.has(id)) ? "admins" : tier;
     let row: Row | null = null;
     const viaMeeting = b.meetings.map((id) => own.get(id)).find(Boolean);
     if (viaMeeting) row = rows.find((r) => r.id === viaMeeting) ?? null;
-    if (!row) row = findCustomer(b.subject, rows.filter((r) => usable(r.tier, tier) && !taken.has(r.id)));
+    if (!row) row = findCustomer(b.subject, rows.filter((r) => usable(r.tier, tierFor) && !taken.has(r.id)));
     if (row) {
       const patch: Record<string, unknown> = {};
-      const next = viaMeeting && row.id === viaMeeting ? row.tier : widened(row.tier, tier);
+      const next = viaMeeting && row.id === viaMeeting ? row.tier : widened(row.tier, tierFor);
       if (next !== row.tier) patch.tier = next;
       if (b.website && !row.website) patch.website = b.website;
       if (Object.keys(patch).length) {
@@ -79,7 +89,7 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
     } else {
       const ins = await db
         .from("contexts")
-        .insert({ org_id: orgId, name: b.subject.slice(0, 80), tier, website: b.website ?? null })
+        .insert({ org_id: orgId, name: b.subject.slice(0, 80), tier: tierFor, website: b.website ?? null })
         .select("id, name, domain, website, tier")
         .single();
       if (!ins.error) {
@@ -88,7 +98,7 @@ export async function linkBriefCustomers(orgId: string, tier: BriefTier, briefs:
       } else if (ins.error.code === "23505") {
         // The name is taken in a namespace this tier can't use (or a build raced us): no customer.
         const again = await db.from("contexts").select("id, name, domain, website, tier").eq("org_id", orgId).ilike("name", b.subject.slice(0, 80)).limit(5);
-        row = ((again.data ?? []) as Row[]).find((r) => usable(r.tier, tier)) ?? null;
+        row = ((again.data ?? []) as Row[]).find((r) => usable(r.tier, tierFor)) ?? null;
       } else console.error(`customers: create: ${ins.error.code ?? ins.error.message}`.slice(0, 200));
     }
     if (row) taken.add(row.id);

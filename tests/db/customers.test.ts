@@ -73,6 +73,17 @@ describe.skipIf(!hasLocalSupabase)("customers (0085)", () => {
     expect(await names(cia)).toContain("Mötesbolaget");
   });
 
+  it("a shared ('alla') subject that rests on a Simon Says meeting becomes an admins customer (not every member sees the meeting)", async () => {
+    const m = must(
+      "meeting",
+      await adminClient().from("meetings").insert({ org_id: orgId, started_by: anna.id, doc_id: "doc", notes_tab_id: "t.0", status: "done", private: true }).select("id").single(),
+    ) as { id: string };
+    const [b] = await linkBriefCustomers(orgId, "alla", [brief("Möteskunden AB", { meetings: [m.id] })]);
+    expect((await adminClient().from("contexts").select("tier").eq("id", b.customerId!).single()).data).toEqual({ tier: "admins" });
+    expect(await names(cia)).not.toContain("Möteskunden AB");
+    expect(await names(bo)).toContain("Möteskunden AB");
+  });
+
   it("Gjort marks follow the brief tiers (read only; written by the server)", async () => {
     const svc = adminClient();
     const src = "00000000-0000-4000-8000-0000000000aa";
