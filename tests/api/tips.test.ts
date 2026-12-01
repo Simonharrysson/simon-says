@@ -88,6 +88,40 @@ describe.skipIf(!hasLocalSupabase)("POST /api/meetings/[id]/tips", () => {
     expect(claude.fn).toHaveBeenCalledTimes(1);
   });
 
+  it("two calls at once: exactly one reaches Claude (the claim is atomic); a failed call gives it back", async () => {
+    const id = await meeting();
+    current.db = starter.db;
+    let release!: () => void;
+    claude.fn.mockImplementation(() => new Promise((r) => (release = () => r({ ok: true, tips: [{ kind: "idea", text: "Ett tips" }] }))));
+    const both = Promise.all([call(id), call(id)]);
+    await new Promise((r) => setTimeout(r, 1500));
+    release?.();
+    const bodies = await Promise.all((await both).map((r) => r.json()));
+    expect(claude.fn).toHaveBeenCalledTimes(1);
+    expect(bodies.filter((b) => b.tips.length === 1)).toHaveLength(1);
+    expect(bodies.filter((b) => b.skipped === "soon")).toHaveLength(1);
+    expect((await adminClient().from("meeting_events").select("id").eq("meeting_id", id).eq("kind", "tip")).data).toHaveLength(1);
+
+    const failing = await meeting();
+    claude.fn.mockResolvedValue({ ok: false, reason: "request" });
+    expect(await (await call(failing)).json()).toEqual({ tips: [], skipped: "failed" });
+    expect((await adminClient().from("meeting_events").select("id").eq("meeting_id", failing).eq("kind", "tip")).data).toEqual([]);
+  });
+
+  it("a name waiting for Stämmer reaches the prompt as a neutral Talare n, a confirmed one by name", async () => {
+    const id = await meeting();
+    const { data: s } = await adminClient().from("el_sessions").select("id").eq("meeting_id", id).single();
+    await adminClient().from("segments").insert({ meeting_id: id, el_session_id: s!.id, segment_index: 1, run_index: 0, speaker: "speaker_1", text: "Jag håller med om budgeten.", start_ms: 10_000, end_ms: 12_000 });
+    await adminClient().from("speaker_map").insert([
+      { meeting_id: id, el_session_id: s!.id, speaker_label: "speaker_0", display_name: "Jonas", needs_confirm: true, named_by: "round" },
+      { meeting_id: id, el_session_id: s!.id, speaker_label: "speaker_1", display_name: "Karin Ek", needs_confirm: false, named_by: "human" },
+    ]);
+    current.db = starter.db;
+    expect((await call(id)).status).toBe(200);
+    const lines = claude.fn.mock.calls[0][1].lines as { who: string }[];
+    expect(lines.map((l) => l.who)).toEqual(["Talare 1", "Karin Ek"]);
+  });
+
   it("never for another member (403), nor while paused, when the talk hasn't moved, or over the cap", async () => {
     current.db = member.db;
     const id = await meeting();

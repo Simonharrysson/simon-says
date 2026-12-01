@@ -710,7 +710,7 @@ function SettingsDemo({ section }: { section: SettingsSectionId }) {
                 connect={noopAction}
               />
             }
-            languageSettings={<MeetingLanguageSetting orgId={ORG_ID} value="sv" />}
+            languageSettings={<MeetingLanguageSetting orgId={ORG_ID} value={null} />}
             voiceSettings={<VoicesSetting count={3} total={5} />}
             summarySettings={<SummarySettingsDemo />}
             formatCard={<FormatCard orgId={ORG_ID} current={{ kind: "veckomote", name: "Veckomöte" }} isAdmin formats={[]} changeFormat={noopAction} />}

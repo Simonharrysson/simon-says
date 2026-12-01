@@ -95,16 +95,21 @@ export function mergeSpeakers(entries: (Entry & { personId?: string | null })[])
         : `k:${speakerKeyString(e)}`;
     groups.set(id, [...(groups.get(id) ?? []), e]);
   }
-  // A person and a typed name for the same person (no person_id on one side): same name, one entry.
-  const byName = new Map<string, string>();
+  // A typed name without a person (a Testmöte, or before the person existed) joins the ONE person
+  // of that name. Two different people with the same name never merge: with two "Anna"s it stays
+  // apart.
+  const people = new Map<string, string[]>();
+  for (const id of groups.keys()) {
+    if (!id.startsWith("p:")) continue;
+    const name = normName(groups.get(id)![0].displayName!);
+    people.set(name, [...(people.get(name) ?? []), id]);
+  }
   for (const [id, list] of [...groups]) {
-    if (id.startsWith("k:")) continue;
-    const name = `n:${normName(list[0].displayName!)}`;
-    const into = byName.get(name);
-    if (into && into !== id) {
-      groups.set(into, [...groups.get(into)!, ...list].sort((a, b) => a.no - b.no));
-      groups.delete(id);
-    } else byName.set(name, id);
+    if (!id.startsWith("n:")) continue;
+    const owners = people.get(id.slice(2)) ?? [];
+    if (owners.length !== 1) continue;
+    groups.set(owners[0], [...groups.get(owners[0])!, ...list].sort((a, b) => a.no - b.no));
+    groups.delete(id);
   }
   return [...groups.values()]
     .map((list) => {
@@ -119,7 +124,11 @@ export function mergeSpeakers(entries: (Entry & { personId?: string | null })[])
         no: first.no,
       };
       if (list.some((e) => e.byVoice)) merged.byVoice = true;
-      if (rest.length) merged.aliases = rest.map((e) => ({ elSessionId: e.elSessionId, speakerLabel: e.speakerLabel }));
+      if (rest.length) {
+        merged.aliases = rest.map((e) => ({ elSessionId: e.elSessionId, speakerLabel: e.speakerLabel }));
+        // Each label it stands for, by its own number: "Inte samma person" takes one back out.
+        merged.parts = rest.map((e) => ({ elSessionId: e.elSessionId, speakerLabel: e.speakerLabel, label: e.label }));
+      }
       return merged;
     })
     .sort((a, b) => a.no - b.no)

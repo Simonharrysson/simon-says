@@ -89,11 +89,12 @@ export async function setOrgModuleAction(orgId: string, module: "customers" | "s
  * Mötesspråk (0084): the language the förening's meetings are transcribed in. That column only;
  * admins only (the column grant and orgs_update). Takes effect from the next session of a meeting.
  */
-export async function setMeetingLanguageAction(orgId: string, language: MeetingLanguage): Promise<SettingResult> {
-  if (!isMeetingLanguage(language)) return failed();
+export async function setMeetingLanguageAction(orgId: string, language: MeetingLanguage | "starter"): Promise<SettingResult> {
+  if (language !== "starter" && !isMeetingLanguage(language)) return failed();
   const db = await adminDb(orgId);
   if (!db) return failed();
-  const { data, error } = await db.from("orgs").update({ meeting_language: language }).eq("id", orgId).select("id");
+  // "Startarens språk": nothing saved, each meeting follows whoever starts it.
+  const { data, error } = await db.from("orgs").update({ meeting_language: language === "starter" ? null : language }).eq("id", orgId).select("id");
   if (error || !(data ?? []).length) {
     if (error) console.error(`settings: meeting language: ${error.code ?? error.message}`);
     return failed();

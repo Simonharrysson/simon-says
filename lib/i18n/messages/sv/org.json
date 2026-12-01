@@ -166,6 +166,7 @@
       "label": "Mötesspråk",
       "hint": "Språket som talet skrivs ut på.",
       "options": {
+        "starter": "Startarens språk",
         "sv": "Svenska",
         "en": "Engelska",
         "auto": "Automatiskt (blandat)"

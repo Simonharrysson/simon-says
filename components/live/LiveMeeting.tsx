@@ -138,6 +138,8 @@ export interface LiveMeetingProps {
   askTasks?: () => Promise<EndAsk>;
   onReLogin: () => void;
   onAssignSpeaker: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
+  /** "Inte samma person": take one label back out of a merged speaker entry. */
+  onSeparateSpeaker?: (part: SpeakerKey) => void;
   onNameRoundDone: () => void;
   onNameRoundSkip?: () => void;
   /** "Klar" was pressed and the names are being read. */
@@ -417,6 +419,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
                     people={p.people}
                     quotes={quotes}
                     onAssign={p.onAssignSpeaker}
+                    onSeparate={p.onSeparateSpeaker}
                     focusRequest={focusRequest}
                   />
                 </aside>

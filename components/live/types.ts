@@ -35,6 +35,8 @@ export interface Speaker extends SpeakerKey {
    * labels with the same name): their lines show under this entry, and a rename names them all.
    */
   aliases?: SpeakerKey[];
+  /** The aliases with their own "Talare n", for "Inte samma person" (take one back out). */
+  parts?: (SpeakerKey & { label: string })[];
 }
 
 /** Every key a speaker entry stands for: its own, then its aliases. */

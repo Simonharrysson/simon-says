@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { logEvent } from "@/lib/db/events";
 import { isUuid } from "@/lib/db/ids";
 import { memberRole } from "@/lib/db/orgs";
 import { dayUsd } from "@/lib/db/usage";
@@ -66,6 +65,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const pause = list.find((e) => e.kind === "paused" || e.kind === "unpaused");
   if (pause?.kind === "paused") return none("paused");
   const calls = list.filter((e) => e.kind === "tip");
+  // Cheap early outs; the binding check is the atomic claim below.
   if (calls.length >= MAX_TIP_CALLS) return none("cap");
   const lastAt = calls[0] ? Date.parse(calls[0].at) : null;
   if (lastAt !== null && Date.now() - lastAt < MIN_TIP_GAP_MS) return none("soon");
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .eq("meeting_id", meeting.id)
       .order("created_at", { ascending: false })
       .limit(RECENT_RUNS),
-    db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label").eq("meeting_id", meeting.id),
+    db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm").eq("meeting_id", meeting.id),
     db.from("note_items").select("section, text, owner, position").eq("meeting_id", meeting.id).eq("deleted_by_human", false).order("position"),
   ]);
   for (const [what, r] of Object.entries({ segRes, mapRes, notesRes })) if (r.error) throw new Error(`tips: ${what}: ${r.error.message}`);
@@ -87,13 +87,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const fresh = runs.filter((r) => lastAt === null || Date.parse(r.created_at) > lastAt).reduce((n, r) => n + r.text.length, 0);
   if (fresh < MIN_NEW_CHARS) return none("quiet");
   const latest = Math.max(...runs.map((r) => Number(r.start_ms)));
-  const bySession = new Map<string, SpeakerMapRow[]>();
-  for (const r of (mapRes.data ?? []) as (SpeakerMapRow & { el_session_id: string })[]) bySession.set(r.el_session_id, [...(bySession.get(r.el_session_id) ?? []), r]);
+  type MapRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean | null };
+  const bySession = new Map<string, MapRow[]>();
+  for (const r of (mapRes.data ?? []) as MapRow[]) bySession.set(r.el_session_id, [...(bySession.get(r.el_session_id) ?? []), r]);
+  // A confirmed name, else a neutral "Talare n" (a guess waiting for "Stämmer" is never a fact).
+  const neutral = new Map<string, string>();
   const lines: TipLine[] = runs
     .filter((r) => Number(r.start_ms) >= latest - WINDOW_MS)
     .map((r) => {
-      const res = resolveSpeaker(bySession.get(r.el_session_id) ?? [], r.speaker);
-      return { who: res.displayName !== res.label ? res.displayName : "Talare", text: r.text };
+      const rows = bySession.get(r.el_session_id) ?? [];
+      const res = resolveSpeaker(rows, r.speaker);
+      const row = rows.find((x) => x.speaker_label === res.label);
+      if (res.displayName !== res.label && !row?.needs_confirm) return { who: res.displayName, text: r.text };
+      const key = `${r.el_session_id}::${res.label}`;
+      if (!neutral.has(key)) neutral.set(key, `Talare ${neutral.size + 1}`);
+      return { who: neutral.get(key)!, text: r.text };
     });
   // Prompt text (English, like every prompt), never shown.
   const label: Record<string, string> = { decision: "Decision", action: "Task", now: "Now discussing" };
@@ -101,10 +109,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .filter((n) => n.section !== "attendees")
     .map((n) => `${label[n.section] ?? n.section}: ${n.text}${n.owner ? ` (${n.owner})` : ""}`);
 
-  // Claim the call first (count only), so two tabs or a retry never go over the cap.
-  await logEvent(meeting.id, "tip", { n: calls.length + 1 });
+  // Claim the call atomically (cap and spacing under a lock, count-only event), so two tabs or a
+  // retry never both pass; a failed call gives its claim back.
+  const { data: claim, error: ce } = await db.rpc("claim_tip", {
+    p_meeting_id: meeting.id,
+    p_max: MAX_TIP_CALLS,
+    p_gap_seconds: Math.round(MIN_TIP_GAP_MS / 1000),
+  });
+  if (ce) throw new Error(`tips: claim: ${ce.message}`);
+  const claimed = claim as { status: string; id?: number };
+  if (claimed.status !== "ok") return none(claimed.status === "cap" ? "cap" : "soon");
   const locale = (await loadMyLocale(supabase, user.id)) ?? "sv";
   const r = await fetchTips(meeting.org_id as string, { lines, notes, shown, locale });
-  if (!r.ok) return none(r.reason === "spend" ? "spend" : "failed");
+  if (!r.ok) {
+    const { error: de } = await db.from("meeting_events").delete().eq("id", claimed.id!);
+    if (de) console.error(`tips ${meeting.id}: release: ${de.message}`);
+    return none(r.reason === "spend" ? "spend" : "failed");
+  }
   return NextResponse.json({ tips: r.tips }, { headers: noStore });
 }

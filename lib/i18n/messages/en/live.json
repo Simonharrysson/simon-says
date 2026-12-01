@@ -165,7 +165,9 @@
     "showFewer": "Show fewer",
     "badName": "Type a name, e.g. Anna.",
     "failed": "Couldn't save. Try again.",
-    "byVoice": "known voice"
+    "byVoice": "known voice",
+    "notSame": "Not the same person:",
+    "separate": "Not the same person: {label}"
   },
   "consent": {
     "errors": {

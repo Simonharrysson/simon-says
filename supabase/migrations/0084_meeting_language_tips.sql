@@ -22,3 +22,37 @@ alter table public.meeting_events add constraint meeting_events_kind_check check
     'invites', 'tip'
   )
 );
+
+-- One tips call claimed atomically (service role): under a lock on the meeting row, refused when
+-- the meeting has had p_max calls ('cap') or one less than p_gap_seconds ago ('soon'); otherwise
+-- the count-only 'tip' event is written and its id returned ('ok'). Two requests at once never
+-- both pass. The route deletes the event again when the call to Claude fails (release).
+create function public.claim_tip(p_meeting_id uuid, p_max int, p_gap_seconds int)
+returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_count int;
+  v_last timestamptz;
+  v_id bigint;
+begin
+  perform 1 from public.meetings m where m.id = p_meeting_id for update;
+  if not found then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+  select count(*), max(e.at) into v_count, v_last
+  from public.meeting_events e where e.meeting_id = p_meeting_id and e.kind = 'tip';
+  if v_count >= p_max then
+    return jsonb_build_object('status', 'cap');
+  end if;
+  if v_last is not null and v_last > now() - make_interval(secs => p_gap_seconds) then
+    return jsonb_build_object('status', 'soon');
+  end if;
+  insert into public.meeting_events (meeting_id, kind, detail)
+  values (p_meeting_id, 'tip', jsonb_build_object('n', v_count + 1))
+  returning id into v_id;
+  return jsonb_build_object('status', 'ok', 'id', v_id);
+end;
+$$;
+revoke all on function public.claim_tip(uuid, int, int) from public, anon, authenticated;
+grant execute on function public.claim_tip(uuid, int, int) to service_role;

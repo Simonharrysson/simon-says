@@ -95,6 +95,7 @@ describe("speaker list", () => {
         needsConfirm: false,
         talkSeconds: 70,
         aliases: [{ elSessionId: "s2", speakerLabel: "speaker_1" }],
+        parts: [{ elSessionId: "s2", speakerLabel: "speaker_1", label: "Talare 4" }],
       },
       {
         elSessionId: "s1",
@@ -104,10 +105,31 @@ describe("speaker list", () => {
         needsConfirm: false,
         talkSeconds: 35,
         aliases: [{ elSessionId: "s2", speakerLabel: "speaker_2" }],
+        parts: [{ elSessionId: "s2", speakerLabel: "speaker_2", label: "Talare 5" }],
       },
       // Unnamed in the later session: its own number, after every voice heard before.
       { elSessionId: "s2", speakerLabel: "speaker_0", label: "Talare 3", displayName: null, needsConfirm: false, talkSeconds: 20 },
     ]);
+  });
+  it("two different people with the same name never merge, nor does a bare name between them", () => {
+    const heard = [
+      { el_session_id: "s1", speaker: "speaker_0", first_ms: 0, talk_ms: 9000 },
+      { el_session_id: "s2", speaker: "speaker_0", first_ms: 1_800_000, talk_ms: 9000 },
+      { el_session_id: "s2", speaker: "speaker_1", first_ms: 1_801_000, talk_ms: 9000 },
+    ];
+    const rows = [
+      { el_session_id: "s1", speaker_label: "speaker_0", display_name: "Anna Berg", person_id: "p-anna-1", needs_confirm: false },
+      { el_session_id: "s2", speaker_label: "speaker_0", display_name: "Anna Berg", person_id: "p-anna-2", needs_confirm: false },
+      // A typed "Anna Berg" without a person: which Anna is not known, so it stays apart too.
+      { el_session_id: "s2", speaker_label: "speaker_1", display_name: "anna berg", person_id: null, needs_confirm: false },
+    ];
+    const list = buildSpeakerList(heard, sessions, rows);
+    expect(list).toHaveLength(3);
+    expect(list.every((s) => !s.aliases)).toBe(true);
+    // With one Anna, the bare name joins her, and the entry offers to take it back out.
+    const one = buildSpeakerList(heard.slice(0, 1).concat(heard[2]), sessions, [rows[0], rows[2]]);
+    expect(one).toHaveLength(1);
+    expect(one[0].parts).toEqual([{ elSessionId: "s2", speakerLabel: "speaker_1", label: "Talare 2" }]);
   });
   it("a guess waiting for Stämmer never merges; numbers stay put as voices arrive", () => {
     const heard = [
@@ -388,6 +410,14 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
       .eq("speaker_label", "speaker_0");
     expect(new Map((named ?? []).map((r) => [r.el_session_id, r.display_name]))).toEqual(new Map([[s1, "Karin Berg"], [s2, "Karin Berg"]]));
     expect((await get(id)).speakers).toHaveLength(1);
+    // "Inte samma person": only that label comes back out, unnamed; the other keeps the name.
+    expect((await patch(id, { elSessionId: s2, speakerLabel: "speaker_0", separate: true })).status).toBe(200);
+    const split = (await get(id)).speakers;
+    expect(split).toEqual([
+      expect.objectContaining({ elSessionId: s1, speakerLabel: "speaker_0", displayName: "Karin Berg" }),
+      expect.objectContaining({ elSessionId: s2, speakerLabel: "speaker_0", label: "Talare 2", displayName: null }),
+    ]);
+    expect(split[0].aliases).toBeUndefined();
   });
 
   it("Klar: skipped under the kill switch, 409 when not live", async () => {

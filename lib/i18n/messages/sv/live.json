@@ -165,7 +165,9 @@
     "showFewer": "Visa färre",
     "badName": "Skriv ett namn, t.ex. Anna.",
     "failed": "Det gick inte att spara. Försök igen.",
-    "byVoice": "känd röst"
+    "byVoice": "känd röst",
+    "notSame": "Inte samma person:",
+    "separate": "Inte samma person: {label}"
   },
   "consent": {
     "errors": {

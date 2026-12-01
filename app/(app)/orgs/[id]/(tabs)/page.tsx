@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { FormatCard } from "@/components/views/FormatCard";
 import { NextMeetingHero, type NextMeetingHeroProps } from "@/components/views/NextMeetingHero";
 import { docModeOf, startsDocless } from "@/lib/orgs/doc-mode";
-import { sttLanguage } from "@/lib/elevenlabs/language";
+import { isMeetingLanguage } from "@/lib/elevenlabs/language";
 import { MeetingLanguageSetting } from "@/components/settings/MeetingLanguageSetting";
 import { MeetingMoreMenu } from "@/components/views/MeetingMoreMenu";
 import { nextMeetingState, type HeroInput } from "@/lib/meetings/next-meeting";
@@ -553,7 +553,7 @@ export default async function OrgPage({
         ) : undefined
       }
       languageSettings={
-        settings ? <MeetingLanguageSetting orgId={org.id} value={sttLanguage({ meeting_language: org.meeting_language }, locale)} /> : undefined
+        settings ? <MeetingLanguageSetting orgId={org.id} value={isMeetingLanguage(org.meeting_language) ? org.meeting_language : null} /> : undefined
       }
       voiceSettings={settings ? <VoicesSetting count={voiceCount} total={members?.length ?? null} /> : undefined}
       calendarSettings={

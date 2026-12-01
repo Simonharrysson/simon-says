@@ -107,8 +107,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const speakerLabel = str(body?.speakerLabel, 100);
   const typedName = validName(body?.displayName);
   const personIdIn = body?.personId ?? null;
+  // "Inte samma person": this label only, back to unnamed (out of the entry it was merged into).
+  const separate = body?.separate === true;
   if (!elSessionId || !speakerLabel) return fail("bad_request", 400);
-  if (!personIdIn && !typedName) return fail("bad_name", 400);
+  if (!separate && !personIdIn && !typedName) return fail("bad_name", 400);
   if (personIdIn !== null && (typeof personIdIn !== "string" || !isUuid(personIdIn))) return fail("bad_request", 400);
 
   const db = supabaseAdmin();
@@ -128,6 +130,31 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     .limit(1);
   if (he) throw new Error(`speakers: heard: ${he.message}`);
   if (!heard?.length) return fail("unknown_speaker", 400);
+
+  if (separate) {
+    const { data: rows, error: re } = await db
+      .from("speaker_map")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label")
+      .eq("meeting_id", meeting.id)
+      .eq("el_session_id", elSessionId);
+    if (re) throw new Error(`speakers: map: ${re.message}`);
+    const target = resolveSpeaker((rows ?? []) as SpeakerRow[], speakerLabel).label;
+    const { error: ue } = await db.from("speaker_map").upsert(
+      {
+        meeting_id: meeting.id,
+        el_session_id: elSessionId,
+        speaker_label: target,
+        // Unnamed again (the label itself): it shows as its own voice, to be named.
+        display_name: target,
+        person_id: null,
+        needs_confirm: false,
+        named_by: "human",
+      },
+      { onConflict: "meeting_id,el_session_id,speaker_label" },
+    );
+    if (ue) throw new Error(`speakers: separate: ${ue.message}`);
+    return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
+  }
 
   let personId: string | null = null;
   let displayName = typedName ?? "";

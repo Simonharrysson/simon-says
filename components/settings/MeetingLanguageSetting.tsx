@@ -8,15 +8,18 @@ import { setMeetingLanguageAction } from "@/app/(app)/orgs/settings-actions";
 import { MEETING_LANGUAGES, type MeetingLanguage } from "@/lib/elevenlabs/language";
 import { SaveState, useSavedValue } from "./SaveState";
 
+type Choice = MeetingLanguage | "starter";
+const CHOICES: Choice[] = ["starter", ...MEETING_LANGUAGES];
+
 /**
  * Inställningar → Möten → Under mötet: "Mötesspråk" (0084). The language the speech is written
- * down in; Automatiskt follows switches mid-sentence. Saves on change. `value`: the saved choice,
- * else the default (the admin's own language), which is what a meeting would use.
+ * down in; Automatiskt follows switches mid-sentence; Startarens språk (nothing saved): the
+ * language of whoever starts the meeting. Saves on change.
  */
-export function MeetingLanguageSetting({ orgId, value }: { orgId: string; value: MeetingLanguage }) {
+export function MeetingLanguageSetting({ orgId, value }: { orgId: string; value: MeetingLanguage | null }) {
   const t = useTranslations("org.settings.language");
   const id = useId();
-  const lang = useSavedValue(value, async (v) => {
+  const lang = useSavedValue<Choice>(value ?? "starter", async (v) => {
     const r = await setMeetingLanguageAction(orgId, v);
     return r.ok ? null : r.message;
   });
@@ -31,9 +34,9 @@ export function MeetingLanguageSetting({ orgId, value }: { orgId: string; value:
           id={id}
           className="mt-2 max-w-[16rem]"
           value={lang.value}
-          onChange={(e) => lang.change(e.target.value as MeetingLanguage)}
+          onChange={(e) => lang.change(e.target.value as Choice)}
         >
-          {MEETING_LANGUAGES.map((l) => (
+          {CHOICES.map((l) => (
             <option key={l} value={l}>
               {t(`options.${l}`)}
             </option>

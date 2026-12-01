@@ -1024,6 +1024,22 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
    * Name a speaker: shown at once (the list and every transcript turn of that voice), saved, then
    * the server's list. A name the server refuses (not a name) is said, and the list goes back.
    */
+  /** "Inte samma person": one label out of a merged entry, unnamed again; then the server's list. */
+  const onSeparateSpeaker = async (key: SpeakerKey) => {
+    if (!speakersUrl) return;
+    try {
+      const res = await fetch(speakersUrl, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ elSessionId: key.elSessionId, speakerLabel: key.speakerLabel, separate: true }),
+      });
+      if (res.ok) return applyView((await res.json()) as SpeakerView);
+    } catch {
+      // fall through: the server's list again
+    }
+    await loadSpeakers();
+  };
+
   const onAssignSpeaker = async (key: SpeakerKey, choice: SpeakerChoice): Promise<AssignResult> => {
     if (!speakersUrl) return "failed";
     setSpeakers((all) =>
@@ -1408,6 +1424,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       askTasks={askTasks}
       onReLogin={reLogin}
       onAssignSpeaker={onAssignSpeaker}
+      onSeparateSpeaker={(key) => void onSeparateSpeaker(key)}
       onNameRoundDone={onNameRoundDone}
       onNameRoundSkip={closeNameRound}
       onResumeMeeting={onResumeMeeting}
