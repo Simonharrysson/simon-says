@@ -69,7 +69,16 @@ export interface Expected {
   must_not?: MustNot[];
   /** Lines a person typed into the notes tab themselves, visible from meeting time `atMs` on. */
   human_lines?: { atMs: number; section: NotesSection; line: string }[];
+  /**
+   * Discussion points ("note", Diskuterat) in a meeting without an agenda: the final notes hold
+   * `min`–`max` of them, each `topics` entry matches its own (one line never counts for two), the first is live by meeting time `byMs`
+   * (not only written in the final pass), and no tick has more than one per POINT_PACE_MS.
+   */
+  points?: { min: number; max: number; byMs?: number; topics?: { key: string; text: string; match: Match }[] };
 }
+
+/** At most one discussion point per this much meeting time, live (the pace bar of `points`). */
+export const POINT_PACE_MS = 120_000;
 
 export const norm = (s: string) =>
   s
@@ -142,6 +151,8 @@ export interface Score {
   followup: { ok: number; total: number };
   /** Concrete tasks: actions with a `done_when` expectation met (said and matching, or not said and empty). */
   doneWhen?: { ok: number; total: number };
+  /** Discussion points (`expected.points`): the final count and the problems found (empty = pass). */
+  points?: { count: number; problems: string[] };
   /**
    * Agenda mode: items under a followup item; with Må-runda hiding on also Må-runda content in the
    * final or any live notes, or items under the checkin item.
@@ -233,7 +244,55 @@ export function score(items: NotesItem[], expected: Expected, ticks: TickItems[]
     else wrong.push(`WRONG   ${c.id} done=${done}, want ${c.done}`);
   }
   recall.push(...wrong);
-  return { found, total, recall, mustNot, mustNotPersistent, mustNotLive, placement, roles, followup, doneWhen, checkinLeaks: checkinLeaks(items, expected, ticks, opts.hideCheckin) };
+  const points = expected.points ? scorePoints(items, expected.points, ticks) : undefined;
+  if (points) recall.push(...points.problems.map((p) => `WRONG   points: ${p}`));
+  return {
+    found,
+    total,
+    recall,
+    mustNot,
+    mustNotPersistent,
+    mustNotLive,
+    placement,
+    roles,
+    followup,
+    doneWhen,
+    ...(points ? { points } : {}),
+    checkinLeaks: checkinLeaks(items, expected, ticks, opts.hideCheckin),
+  };
+}
+
+/** The discussion-point bars (see `Expected.points`); `problems` empty when they all hold. */
+export function scorePoints(items: NotesItem[], want: NonNullable<Expected["points"]>, ticks: TickItems[] = []): { count: number; problems: string[] } {
+  const notes = (list: NotesItem[]) => list.filter((i) => i.section === "note");
+  const final = notes(items);
+  const problems: string[] = [];
+  if (final.length < want.min || final.length > want.max) problems.push(`${final.length} in the final notes, want ${want.min}–${want.max}`);
+  // Each topic needs its own point: one line never covers two topics (distinct sub-topics, distinct lines).
+  const used = new Set<string>();
+  const topics = want.topics ?? [];
+  // Topics with fewer candidate lines pick first, so a greedy pick finds a distinct match when one exists in practice.
+  const order = [...topics].sort((a, b) => final.filter((i) => matches(i.text, a.match)).length - final.filter((i) => matches(i.text, b.match)).length);
+  const missing = new Set<string>();
+  for (const t of order) {
+    const hit = final.find((i) => !used.has(i.id) && matches(i.text, t.match));
+    if (hit) used.add(hit.id);
+    else missing.add(t.key);
+  }
+  for (const t of topics) if (missing.has(t.key)) problems.push(`${t.key} missing: ${t.text}`);
+  if (want.byMs !== undefined && ticks.length) {
+    const live = ticks.some((t) => t.atMs <= want.byMs! && notes(t.items).length > 0);
+    if (!live) problems.push(`none live by ${Math.round(want.byMs / 1000)} s of meeting time`);
+  }
+  for (const [k, t] of ticks.entries()) {
+    const cap = Math.max(1, Math.ceil(t.atMs / POINT_PACE_MS));
+    const n = notes(t.items).length;
+    if (n > cap) {
+      problems.push(`${n} live at tick ${k + 1} (${Math.round(t.atMs / 1000)} s), at most ${cap} (one per ${POINT_PACE_MS / 60_000} min)`);
+      break;
+    }
+  }
+  return { count: final.length, problems };
 }
 
 /**
@@ -276,6 +335,7 @@ export const scorePasses = (s: Score) =>
   s.roles.ok === s.roles.total &&
   s.followup.ok === s.followup.total &&
   (s.doneWhen?.ok ?? 0) === (s.doneWhen?.total ?? 0) &&
+  (s.points?.problems.length ?? 0) === 0 &&
   s.checkinLeaks.length === 0;
 
 /**
@@ -323,6 +383,13 @@ export function checkExpected(expected: Expected): string[] {
       for (const c of expected.carried ?? []) if (matches(c.text, expected.checkin.match)) problems.push(`checkin.match hits carried ${c.id}`);
     }
   } else if (expected.carried || expected.checkin) problems.push("carried/checkin need an agenda");
+  if (expected.points) {
+    const p = expected.points;
+    if (!(p.min >= 0 && p.max >= p.min)) problems.push(`points: min ${p.min} / max ${p.max} out of order`);
+    if ((p.topics?.length ?? 0) > p.max) problems.push(`points: ${p.topics!.length} topics but max ${p.max}`);
+    for (const t of p.topics ?? []) if (!matches(t.text, t.match)) problems.push(`${t.key}: text does not satisfy its match`);
+    if (expected.agenda) problems.push("points are for meetings without an agenda");
+  }
   for (const h of expected.human_lines ?? [])
     if (!(expected.must_not ?? []).some((m) => matches(h.line, m.match))) problems.push(`human line "${h.line}" has no must_not guarding a duplicate`);
   return problems;

@@ -85,11 +85,18 @@ function Row({
           )}
           <p id={`${id}-meta`} className="flex flex-wrap gap-x-2 text-sm text-ink-2">
             <span className={cn("font-medium", task.owner ? "text-ink" : "text-ink-3")}>{task.owner ?? t("meeting.noOwner")}</span>
-            <span aria-hidden="true">·</span>
             {task.done ? (
-              <span className="font-medium text-green">{t("done")}</span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-green">{t("done")}</span>
+              </>
             ) : (
-              <span className={cn(overdue ? "font-medium text-red" : !task.dueDate && !task.due && "text-ink-3")}>{when}</span>
+              when && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className={cn(overdue && "font-medium text-red")}>{when}</span>
+                </>
+              )
             )}
             {typeof task.saidAtMs === "number" && (
               <>
