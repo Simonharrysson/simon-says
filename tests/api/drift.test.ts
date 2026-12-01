@@ -228,10 +228,16 @@ describe.skipIf(!hasLocalSupabase)("Drift guard (0087)", () => {
     const mine = await read(simon);
     expect(mine.status).toBe(200);
     expect(mine.body.corrections).toEqual([{ elSessionId: sessionId, segmentIndex: 2, runIndex: 0, text: "Budgeten." }]);
-    expect((await read(outsider)).body.corrections).toEqual([]);
+    // An outsider never sees the meeting (RLS): a 404, no lines.
+    const theirs = await read(outsider);
+    expect(theirs.status).toBe(404);
+    expect(theirs.body.corrections).toBeUndefined();
     expect((await read(null)).status).toBe(401);
 
+    // Lines stay server-only (0019): no user reads segments or drift_fixes directly.
     for (const db of [simon.db, anonClient()]) {
+      const { error: se } = await db.from("segments").select("text").eq("meeting_id", meetingId).limit(1);
+      expect(isPermissionDenied(se), se?.message).toBe(true);
       const { error } = await db.from("drift_fixes").select("*").limit(1);
       expect(isPermissionDenied(error), error?.message).toBe(true);
     }

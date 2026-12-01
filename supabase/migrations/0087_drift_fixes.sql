@@ -9,7 +9,8 @@
 --   status: pending → working → fixed | kept (nothing better heard) | skipped (no audio / no time) |
 --   failed (gave up after retries). Service role only.
 -- * segments.corrected_at: set when a fix replaced the text: the live page and the transcript mark
---   the line ("rättad"). Readable by members like the rest of the row (0008's table grant).
+--   the line ("rättad"). Segments stay server-only (0019): the app reads it with the service role
+--   after checking the user may run the meeting.
 -- * usage_daily.drift_usd + reserve_drift_spend(): the batch calls' cost goes into the same daily
 --   ledger (usd, so GLOBAL_DAILY_USD sees it) with its own cap, checked and booked under one lock.
 -- Strictly additive.
