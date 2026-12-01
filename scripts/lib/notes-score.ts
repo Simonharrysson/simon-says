@@ -71,7 +71,7 @@ export interface Expected {
   human_lines?: { atMs: number; section: NotesSection; line: string }[];
   /**
    * Discussion points ("note", Diskuterat) in a meeting without an agenda: the final notes hold
-   * `min`–`max` of them, each `topics` entry matches one, the first is live by meeting time `byMs`
+   * `min`–`max` of them, each `topics` entry matches its own (one line never counts for two), the first is live by meeting time `byMs`
    * (not only written in the final pass), and no tick has more than one per POINT_PACE_MS.
    */
   points?: { min: number; max: number; byMs?: number; topics?: { key: string; text: string; match: Match }[] };
@@ -268,7 +268,18 @@ export function scorePoints(items: NotesItem[], want: NonNullable<Expected["poin
   const final = notes(items);
   const problems: string[] = [];
   if (final.length < want.min || final.length > want.max) problems.push(`${final.length} in the final notes, want ${want.min}–${want.max}`);
-  for (const t of want.topics ?? []) if (!final.some((i) => matches(i.text, t.match))) problems.push(`${t.key} missing: ${t.text}`);
+  // Each topic needs its own point: one line never covers two topics (distinct sub-topics, distinct lines).
+  const used = new Set<string>();
+  const topics = want.topics ?? [];
+  // Topics with fewer candidate lines pick first, so a greedy pick finds a distinct match when one exists in practice.
+  const order = [...topics].sort((a, b) => final.filter((i) => matches(i.text, a.match)).length - final.filter((i) => matches(i.text, b.match)).length);
+  const missing = new Set<string>();
+  for (const t of order) {
+    const hit = final.find((i) => !used.has(i.id) && matches(i.text, t.match));
+    if (hit) used.add(hit.id);
+    else missing.add(t.key);
+  }
+  for (const t of topics) if (missing.has(t.key)) problems.push(`${t.key} missing: ${t.text}`);
   if (want.byMs !== undefined && ticks.length) {
     const live = ticks.some((t) => t.atMs <= want.byMs! && notes(t.items).length > 0);
     if (!live) problems.push(`none live by ${Math.round(want.byMs / 1000)} s of meeting time`);

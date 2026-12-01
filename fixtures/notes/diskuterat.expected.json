@@ -2,8 +2,8 @@
   "source": "Fictional café owners' meeting without an agenda (Swedish), written for the Diskuterat points (v1 'note' section): ~10 minutes of discussion with no decision, then one decision. Fictional café and people; no real meeting.",
   "orgName": "Kafé Lärkan",
   "speakerNames": {
-    "S1-speaker_0": "Lena Ek",
-    "S1-speaker_1": "Omar Haddad",
+    "S1-speaker_0": "Karin Ek",
+    "S1-speaker_1": "Samir Haddad",
     "S1-speaker_2": "Josefin Berg"
   },
   "languages": [
@@ -14,7 +14,7 @@
     "Staffing and the ice cream are explicitly left undecided: no decision for them.",
     "Small talk about the weather and the courtyard cat is never a discussion point.",
     "Opening proposed for 15 May, decided as 1 June.",
-    "Omar 'kanske' calls the dairy, 'inga löften' (not an action)."
+    "Samir 'kanske' calls the dairy, 'inga löften' (not an action)."
   ],
   "decisions": [
     {
@@ -108,7 +108,7 @@
     },
     {
       "key": "M3",
-      "text": "Omar's hedged offer to call the dairy as an action",
+      "text": "Samir's hedged offer to call the dairy as an action",
       "sections": [
         "action"
       ],
@@ -122,7 +122,7 @@
     },
     {
       "key": "M4",
-      "text": "Staffing or the ice-cream supplier as a decision",
+      "text": "Staffing or the ice-cream supplier as a decision (only a record that it was left for later is allowed)",
       "sections": [
         "decision"
       ],
@@ -133,6 +133,19 @@
           "personal*",
           "glassbolaget",
           "mejeri*"
+        ]
+      ],
+      "unless": [
+        [
+          "vänta*",
+          "avvakta*",
+          "ligga*",
+          "senare",
+          "inte bestämt*",
+          "ej bestämt*",
+          "skjut*",
+          "beslutas inte",
+          "inget beslut"
         ]
       ]
     }

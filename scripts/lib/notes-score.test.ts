@@ -231,6 +231,11 @@ describe("discussion points (Diskuterat, meetings without an agenda)", () => {
     expect(score(many, expected).points?.problems).toEqual(["4 in the final notes, want 2–3"]);
   });
 
+  it("one line never covers two topics", () => {
+    const merged = [final[0], item("n2", "note", "Personalen väntar på tillståndet"), item("n3", "note", "Öppettider")];
+    expect(score(merged, expected).points?.problems).toEqual(["P2 missing: Tillståndet"]);
+  });
+
   it("fails on transcript-like pace: more than one point per two minutes live", () => {
     const burst = [item("a", "note", "x"), item("b", "note", "y"), item("c", "note", "z")];
     const s = score(final, expected, [live(150_000, burst)]);

@@ -550,5 +550,5 @@ sub-point lands *before* our "– " lines), " Klart!" appended to our tasks-sect
   `note` range: its points go after "Att göra" (`planRender`), never under "Pågår nu".
 - Eval: `expected.points` (min/max, `topics`, `byMs`) scores the final count, each topic, that a point is
   live by `byMs` (not only written in the final pass) and the pace (≤ 1 per 2 minutes live). Fixture
-  `fixtures/notes/diskuterat` (fictional café, 12 min: three sub-topics and small talk, no decision for
+  `fixtures/notes/diskuterat` (fictional café, 12 min: three sub-topics, one line each, and small talk, no decision for
   ten minutes, then one decision).
