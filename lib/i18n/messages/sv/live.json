@@ -398,7 +398,7 @@
     "open": "Hela texten",
     "title": "Hela texten",
     "close": "Stäng",
-    "sheetHint": "Visas bara här. Anteckningarna är det som sparas.",
+    "sheetHint": "Det som sagts hittills i mötet.",
     "nothing": "Inget sagt än.",
     "corrected": "rättad",
     "correctedHint": "Hördes först på fel språk och skrevs om."

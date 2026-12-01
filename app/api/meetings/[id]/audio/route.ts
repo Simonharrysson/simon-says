@@ -94,6 +94,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (queued) after(() => submitVoiceJob(meeting.id, seq).catch((e: Error) => console.error(`audio ${meeting.id}/${seq}: voice: ${e.message}`.slice(0, 300))));
   }
   // Drift guard (0087): lines waiting for this audio are re-heard now (a cheap check first).
-  if (!markError && driftFixOn()) after(async () => ((await hasPendingDrift(meeting.id)) ? void (await repairDrift(meeting.id)) : undefined));
+  if (!markError && driftFixOn() && (await hasPendingDrift(meeting.id))) after(() => repairDrift(meeting.id));
   return NextResponse.json({ ok: true, seq: row.seq }, { headers: noStore });
 }

@@ -162,6 +162,7 @@ describe.skipIf(!hasLocalSupabase)("Drift guard (0087)", () => {
     expect(await repairDrift(a.meetingId)).toMatchObject({ kept: 1 });
     expect((await adminClient().from("segments").select("text").eq("el_session_id", a.sessionId).eq("segment_index", 2).single()).data!.text).toBe(HINDI);
 
+    batch.transcribeBatch.mockClear();
     const b = await meetingWithDrift(at);
     await queueDrift(b.meetingId, b.posted);
     await savedChunk(b.meetingId, 0, at - 10_000);

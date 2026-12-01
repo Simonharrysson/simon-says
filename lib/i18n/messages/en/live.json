@@ -398,7 +398,7 @@
     "open": "Full text",
     "title": "Full text",
     "close": "Close",
-    "sheetHint": "Shown here only. The notes are what is kept.",
+    "sheetHint": "What has been said in the meeting so far.",
     "nothing": "Nothing said yet.",
     "corrected": "corrected",
     "correctedHint": "First heard in the wrong language, then re-heard."

@@ -2,6 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { isUuid } from "@/lib/db/ids";
 import { maybeTick } from "@/lib/meetings/tick";
 import { IngestError, ingestSegments } from "@/lib/segments/ingest";
+import { driftReason } from "@/lib/segments/drift";
 import { driftFixOn, queueDrift, repairDrift } from "@/lib/segments/drift-fix";
 import { memberRole } from "@/lib/db/orgs";
 import { canRunMeeting } from "@/lib/meetings/access";
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Drift guard (0087): a line heard in a language nobody spoke is queued and, once its audio is
     // saved, re-heard in the meeting's language. Never in the way of the ingest.
     if (driftFixOn()) {
-      const rows = driftCandidates(body.segments);
+      const rows = driftCandidates(body.segments).filter((r) => driftReason(r.text, r.lang));
       if (rows.length) after(() => queueDrift(meeting.id, rows).then((n) => (n > 0 ? repairDrift(meeting.id) : undefined)));
     }
     return NextResponse.json(result, { headers: noStore });

@@ -1429,7 +1429,8 @@ const render: Record<string, () => ReactNode> = {
   ),
   live: () => <LiveDemo />,
   "live-tips": () => <TipsDemo />,
-  "live-transcript": () => <LiveDemo transcriptOpen />,
+  // One line re-heard after it drifted into another language (0087): "rättad".
+  "live-transcript": () => <LiveDemo transcriptOpen heard={demoHeard.map((r) => (r.segmentIndex === 3 ? { ...r, corrected: true } : r))} />,
   "live-voice": () => (
     <LiveDemo
       speakers={[
