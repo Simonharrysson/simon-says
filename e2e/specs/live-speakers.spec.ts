@@ -19,7 +19,9 @@ test("after a new session the speaker list carries on: names kept, numbers conti
   // Session 1 (before the pause): Anna, named on the live page, and one voice nobody named.
   const s1 = `el-${randomUUID()}`;
   const started = new Date(Date.now() - 10 * 60_000).toISOString();
-  must("meeting", await db.from("meetings").update({ started_at: started, last_heartbeat_at: new Date(Date.now() - 10 * 60_000).toISOString() }).eq("id", m.id));
+  // Last heard from 2 minutes ago: not "connected elsewhere" (no Ta över här), and still within the
+  // grace period, so another spec's finalize cron never ends it.
+  must("meeting", await db.from("meetings").update({ started_at: started, last_heartbeat_at: new Date(Date.now() - 2 * 60_000).toISOString() }).eq("id", m.id));
   must("session", await db.from("el_sessions").insert({ id: s1, meeting_id: m.id, max_seconds: 3600, kind: "test", started_at: started, closed_at: new Date(Date.now() - 5 * 60_000).toISOString(), name_round_at: started }));
   const anna = must("person", await db.from("people").select("id").eq("org_id", org.id).eq("name", "Anna Berg").single()) as { id: string };
   must("speakers", await db.from("speaker_map").insert({ meeting_id: m.id, el_session_id: s1, speaker_label: "speaker_0", display_name: "Anna Berg", person_id: anna.id, named_by: "human" }));
@@ -37,15 +39,17 @@ test("after a new session the speaker list carries on: names kept, numbers conti
   await page.goto(`/meetings/${m.id}`);
   await page.getByRole("button", { name: "Fortsätt mötet" }).click();
   const list = page.getByRole("region", { name: "Talare", exact: true });
-  // The new session's first voice is the fake's speaker_0: "Talare 3", after the two voices heard
-  // before the pause, never a second "Talare 1".
+  // The new session's voices arrive; show every voice (only the top three show at first).
+  const all = list.getByRole("button", { name: /^Visa alla/ });
+  await expect(all).toBeVisible({ timeout: 45_000 });
+  await all.click();
+  // The new session's first voice (whichever label the fake gives it) is "Talare 3", after the two
+  // voices heard before the pause, never a second "Talare 1".
   const field = list.getByRole("textbox", { name: "Namn för Talare 3", exact: true });
-  await expect(field).toBeVisible({ timeout: 45_000 });
+  await expect(field).toBeVisible({ timeout: 30_000 });
   await expect(list.getByRole("textbox", { name: "Namn för Talare 1", exact: true })).toHaveCount(0);
   await expect(list).not.toContainText(/del \d/);
   // Anna's name carried over from before the pause.
-  const all = list.getByRole("button", { name: /^Visa alla/ });
-  if (await all.isVisible()) await all.click();
   await expect(list.getByRole("listitem").filter({ hasText: "Anna Berg" })).toHaveCount(1);
   await expectAccessible(page);
 
@@ -53,9 +57,6 @@ test("after a new session the speaker list carries on: names kept, numbers conti
   await field.fill("Anna Berg");
   await field.press("Enter");
   await expect(list.getByRole("textbox", { name: "Namn för Talare 3", exact: true })).toHaveCount(0, { timeout: 15_000 });
-  if (await all.isVisible()) {
-    if ((await all.getAttribute("aria-expanded")) !== "true") await all.click();
-  }
   await expect(list.getByRole("listitem").filter({ hasText: "Anna Berg" })).toHaveCount(1);
   // Both sessions' labels carry her name now.
   await expect
