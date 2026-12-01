@@ -1,5 +1,5 @@
 {
-  "privacyNote": "Simon Says skickar <strong>protokollens text</strong> till Claude (Anthropic) för att plocka ut datum, beslut, uppgifter och läget för det ni har jobbat med. Till skillnad från när Simon Says lär sig ert mötesformat läses alltså hela texten. Hos oss sparas bara korta rader, utan namn, aldrig dokumenten. Du kan ta bort dem när som helst.",
+  "privacyNote": "Texten läses av Claude (Anthropic). Vi sparar korta rader om beslut, uppgifter och vem som gör vad – aldrig dokumenten. Du kan ta bort dem när som helst.",
   "driveNote": "För att du ska kunna välja mappar och se mötena i dem behöver Simon Says läsrättighet till din Google Drive. Den används bara här: Simon Says visar dina mappar och namnen på mötena i de mappar du väljer, öppnar bara de protokoll du kryssar i, och sparar inget annat från din Drive. Åtkomsten gäller i 24 timmar och tas sedan bort automatiskt; du kan också ta bort den direkt.",
   "readFailed": "Simon Says kunde inte läsa dokumenten. Försök igen.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
