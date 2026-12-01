@@ -18,7 +18,7 @@ async function enrol(page: Page) {
   const start = s.getByRole("button", { name: "Spela in min röst" });
   await expect(start).toBeDisabled();
   expect(formatOffenders("Din röst (none)", await auditBorders(page)), "double borders").toEqual([]);
-  await s.getByRole("checkbox", { name: /Jag samtycker till att Simon Says sparar ett röstavtryck av mig/ }).check();
+  await s.getByRole("checkbox", { name: /Jag godkänner att mitt röstavtryck sparas/ }).check();
   await start.click();
   await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
   await expect(s.locator('li[aria-current="step"]')).toContainText("Simon Says lyssnar på mötet");
