@@ -38,9 +38,7 @@ export async function loadImportedHistory(db: SupabaseClient, orgId: string): Pr
   const { data: org, error: orgError } = await db.from("orgs").select("groups_enabled").eq("id", orgId).maybeSingle();
   if (orgError) throw new Error(`history: org: ${orgError.message}`);
   if ((org as { groups_enabled?: boolean } | null)?.groups_enabled) return [];
-  const { data, error } = await db.from("history_protocols").select("id, meeting_date").eq("org_id", orgId).order("meeting_date");
-  if (error) throw new Error(`history: protocols: ${error.message}`);
-  const protocols = (data ?? []) as { id: string; meeting_date: string }[];
+  const protocols = await listProtocols(db, orgId);
   if (!protocols.length) return [];
   const rows: ItemRow[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -62,7 +60,23 @@ export async function loadImportedHistory(db: SupabaseClient, orgId: string): Pr
     list.push({ kind: r.kind, text: r.text, topic: r.topic, owner: r.owner, done: r.done });
     byProtocol.set(r.protocol_id, list);
   }
-  return protocols.map((p) => ({ date: p.meeting_date, source: "import" as const, items: byProtocol.get(p.id) ?? [] }));
+  return protocols.map((p) => ({ id: p.id, date: p.meeting_date, source: "import" as const, subject: p.subject ?? null, items: byProtocol.get(p.id) ?? [] }));
+}
+
+/** The org's protocols, oldest first, with their subject (0082; before it is applied, without). */
+async function listProtocols(db: SupabaseClient, orgId: string): Promise<{ id: string; meeting_date: string; subject?: string | null }[]> {
+  const read = (cols: string) => db.from("history_protocols").select(cols).eq("org_id", orgId).order("meeting_date");
+  let { data, error } = await read("id, meeting_date, subject");
+  if (error && /subject/.test(error.message)) ({ data, error } = await read("id, meeting_date"));
+  if (error) throw new Error(`history: protocols: ${error.message}`);
+  return (data ?? []) as unknown as { id: string; meeting_date: string; subject?: string | null }[];
+}
+
+/** The subject the extraction read (0082). Best effort: a failure leaves the protocol without one. */
+export async function setProtocolSubject(db: SupabaseClient, orgId: string, protocolId: string, subject: string | null): Promise<void> {
+  if (!subject) return;
+  const { error } = await db.rpc("set_history_protocol_subject", { p_org_id: orgId, p_protocol_id: protocolId, p_subject: subject });
+  if (error) console.error(`history: subject: ${error.code ?? error.message}`.slice(0, 200));
 }
 
 export async function saveImportedProtocol(

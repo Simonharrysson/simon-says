@@ -19,7 +19,7 @@ import type { HistoryMeeting } from "./types";
 //   - poll (cheap, also from the status request, at most every POLL_MS): Anthropic's
 //     request_counts onto the job;
 //   - when the batch has ended: under the job's lease, every result is read, cleaned exactly as
-//     on the direct path (cleanExtraction: names scrubbed, labels filtered, lines cut) and saved
+//     on the direct path (cleanExtraction: labels filtered, lines cut) and saved
 //     with save_history_protocol_as; the item row's transition out of 'reading' is the
 //     idempotency point (a result is saved and billed once even if two workers overlap after a
 //     lease expired), and usage is recorded on the org once, at half price;
@@ -417,6 +417,11 @@ async function saveResults(db: SupabaseClient, job: JobRow, client: BatchClient,
       console.error(`import job: save: ${error.message}`.slice(0, 200));
       await finish(item, { state: "failed", reason: "save_failed" }, out.usage);
       continue;
+    }
+    // The subject (0082): the service role writes the column directly; best effort.
+    if (out.protocol.subject) {
+      const { error: subjectError } = await db.from("history_protocols").update({ subject: out.protocol.subject }).eq("id", protocolId).eq("org_id", job.org_id);
+      if (subjectError) console.error(`import job: subject: ${subjectError.code ?? subjectError.message}`.slice(0, 200));
     }
     if (await finish(item, { state: "done", reason: null, protocol_id: protocolId, meeting_date: when.date, date_from: when.dateFrom }, out.usage)) saved++;
   }

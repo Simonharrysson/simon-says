@@ -41,7 +41,7 @@ export async function loadOverviewInput(db: SupabaseClient, orgId: string): Prom
   const { data: org, error: orgError } = await db.from("orgs").select("*").eq("id", orgId).maybeSingle();
   if (orgError) throw new Error(`overview: org: ${orgError.message}`);
   const [meetings, peopleRes] = await Promise.all([
-    loadCountedMeetings(db, orgId, "id, org_id, started_at, status, is_test, layout, agenda_roles, agenda_labels", hasTree(org)),
+    loadCountedMeetings(db, orgId, "id, org_id, started_at, status, is_test, layout, agenda_roles, agenda_labels, title, context_id", hasTree(org)),
     db.from("people").select("id, name, role").eq("org_id", orgId),
   ]);
   if (peopleRes.error) throw new Error(`overview: people: ${peopleRes.error.message}`);

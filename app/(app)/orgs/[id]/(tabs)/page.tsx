@@ -12,6 +12,9 @@ import { SummarySettingsForm } from "@/components/views/SummarySettingsForm";
 import { summaryOptions } from "@/lib/summaries/recipients";
 import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
 import { OverviewView } from "@/components/views/OverviewView";
+import type { BriefsPanelProps } from "@/components/views/BriefsPanel";
+import { briefsStale, loadBriefHistory, loadStoredBriefs, viewerName } from "@/lib/history/briefs-store";
+import { subjectDetail } from "@/lib/history/briefs-input";
 import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
@@ -147,6 +150,33 @@ async function safeOverview(
   }
 }
 
+/**
+ * The viewer's briefs (0082) and the history behind them, read with their own client. Never
+ * breaks the page: a failure hides the briefs.
+ */
+async function safeBriefs(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orgId: string,
+  user: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null,
+): Promise<Omit<BriefsPanelProps, "orgId"> | null> {
+  if (!user) return null;
+  try {
+    const viewer = await viewerName(db, orgId, user);
+    const [loaded, stored] = await Promise.all([loadBriefHistory(db, orgId, viewer), loadStoredBriefs(db, orgId, user.id)]);
+    const briefs = stored?.briefs ?? [];
+    return {
+      briefs,
+      details: briefs.map((b) => subjectDetail(b, loaded.history)),
+      // Nothing to read: nothing to build (no call), an empty state instead.
+      stale: loaded.history.length > 0 && briefsStale(stored, loaded.basis),
+      generatedAt: stored?.generatedAt ?? null,
+    };
+  } catch (err) {
+    console.error("org page: briefs unavailable", (err as Error)?.message);
+    return null;
+  }
+}
+
 /** The import the admin's Översikt shows (0036): open, or finished and not yet closed. Never breaks the page. */
 async function safeImportJob(orgId: string): Promise<JobView | null> {
   try {
@@ -276,6 +306,7 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id) : null;
+  const briefs = tab === "oversikt" ? await safeBriefs(db, id, userResult.data.user ?? null) : null;
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
@@ -421,6 +452,7 @@ export default async function OrgPage({
               overview={dashboard?.overview ?? EMPTY_OVERVIEW}
               goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
               historyCount={dashboard?.historyCount ?? 0}
+              briefs={briefs}
               loadError={!dashboard}
               importAccess={{
                 driveReadonly,

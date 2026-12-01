@@ -1,7 +1,7 @@
 import "server-only";
 import type { NotesClient, NotesUsage } from "@/lib/notes/engine";
 import { oneShot } from "@/lib/notes/oneshot";
-import { buildDigestUserText, DIGEST_JSON_SCHEMA, DigestAnswerSchema, finalizeGoals, STALE_MONTHS, type DigestAnswer } from "./digest-input";
+import { buildDigestUserText, DIGEST_JSON_SCHEMA, DigestAnswerSchema, finalizeGoals, scrubHistory, STALE_MONTHS, type DigestAnswer } from "./digest-input";
 import type { DigestGoal, HistoryMeeting } from "./types";
 
 // The goals digest (todo #7): ONE long-context call over the förening's whole history (imported
@@ -48,6 +48,8 @@ export async function digestGoals(
 ): Promise<DigestResult> {
   try {
     if (!input.history.length) return { ok: false, error: "empty", usage: null };
+    // Goals are seen by every member: the known people's names never reach them (imported notes keep names since 0082).
+    input = { ...input, history: scrubHistory(input.history, input.names ?? []) };
     const referenceDate = input.history.at(-1)!.date;
     const res = await oneShot({
       label: "history digest",
