@@ -69,16 +69,20 @@ export async function loadForetagPage(db: SupabaseClient, orgId: string, userId:
   return { groups, people, members, meetings, meetingInfo, customers, myGroupId, myLiveId };
 }
 
-/** The customer page: the customer (RLS: members), the meetings with it the user can see, and their open tasks. */
+/**
+ * The customer page (0050; any customer since 0086): the customer (RLS: who may read it), the
+ * meetings with it the user can see (newest first), and their open tasks in Simon Says.
+ */
 export async function loadCustomerPage(db: SupabaseClient, orgId: string, customerId: string) {
   const { data: customer, error } = await db.from("contexts").select("id, name, domain").eq("id", customerId).eq("org_id", orgId).maybeSingle();
   if (error) throw new Error(`customer page: ${error.message}`);
-  if (!customer || !customer.domain) return null;
+  if (!customer) return null;
   const { data: meetings, error: e2 } = await db
     .from("meetings")
-    .select("id, status, started_at, ended_at, started_by, group_id, private, context_id, is_test")
+    .select("id, status, started_at, ended_at, started_by, group_id, private, context_id, is_test, title")
     .eq("org_id", orgId)
     .eq("context_id", customerId)
+    .eq("is_test", false)
     .order("started_at", { ascending: false });
   if (e2) throw new Error(`customer page: meetings: ${e2.message}`);
   const ids = ((meetings ?? []) as ForetagMeeting[]).map((m) => m.id);
@@ -90,7 +94,17 @@ export async function loadCustomerPage(db: SupabaseClient, orgId: string, custom
         .eq("section", "action")
     : { data: [], error: null };
   if (e3) throw new Error(`customer page: tasks: ${e3.message}`);
+  // Only tasks certainly open: a task carried on to a later meeting may have been closed there, so
+  // it is left out here (Mina uppgifter follows the whole chain).
+  const { data: carried } = ids.length
+    ? await db.from("note_items").select("carried_from_meeting, carried_from_id").in("carried_from_meeting", ids).not("carried_from_id", "is", null)
+    : { data: [] };
+  const carriedOn = new Set(((carried ?? []) as { carried_from_meeting: string; carried_from_id: string }[]).map((r) => `${r.carried_from_meeting}:${r.carried_from_id}`));
   const open = ((rows ?? []) as { meeting_id: string; id: string; text: string; owner: string | null; due: string | null; done: boolean | null; deleted_by_human: boolean; copy_of: string | null }[])
-    .filter((r) => !r.deleted_by_human && !r.done && !r.copy_of && r.text.trim());
-  return { customer: customer as CustomerRow, meetings: (meetings ?? []) as ForetagMeeting[], openTasks: open };
+    .filter((r) => !r.deleted_by_human && !r.done && !r.copy_of && r.text.trim() && !carriedOn.has(`${r.meeting_id}:${r.id}`));
+  return {
+    customer: customer as { id: string; name: string; domain: string | null },
+    meetings: (meetings ?? []) as (ForetagMeeting & { title?: string | null })[],
+    openTasks: open,
+  };
 }

@@ -157,5 +157,11 @@
   "originalTooLarge": "The original image is too large (max 3 MB).",
   "briefsRateLimited": "The briefs have been refreshed many times today. Try again tomorrow.",
   "briefsSpend": "Simon Says can't read the history right now. Try again tomorrow.",
-  "briefsFailed": "Simon Says couldn't read the history. Try again."
+  "briefsFailed": "Simon Says couldn't read the history. Try again.",
+  "customerNotFound": "The customer doesn't exist.",
+  "customerAdminsOnly": "Only admins can change the customer.",
+  "customerWebsite": "Enter a web address, for example example.com.",
+  "customerSaveFailed": "Couldn't save. Try again.",
+  "doneNotFound": "That line is gone. Reload the page.",
+  "customerLogoTooLarge": "The image is too large (max 5 MB)."
 }
