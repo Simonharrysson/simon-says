@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * The running notes on the live page, the surface's main content in every kind of meeting (Privat
- * too): Hittills (the topics so far) → Just nu, Beslut and the other points, as the notes engine
+ * too): Hittills (the topics so far) → Just nu, then the points, Beslut (facts → decisions, as in the Doc), as the notes engine
  * writes them (re-read on each notes write; "Uppgifter" sits beside it).
  * The same decision list as the meeting page. A meeting with a Google Doc links to it from here;
  * one without ("Ladda upp", 0074) is written only here. The panel keeps its height from the start
@@ -132,9 +132,6 @@ export function LiveNotes({
               )}
             </div>
           )}
-          <Block id="live-decisions" title={t("decisions")} emptyText={t("noDecisions")} count={notes.decisions.length}>
-            <DecisionList items={notes.decisions.map((d) => ({ itemId: d.id, text: d.text }))} labelledBy="live-decisions" />
-          </Block>
           {notes.points.length > 0 && (
             <Block id="live-points" title={t("points")} count={notes.points.length}>
               <ul aria-labelledby="live-points" className="list-dash flex flex-col gap-2">
@@ -148,6 +145,9 @@ export function LiveNotes({
               </ul>
             </Block>
           )}
+          <Block id="live-decisions" title={t("decisions")} emptyText={t("noDecisions")} count={notes.decisions.length}>
+            <DecisionList items={notes.decisions.map((d) => ({ itemId: d.id, text: d.text }))} labelledBy="live-decisions" />
+          </Block>
           {notes.attendees.length > 0 && (
             <p className="border-t border-line px-6 py-3 text-sm text-ink-2 wrap-anywhere">{t("attended", { names: notes.attendees.join(", ") })}</p>
           )}

@@ -38,17 +38,18 @@ async function startWithIncompleteTasks(page: Page, orgName: string) {
 const endTasksEvents = async (db: SupabaseClient, meetingId: string) =>
   (await db.from("meeting_events").select("detail").eq("meeting_id", meetingId).eq("kind", "end_tasks").order("id")).data?.map((r) => r.detail);
 
-test("incomplete tasks → Avsluta asks: complete one inline, leave one → ends; the Doc shows the fields", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("incomplete tasks → Avsluta asks: complete one inline, leave one → ends; the Doc shows only what is known", async ({ seedOrg, signedIn, newEmail, db }) => {
   const email = newEmail("ordf");
   const org = await seedOrg({ admin: email, name: `${SCRIPTED.tasksOrg} ${randomUUID().slice(0, 6)}`, people: ["Erik Lund", "Anna Berg"] });
   const { page } = await signedIn(email, org.url);
 
   const { meetingId, doc } = await startWithIncompleteTasks(page, org.name);
 
-  // The Doc writes what is missing visibly.
+  // The Doc shows what is known, never a "(deadline?)" placeholder for what is missing.
   await expect.poll(() => fake.docText(doc.id), { timeout: 60_000, message: "the incomplete tasks in the Doc" }).toContain(fika);
   const live = await fake.docText(doc.id);
-  expect(live).toMatch(new RegExp(`${fika} \\(deadline\\?\\) – \\(klart när\\?\\)`));
+  expect(live).toMatch(new RegExp(`☐ [^\\n]*${fika}`));
+  expect(live).not.toMatch(/\((vem|deadline|klart när)\?\)/);
   expect(live).toMatch(new RegExp(`${SCRIPTED.action} \\(${SCRIPTED.actionDue}\\) – klart när: ${SCRIPTED.actionDoneWhen}`));
 
   // Uppgifter on the live page asks, calmly: a hint on hover, and "Fråga nu" makes the question big.
@@ -92,8 +93,9 @@ test("incomplete tasks → Avsluta asks: complete one inline, leave one → ends
   await expect.poll(() => fake.docText(doc.id), { timeout: 30_000 }).toMatch(/Avslutat \d{2}:\d{2}|avslutat \d{2}:\d{2}/);
   const ended = await fake.docText(doc.id);
   expect(ended).toMatch(new RegExp(`${fika} \\(torsdag\\) – klart när: fikat är köpt`));
-  // Left as it is: still says what is missing.
-  expect(ended).toMatch(new RegExp(`${plan} \\(deadline\\?\\) – \\(klart när\\?\\)`));
+  // Left as it is: just the task, no placeholders.
+  expect(ended).toContain(plan);
+  expect(ended).not.toMatch(/\((vem|deadline|klart när)\?\)/);
   const { data: rows } = await db.from("note_items").select("text, due, done_when").eq("meeting_id", meetingId);
   expect(rows?.find((r) => r.text === fika)).toMatchObject({ due: "torsdag", done_when: "fikat är köpt" });
   expect(await endTasksEvents(db, meetingId)).toEqual([{ incomplete: 2, filled: 1, dismissed: 1, untouched: 0, skipped: false }]);
@@ -109,7 +111,8 @@ test("Avsluta ändå ends in one tap, nothing filled in; the counts are logged",
   await page.getByRole("dialog", { name: "Avsluta mötet?" }).getByRole("button", { name: "Avsluta ändå" }).click();
 
   await expect(page.getByRole("heading", { name: "Mötet är avslutat" })).toBeVisible({ timeout: 60_000 });
-  await expect.poll(() => fake.docText(doc.id), { timeout: 30_000 }).toMatch(new RegExp(`${plan} \\(deadline\\?\\) – \\(klart när\\?\\)`));
+  await expect.poll(() => fake.docText(doc.id), { timeout: 30_000 }).toMatch(/Avslutat \d{2}:\d{2}|avslutat \d{2}:\d{2}/);
+  expect(await fake.docText(doc.id)).toContain(plan);
   await expect.poll(() => endTasksEvents(db, meetingId), { timeout: 15_000 }).toEqual([{ incomplete: 2, filled: 0, dismissed: 0, untouched: 2, skipped: true }]);
 });
 

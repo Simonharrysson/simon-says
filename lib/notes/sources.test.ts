@@ -167,10 +167,13 @@ describe("Doc line and row (0069)", () => {
     ...over,
   });
 
-  it("the moment is appended to decisions and tasks; old rows render as before", () => {
-    expect(formatItem(toNotesItem(row({ source_segment_ids: ["el-a:4:0"], said_at_ms: at(0, 41, 52) })))).toBe("✓ Vi kör på fredag (41:52)");
+  it("the moment stays on the item (the app links it) but is never written in the Doc line", () => {
+    const item = toNotesItem(row({ source_segment_ids: ["el-a:4:0"], said_at_ms: at(0, 41, 52) }));
+    expect(item.saidAtMs).toBe(at(0, 41, 52));
+    expect(formatItem(item)).toBe("✓ Vi kör på fredag");
     expect(formatItem(toNotesItem(row()))).toBe("✓ Vi kör på fredag");
-    expect(formatItem({ section: "action", text: "Boka lokal", owner: "Anna", due: "fredag", saidAtMs: at(1, 2, 3) })).toBe("☐ Anna: Boka lokal (fredag) (1:02:03)");
+    const task: NotesItem = { id: "n9", section: "action", text: "Boka lokal", owner: "Anna", due: "fredag", saidAtMs: at(1, 2, 3) };
+    expect(formatItem(task)).toBe("☐ Anna: Boka lokal (fredag)");
   });
 
   it("a carried row has no moment, even when its source had one", () => {

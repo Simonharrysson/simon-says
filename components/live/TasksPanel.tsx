@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { TaskField, TaskView } from "@/lib/notes/tasks";
+import { stripPlaceholders, type TaskField, type TaskView } from "@/lib/notes/tasks";
 import { cn } from "@/lib/utils";
 
 /** The question the room is asked for what a task lacks. */
@@ -13,8 +13,11 @@ export function askKey(missing: TaskField[]): "askOwnerDue" | "askDoneWhen" {
   return missing.includes("owner") || missing.includes("due") ? "askOwnerDue" : "askDoneWhen";
 }
 
-/** The task's own words, without our "☐ " marker (a locked line is the human's whole line). */
-export const taskText = (t: Pick<TaskView, "text">) => t.text.replace(/^☐\s*/, "");
+/**
+ * The task's own words, without our "☐ " marker (a locked line is the human's whole line) and
+ * without the "(vem?)" placeholders older Docs had: the app never shows them.
+ */
+export const taskText = (t: Pick<TaskView, "text">) => stripPlaceholders(t.text.replace(/^☐\s*/, ""));
 
 /**
  * "Uppgifter" on the live page (concrete tasks): this meeting's tasks with Vem / När / Klart när

@@ -4,8 +4,8 @@ import { kindOfSection, type MeetingRow, type NoteItemRow, type NoteSection } fr
 import type { FormatProfile } from "@/lib/formats/schema";
 import { docsApi, isRevisionConflict, replaceRange, type DocsRequest } from "@/lib/google/docs";
 import type { NotesItem } from "@/lib/notes/schema";
-import { saidAtSuffix, stripSaidAt } from "@/lib/notes/sources";
-import { DONE_WHEN_LABEL, PLACEHOLDER } from "@/lib/notes/tasks";
+import { stripSaidAt } from "@/lib/notes/sources";
+import { DONE_WHEN_LABEL } from "@/lib/notes/tasks";
 
 // Notes items in the notes tab: one paragraph per item, one named range `ss-<meetingId>-<itemId>`
 // over the item's text. What Task 2 measured on a real Doc decides the rules here:
@@ -19,6 +19,11 @@ import { DONE_WHEN_LABEL, PLACEHOLDER } from "@/lib/notes/tasks";
 
 export const itemRangeName = (meetingId: string, itemId: string) => `ss-${meetingId}-${itemId}`;
 
+/** A decision line in bold ("✓ …"): the same request for an insert and an in-place rewrite. */
+export function boldLine(tabId: string, start: number, text: string): DocsRequest {
+  return { updateTextStyle: { range: { tabId, startIndex: start, endIndex: start + text.length }, textStyle: { bold: true }, fields: "bold" } };
+}
+
 export function clean(s: string): string {
   // Newlines, vertical tab (Docs' soft line break), other control and separator characters → space.
   // eslint-disable-next-line no-control-regex
@@ -27,20 +32,18 @@ export function clean(s: string): string {
 
 /** The single line we render for an item (what `last_rendered_text` stores). Never contains a newline. */
 export function formatItem(
-  item: Pick<NotesItem, "section" | "text" | "owner" | "due"> & Partial<Pick<NotesItem, "doneWhen" | "placeholders" | "saidAtMs">>,
+  item: Pick<NotesItem, "section" | "text" | "owner" | "due"> & Partial<Pick<NotesItem, "doneWhen">>,
 ): string {
   const text = clean(item.text);
-  // 0069: where it was said, after the line ("✓ Vi kör (41:52)"); decisions and tasks only.
-  const at = saidAtSuffix(item.saidAtMs);
-  const ask = item.placeholders === true;
-  const owner = item.owner ? clean(item.owner) : ask ? PLACEHOLDER.owner : "";
-  const due = item.due ? `(${clean(item.due)})` : ask ? PLACEHOLDER.due : "";
-  const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen)}` : ask ? PLACEHOLDER.doneWhen : "";
+  // No moment ("(41:52)") in the Doc: the app shows it, clickable. What is not known is left out.
+  const owner = item.owner ? clean(item.owner) : "";
+  const due = item.due ? `(${clean(item.due)})` : "";
+  const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen)}` : "";
   switch (item.section) {
     case "action":
-      return `☐ ${owner ? `${owner}: ` : ""}${text}${due ? ` ${due}` : ""}${doneWhen ? ` – ${doneWhen}` : ""}${at}`;
+      return `☐ ${owner ? `${owner}: ` : ""}${text}${due ? ` ${due}` : ""}${doneWhen ? ` – ${doneWhen}` : ""}`;
     case "decision":
-      return `✓ ${text}${at}`;
+      return `✓ ${text}`;
     default:
       return text;
   }
@@ -447,7 +450,9 @@ export function planRender(
     const text = formatItem({ ...item, section: row.section });
     applied.add(item.id);
     if (span.rangeText === text) continue;
-    groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text)] });
+    // A rewritten decision stays bold (the replaced text may take the old style or none).
+    const bold = row.section === "decision" && text ? [boldLine(tabId, span.rangeStart, text)] : [];
+    groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text), ...bold] });
   }
 
   /** End of the section's last item still in the Doc (any state but removed now), else of its anchor. */
@@ -485,6 +490,7 @@ export function planRender(
           range: { tabId, startIndex: offset, endIndex: offset + lines[i].length },
         },
       });
+      if (items[i].section === "decision") requests.push(boldLine(tabId, offset, lines[i]));
       applied.add(items[i].id);
       offset += lines[i].length + 1;
     }

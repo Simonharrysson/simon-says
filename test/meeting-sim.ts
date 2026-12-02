@@ -1,5 +1,5 @@
 import type { docs_v1 } from "@googleapis/docs";
-import { applyTaskAnswers, markPlaceholders, withDueDates, type TaskAnswer, type TaskMode } from "@/lib/notes/tasks";
+import { applyTaskAnswers, withDueDates, type TaskAnswer, type TaskMode } from "@/lib/notes/tasks";
 import type { BetaMessage, BetaMessageStreamParams } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { INITIAL_LIVE_LINE, planAnchoring } from "@/lib/agenda/anchor";
 import { fuzzyRoles } from "@/lib/agenda/roles";
@@ -326,7 +326,7 @@ export class FormatSim extends Sim {
       startedAt: new Date(m.started_at),
       endedAt: m.ended_at ? new Date(m.ended_at) : FMT_ENDED,
     });
-    const desired = markPlaceholders(formatDesired(unproxy(items, proxies.proxied), st.diff, server, this.profile), this.taskMode);
+    const desired = formatDesired(unproxy(items, proxies.proxied), st.diff, server, this.profile);
     const header = final ? endedHeader(new Date(m.ended_at!), "format") : liveHeader(opts.now ?? NOW, "format");
     const plan = planFormatRender(m, tab2, st.diff.rows, desired, { profile: this.profile, ownerLabel: this.ownerLabel, headerText: header, newAnchors });
     applyDoc(this.doc, plan.requests);
@@ -386,7 +386,7 @@ export class V1Sim extends Sim {
           transcriptBlocks: send,
           speakerNames: this.speakerNames,
           notesTabText: first.text,
-          items: markPlaceholders(first.items, this.taskMode),
+          items: first.items,
           locked: first.diff.locked,
           deletedIds: first.diff.deletedIds,
           final,
@@ -400,7 +400,7 @@ export class V1Sim extends Sim {
     const tab2 = this.tab();
     const st = readState(tab2, this.rows);
     const header = final ? endedHeader(new Date(this.meeting.ended_at!)) : liveHeader(opts.now ?? NOW);
-    const desired = desiredItems(markPlaceholders(items, this.taskMode), st.diff);
+    const desired = desiredItems(items, st.diff);
     const plan = planRender(this.meeting, tab2, st.diff.rows, desired, header);
     applyDoc(this.doc, plan.requests);
     this.rows = withDueDates(renderedRows(this.meeting.id, st.diff.rows, desired, plan), this.meeting.started_at);

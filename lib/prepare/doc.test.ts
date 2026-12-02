@@ -53,8 +53,8 @@ describe("prepared agenda Doc", () => {
       "Godkänn dagordning",
       "Må-runda",
       "Från förra veckan",
-      "– Erik: Skicka kallelsen.",
-      "– Kassör: Boka Kårallen.",
+      "☐ Erik: Skicka kallelsen.",
+      "☐ Kassör: Boka Kårallen.",
       "Övrigt",
       "Vad ska vi göra till nästa gång?",
       "Anteckningar",
@@ -66,8 +66,8 @@ describe("prepared agenda Doc", () => {
       ["std:other", "ss-prep-p1-ag-4", "Övrigt"],
     ]);
     expect(rows.map((r) => [r.id, r.range_name, r.last_rendered_text, r.carried_from_meeting, r.carried_from_id])).toEqual([
-      ["c1", "ss-prep-p1-c1", "– Erik: Skicka kallelsen.", "m1", "n2"],
-      ["c2", "ss-prep-p1-c2", "– Kassör: Boka Kårallen.", "m1", "n1"],
+      ["c1", "ss-prep-p1-c1", "☐ Erik: Skicka kallelsen.", "m1", "n2"],
+      ["c2", "ss-prep-p1-c2", "☐ Kassör: Boka Kårallen.", "m1", "n1"],
     ]);
   });
 
@@ -96,8 +96,8 @@ describe("prepared agenda Doc", () => {
       "Godkänn dagordning",
       "Fest på universitetet",
       "Från förra veckan",
-      "– Erik: Skicka kallelsen.",
-      "– Kassör: Boka Kårallen.",
+      "☐ Erik: Skicka kallelsen.",
+      "☐ Kassör: Boka Kårallen.",
       "Sponsring",
       "Övrigt",
     ]);
@@ -110,13 +110,13 @@ describe("prepared agenda Doc", () => {
     const { doc, lines, rows } = prepared(VECKOMOTE, draft, desired);
     const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: mr.start, endIndex: mr.end } } }]);
-    const erik = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("– Erik"))!;
+    const erik = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("☐ Erik"))!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: erik.start, endIndex: erik.end } } }]);
     const plan = planReprepare(parseNotesTab(doc, TAB), VECKOMOTE, KEY, lines, rows, draft);
     expect(plan.mode).toBe("merge");
     applyDoc(doc, plan.requests);
     carry(doc, VECKOMOTE, plan.lines, draft, rows, desired, false);
-    expect(agenda(doc)).toEqual(["Agenda", "Godkänn dagordning", "Från förra veckan", "– Kassör: Boka Kårallen.", "Övrigt"]);
+    expect(agenda(doc)).toEqual(["Agenda", "Godkänn dagordning", "Från förra veckan", "☐ Kassör: Boka Kårallen.", "Övrigt"]);
   });
 
   it("preparing again after human edits: their lines win, ours change in place, a new item is inserted before the next one of the draft", () => {
@@ -125,7 +125,7 @@ describe("prepared agenda Doc", () => {
     const tab0 = parseNotesTab(doc, TAB);
     const mr = tab0.paragraphs.find((p) => p.text === "Må-runda\n")!;
     applyDoc(doc, [{ insertText: { text: " (kort)", location: { tabId: TAB, index: mr.end - 1 } } }]);
-    const erik = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("– Erik"))!;
+    const erik = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("☐ Erik"))!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: erik.start, endIndex: erik.end } } }]);
 
     const next: DraftItem[] = [
@@ -152,7 +152,7 @@ describe("prepared agenda Doc", () => {
       "Må-runda (kort)",
       "Fest på universitetet",
       "Från förra veckan",
-      "– Kassör: Boka Kårallen.",
+      "☐ Kassör: Boka Kårallen.",
       "Övrigt",
     ]);
     // Erik's task was deleted by a human: kept as deleted, never written again.
