@@ -1181,6 +1181,58 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
       expect(inserted.filter((r) => String(r.id).startsWith("c")).map((r) => r.carried_from_id)).toEqual(["h4", "h1"]);
     });
 
+    it("restart after an abandoned start on the same Doc: the import's lines are taken over, never added twice", async () => {
+      setup("org");
+      m.prepared = [];
+      m.docMeetings = [{ id: "A", doc_id: AGENDA_DOC, status: "abandoned", started_at: ago(600) } as never];
+      const base = { section: "action", kind: "task", owner: null, due: null, locked: false, deleted_by_human: false, done: false, copy_of: null, position: 0, anchor: "ag-3", carried_from_meeting: PROTO };
+      m.noteRows = [
+        { ...base, meeting_id: "A", id: "c1", text: "Beställa bollar", last_rendered_text: "– ☐ Beställa bollar.", range_name: "ss-A-c1", carried_from_id: "h4" },
+        { ...base, meeting_id: "A", id: "c2", text: "Boka banan", owner: "Kalle Fiktiv", last_rendered_text: "– ☐ Kassör: Boka banan.", range_name: "ss-A-c2", carried_from_id: "h1" },
+      ];
+      m.readNotesTab.mockResolvedValue({
+        revisionId: "r3",
+        tabId: "t.0",
+        paragraphs: [
+          { start: 1, end: 21, text: "– ☐ Beställa bollar.\n", suggested: false },
+          { start: 21, end: 45, text: "– ☐ Kassör: Boka banan.\n", suggested: false },
+        ],
+        ranges: new Map([
+          ["ss-A-c1", [[{ start: 1, end: 20 }]]],
+          ["ss-A-c2", [[{ start: 21, end: 44 }]]],
+        ]),
+      });
+      const res = await agendaCall();
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.carried).toBe(2);
+      const inserted = m.noteInsert.mock.calls[0][0] as Record<string, unknown>[];
+      const carried = inserted.filter((r) => String(r.id).startsWith("c"));
+      expect(carried.map((r) => [r.id, r.range_name, r.carried_from_id])).toEqual([
+        ["c1", "ss-A-c1", "h4"],
+        ["c2", "ss-A-c2", "h1"],
+      ]);
+      expect(m.renderItems).not.toHaveBeenCalled();
+    });
+
+    it("an earlier meeting on the Doc from before the protocol's date never takes over (its old lines don't come back)", async () => {
+      setup("org");
+      m.prepared = [];
+      m.docMeetings = [{ id: "old", doc_id: AGENDA_DOC, status: "done", started_at: ago(30 * 86400) } as never];
+      const base = { section: "action", kind: "task", owner: null, due: null, locked: false, deleted_by_human: false, done: false, copy_of: null, position: 0, anchor: "ag-3" };
+      m.noteRows = [{ ...base, meeting_id: "old", id: "c1", text: "Gammal uppgift", last_rendered_text: "– ☐ Gammal uppgift.", range_name: "ss-old-c1", carried_from_meeting: "older-src", carried_from_id: "n9" }];
+      m.readNotesTab.mockResolvedValue({
+        revisionId: "r3",
+        tabId: "t.0",
+        paragraphs: [{ start: 1, end: 20, text: "– ☐ Gammal uppgift.\n", suggested: false }],
+        ranges: new Map([["ss-old-c1", [[{ start: 1, end: 19 }]]]]),
+      });
+      const res = await agendaCall();
+      expect((await res.json()).carried).toBe(2);
+      const inserted = m.noteInsert.mock.calls[0][0] as Record<string, unknown>[];
+      expect(inserted.filter((r) => String(r.id).startsWith("c")).map((r) => r.carried_from_id)).toEqual(["h4", "h1"]);
+    });
+
     it("tree off: an old import (no audience) is every member's, so it is carried", async () => {
       setup(null);
       const res = await agendaCall();

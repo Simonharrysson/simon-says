@@ -943,7 +943,7 @@ async function prefill(input: {
     // Förbered möte carries them, also when the agenda was never prepared or was prepared before
     // the import. Real meetings for the whole org only (the protocols are the whole org's), and
     // only protocols every member reads: the Doc is shared (0082).
-    let imported: { id: string; rows: NoteItemRow[] } | null = null;
+    let imported: { id: string; date: string; rows: NoteItemRow[] } | null = null;
     if (!input.isTest && (!scope || scope.groupId === null) && !(prepared && preparedSkipsMeetings(prepared))) {
       const startDate = localDate(input.startedAt);
       const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree);
@@ -955,7 +955,7 @@ async function prefill(input: {
       });
       const items = src ? await protocolTasks(db, meeting.org_id, src.id) : null;
       if (src && items) {
-        imported = { id: src.id, rows: importedOpenRows(src.id, items) };
+        imported = { id: src.id, date: src.date, rows: importedOpenRows(src.id, items) };
         from = "import";
       }
     }
@@ -963,7 +963,15 @@ async function prefill(input: {
     // A false start on this same Doc (done or abandoned, after `prev`): its carried lines are
     // already in the Doc, so they are taken over, never written twice (final review R1/R2).
     const onDoc = await previousOnDoc(meeting.org_id, input.isTest, meeting.doc_id, input.startedAt, db, scope);
-    const sameDoc = onDoc && (!prevMeeting || imported || onDoc.id === prevMeeting.id || !prevMeeting.startedAt || onDoc.startedAt >= prevMeeting.startedAt) ? onDoc : null;
+    // From an import: only a meeting on this Doc held on or after the protocol's date takes over
+    // (an older one's carried lines would bring back tasks the protocol no longer has open).
+    const sameDoc =
+      onDoc &&
+      (imported
+        ? localDate(new Date(onDoc.startedAt)) >= imported.date
+        : !prevMeeting || onDoc.id === prevMeeting.id || !prevMeeting.startedAt || onDoc.startedAt >= prevMeeting.startedAt)
+        ? onDoc
+        : null;
     // No meeting on the Doc yet: the prepared lines are the ones in it.
     const fromPrepared = !onDoc && prepared && prepared.carried.length > 0 ? prepared : null;
     if (prev || sameDoc || fromPrepared) {
