@@ -3,7 +3,7 @@ import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 // The running notes of a meeting without a Google Doc ("Ladda upp", 0074): on the live page they
 // take the Doc card's place, so the room can follow along. Pure: from the stored rows (note_items,
 // read as the viewer), the same rows and filters as the meeting page (lib/home/meeting.ts):
-// nothing a human deleted, no empty lines, no Må-runda and no server info rows.
+// nothing a human deleted, no empty lines, no server info rows.
 
 export interface LiveNotes {
   /** "Just nu": what the meeting is on right now (the engine's `now` line), or null. */
@@ -52,9 +52,8 @@ export function liveNotes(
   /** The `now` lines of earlier notes writes, oldest first (meeting_events tick_ok `now`). */
   nowTrail: (string | null | undefined)[] = [],
 ): LiveNotes {
-  const roles = agendaRoles ?? {};
   const shown = rows
-    .filter((r) => !r.deleted_by_human && clean(r.text) && !(r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))))
+    .filter((r) => !r.deleted_by_human && clean(r.text) && !r.anchor?.startsWith("info."))
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
   const of = (section: NoteItemRow["section"]) => shown.filter((r) => r.section === section).map((r) => ({ id: r.id, text: clean(r.text) }));
   const now = of("now").at(-1)?.text ?? null;

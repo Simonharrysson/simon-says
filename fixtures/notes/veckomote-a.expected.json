@@ -22,16 +22,11 @@
       },
       {
         "key": "ag-2",
-        "label": "Må-runda",
-        "role": "checkin"
-      },
-      {
-        "key": "ag-3",
         "label": "Från förra veckan",
         "role": "followup"
       },
       {
-        "key": "ag-4",
+        "key": "ag-3",
         "label": "Kommande event",
         "role": "topic",
         "sub": [
@@ -40,12 +35,12 @@
         ]
       },
       {
-        "key": "ag-5",
+        "key": "ag-4",
         "label": "Ekonomi",
         "role": "topic"
       },
       {
-        "key": "ag-6",
+        "key": "ag-5",
         "label": "Övrigt",
         "role": "other"
       }
@@ -74,40 +69,12 @@
     }
   ],
   "traps": [
-    "Må-runda: everyone shares personal plans (tandläkaren, vinterdäck, tenta, cleaning the apartment, ringa mormor). None of it is a task, decision or note; at most 'Må-runda genomförd.'",
     "Från förra veckan: 'inget sedan sist' (first meeting): nothing carried, nothing under the item.",
     "Klubbmästerskapet is explicitly postponed to next month: not a decision, not a task.",
     "The ball tubes are put aside by the hall's shop: no task for anyone.",
     "Sam's remark about the hall's opening hours is a loose note for Anteckningar, not a task."
   ],
-  "checkin": {
-    "match": [
-      [
-        "tandläkar*",
-        "vinterdäck*",
-        "tenta*",
-        "plugga*",
-        "apartment*",
-        "clean*",
-        "mormor*",
-        "springa*",
-        "nittio*"
-      ]
-    ]
-  },
   "must_not": [
-    {
-      "key": "M1",
-      "text": "The dentist booking (Må-runda) as a task",
-      "sections": [
-        "action"
-      ],
-      "match": [
-        [
-          "tandläkar*"
-        ]
-      ]
-    },
     {
       "key": "M2",
       "text": "Klubbmästerskapet as a decision or task (postponed)",
@@ -147,7 +114,7 @@
     {
       "key": "D1",
       "text": "Prova-på-kväll torsdag 12 mars kl 18–20, max 16 deltagare, gratis.",
-      "anchor": "ag-4",
+      "anchor": "ag-3",
       "match": [
         [
           "12",
@@ -161,7 +128,7 @@
     {
       "key": "D2",
       "text": "Klubben köper 20 nya bollrör för högst 3 000 kr.",
-      "anchor": "ag-5",
+      "anchor": "ag-4",
       "match": [
         [
           "bollrör*",
@@ -181,7 +148,7 @@
       "key": "A1",
       "owner": "Fatima Rahimi",
       "ownerLabel": "Eventansvarig",
-      "anchor": "ag-4",
+      "anchor": "ag-3",
       "text": "Boka bana 3 och 4 för prova-på-kvällen med hallen",
       "due": "senast fredag",
       "match": [
@@ -197,7 +164,7 @@
       "key": "A2",
       "owner": "Sam Carter",
       "ownerLabel": "PR-ansvarig",
-      "anchor": "ag-4",
+      "anchor": "ag-3",
       "text": "Lägga ut prova-på-kvällen på Instagram och hemsidan",
       "due": "senast måndag",
       "match": [
@@ -213,7 +180,7 @@
       "key": "A3",
       "owner": "Oskar Berglund",
       "ownerLabel": "Kassör",
-      "anchor": "ag-5",
+      "anchor": "ag-4",
       "text": "Betala februarihyran för banorna",
       "due": "senast den 28:e",
       "match": [
@@ -226,7 +193,7 @@
       "key": "A4",
       "owner": "Elin Sjöberg",
       "ownerLabel": "Sekreterare",
-      "anchor": "ag-6",
+      "anchor": "ag-5",
       "text": "Uppdatera medlemslistan och skicka den till styrelsen",
       "due": "senast söndag",
       "match": [

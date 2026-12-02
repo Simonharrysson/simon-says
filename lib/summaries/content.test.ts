@@ -23,15 +23,14 @@ describe("summaryContent", () => {
     item({ id: "n4-t", section: "action", kind: "task", text: "Skicka kallelse", copy_of: "n4" }),
     item({ id: "n5", section: "action", kind: "task", text: "Klar sak", done: true }),
     item({ id: "n6", section: "note", kind: "note", text: "Sponsorerna hör av sig i januari" }),
-    item({ id: "n7", section: "note", kind: "note", text: "Mår bra, lite trött", anchor: "ag-1" }),
     item({ id: "n8", section: "note", kind: "note", text: "18:05–19:10", anchor: "info.tid" }),
     item({ id: "n9", section: "decision", kind: "decision", text: "Struket beslut", deleted_by_human: true }),
     item({ id: "n10", section: "now", kind: "now", text: "Diskussion om sponsorer" }),
     item({ id: "n11", section: "attendees", kind: "attendee", text: "Anna" }),
   ];
-  const roles = { "ag-1": "checkin" as const };
+  const roles = { "ag-1": "procedural" as const };
 
-  it("decisions, open tasks and other notes; no Må-runda, info cells, copies, done or deleted rows", () => {
+  it("decisions, open tasks and other notes; no info cells, copies, done or deleted rows", () => {
     const c = summaryContent(items, { agendaRoles: roles, people });
     expect(c.decisions).toEqual(["Hackathon 14 feb, budget 8 000 kr"]);
     expect(c.tasks.map((t) => t.text)).toEqual(["Boka lokal", "Betala hyran", "Skicka kallelse"]);
@@ -61,7 +60,7 @@ describe("summaryContent", () => {
   });
 
   it("nothing but Närvarande and 'Pågår nu' is empty", () => {
-    expect(isEmptySummary(summaryContent([items[10], items[11]]))).toBe(true);
+    expect(isEmptySummary(summaryContent(items.filter((i) => i.id === "n10" || i.id === "n11")))).toBe(true);
   });
 
   it("Övrigt skips notes under procedural and follow-up items", () => {

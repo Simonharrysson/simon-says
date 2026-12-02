@@ -9,14 +9,10 @@ import { dirname, join } from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { addToIndex, normalizeRef, type SourceIndex } from "@/lib/notes/sources";
 import type { BetaMessage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { CheckinWindow } from "@/lib/db/types";
 import { formatLine } from "@/lib/docs/format-render";
 import { formatItem } from "@/lib/docs/notes";
-import { meetingRoles } from "@/lib/formats/schema";
 import { FORMAT_NAMES, STANDARD } from "@/lib/formats/standard";
-import { checkinSpan, endPassWindow, type SegmentRead } from "@/lib/meetings/tick";
 import type { AgendaContext } from "@/lib/notes/agenda-prompt";
-import { detectCheckin, maskCheckin, nextWindow, type CheckinFound } from "@/lib/notes/checkin";
 import { churn, churnStrict, updateNotes, type NotesClient, type NotesUsage } from "@/lib/notes/engine";
 import type { NotesItem, NotesOp, NotesSection } from "@/lib/notes/schema";
 import { ownerLabel, resolveOwner } from "@/lib/people/roles";
@@ -46,12 +42,8 @@ export interface TickLog {
   /** 0069: the times Claude cited ("src") this tick, and how many named a line it was sent. */
   cites?: { refs: number; valid: number };
   items: NotesItem[];
-  /** Agenda mode: the Må-runda detector's cost this tick (counted in `totalUsd` and the ledger). */
-  checkinUsd?: number;
-  /** Agenda mode: the Må-runda window after this tick. */
-  window?: CheckinWindow | null;
-  /** Agenda mode: no notes call this tick: "held" (window open, start unknown) or "idle" (no new lines). */
-  skipped?: "held" | "idle";
+  /** Agenda mode: no notes call this tick: "idle" (no new lines). */
+  skipped?: "idle";
 }
 
 export interface ReplayResult {
@@ -69,8 +61,6 @@ export interface ReplayResult {
   medianStrictChurn: number;
   items: NotesItem[];
   log: TickLog[];
-  /** Agenda mode: the run hid the Må-runda (opt-in, the format's `hideCheckin`). Absent = off. */
-  hideCheckin?: boolean;
 }
 
 export function apiKey(): string {
@@ -146,16 +136,14 @@ export function agendaTabText(
 }
 
 /** What the notes engine is told about the agenda (the tick's agendaContext, from the fixture). */
-export function agendaContextOf(expected: Expected, opts: { hideCheckin?: boolean } = {}): AgendaContext {
+export function agendaContextOf(expected: Expected): AgendaContext {
   const profile = profileOf(expected);
-  // As the start (meetingRoles): the Må-runda keeps its checkin role only when hiding is opted in.
-  const roles = meetingRoles(Object.fromEntries((expected.agenda?.items ?? []).map((a) => [a.key, a.role])), { hideCheckin: opts.hideCheckin });
   return {
     formatName: FORMAT_NAMES[profile.kind],
     decisionPrefix: profile.decisionPrefix,
     groupBy: "role",
     numbering: profile.numbering,
-    anchors: (expected.agenda?.items ?? []).map((a) => ({ key: a.key, label: a.label, role: roles[a.key], humanText: (a.sub ?? []).join("\n") })),
+    anchors: (expected.agenda?.items ?? []).map((a) => ({ key: a.key, label: a.label, role: a.role, humanText: (a.sub ?? []).join("\n") })),
     people: (expected.people ?? []).map((p) => ({ name: p.name, role: p.role })),
   };
 }
@@ -239,20 +227,14 @@ export function makeClient(onMessage: (m: BetaMessage) => void): NotesClient {
   };
 }
 
-/** Lines of the Må-runda detector's context (as the tick: the 20 lines before the new ones). */
-const CHECKIN_CONTEXT_LINES = 20;
-
 /**
  * Replay `lines` through the engine: one call per tick (transcript so far), then a final pass when
  * every tick ran. `onTick` sees each tick as it finishes (printing, spend ledger; throw to abort).
  *
  * `agenda: true` (a fixture with an agenda in its expected file) replays what lib/meetings/tick.ts
  * does in the format layout: the tab holds the agenda Doc's lines plus our items as the format
- * renderer writes them (`ownLines`), last meeting's tasks are pre-filled as c1…, and while the
- * Må-runda window is open (only with `hideCheckin`) the detector reads each tick's new lines (its cost is counted) and
- * `maskCheckin` replaces the window in that tick's block. While the window has no start and the
- * detector gave no answer the notes call is held (the lines wait for a later tick); the final
- * pass over-masks instead (`endPassWindow`). A tick with no new lines makes no call.
+ * renderer writes them (`ownLines`) and last meeting's tasks are pre-filled as c1…. A tick with
+ * no new lines makes no call.
  */
 export async function runReplay(opts: {
   lines: Line[];
@@ -262,14 +244,12 @@ export async function runReplay(opts: {
   realtime?: boolean;
   speed?: number;
   agenda?: true;
-  /** Agenda mode: hide the Må-runda (detector + masking), as a format with `hideCheckin` does. Default off. */
-  hideCheckin?: boolean;
   /** Tests: a fake client in place of the SDK. */
   client?: NotesClient;
   onTick?: (t: TickLog) => void;
 }): Promise<ReplayResult> {
   const { lines, expected, tickMs } = opts;
-  const agenda = opts.agenda && expected.agenda ? agendaContextOf(expected, { hideCheckin: opts.hideCheckin }) : null;
+  const agenda = opts.agenda && expected.agenda ? agendaContextOf(expected) : null;
   const { chunks, endMs } = chunkLines(lines, tickMs);
   const blocksAll = chunks.map(blockText);
   const tickCount = chunks.length;
@@ -279,8 +259,7 @@ export async function runReplay(opts: {
 
   let items: NotesItem[] = agenda ? carriedItems(expected) : [];
   let nextId: string | undefined;
-  // Agenda mode: the Må-runda window (null without a checkin item, i.e. unless hiding is on) and how many ticks the notes engine has read.
-  let win: CheckinWindow | null = agenda?.anchors.some((a) => a.role === "checkin") ? { startMs: null, endMs: null, closed: false, failures: 0 } : null;
+  // Agenda mode: how many ticks the notes engine has read.
   let sentTick = 0;
   const log: TickLog[] = [];
   const churns: number[] = [];
@@ -293,18 +272,6 @@ export async function runReplay(opts: {
   ];
   const zero: NotesUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 };
   const names = expected.speakerNames ?? {};
-  const seg = (l: Line): SegmentRead => ({
-    el_session_id: "eval",
-    segment_index: 0,
-    run_index: 0,
-    speaker: l.speaker,
-    text: l.text,
-    start_ms: l.startMs,
-    tick_no: 0,
-    transcript_written_at: null,
-  });
-  const detLine = (l: Line) => ({ atMs: l.startMs, speaker: names[l.speaker] ?? l.speaker, text: l.text });
-
   let sourceIndex: SourceIndex = new Map();
   for (const step of plan) {
     if (opts.realtime && step.n > 1 && !step.final) await new Promise((r) => setTimeout(r, tickMs / (opts.speed ?? 1)));
@@ -315,42 +282,15 @@ export async function runReplay(opts: {
     const t0 = Date.now();
     seen.last = undefined;
 
-    // Agenda mode: the Må-runda detector on this tick's unsent lines, then hold / over-mask (tick.ts checkinStep).
-    let checkinUsd = 0;
-    let hold = false;
     const unsent = chunks.slice(sentTick, upTo).flat();
-    if (agenda && win && !win.closed && unsent.length) {
-      const earlier = chunks.slice(0, sentTick).flat();
-      const span = checkinSpan(unsent.map(seg), earlier.map(seg));
-      const res = await detectCheckin(
-        {
-          lines: unsent.map(detLine),
-          context: earlier.slice(-CHECKIN_CONTEXT_LINES).map(detLine),
-          agenda: agenda.anchors.map(({ key, label, role }) => ({ key, label, role })),
-          window: win,
-        },
-        { orgId: "eval", client },
-      );
-      checkinUsd = res.usage?.usd ?? 0;
-      const found: CheckinFound | "failed" = res.found;
-      let next = nextWindow(win, found, span);
-      if (found === "failed" && !next.closed && next.startMs === null) {
-        if (step.final) next = endPassWindow(next, span);
-        else hold = true;
-      }
-      win = next;
-    }
-    totalUsd += checkinUsd;
-    seen.last = undefined;
-
     const noLines = step.final ? lines.length === 0 : unsent.length === 0;
-    const skipped: TickLog["skipped"] = agenda ? (hold ? "held" : noLines ? "idle" : undefined) : undefined;
+    const skipped: TickLog["skipped"] = agenda && noLines ? "idle" : undefined;
     let out: Awaited<ReturnType<typeof updateNotes>> | null = null;
     if (!skipped) {
-      const blocks = agenda ? chunks.slice(0, upTo).map((c) => blockText(win ? maskCheckin(c, win, (l) => l.startMs) : c)) : blocksAll.slice(0, upTo);
+      const blocks = blocksAll.slice(0, upTo);
       const tab = agenda ? agendaTabText(expected, items, human) : null;
-      // 0069: the lines sent, as the tick indexes them (never a Må-runda placeholder).
-      const sent = chunks.slice(0, upTo).map((c) => (agenda && win ? maskCheckin(c, win, (l) => l.startMs) : c));
+      // 0069: the lines sent, as the tick indexes them.
+      const sent = chunks.slice(0, upTo);
       sourceIndex = sent.reduce<SourceIndex>(
         (index, c) => addToIndex(index, c.filter((l) => lines.includes(l)).map((l) => ({ key: `eval:${lines.indexOf(l)}:0`, startMs: l.startMs }))),
         new Map(),
@@ -399,7 +339,7 @@ export async function runReplay(opts: {
       servedBy: msg?.model ?? null,
       ...(cites ? { cites } : {}),
       items,
-      ...(agenda ? { checkinUsd, window: win, ...(skipped ? { skipped } : {}) } : {}),
+      ...(skipped ? { skipped } : {}),
     };
     log.push(t);
     opts.onTick?.(t);
@@ -421,7 +361,6 @@ export async function runReplay(opts: {
     medianStrictChurn: median(strictChurns),
     items,
     log,
-    ...(opts.hideCheckin ? { hideCheckin: true } : {}),
   };
 }
 

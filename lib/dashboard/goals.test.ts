@@ -28,8 +28,8 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic" },
-  agenda_labels: { "ag-1": "Må-runda", "ag-2": "Medlemsvärvning" },
+  agenda_roles: { "ag-1": "procedural", "ag-2": "topic" },
+  agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Medlemsvärvning" },
   ...over,
 });
 let pos = 0;
@@ -63,7 +63,6 @@ const INPUT: DashInput = {
     row("m1", "d1", "decision", "Vi ställer upp med ett bord på kårens mässa"),
     row("m2", "d2", "decision", "Ada Kask tar fram en flyer till nollningen"),
     row("m3", "d3", "decision", "Bos förslag om prova-på-kväll godkänns"),
-    row("m3", "d4", "decision", "HEMLIGT från Må-rundan", { anchor: "ag-1" }),
     row("mt", "d5", "decision", "TESTMÖTE-beslut"),
     row("m3", "t1", "task", "Boka rum för prova-på-kvällen"),
   ],
@@ -122,7 +121,7 @@ describe("goalsInput", () => {
     expect(goalsInput(ORG, few, NOW)).toBeNull();
   });
 
-  it("decisions, topics and open tasks of real meetings, names scrubbed, no owners, no Må-runda", () => {
+  it("decisions, topics and open tasks of real meetings, names scrubbed, no owners", () => {
     const g = goalsInput(ORG, INPUT, NOW)!;
     expect(g.meetings).toBe(3);
     expect(g.from).toBe("2026-09-10");
@@ -134,7 +133,7 @@ describe("goalsInput", () => {
     ]);
     expect(g.openTasks).toEqual([{ since: "2026-11", text: "Boka rum för prova-på-kvällen" }]);
     const all = JSON.stringify(g);
-    for (const s of ["HEMLIGT", "TESTMÖTE", "Ada", "Kask", "Kassör", "p-ada"]) expect(all).not.toContain(s);
+    for (const s of ["TESTMÖTE", "Ada", "Kask", "Kassör", "p-ada"]) expect(all).not.toContain(s);
   });
 
   it("at most MAX_DECISIONS decisions, newest first", () => {
@@ -181,11 +180,11 @@ describe("proposeGoals", () => {
     expect(body.output_config.format.type).toBe("json_schema");
   });
 
-  it("privacy: the request holds no Testmöte, Må-runda, owner or name", async () => {
+  it("privacy: the request holds no Testmöte, owner or name", async () => {
     const { client, bodies } = fakeClient(ANSWER);
     await proposeGoals({ orgId: ORG, summary: goalsInput(ORG, INPUT, NOW)! }, { client: client as never });
     const sent = JSON.stringify(bodies[0]);
-    for (const s of ["HEMLIGT", "TESTMÖTE", "Ada", "Kask", "Kassör", "Tärn"]) expect(sent).not.toContain(s);
+    for (const s of ["TESTMÖTE", "Ada", "Kask", "Kassör", "Tärn"]) expect(sent).not.toContain(s);
     expect(sent).toContain("Medlemsvärvning");
   });
 
@@ -254,7 +253,7 @@ describe("safeAgendaLabels", () => {
   it("storableLabel: no surname or full name of the org's people, no capitalised word after the first (guests)", () => {
     const all = ["Ada Kask", "Bo Tärn"];
     const safe = (l: string) => safeItemLabel(l, firstNames(all));
-    const keep = ["Ekonomi", "Kommande event", "Frågor till IT", "Må-runda"];
+    const keep = ["Ekonomi", "Kommande event", "Frågor till IT", "Godkänn dagordning"];
     const drop = ["Kasks rapport", "Rapport från Tärn", "Rapport från Elin", "Möte med Kårstyrelsen", "Ada Kask", "Adas punkt"];
     for (const l of keep) expect([l, storableLabel(l, all, safe)]).toEqual([l, true]);
     for (const l of drop) expect([l, storableLabel(l, all, safe)]).toEqual([l, false]);

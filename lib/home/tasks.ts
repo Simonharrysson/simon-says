@@ -17,7 +17,7 @@ import { resolveOwner, type RolePerson } from "@/lib/people/roles";
 //   being written by its tick;
 // - a task carried on to a later meeting ("Från förra veckan") is shown once, as its latest copy;
 // - a task is done on its row or on its tasks-section copy (`<id>-t`, "✓ klart");
-// - never a Må-runda row (private to the meeting) or an info cell, never one a human deleted.
+// - never an info cell, never one a human deleted.
 
 export type SpaceKind = "forening" | "privat" | "foretag";
 
@@ -127,10 +127,10 @@ export interface PendingHandoff {
 const key = (meetingId: string, id: string) => `${meetingId}\u0000${id}`;
 const trimmed = (s: string | null | undefined) => (s ?? "").normalize("NFC").replace(/\s+/g, " ").trim() || null;
 
-/** Rows a task list may show (and the app may tick) at all: no Må-runda, no info cells, nothing deleted, not empty. */
+/** Rows a task list may show (and the app may tick) at all: no info cells, nothing deleted, not empty. */
 export function visible(r: HomeNoteRow, roles: Record<string, ItemRole>): boolean {
   if (r.deleted_by_human) return false;
-  if (r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))) return false;
+  if (r.anchor?.startsWith("info.")) return false;
   return Boolean(trimmed(r.text));
 }
 
@@ -386,7 +386,7 @@ export interface RecentMeeting {
   href: string;
 }
 
-/** Decisions and tasks one förening meeting wrote (copies, deleted rows and Må-runda rows left out). */
+/** Decisions and tasks one förening meeting wrote (copies and deleted rows left out). */
 export function meetingCounts(rows: HomeNoteRow[], roles: Record<string, ItemRole> = {}): { decisions: number; tasks: number } {
   let decisions = 0;
   let tasks = 0;

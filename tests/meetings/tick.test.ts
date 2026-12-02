@@ -49,9 +49,7 @@ const { parseNotesTab } = await import("@/lib/docs/tab");
 const { planAnchoring, INITIAL_LIVE_LINE } = await import("@/lib/agenda/anchor");
 const { scanAgenda, newAgendaItems, adoptedAgendaRanges } = await import("@/lib/agenda/scan");
 const { VECKOMOTE } = await import("@/lib/formats/standard");
-const { meetingRoles } = await import("@/lib/formats/schema");
 const { buildRequest, anchorRoles } = await import("@/lib/notes/engine");
-const { CHECKIN_PLACEHOLDER } = await import("@/lib/notes/checkin");
 const { ensureStandardRow } = await import("@/lib/formats/store");
 
 // ---------------------------------------------------------------------------------------------
@@ -149,7 +147,7 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
   ], users);
 
   it("blocks keep raw labels; the label gets its dominant voice, a drifted line a time-range name", () => {
-    const out = tick.buildTranscript(segs, sessions, [], null, voices);
+    const out = tick.buildTranscript(segs, sessions, [], voices);
     const plain = tick.buildTranscript(segs, sessions, []);
     expect(out.blocks).toEqual(plain.blocks);
     expect(out.speakerNames).toEqual({ "S1-speaker_0": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
@@ -158,7 +156,7 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
   it("a human's name beats a voice under 85; a line's own voice at ≥ 85 beats it on that line; a voice beats the name round", () => {
     const erik = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" as const }];
     // The label keeps the person's name; the lines whose own voice is at 90 and 85 carry that voice.
-    const human = tick.buildTranscript(segs, sessions, erik, null, voices);
+    const human = tick.buildTranscript(segs, sessions, erik, voices);
     expect(human.speakerNames).toEqual({ "S1-speaker_0": "Erik", "S1-speaker_0 00:00:01–00:00:10": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
     expect(tick.transcriptLines(segs, sessions, erik, voices).map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);
     // At 80 the person's naming stays on every line.
@@ -166,19 +164,19 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
       { userId: "u-simon", startMs: T0, endMs: T0 + 20_000, confidence: 80 },
       { userId: "u-anna", startMs: T0 + 20_000, endMs: T0 + 30_000, confidence: 80 },
     ], users);
-    expect(tick.buildTranscript(segs, sessions, erik, null, at80).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.buildTranscript(segs, sessions, erik, at80).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
     expect(tick.transcriptLines(segs, sessions, erik, at80).map((l) => l.speaker).slice(0, 3)).toEqual(["Erik", "Erik", "Erik"]);
-    const round = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "round" }], null, voices);
+    const round = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "round" }], voices);
     expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
   });
 
   it("no override when the person a human named the label for is enrolled themselves, nor after Stämmer inte (voice_off)", () => {
     const erik = { el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", person_id: "p-erik", named_by: "human" as const };
     const enrolled = { ...voices, enrolled: new Set(["p-erik"]) };
-    expect(tick.buildTranscript(segs, sessions, [erik], null, enrolled).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.buildTranscript(segs, sessions, [erik], enrolled).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
     expect(tick.transcriptLines(segs, sessions, [erik], enrolled).map((l) => l.speaker).slice(0, 3)).toEqual(["Erik", "Erik", "Erik"]);
     const off = [{ ...erik, person_id: null, voice_off: true }];
-    expect(tick.buildTranscript(segs, sessions, off, null, voices).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.buildTranscript(segs, sessions, off, voices).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
     expect(tick.attendeesText(off, segs, sessions, voices)).not.toContain("Anna");
     // voice_off on an unnamed label: no voice names it or its lines either.
     const unnamed = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", voice_off: true }];
@@ -187,7 +185,7 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
 
   it("a label taken out by Inte samma person stays unnamed, recognised voice or not", () => {
     const split = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", named_by: "human" as const, split: true }];
-    expect(tick.buildTranscript(segs, sessions, split, null, voices).speakerNames["S1-speaker_0"]).toBeUndefined();
+    expect(tick.buildTranscript(segs, sessions, split, voices).speakerNames["S1-speaker_0"]).toBeUndefined();
     expect(tick.transcriptLines(segs, sessions, split, voices)[0].speaker).toBe("S1-speaker_0");
   });
 
@@ -342,64 +340,6 @@ type Doc = docs_v1.Schema$Document;
 type Req = docs_v1.Schema$Request;
 type MeetingInput = Parameters<typeof tick.agendaContext>[2];
 
-describe("format layout: transcript masking (Må-runda)", () => {
-  const sessions = [{ id: "sess-a", started_at: "2026-11-25T17:05:00Z" }];
-  const tick1 = [
-    seg({ start_ms: 1000, segment_index: 0, text: "Hej allihop" }),
-    seg({ start_ms: 2000, segment_index: 1, text: "Jag mår bra idag" }),
-    seg({ start_ms: 3000, segment_index: 2, text: "Lite trött" }),
-  ];
-  const tick2 = [
-    seg({ tick_no: 2, start_ms: 4000, segment_index: 3, text: "Jag har sovit dåligt" }),
-    seg({ tick_no: 2, start_ms: 5000, segment_index: 4, text: "Nu tar vi förra veckan" }),
-  ];
-  const tick3 = [seg({ tick_no: 3, start_ms: 6000, segment_index: 5, text: "Mejlet är skickat" })];
-  const all = [...tick1, ...tick2, ...tick3];
-
-  it("no window: exactly v1's blocks", () => {
-    expect(tick.buildTranscript(all, sessions, [], null)).toEqual(tick.buildTranscript(all, sessions, []));
-    expect(tick.buildTranscript(all, sessions, [], { startMs: null, endMs: null, closed: false, failures: 0 })).toEqual(
-      tick.buildTranscript(all, sessions, []),
-    );
-  });
-
-  it("an open window masks from its start: one placeholder per run, no Må-runda line", () => {
-    const open = { startMs: 2000, endMs: null, closed: false, failures: 0 };
-    const { blocks } = tick.buildTranscript(tick1, sessions, [], open);
-    expect(blocks).toEqual([`[00:00:01] S1-speaker_0: Hej allihop\n[00:00:02] –: ${CHECKIN_PLACEHOLDER}`]);
-    expect(blocks.join("\n")).not.toMatch(/mår bra|trött/);
-  });
-
-  it("0069: the citable lines are the real ones per block, never a Må-runda placeholder", () => {
-    const open = { startMs: 2000, endMs: null, closed: false, failures: 0 };
-    const { blocks, sources } = tick.buildTranscript(tick1, sessions, [], open);
-    expect(sources).toHaveLength(blocks.length);
-    expect(sources[0].map((s) => s.startMs)).toEqual([1000]);
-    expect(tick.buildTranscript(tick1, sessions, []).sources[0].length).toBe(tick1.length);
-  });
-
-  it("a block keeps its bytes after the window closes; a tick wholly inside it still gets a block", () => {
-    const open = { startMs: 2000, endMs: null, closed: false, failures: 0 };
-    const closed = { startMs: 2000, endMs: 5000, closed: true, failures: 0 };
-    const t1 = tick.buildTranscript(tick1, sessions, [], open).blocks;
-    const t3 = tick.buildTranscript(all, sessions, [], closed).blocks;
-    expect(t3[0]).toBe(t1[0]);
-    expect(t3[1]).toBe(`[00:00:04] –: ${CHECKIN_PLACEHOLDER}\n[00:00:05] S1-speaker_0: Nu tar vi förra veckan`);
-    expect(t3[2]).toBe("[00:00:06] S1-speaker_0: Mejlet är skickat");
-    // Tick 2 wholly inside a still open window: a block of its own (only the placeholder).
-    const inside = tick.buildTranscript([...tick1, ...tick2], sessions, [], open).blocks;
-    expect(inside).toHaveLength(2);
-    expect(inside[1]).toBe(`[00:00:04] –: ${CHECKIN_PLACEHOLDER}`);
-  });
-
-  it("checkinSpan: the first time is raised above every earlier tick's segment (late segments)", () => {
-    expect(tick.checkinSpan(tick2, tick1)).toEqual({ firstMs: 4000, lastMs: 5000 });
-    const late = [seg({ tick_no: 2, start_ms: 1500, segment_index: 9 }), ...tick2];
-    expect(tick.checkinSpan(late, tick1)).toEqual({ firstMs: 3001, lastMs: 5000 });
-    expect(tick.checkinSpan(tick1, [])).toEqual({ firstMs: 1000, lastMs: 3000 });
-  });
-});
-
 describe("format layout: attendees, items, server rows", () => {
   const sessions = [{ id: "sess-a", started_at: "2026-11-25T17:05:00Z" }];
   it("attendeesText: named speakers in first-heard order, through merges; '' when none", () => {
@@ -421,7 +361,7 @@ describe("format layout: attendees, items, server rows", () => {
     expect(tick.attendeesText([], segs, sessions)).toBe("");
   });
 
-  it("claudeItems leaves out info rows, the Må-runda line and tasks copies; carried rows stay", () => {
+  it("claudeItems leaves out info rows and tasks copies; carried rows stay", () => {
     const items: NotesItem[] = [
       { id: "n1", section: "decision", text: "a", anchor: "ag-4" },
       { id: "n2", section: "action", text: "b", anchor: "ag-4" },
@@ -429,23 +369,17 @@ describe("format layout: attendees, items, server rows", () => {
       { id: "c1", section: "action", text: "c", anchor: "ag-3", carried: true },
       { id: "info-tid", section: "note", text: "18:05", anchor: "info.tid" },
       { id: "info-narvarande", section: "attendees", text: "Anna Berg", anchor: "info.narvarande" },
-      { id: "checkin-done", section: "note", text: "Må-runda genomförd.", anchor: "ag-2" },
     ];
     expect(tick.claudeItems(items).map((i) => i.id)).toEqual(["n1", "n2", "c1"]);
   });
 
-  it("serverItems: Närvarande when named, the Må-runda line once a started window closed, Tid on the final pass", () => {
-    const base = { attendees: "", window: null, checkinKey: "ag-2", tidRow: true, final: false, startedAt: FMT_STARTED, endedAt: FMT_ENDED };
+  it("serverItems: Närvarande when named, Tid on the final pass", () => {
+    const base = { attendees: "", tidRow: true, final: false, startedAt: FMT_STARTED, endedAt: FMT_ENDED };
     expect(tick.serverItems(base)).toEqual([]);
-    expect(tick.serverItems({ ...base, attendees: "Anna Berg", window: { startMs: 1, endMs: null, closed: false, failures: 0 } })).toEqual([
+    expect(tick.serverItems({ ...base, attendees: "Anna Berg" })).toEqual([
       { id: "info-narvarande", section: "attendees", text: "Anna Berg", anchor: "info.narvarande" },
     ]);
-    // Closed without ever starting (no Må-runda found): no line.
-    expect(tick.serverItems({ ...base, window: { startMs: null, endMs: null, closed: true, failures: 3 } })).toEqual([]);
-    expect(tick.serverItems({ ...base, window: { startMs: 1, endMs: 9, closed: true, failures: 0 }, final: true })).toEqual([
-      { id: "checkin-done", section: "note", text: "Må-runda genomförd.", anchor: "ag-2" },
-      { id: "info-tid", section: "note", text: "18:05–19:10", anchor: "info.tid" },
-    ]);
+    expect(tick.serverItems({ ...base, final: true })).toEqual([{ id: "info-tid", section: "note", text: "18:05–19:10", anchor: "info.tid" }]);
     expect(tick.serverItems({ ...base, final: true, tidRow: false })).toEqual([]);
   });
 
@@ -482,7 +416,7 @@ describe("format layout: the agenda context (F4) and new items (F5)", () => {
     const ctx = tick.agendaContext(tab, scan, meeting, VECKOMOTE, [{ name: "Anna Berg", role: "Kassör" }], fresh);
     expect(ctx.anchors.map((a) => [a.key, a.label, a.role])).toEqual([
       ["ag-1", "Godkänn dagordning", "procedural"],
-      ["ag-2", "Må-runda", "checkin"],
+      ["ag-2", "Må-runda", "procedural"],
       ["ag-3", "Från förra veckan", "followup"],
       ["ag-4", "Kommande event", "topic"],
       ["ag-5", "Ekonomi", "topic"],
@@ -520,35 +454,13 @@ describe("format layout: the agenda context (F4) and new items (F5)", () => {
     expect(ctx2.anchors.find((a) => a.key === "ag-5")).toMatchObject({ label: "Ekonomi", humanText: "" });
   });
 
-  it("Må-runda text typed in the Doc never reaches the notes engine (R2-M2)", () => {
-    const { doc, plan } = anchoredDoc(M);
-    const ma = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
-    applyDoc(doc, [{ insertText: { text: "\nAnna är sjuk idag", location: { tabId: TAB, index: ma.end - 1 } } }]);
-    const el = doc.tabs![0].documentTab!.body!.content!.find((e) => e.paragraph?.elements?.[0]?.textRun?.content === "Anna är sjuk idag\n")!;
-    el.paragraph!.bullet!.nestingLevel = 1;
-    const tab = parseNotesTab(doc, TAB);
-    const meeting = fmtMeeting(M, plan);
-    const scan = scanAgenda(tab, VECKOMOTE);
-    const ctx = tick.agendaContext(tab, scan, meeting, VECKOMOTE, []);
-    expect(ctx.anchors.find((a) => a.key === "ag-2")!.humanText).toBe("Anna är sjuk idag");
-    const hidden = tick.hideCheckinText(tab, scan, meeting, ctx);
-    expect(hidden.agenda.anchors.find((a) => a.key === "ag-2")!.humanText).toBe("");
-    expect(hidden.agenda.anchors.find((a) => a.key === "ag-4")!.humanText).toBe("Sommarfest på Kårallen\nWorkshop om sponsring");
-    expect(hidden.text).not.toContain("Anna är sjuk");
-    expect(hidden.text).toContain("Må-runda\n");
-    expect(hidden.text).toContain("Workshop om sponsring");
-    // No checkin item (a förening without a Må-runda): nothing hidden.
-    const none = { ...meeting, agenda_roles: { ...ROLES, "ag-2": "topic" as const } };
-    expect(tick.hideCheckinText(tab, scan, none, ctx).text).toContain("Anna är sjuk");
-  });
-
   it("an anchor whose item text is gone is listed gone, without a label", () => {
     const { doc, plan } = anchoredDoc(M);
     const ma = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: ma.start, endIndex: ma.end - 1 } } }]);
     const tab = parseNotesTab(doc, TAB);
     const ctx = tick.agendaContext(tab, scanAgenda(tab, VECKOMOTE), fmtMeeting(M, plan), VECKOMOTE, []);
-    expect(ctx.anchors.at(-1)).toEqual({ key: "ag-2", label: "", role: "checkin", humanText: "", gone: true });
+    expect(ctx.anchors.at(-1)).toEqual({ key: "ag-2", label: "", role: "procedural", humanText: "", gone: true });
     expect(anchorRoles(ctx).has("ag-2")).toBe(false);
   });
 
@@ -570,13 +482,11 @@ describe("format layout: the render list (F2) and Claude's view of own lines (F3
   const M = "m-desired";
   const emptyDiff = (rows: NoteItemRow[]) => ({ rows, locked: [] as NotesItem[], deletedIds: [] as string[] });
 
-  it("the Må-runda line renders once and survives the next tick; copies and carried rows stay", () => {
+  it("the server rows render once and survive the next tick; copies and carried rows stay", () => {
     const { doc, plan } = anchoredDoc(M);
     const meeting = fmtMeeting(M, plan);
     const server = tick.serverItems({
       attendees: "Anna Berg, Erik Lund",
-      window: { startMs: 2000, endMs: 5000, closed: true, failures: 0 },
-      checkinKey: tick.checkinAnchor(meeting),
       tidRow: true,
       final: false,
       startedAt: FMT_STARTED,
@@ -590,24 +500,20 @@ describe("format layout: the render list (F2) and Claude's view of own lines (F3
     let rows: NoteItemRow[] = tidRow;
     for (let t = 0; t < 2; t++) {
       const desired = tick.formatDesired(items, emptyDiff(rows), server, VECKOMOTE);
-      expect(desired.map((d) => d.id)).toEqual(["c1", "n1", "info-narvarande", "checkin-done", "n1-t"]);
+      expect(desired.map((d) => d.id)).toEqual(["c1", "n1", "info-narvarande", "n1-t"]);
       const out = renderInto(doc, meeting, rows, desired);
       if (t === 1) expect(out.plan.requests).toEqual([]); // nothing moves on the second tick
       rows = out.rows;
     }
     const lines = linesOf(doc);
-    expect(lines.filter((l) => l === "– Må-runda genomförd.")).toHaveLength(1);
-    expect(lines[lines.indexOf("Må-runda") + 1]).toBe("– Må-runda genomförd.");
     expect(lines).toContain("Närvarande");
     expect(docText(doc)).toContain("Anna Berg, Erik Lund");
-    expect(rows.find((r) => r.id === "checkin-done")).toMatchObject({ anchor: "ag-2", kind: "note", locked: false, range_name: `ss-${M}-checkin-done` });
-    expect(rows.map((r) => r.id).sort()).toEqual(["c1", "checkin-done", "info-datum", "info-narvarande", "info-tid", "n1", "n1-t"]);
-    // Left out of the list, the planner would remove it: that is why it is in every tick's list.
+    expect(rows.map((r) => r.id).sort()).toEqual(["c1", "info-datum", "info-narvarande", "info-tid", "n1", "n1-t"]);
+    // Left out of the list, an info cell is still never removed.
     const without = planFormatRender(meeting, parseNotesTab(doc, TAB), rows, tick.formatDesired(items, emptyDiff(rows), [], VECKOMOTE), {
       profile: VECKOMOTE,
       ownerLabel: (o) => o,
     });
-    expect(without.removed.has("checkin-done")).toBe(true);
     expect(without.removed.has("info-narvarande")).toBe(false); // info cells are never removed
   });
 
@@ -634,11 +540,11 @@ describe("format layout: the render list (F2) and Claude's view of own lines (F3
   });
 
   it("a server row a human edited or deleted stays theirs: only the locked version, never re-added", () => {
-    const server: NotesItem[] = [{ id: "checkin-done", section: "note", text: "Må-runda genomförd.", anchor: "ag-2" }];
-    const locked = { id: "checkin-done", section: "note" as const, text: "Må-runda klar" };
+    const server: NotesItem[] = [{ id: "info-narvarande", section: "attendees", text: "Anna Berg", anchor: "info.narvarande" }];
+    const locked = { id: "info-narvarande", section: "attendees" as const, text: "Anna Berg och Erik" };
     const desired = tick.formatDesired([], { rows: [], locked: [locked], deletedIds: [] }, server, VECKOMOTE);
     expect(desired).toEqual([locked]);
-    expect(tick.formatDesired([], { rows: [], locked: [], deletedIds: ["checkin-done"] }, server, VECKOMOTE)).toEqual([]);
+    expect(tick.formatDesired([], { rows: [], locked: [], deletedIds: ["info-narvarande"] }, server, VECKOMOTE)).toEqual([]);
   });
 
   it("F3: our rendered lines ('– ' prefix as stored) never reach Claude as human text", () => {
@@ -674,7 +580,7 @@ describe("format layout: the render list (F2) and Claude's view of own lines (F3
     const rows = plan.rows.map((r) => ({ ...r, meeting_id: M }));
     const live = renderInto(doc, meeting, rows, [], { header: tick.liveHeader(new Date("2026-11-25T17:31:00Z"), "format") });
     expect(linesOf(doc)).toContain("Simon Says antecknar live · uppdaterad 18:31");
-    const server = tick.serverItems({ attendees: "", window: null, checkinKey: null, tidRow: true, final: true, startedAt: FMT_STARTED, endedAt: FMT_ENDED });
+    const server = tick.serverItems({ attendees: "", tidRow: true, final: true, startedAt: FMT_STARTED, endedAt: FMT_ENDED });
     const ended = renderInto(
       doc,
       { ...meeting, header_rendered: live.plan.header },
@@ -726,31 +632,6 @@ describe("format layout: fix round 1 (pure)", () => {
     // A copy whose primary is not human-edited is never proxied; a locked copy neither.
     expect(tick.copyProxies(rows).items).toEqual([]);
     expect(tick.copyProxies(st.diff.rows.map((r) => (r.id === "n1-t" ? { ...r, locked: true } : r))).items).toEqual([]);
-  });
-
-  it("sentTicks: the first notes_sent_tick ticks, by tick number", () => {
-    const segs = [seg({ tick_no: 4 }), seg({ tick_no: 2 }), seg({ tick_no: 2, segment_index: 1 }), seg({ tick_no: 7 }), seg({ tick_no: null })];
-    expect([...tick.sentTicks(segs, 0)]).toEqual([]);
-    expect([...tick.sentTicks(segs, 2)]).toEqual([2, 4]);
-    expect([...tick.sentTicks(segs, 9)]).toEqual([2, 4, 7]);
-  });
-
-  it("endPassWindow: masks from the first unsent line to min(CHECKIN_MAX_MS, last + 1), closed as unsure (no Må-runda line)", () => {
-    const open = { startMs: null, endMs: null, closed: false, failures: 1 };
-    const w = tick.endPassWindow(open, { firstMs: 60_000, lastMs: 90_000 });
-    expect(w).toEqual({ startMs: 60_000, endMs: 90_001, closed: true, failures: 3 });
-    expect(tick.endPassWindow(open, { firstMs: 60_000, lastMs: 40 * 60_000 })).toMatchObject({ startMs: 60_000, endMs: 20 * 60_000 });
-    expect(tick.endPassWindow(open, { firstMs: 25 * 60_000, lastMs: 26 * 60_000 })).toEqual({ startMs: null, endMs: null, closed: true, failures: 3 });
-    const base = { attendees: "", checkinKey: "ag-2", tidRow: false, final: true, startedAt: FMT_STARTED, endedAt: FMT_ENDED };
-    expect(tick.serverItems({ ...base, window: w })).toEqual([]);
-    // Masked in the blocks like any closed window.
-    const blocks = tick.buildTranscript(
-      [seg({ start_ms: 30_000 }), seg({ start_ms: 60_000, segment_index: 1, text: "Jag mår bra" })],
-      [{ id: "sess-a", started_at: "2026-11-25T17:05:00Z" }],
-      [],
-      w,
-    ).blocks;
-    expect(blocks).toEqual([`[00:00:30] S1-speaker_0: hej\n[00:01:00] –: ${CHECKIN_PLACEHOLDER}`]);
   });
 
   it("adopts our ag-N range the anchor map lost, instead of making a second one", () => {
@@ -1586,11 +1467,12 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     envOverride.GLOBAL_DAILY_USD = 1_000_000;
   });
 
-  const OPEN = { startMs: null, endMs: null, closed: false, failures: 0 };
+  /** A Må-runda window as meetings started before the Må-runda removal stored it (0023, now unused). */
+  const LEGACY_WINDOW = { startMs: null, endMs: null, closed: false, failures: 0 };
 
   /** A format meeting on the anchored fixture Doc, as startMeeting leaves it (info-tid row saved). */
   async function formatMeeting(
-    opts: { window?: typeof OPEN | null; status?: "live" | "ending"; prerender?: NoteItemRow[]; isTest?: boolean; roles?: Record<string, import("@/lib/db/types").ItemRole> } = {},
+    opts: { window?: typeof LEGACY_WINDOW | null; status?: "live" | "ending"; prerender?: NoteItemRow[]; isTest?: boolean; roles?: Record<string, import("@/lib/db/types").ItemRole> } = {},
   ) {
     const admin = adminClient();
     const id = randomUUID();
@@ -1657,18 +1539,14 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     ]);
   const say = (meetingId: string, sessionId: string, text: string, startMs: number) => sayAs(meetingId, sessionId, "speaker_0", text, startMs);
 
-  type Found = import("@/lib/notes/checkin").CheckinFound | "failed";
   /** Fake Docs (the simulator, rendered by the planner the tick passes) and fake Claude calls. */
   function fakes(
     doc: Doc,
     opts: {
       answer?: (input: UpdateNotesInput) => NotesItem[];
-      detect?: (lines: { atMs: number }[]) => Found | "throw";
-      onDetect?: () => Promise<void>;
     } = {},
   ) {
     const calls: UpdateNotesInput[] = [];
-    const detects: { lines: { atMs: number; text: string }[] }[] = [];
     const headers: (string | undefined)[] = [];
     const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
       // 0085: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
@@ -1691,13 +1569,6 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
       },
       appendTranscript: async () => undefined,
       extractNames: async () => [],
-      detectCheckin: async (input) => {
-        detects.push(input);
-        if (opts.onDetect) await opts.onDetect();
-        const found = opts.detect ? opts.detect(input.lines) : { startMs: null, endMs: null };
-        if (found === "throw") throw new Error("detector down");
-        return { found, usage: null };
-      },
       updateNotes: async (input): Promise<UpdateNotesResult> => {
         calls.push(input);
         const items = opts.answer ? opts.answer(input) : input.items;
@@ -1715,7 +1586,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
       sleep: async () => undefined,
       now: () => new Date("2026-11-25T17:31:00Z"),
     };
-    return { deps, calls, detects, headers };
+    return { deps, calls, headers };
   }
 
   const read = async (id: string) => (await adminClient().from("meetings").select("*").eq("id", id).single()).data as MeetingRow;
@@ -1735,7 +1606,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     const input = f.calls[0];
     expect(input.agenda?.anchors.map((a) => [a.key, a.label, a.role])).toEqual([
       ["ag-1", "Godkänn dagordning", "procedural"],
-      ["ag-2", "Må-runda", "checkin"],
+      ["ag-2", "Må-runda", "procedural"],
       ["ag-3", "Från förra veckan", "followup"],
       ["ag-4", "Kommande event", "topic"],
       ["ag-5", "Ekonomi", "topic"],
@@ -1749,7 +1620,6 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(f.headers[0]).toBe("Simon Says antecknar live · uppdaterad 18:31");
     expect(linesOf(doc)).toContain("Simon Says antecknar live · uppdaterad 18:31");
     expect((await read(id)).header_rendered).toBe("Simon Says antecknar live · uppdaterad 18:31");
-    expect(f.detects).toHaveLength(0); // no check-in window on this meeting
     const ok = await events(id, "tick_ok");
     expect(ok).toEqual([{ kind: "tick_ok", detail: expect.objectContaining({ anchorsAdded: 0 }) }]);
   });
@@ -1796,103 +1666,35 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(rows.find((r) => r.id === "n2")).toMatchObject({ anchor: "ag-7", kind: "decision" });
   });
 
-  it("Må-runda: masked from the detector's start, block bytes kept, one 'Må-runda genomförd.' line that survives", async () => {
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN });
-    await say(id, sessionId, "Hej allihop", 1000);
-    await say(id, sessionId, "Jag mår bra idag", 2000);
-    await say(id, sessionId, "Lite trött", 3000);
-    let tickNo = 0;
-    const f = fakes(doc, {
-      detect: () => {
-        tickNo++;
-        if (tickNo === 1) return { startMs: 2000, endMs: null }; // the second new line
-        if (tickNo === 2) return { startMs: null, endMs: 5000 };
-        return { startMs: null, endMs: null };
-      },
-    });
-    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(f.detects[0].lines.map((l) => l.atMs)).toEqual([1000, 2000, 3000]);
-    const block1 = f.calls[0].transcriptBlocks[0];
-    expect(block1).toContain(CHECKIN_PLACEHOLDER);
-    expect(block1).not.toMatch(/mår bra|trött/);
-    expect((await read(id)).checkin_window).toEqual({ startMs: 2000, endMs: null, closed: false, failures: 0, calls: 1 });
-
-    await say(id, sessionId, "Jag har sovit dåligt", 4000);
-    await say(id, sessionId, "Nu tar vi förra veckan", 5000);
-    await backdate(id);
-    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect((await read(id)).checkin_window).toEqual({ startMs: 2000, endMs: 5000, closed: true, failures: 0, calls: 2 });
-    expect(linesOf(doc).filter((l) => l === "– Må-runda genomförd.")).toHaveLength(1);
-
-    await say(id, sessionId, "Mejlet är skickat", 6000);
-    await backdate(id);
-    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(f.detects).toHaveLength(2); // closed: no detector call
-    const blocks = f.calls[2].transcriptBlocks;
-    expect(blocks[0]).toBe(block1);
-    expect(blocks.join("\n")).not.toMatch(/mår bra|trött|sovit/);
-    expect(blocks[1]).toContain("Nu tar vi förra veckan");
-    expect(linesOf(doc).filter((l) => l === "– Må-runda genomförd.")).toHaveLength(1);
-    const done = (await noteRows(id)).find((r) => r.id === "checkin-done");
-    expect(done).toMatchObject({ anchor: "ag-2", text: "Må-runda genomförd.", locked: false, range_name: `ss-${id}-checkin-done` });
-    // Claude never sees the server row.
-    expect(f.calls[2].items.map((i) => i.id)).not.toContain("checkin-done");
-    // Events: states and times only.
-    expect((await events(id, "checkin")).map((e) => e.detail)).toEqual([
-      { state: "open", startMs: 2000, endMs: null },
-      { state: "closed", startMs: 2000, endMs: 5000 },
-    ]);
-  });
-
-  it("Må-runda hiding off (the default start): no detector call, nothing masked, notes land under the Må-runda", async () => {
-    // As startMeeting leaves a meeting whose format has no hideCheckin (every format by default).
-    const roles = meetingRoles(ROLES, VECKOMOTE);
-    expect(roles["ag-2"]).toBe("procedural");
-    const { id, sessionId, doc } = await formatMeeting({ roles, window: null });
+  it("a meeting started before the Må-runda removal (checkin role, open window): a plain item, nothing masked", async () => {
+    // Old rows may still hold role "checkin" and a `checkin_window`: nothing reads either any more.
+    const roles = { ...ROLES, "ag-2": "checkin" } as unknown as Record<string, import("@/lib/db/types").ItemRole>;
+    const { id, sessionId, doc } = await formatMeeting({ roles, window: LEGACY_WINDOW });
     await say(id, sessionId, "Jag mår bra idag", 1000);
     await say(id, sessionId, "Lite trött men på plats", 2000);
     const f = fakes(doc, {
-      detect: () => ({ startMs: 1000, endMs: null }),
       answer: (input) => [...input.items, { id: "n1", section: "note", text: "Alla är på plats", anchor: "ag-2" }],
     });
     expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(f.detects).toHaveLength(0);
     const blocks = f.calls[0].transcriptBlocks.join("\n");
     expect(blocks).toMatch(/mår bra/);
     expect(blocks).toMatch(/trött/);
-    expect(blocks).not.toContain(CHECKIN_PLACEHOLDER);
-    expect(f.calls[0].agenda?.anchors.find((a) => a.key === "ag-2")).toMatchObject({ label: "Må-runda", role: "procedural" });
+    expect(f.calls[0].agenda?.anchors.find((a) => a.key === "ag-2")).toMatchObject({ label: "Må-runda", humanText: "" });
     expect(linesOf(doc)).toContain("– Alla är på plats.");
-    expect((await read(id)).checkin_window).toBeNull();
-    expect((await noteRows(id)).map((r) => r.id)).not.toContain("checkin-done");
+    expect((await read(id)) as unknown as { checkin_window: unknown }).toMatchObject({ checkin_window: LEGACY_WINDOW });
     expect(await events(id, "checkin")).toEqual([]);
   });
 
-  it("a detector failing 3 ticks in a row closes the window (nothing masked)", async () => {
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN });
-    const f = fakes(doc, { detect: () => "failed" });
-    for (let i = 0; i < 3; i++) {
-      await say(id, sessionId, `rad ${i}`, 1000 + i * 1000);
-      await backdate(id);
-      expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    }
-    expect((await read(id)).checkin_window).toMatchObject({ closed: true, startMs: null, failures: 3 });
-    expect(f.calls.at(-1)!.transcriptBlocks.join("\n")).not.toContain(CHECKIN_PLACEHOLDER);
-    expect((await noteRows(id)).map((r) => r.id)).not.toContain("checkin-done");
-  });
-
-  it("kill switch: neither the detector nor the notes call; carried rows and the Doc stay", async () => {
+  it("kill switch: no notes call; carried rows and the Doc stay", async () => {
     const prev = await prevMeeting();
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN, prerender: [carried(prev)] });
+    const { id, sessionId, doc } = await formatMeeting({ prerender: [carried(prev)] });
     const before = docText(doc);
     expect(linesOf(doc)).toContain("☐ Kassör: Mejla klubben om avgiften.");
     await say(id, sessionId, "Hej", 1000);
     envOverride.KILL_SWITCH = true;
-    const f = fakes(doc, { detect: () => ({ startMs: 1000, endMs: null }) });
+    const f = fakes(doc);
     expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(f.detects).toHaveLength(0);
     expect(f.calls).toHaveLength(0);
-    expect((await read(id)).checkin_window).toEqual(OPEN);
     expect((await noteRows(id)).map((r) => r.id).sort()).toEqual(["c1", "info-datum", "info-tid"]);
     // Only the LIVE line moved.
     expect(docText(doc).replace("uppdaterad 18:31", "uppdaterad –")).toBe(before);
@@ -2034,56 +1836,6 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
 
   // Fix round 1 -------------------------------------------------------------------------------
 
-  it("detector skipped (deadline) while the start is unknown: no notes call, nothing sent; the next tick sends them masked", async () => {
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN });
-    await say(id, sessionId, "Hej allihop", 1000);
-    await say(id, sessionId, "Jag mår bra idag", 2000);
-    const f = fakes(doc, { detect: (lines) => ({ startMs: lines[1].atMs, endMs: null }) });
-    // 60 s left: enough for the notes call (30 s), not for the detector (75 s).
-    const deadlineAt = new Date(f.deps.now!().getTime() + 60_000);
-    expect(await tick.runTick(id, { final: false, deadlineAt }, f.deps)).toBe("ok");
-    expect(f.detects).toHaveLength(0);
-    expect(f.calls).toHaveLength(0);
-    expect((await read(id)).notes_sent_tick ?? 0).toBe(0);
-    expect((await events(id, "tick_ok"))[0].detail).toMatchObject({ held: true });
-
-    await say(id, sessionId, "Lite trött", 3000);
-    await backdate(id);
-    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    // The detector reads every unsent line (the held tick's too) and finds the start in the held tick.
-    expect(f.detects[0].lines.map((l) => l.atMs)).toEqual([1000, 2000, 3000]);
-    expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].transcriptBlocks).toEqual([
-      `[00:00:01] S1-speaker_0: Hej allihop\n[00:00:02] –: ${CHECKIN_PLACEHOLDER}`,
-      `[00:00:03] –: ${CHECKIN_PLACEHOLDER}`,
-    ]);
-    expect((await read(id)).notes_sent_tick).toBe(2);
-  });
-
-  it("a detector that throws holds the notes too (start unknown)", async () => {
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN });
-    await say(id, sessionId, "Jag mår bra idag", 1000);
-    const f = fakes(doc, { detect: () => "throw" });
-    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(f.detects).toHaveLength(1);
-    expect(f.calls).toHaveLength(0);
-    expect((await read(id)).checkin_window).toEqual({ startMs: null, endMs: null, closed: false, failures: 1, calls: 1 });
-  });
-
-  it("end pass with the start still unknown and no detector answer: over-masks the unsent lines, closes, no Må-runda line", async () => {
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN, status: "ending" });
-    await say(id, sessionId, "Hej allihop", 1000);
-    await say(id, sessionId, "Jag mår bra idag", 2000);
-    const f = fakes(doc, { detect: () => "throw" });
-    expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
-    expect(f.calls).toHaveLength(1);
-    expect(f.calls[0].transcriptBlocks).toEqual([`[00:00:01] –: ${CHECKIN_PLACEHOLDER}`]);
-    expect((await read(id)).checkin_window).toEqual({ startMs: 1000, endMs: 2001, closed: true, failures: 3, calls: 1 });
-    expect(linesOf(doc)).not.toContain("– Må-runda genomförd.");
-    expect(linesOf(doc)).toContain("Simon Says · avslutat 19:10");
-    await adminClient().from("meetings").update({ status: "done" }).eq("id", id);
-  });
-
   it("R-A6: a human-edited task keeps its tasks copy updating ('✓ klart' there, the human's line untouched)", async () => {
     const { id, sessionId, doc } = await formatMeeting();
     await say(id, sessionId, "Anna bokar salen", 1000);
@@ -2113,21 +1865,6 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     const rows = await noteRows(id);
     expect(rows.find((r) => r.id === "n1")).toMatchObject({ locked: true, done: false });
     expect(rows.find((r) => r.id === "n1-t")).toMatchObject({ locked: false, done: true, anchor: "tasks", copy_of: "n1" });
-  });
-
-  it("a tick whose lease moved on stores no check-in window (busy)", async () => {
-    const { id, sessionId, doc } = await formatMeeting({ window: OPEN });
-    await say(id, sessionId, "Jag mår bra idag", 1000);
-    const f = fakes(doc, {
-      detect: () => ({ startMs: 1000, endMs: null }),
-      onDetect: async () => {
-        await adminClient().from("meetings").update({ tick_lease_id: randomUUID() }).eq("id", id);
-      },
-    });
-    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("busy");
-    expect((await read(id)).checkin_window).toEqual(OPEN);
-    expect(f.calls).toHaveLength(0);
-    await adminClient().from("meetings").update({ tick_lease_id: null, tick_lease_until: null }).eq("id", id);
   });
 
   it("an ag-N range of ours missing from the map is adopted, not duplicated", async () => {

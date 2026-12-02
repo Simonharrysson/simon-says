@@ -979,7 +979,7 @@ async function fallback(kind: string) {
     tabId,
     profile,
     startedAt,
-    roles: testmote ? { "ag-1": "procedural", "ag-2": "checkin", "ag-3": "topic", "ag-4": "other" } : rolesFromSkeleton(chosen.skeleton),
+    roles: testmote ? { "ag-1": "procedural", "ag-2": "procedural", "ag-3": "topic", "ag-4": "other" } : rolesFromSkeleton(chosen.skeleton),
   });
   let doc = await get(docId);
   console.log("--- anchored\n" + show(doc).join("\n"));

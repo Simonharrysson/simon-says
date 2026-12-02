@@ -22,8 +22,8 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic" },
-  agenda_labels: { "ag-1": "Incheckning", "ag-2": "Offert" },
+  agenda_roles: { "ag-1": "procedural", "ag-2": "topic" },
+  agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Offert" },
   ...over,
 });
 let pos = 0;
@@ -57,7 +57,6 @@ describe("ownBriefHistory", () => {
       row("m1", "n1", "decision", "Kvarnbolaget får fast pris"),
       row("m1", "n2", "task", "Skicka offerten", { owner_person_id: "p-ada" }),
       row("m1", "n3", "task", "Boka lokal", {}),
-      row("m1", "n9", "decision", "Mår bra", { anchor: "ag-1" }),
       row("m2", "n4", "task", "Skicka offerten", { carried_from_meeting: "m1", carried_from_id: "n2", done: true }),
       row("mt", "n6", "decision", "Testbeslut"),
     ],
@@ -65,12 +64,12 @@ describe("ownBriefHistory", () => {
   };
   const h = ownBriefHistory(ORG, input, new Map([["c-kvarn", "Kvarnbolaget"]]), new Date("2026-11-01T12:00:00Z"));
 
-  it("keeps names, the customer and the title; no Testmöte, nothing under a check-in", () => {
+  it("keeps names, the customer and the title; no Testmöte", () => {
     expect(h.map((m) => m.id).sort()).toEqual(["m1", "m2"]);
     const m1 = h.find((m) => m.id === "m1")!;
     expect(m1).toMatchObject({ subject: "Kvarnbolaget", title: "Offertgenomgång", source: "simonsays", date: "2026-09-10" });
     expect(m1.items).toContainEqual({ kind: "decision", text: "Kvarnbolaget får fast pris", topic: "Offert", owner: null, done: null });
-    expect(JSON.stringify(h)).not.toMatch(/Testbeslut|Mår bra/);
+    expect(JSON.stringify(h)).not.toMatch(/Testbeslut/);
     expect(h.some((m) => m.id === "mt")).toBe(false);
   });
 

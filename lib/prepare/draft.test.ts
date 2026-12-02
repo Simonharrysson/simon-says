@@ -25,12 +25,11 @@ describe("buildDraft", () => {
     });
     expect(items.map((i) => [i.label, i.source, i.on])).toEqual([
       ["Godkänn dagordning", "standing", true],
-      ["Må-runda", "standing", true],
       ["Från förra veckan", "standing", true],
       ["Sponsring", "suggested", false],
       ["Övrigt", "standing", true],
     ]);
-    expect(items[2].tasks).toEqual([
+    expect(items[1].tasks).toEqual([
       { source: "m1:n2", line: "Erik: Skicka kallelsen.", on: true },
       { source: "m1:n1", line: "Kassör: Boka Kårallen (fredag).", on: true },
     ]);
@@ -114,7 +113,7 @@ describe("normaliseItems, droppedSources, refreshDraft", () => {
 
   it("nothing on → null; a stored draft gets the current tasks, the dropped ones unticked", () => {
     expect(normaliseItems([{ id: "std:other", label: "Övrigt", source: "standing", on: false }], server)).toBeNull();
-    const stored: DraftItem[] = [{ ...server[2], tasks: [] }];
+    const stored: DraftItem[] = [{ ...server[1], tasks: [] }];
     expect(refreshDraft(stored, server, new Set(["m1:n1"]))[0].tasks).toEqual([{ source: "m1:n1", line: "Kassör: Boka Kårallen.", on: false }]);
   });
 

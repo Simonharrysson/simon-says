@@ -83,17 +83,16 @@ describe("suggestGoals", () => {
 });
 
 describe("goalMeetings", () => {
-  it("counted meetings only; labels, decisions and tasks; Må-runda and deleted rows left out", () => {
+  it("counted meetings only; labels, decisions and tasks; deleted rows left out", () => {
     const base = { section: "action" as const, owner: null, due: null, done: false, deleted_by_human: false, copy_of: null, carried_from_meeting: null, carried_from_id: null, position: 0 };
     const input: DashInput = {
       meetings: [
-        { id: "m1", org_id: "o", started_at: daysAgo(10), status: "done", agenda_labels: { "ag-1": "Må-runda", "ag-2": "Lokalen" }, agenda_roles: { "ag-1": "checkin", "ag-2": "topic" } },
+        { id: "m1", org_id: "o", started_at: daysAgo(10), status: "done", agenda_labels: { "ag-2": "Lokalen" }, agenda_roles: { "ag-2": "topic" } },
         { id: "t1", org_id: "o", started_at: daysAgo(5), status: "done", is_test: true },
       ],
       items: [
         { ...base, meeting_id: "m1", id: "a", kind: "decision", section: "decision" as const, text: "Ny lokal för styrelsen", anchor: "ag-2" },
         { ...base, meeting_id: "m1", id: "b", kind: "task", text: "Ring om lokalen", anchor: "ag-2" },
-        { ...base, meeting_id: "m1", id: "c", kind: "task", text: "Mår bra", anchor: "ag-1" },
         { ...base, meeting_id: "m1", id: "d", kind: "task", text: "Raderad", anchor: "ag-2", deleted_by_human: true },
         { ...base, meeting_id: "t1", id: "e", kind: "decision", section: "decision" as const, text: "Test", anchor: null },
       ],

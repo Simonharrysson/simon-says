@@ -540,7 +540,7 @@ const agenda: AgendaContext = {
   groupBy: "role",
   anchors: [
     { key: "ag-1", label: "Godkänn dagordning", role: "procedural", humanText: "" },
-    { key: "ag-2", label: "Må-runda", role: "checkin", humanText: "" },
+    { key: "ag-2", label: "Medlemsfrågor", role: "topic", humanText: "" },
     { key: "ag-3", label: "Från förra veckan", role: "followup", humanText: "" },
     { key: "ag-4", label: "Kommande event", role: "topic", humanText: "Höstfesten 14 november" },
     { key: "ag-5", label: "Ekonomi", role: "topic", humanText: "" },
@@ -578,15 +578,16 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
       expect(p).toContain("never give a task to Claude yourself, and never move a person's task to Claude");
     }
     // The 0065 prompts, re-pinned for source moments (0069, "src"); the v1 one again for Diskuterat ("note");
-    // all four again for terse notes (at most 3 notes per item, ~12 words, "discussion point" in the guard).
+    // all four again for terse notes (at most 3 notes per item, ~12 words, "discussion point" in the guard);
+    // the agenda ones again on purpose for the Må-runda removal (no masked-lines rule, no "checkin" role).
     expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("485914e65e1e3604cacd911af8e6aefc7d67a18f386805b559935f882f0f31ad");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("f5a895148781f10771afdf4b1ea2c9bf5bf0acf03d44254f9214d37263917511");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
     expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("85411afa09499481873f71b0c94d2088a5d7ecde03e609b165bb6f7d3d951760");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -675,7 +676,7 @@ describe("agenda mode: request", () => {
     const content = body.messages[0].content as { text: string; cache_control?: unknown }[];
     expect(content[1].cache_control).toEqual({ type: "ephemeral" });
     const tail = content.at(-1)!.text;
-    expect(tail).toContain("ag-2 · Må-runda · checkin");
+    expect(tail).toContain("ag-2 · Medlemsfrågor · topic");
     expect(tail).toContain("ag-7 · Gammal punkt · topic · gone");
     expect(tail).toContain("Anna Berg (Kassör)");
     expect(tail).toContain("Erik Lund\n");
@@ -689,7 +690,7 @@ describe("agenda mode: request", () => {
   it("the agenda system prompt is frozen: nothing per meeting in it", () => {
     for (const s of ["Veckomöte", "Anna Berg", "Kommande event", "Höstfesten"]) expect(AGENDA_SYSTEM_PROMPT).not.toContain(s);
     expect(buildRequest(agendaInput({ agenda: { ...agenda, formatName: "Annat" } })).system).toBe(AGENDA_SYSTEM_PROMPT);
-    for (const s of ["[Må-runda — utelämnad]", "checkin", "followup", '"done": true', "notes", "human_text", "FINAL"]) {
+    for (const s of ["followup", '"done": true', "notes", "human_text", "FINAL"]) {
       expect(AGENDA_SYSTEM_PROMPT).toContain(s);
     }
   });
@@ -741,7 +742,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("85411afa09499481873f71b0c94d2088a5d7ecde03e609b165bb6f7d3d951760");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 
@@ -789,13 +790,13 @@ describe("agenda mode: applyOps", () => {
   const run = (ops: NotesOp[]) => applyOps(agendaItems, ops, { nextId: "n2", agenda: { anchors } });
 
   it("anchorRoles: live ag-* anchors with their roles plus notes; gone anchors left out", () => {
-    expect(anchors.get("ag-2")).toBe("checkin");
+    expect(anchors.get("ag-2")).toBe("topic");
     expect(anchors.get("notes")).toBe("notes");
     expect(anchors.has("ag-7")).toBe(false);
   });
 
-  it("drops adds under checkin, followup, unknown and gone anchors, and without an anchor", () => {
-    for (const anchor of ["ag-2", "ag-3", "ag-9", "ag-7", "tasks", undefined]) {
+  it("drops adds under followup, unknown and gone anchors, and without an anchor", () => {
+    for (const anchor of ["ag-3", "ag-9", "ag-7", "tasks", undefined]) {
       const out = run([add({ anchor })]);
       expect(out.ops).toEqual([]);
       expect(out.dropped).toBe(1);
@@ -855,7 +856,7 @@ describe("agenda mode: updateNotes", () => {
       message({
         text: opsText([
           { op: "add", id: "n9", kind: "task", anchor: "ag-5", text: "Betala hyran", owner: "Anna Berg", due: "fredag" },
-          { op: "add", id: "n10", kind: "note", anchor: "ag-2", text: "Erik är trött" },
+          { op: "add", id: "n10", kind: "note", anchor: "ag-3", text: "Erik är trött" },
           { op: "change", id: "c1", done: true },
         ]),
       }),
@@ -870,12 +871,12 @@ describe("agenda mode: updateNotes", () => {
     expect(out.failure).toBeNull();
   });
 
-  it("only adds under the Må-runda / Från förra veckan (dropped by rule) are a quiet tick, not all_dropped (R2-M3)", async () => {
+  it("only adds under Från förra veckan (dropped by rule) are a quiet tick, not all_dropped (R2-M3)", async () => {
     quiet();
     const ruled = fakeClient(
       message({
         text: opsText([
-          { op: "add", id: "n10", kind: "note", anchor: "ag-2", text: "Erik är trött" },
+          { op: "add", id: "n10", kind: "note", anchor: "ag-3", text: "Erik är trött" },
           { op: "add", id: "n11", kind: "note", anchor: "ag-3", text: "Mejlet skickades" },
         ]),
       }),
@@ -888,7 +889,7 @@ describe("agenda mode: updateNotes", () => {
     const mixed = fakeClient(
       message({
         text: opsText([
-          { op: "add", id: "n10", kind: "note", anchor: "ag-2", text: "Erik är trött" },
+          { op: "add", id: "n10", kind: "note", anchor: "ag-3", text: "Erik är trött" },
           { op: "add", id: "n11", kind: "note", anchor: "ag-99", text: "Okänd punkt" },
         ]),
       }),

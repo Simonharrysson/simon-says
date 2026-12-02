@@ -45,7 +45,6 @@ export interface RichSummaryContext {
 interface Row {
   summary_attempts: number | null;
   summary_lease_until: string | null;
-  checkin_window: { startMs: number | null; endMs: number | null } | null;
   ended_at: string | null;
 }
 
@@ -66,7 +65,7 @@ export async function richSummary(
   const db = supabaseAdmin();
   // Read on its own: a database without 0085 only loses the summary (never the e-mails).
   const [res, storedRes] = await Promise.all([
-    db.from("meetings").select("summary_attempts, summary_lease_until, checkin_window, ended_at").eq("id", m.id).maybeSingle(),
+    db.from("meetings").select("summary_attempts, summary_lease_until, ended_at").eq("id", m.id).maybeSingle(),
     db.from("meeting_ai_summaries").select("summary").eq("meeting_id", m.id).maybeSingle(),
   ]);
   if (res.error || !res.data || storedRes.error) return { status: "none", reason: "table" };
@@ -85,7 +84,7 @@ export async function richSummary(
   if (left() < RICH_MIN_CALL_MS) {
     return row.ended_at && now.getTime() - Date.parse(row.ended_at) > RICH_MAX_WAIT_MS ? { status: "none", reason: "late" } : { status: "wait" };
   }
-  const lines = await meetingTranscript(m.id, { skip: row.checkin_window });
+  const lines = await meetingTranscript(m.id);
   if (!lines.length) return { status: "none", reason: "no_transcript" };
   if (!(await claudeAllowed().catch(() => false))) return { status: "none", reason: "spend", ai: "spend" };
   const counted = await db

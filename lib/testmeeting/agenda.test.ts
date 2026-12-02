@@ -80,7 +80,7 @@ describe("createTestAgendaDoc", () => {
     const tab = parseNotesTab(doc, "t.0");
     const lines = tab.paragraphs.filter((p) => !p.inTable).map((p) => p.text.replace(/\n$/, ""));
     for (const item of agenda.items) expect(lines).toContain(item.label);
-    for (const sub of agenda.items[3].sub!) expect(lines).toContain(sub);
+    for (const sub of agenda.items.find((i) => i.label === "Kommande event")!.sub!) expect(lines).toContain(sub);
     expect(lines).toContain("Vad ska vi göra till nästa gång?");
     expect(lines).toContain("Anteckningar");
     expect(lines).not.toContain("Övriga punkter"); // the fixture's own items replace the defaults
@@ -90,7 +90,7 @@ describe("createTestAgendaDoc", () => {
       ["Närvarande", ""],
       ["Sekreterare", "Elin Sjöberg"],
     ]);
-    // The agenda scan (as anchorAgenda runs it) finds the six items in order.
+    // The agenda scan (as anchorAgenda runs it) finds the five items in order.
     expect(scanAgenda(tab, VECKOMOTE).items.map((i) => i.label)).toEqual(agenda.items.map((i) => i.label));
   });
 

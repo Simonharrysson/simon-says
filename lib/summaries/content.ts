@@ -7,8 +7,7 @@ import { resolveOwner } from "@/lib/people/roles";
 // - Beslut: the meeting's decisions; Uppgifter: its open tasks (done ones are left out: a
 //   summary is about what is left to do), the recipient's own first (by owner_person_id, or the
 //   owner text naming them by name, first name or role); Övrigt: up to 3 other notes.
-// - Never anything under a Må-runda item (the private part of the meeting, like the dashboard),
-//   no "info.*" cells (time, place), no copies, nothing a human deleted.
+// - No "info.*" cells (time, place), no copies, nothing a human deleted.
 // - Each list is capped; the rest is "N till i protokollet".
 
 export const MAX_DECISIONS = 8;
@@ -55,12 +54,12 @@ const clean = (text: string) => {
 /** Rows the e-mail may show at all. */
 function visible(r: SummaryItem, roles: Record<string, ItemRole>): boolean {
   if (r.deleted_by_human) return false;
-  if (r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))) return false;
+  if (r.anchor?.startsWith("info.")) return false;
   return clean(r.text).length > 0;
 }
 
 /** Övrigt: notes under a topic or the Övrigt item (or none), not under opening/procedural or follow-up items. */
-const OTHER_SKIP = new Set<ItemRole>(["procedural", "followup", "checkin"]);
+const OTHER_SKIP = new Set<ItemRole>(["procedural", "followup"]);
 
 const asChain = (r: SummaryItem) => ({
   meeting_id: r.meeting_id ?? "",
@@ -150,7 +149,7 @@ export function hasOwnNotes(items: SummaryItem[], agendaRoles?: Record<string, I
 
 /**
  * The final notes as lines for the summary prompt (lib/summaries/rich.ts): the same rows the
- * e-mail may show (nothing under the Må-runda, no info cells, nothing deleted), uncapped.
+ * e-mail may show (no info cells, nothing deleted), uncapped.
  */
 export function promptNotes(items: SummaryItem[], agendaRoles?: Record<string, ItemRole> | null): string[] {
   const c = summaryContent(items, { agendaRoles, uncapped: true });

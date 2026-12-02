@@ -104,8 +104,8 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic" },
-  agenda_labels: { "ag-1": "Må-runda", "ag-2": "Medlemsvärvning" },
+  agenda_roles: { "ag-1": "procedural", "ag-2": "topic" },
+  agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Medlemsvärvning" },
   ...over,
 });
 let pos = 0;
@@ -134,7 +134,6 @@ describe("ownHistory / mergeHistory / the digest text", () => {
     items: [
       row("m1", "n1", "decision", "Ada Kask leder värvningen"),
       row("m1", "n2", "task", "Göra affischer", { owner: "Ada Kask", owner_person_id: "p-ada" }),
-      row("m1", "n3", "decision", "Mår bra", { anchor: "ag-1" }),
       row("m2", "n4", "task", "Göra affischer", { carried_from_meeting: "m1", carried_from_id: "n2", done: true }),
       row("m2", "n5", "task", "Boka bord på mässan"),
       row("mt", "n6", "decision", "Testbeslut"),
@@ -142,11 +141,11 @@ describe("ownHistory / mergeHistory / the digest text", () => {
     people: [{ id: "p-ada", name: "Ada Kask" }],
   };
 
-  it("own meetings: no Testmöte, nothing under the Må-runda, no carried copies, names scrubbed, person owners dropped", () => {
+  it("own meetings: no Testmöte, no carried copies, names scrubbed, person owners dropped", () => {
     const h = ownHistory(ORG, input);
     expect(h.map((m) => m.date)).toEqual(["2026-09-10", "2026-10-08"]);
     const all = JSON.stringify(h);
-    expect(all).not.toMatch(/Ada|Kask|Mår bra|Testbeslut|Må-runda/);
+    expect(all).not.toMatch(/Ada|Kask|Testbeslut/);
     expect(h[0].items).toContainEqual({ kind: "decision", text: "en person leder värvningen", topic: "Medlemsvärvning", owner: null, done: null });
     expect(h[0].items).toContainEqual({ kind: "task", text: "Göra affischer", topic: "Medlemsvärvning", owner: null, done: false });
     // The carried task closed in m2 shows as done there; carried but still open would not repeat.

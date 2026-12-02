@@ -208,7 +208,7 @@ describe.skipIf(!hasLocalSupabase)("meeting formats schema (0023, 0024)", () => 
       header_range: `ss-${id}-header`, header_rendered: "Simon Says antecknar live · uppdaterad –",
       section_ranges: { "ag-1": `ss-${id}-ag-1`, tasks: `ss-${id}-sec-tasks` }, status: "done",
       agenda_doc: true, layout: "format", format_profile_id: profileId, is_test: true,
-      agenda_roles: { "ag-1": "followup" }, checkin_window: { startMs: null, endMs: null, closed: false, failures: 0 },
+      agenda_roles: { "ag-1": "followup" },
     });
     expect(error).toBeNull();
     const rows = await db.from("note_items").insert([

@@ -28,15 +28,14 @@ describe("live notes of a meeting without a Doc (0074)", () => {
     expect(isEmptyNotes(n)).toBe(false);
   });
 
-  it("leaves out what a human deleted, empty lines, the Må-runda and server info rows", () => {
+  it("leaves out what a human deleted, empty lines and server info rows", () => {
     const n = liveNotes(
       [
         row("n1", "decision", "Borttaget", { deleted_by_human: true }),
         row("n2", "decision", "   "),
-        row("n3", "note", "Alla mår bra", { anchor: "ag-1" }),
         row("n4", "note", "Tid: 18.00", { anchor: "info.tid" }),
       ],
-      { "ag-1": "checkin" },
+      {},
     );
     expect(isEmptyNotes(n)).toBe(true);
   });

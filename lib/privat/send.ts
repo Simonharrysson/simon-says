@@ -80,20 +80,12 @@ export function notesLines(rows: Pick<NoteItemRow, "section" | "text" | "owner" 
 
 /**
  * A meeting's transcript lines, every line sent to the notes engine (written to a Doc or not), named
- * by Röster and the speaker map. `skip`: a window of the meeting (ms from its start) left out, the
- * Må-runda (checkin_window) for a förening's summary. Also used by lib/summaries/rich.ts.
+ * by Röster and the speaker map. Also used by lib/summaries/rich.ts.
  */
-export async function meetingTranscript(
-  meetingId: string,
-  opts: { skip?: { startMs: number | null; endMs: number | null } | null } = {},
-): Promise<import("@/lib/docs/transcript").TranscriptLine[]> {
+export async function meetingTranscript(meetingId: string): Promise<import("@/lib/docs/transcript").TranscriptLine[]> {
   // Loaded lazily: lib/meetings/tick imports the summary sender (end hook).
   const { transcriptLines } = await import("@/lib/meetings/tick");
   const db = supabaseAdmin();
-  const skipFrom = opts.skip?.startMs ?? null;
-  const skipTo = opts.skip?.endMs ?? null;
-  // Like transcript_moment_lines (0069): a line that starts inside the window is left out.
-  const inWindow = (ms: number) => skipFrom !== null && ms >= skipFrom && (skipTo === null || ms < skipTo);
   const segments: import("@/lib/meetings/tick").SegmentRead[] = [];
   for (let from = 0; ; from += 1000) {
     const page = must(
@@ -110,7 +102,7 @@ export async function meetingTranscript(
         .range(from, from + 999),
     ) as import("@/lib/meetings/tick").SegmentRead[];
     // Every line, written to the Doc or not (a Privat meeting has none).
-    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })).filter((s) => !inWindow(s.start_ms)));
+    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })));
     if (page.length < 1000) break;
   }
   if (!segments.length) return [];

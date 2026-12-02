@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isDecision, isTask } from "@/lib/meetings/summary";
 import { scrubNames } from "@/lib/dashboard/names";
-import { countedMeetings, itemLabel, underCheckin, type DashInput } from "@/lib/dashboard/overview";
+import { countedMeetings, itemLabel, type DashInput } from "@/lib/dashboard/overview";
 import { GOAL_STATUSES, type DigestGoal, type GoalStatus, type HistoryItem, type HistoryMeeting } from "./types";
 
 // Step 2 of goals-from-history (todo #7): the WHOLE history in one long-context call, no
@@ -30,8 +30,7 @@ const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max - 1)
  * Simon Says' own ended meetings as history: decisions, tasks written in that meeting, carried
  * tasks closed in it (as done) and the agenda labels. No status "reports": Simon Says' notes have
  * none, so in the förening's own meetings progress shows only as decisions and tasks. Same privacy rules as the goals proposal: no Testmöte,
- * nothing under a Må-runda item, people's names → "en person", no owners' names (an owner that is
- * a person becomes null).
+ * people's names → "en person", no owners' names (an owner that is a person becomes null).
  */
 export function ownHistory(orgId: string, input: DashInput): HistoryMeeting[] {
   const names = input.people.map((p) => p.name);
@@ -40,9 +39,7 @@ export function ownHistory(orgId: string, input: DashInput): HistoryMeeting[] {
   const byId = new Map(meetings.map((m) => [m.id, m]));
   const items = new Map<string, HistoryItem[]>();
   for (const m of meetings) {
-    const labels = Object.entries(m.agenda_labels ?? {})
-      .filter(([k]) => m.agenda_roles?.[k] !== "checkin")
-      .map(([, v]) => v);
+    const labels = Object.values(m.agenda_labels ?? {});
     items.set(
       m.id,
       labels.map((l) => ({ kind: "topic", text: text(l), topic: null, owner: null, done: null })),
@@ -51,7 +48,7 @@ export function ownHistory(orgId: string, input: DashInput): HistoryMeeting[] {
   const rows = [...input.items].sort((a, b) => a.position - b.position);
   for (const r of rows) {
     const m = byId.get(r.meeting_id);
-    if (!m || underCheckin(m, r)) continue;
+    if (!m) continue;
     const label = itemLabel(m, r.anchor);
     const topic = label ? text(label) : null;
     if (isDecision(r)) items.get(m.id)!.push({ kind: "decision", text: text(r.text), topic, owner: null, done: null });

@@ -146,7 +146,7 @@ export async function loadMeetingCards(db: SupabaseClient, input: MeetingCardsIn
   }
 }
 
-/** Each meeting's agenda roles (Må-runda and info cells are never takeaways). */
+/** Each meeting's agenda roles (info cells are never takeaways). */
 async function agendaRoles(db: SupabaseClient, ids: string[]): Promise<Map<string, Record<string, ItemRole>>> {
   const out = new Map<string, Record<string, ItemRole>>();
   for (const part of chunks(ids, ID_CHUNK)) {

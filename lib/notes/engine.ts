@@ -306,7 +306,7 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
  *   veckan) only takes `done` (no text/owner/due change, no removal); `done` only on tasks.
  *   A `done` change is not a rewrite;
  * - with `agenda` (agenda mode) an `add` also needs a known anchor (a live `ag-*` key in
- *   `agenda.anchors`, or `notes`) whose role is not `checkin` or `followup`, and a kind other than
+ *   `agenda.anchors`, or `notes`) whose role is not `followup`, and a kind other than
  *   "now" or "attendees".
  */
 export function applyOps(
@@ -328,7 +328,7 @@ export function applyOps(
   let work = items.map((i) => ({ ...i }));
   const accepted: NotesOp[] = [];
   let dropped = 0;
-  /** Adds dropped only because their item is the Må-runda or "Från förra veckan" (by design). */
+  /** Adds dropped only because their item is "Från förra veckan" (by design). */
   let ruled = 0;
   let removals = 0;
   let rewrites = 0;
@@ -339,7 +339,7 @@ export function applyOps(
     if (op.op === "add" && opts.agenda && !agendaAddAllowed(op.item, opts.agenda.anchors)) {
       dropped++;
       const role = op.item.anchor ? opts.agenda.anchors.get(op.item.anchor) : undefined;
-      if (role === "checkin" || role === "followup") ruled++;
+      if (role === "followup") ruled++;
       continue;
     }
     if (op.op === "add") {
@@ -450,7 +450,7 @@ export function withoutAgentOwners(ops: NotesOp[], people: string[] = []): Notes
   });
 }
 
-/** An agenda-mode `add` is placed under a live agenda item or `notes`, never under checkin/followup. */
+/** An agenda-mode `add` is placed under a live agenda item or `notes`, never under followup. */
 function agendaAddAllowed(item: NotesItem, anchors: Map<string, ItemRole | "notes">): boolean {
   if (item.section === "now" || item.section === "attendees") return false;
   const anchor = item.anchor;
@@ -458,7 +458,7 @@ function agendaAddAllowed(item: NotesItem, anchors: Map<string, ItemRole | "note
   if (anchor === "notes") return true; // Ruling R-A7: every profile may carry a notes anchor.
   if (!anchor.startsWith("ag-")) return false;
   const role = anchors.get(anchor);
-  return role !== undefined && role !== "checkin" && role !== "followup";
+  return role !== undefined && role !== "followup";
 }
 
 /**
@@ -603,7 +603,7 @@ export async function updateNotes(
   if (dropped) console.warn(`notes engine: dropped ${dropped} of ${parsed.count} ops`);
   // Ops came back but validation rejected every one: the notes didn't move although Claude meant
   // them to. Zero ops returned is fine (a quiet stretch).
-  // Adds only under the Må-runda / "Från förra veckan" items (dropped by rule, R2-M3) are a quiet
+  // Adds only under the "Från förra veckan" item (dropped by rule, R2-M3) are a quiet
   // tick too, not a failure.
   const onlyRuled = parsed.invalid === 0 && applied.dropped > 0 && applied.dropped === (applied.ruled ?? 0);
   const failure = parsed.count - applied.ignored > 0 && applied.ops.length === 0 && !onlyRuled ? "all_dropped" : null;

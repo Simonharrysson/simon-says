@@ -11,6 +11,13 @@ import { applyDoc, linesOf } from "@/test/formatdoc";
 import { buildDraft, type DraftItem } from "./draft";
 import { followupKey, itemText, planCarried, planInsert, planItemRanges, planReprepare, prepKey, prepMeeting, type DocLine } from "./doc";
 
+// The standard Veckomöte lost its Må-runda; these tests need a second standing item a human can
+// rename or delete, so they use a Veckomöte with one more (fictional) standing item.
+const WEEKLY: FormatProfile = {
+  ...VECKOMOTE,
+  fixedAgendaItems: [VECKOMOTE.fixedAgendaItems[0], { key: "news", label: "Nytt sedan sist", role: "procedural" }, ...VECKOMOTE.fixedAgendaItems.slice(1)],
+};
+
 const KEY = prepKey("p1");
 const agenda = (doc: Parameters<typeof linesOf>[0]) => linesOf(doc).slice(linesOf(doc).indexOf("Agenda"), linesOf(doc).indexOf("Vad ska vi göra till nästa gång?"));
 const people = [{ id: "p-anna", name: "Anna Berg", role: "Kassör" }];
@@ -43,15 +50,15 @@ function carry(doc: ReturnType<typeof docOf>, profile: FormatProfile, lines: Doc
 }
 
 describe("prepared agenda Doc", () => {
-  const draft = buildDraft({ profile: VECKOMOTE, carried: carriedItems("m1", OPEN, "followup", people), ctx: { profile: VECKOMOTE, ownerLabel }, topics: [{ label: "Sponsring", meetings: 2 }] });
+  const draft = buildDraft({ profile: WEEKLY, carried: carriedItems("m1", OPEN, "followup", people), ctx: { profile: WEEKLY, ownerLabel }, topics: [{ label: "Sponsring", meetings: 2 }] });
   const desired = carriedItems("m1", OPEN, "followup", people);
 
   it("Veckomöte: items as a numbered list with our ranges; Från förra veckan lists the open tasks as engine lines", () => {
-    const { doc, lines, rows } = prepared(VECKOMOTE, draft, desired);
+    const { doc, lines, rows } = prepared(WEEKLY, draft, desired);
     expect(linesOf(doc).slice(linesOf(doc).indexOf("Agenda"))).toEqual([
       "Agenda",
       "Godkänn dagordning",
-      "Må-runda",
+      "Nytt sedan sist",
       "Från förra veckan",
       "☐ Erik: Skicka kallelsen.",
       "☐ Kassör: Boka Kårallen.",
@@ -61,7 +68,7 @@ describe("prepared agenda Doc", () => {
     ]);
     expect(lines.map((l) => [l.id, l.range, l.text])).toEqual([
       ["std:approve", "ss-prep-p1-ag-1", "Godkänn dagordning"],
-      ["std:checkin", "ss-prep-p1-ag-2", "Må-runda"],
+      ["std:news", "ss-prep-p1-ag-2", "Nytt sedan sist"],
       ["std:followup", "ss-prep-p1-ag-3", "Från förra veckan"],
       ["std:other", "ss-prep-p1-ag-4", "Övrigt"],
     ]);
@@ -79,7 +86,7 @@ describe("prepared agenda Doc", () => {
   });
 
   it("preparing again with no human edits rewrites the agenda in the new order; the carried lines come back once", () => {
-    const { doc, lines, rows } = prepared(VECKOMOTE, draft, desired);
+    const { doc, lines, rows } = prepared(WEEKLY, draft, desired);
     const next: DraftItem[] = [
       draft[0],
       { id: "add:fest", label: "Fest på universitetet", role: "topic", source: "added", on: true },
@@ -87,10 +94,10 @@ describe("prepared agenda Doc", () => {
       { ...draft[3], on: true },
       draft[4],
     ];
-    const plan = planReprepare(parseNotesTab(doc, TAB), VECKOMOTE, KEY, lines, rows, next);
+    const plan = planReprepare(parseNotesTab(doc, TAB), WEEKLY, KEY, lines, rows, next);
     expect(plan.mode).toBe("rewrite");
     applyDoc(doc, plan.requests);
-    const again = carry(doc, VECKOMOTE, plan.lines, next, rows, desired, true);
+    const again = carry(doc, WEEKLY, plan.lines, next, rows, desired, true);
     expect(linesOf(doc).slice(linesOf(doc).indexOf("Agenda"), linesOf(doc).indexOf("Vad ska vi göra till nästa gång?"))).toEqual([
       "Agenda",
       "Godkänn dagordning",
@@ -107,49 +114,49 @@ describe("prepared agenda Doc", () => {
   });
 
   it("preparing again after a human only deleted a line: merge, the line is not written back", () => {
-    const { doc, lines, rows } = prepared(VECKOMOTE, draft, desired);
-    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
+    const { doc, lines, rows } = prepared(WEEKLY, draft, desired);
+    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Nytt sedan sist\n")!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: mr.start, endIndex: mr.end } } }]);
     const erik = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("☐ Erik"))!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: erik.start, endIndex: erik.end } } }]);
-    const plan = planReprepare(parseNotesTab(doc, TAB), VECKOMOTE, KEY, lines, rows, draft);
+    const plan = planReprepare(parseNotesTab(doc, TAB), WEEKLY, KEY, lines, rows, draft);
     expect(plan.mode).toBe("merge");
     applyDoc(doc, plan.requests);
-    carry(doc, VECKOMOTE, plan.lines, draft, rows, desired, false);
+    carry(doc, WEEKLY, plan.lines, draft, rows, desired, false);
     expect(agenda(doc)).toEqual(["Agenda", "Godkänn dagordning", "Från förra veckan", "☐ Kassör: Boka Kårallen.", "Övrigt"]);
   });
 
   it("preparing again after human edits: their lines win, ours change in place, a new item is inserted before the next one of the draft", () => {
-    const { doc, lines, rows } = prepared(VECKOMOTE, draft, desired);
-    // A human renames "Må-runda" and deletes the Erik line in the Doc.
+    const { doc, lines, rows } = prepared(WEEKLY, draft, desired);
+    // A human renames "Nytt sedan sist" and deletes the Erik line in the Doc.
     const tab0 = parseNotesTab(doc, TAB);
-    const mr = tab0.paragraphs.find((p) => p.text === "Må-runda\n")!;
+    const mr = tab0.paragraphs.find((p) => p.text === "Nytt sedan sist\n")!;
     applyDoc(doc, [{ insertText: { text: " (kort)", location: { tabId: TAB, index: mr.end - 1 } } }]);
     const erik = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("☐ Erik"))!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: erik.start, endIndex: erik.end } } }]);
 
     const next: DraftItem[] = [
       { ...draft[0], label: "Godkänn dagordningen" },
-      { ...draft[1], label: "Hur mår vi" },
+      { ...draft[1], label: "Nyheter" },
       { id: "add:fest", label: "Fest på universitetet", role: "topic", source: "added", on: true },
       draft[2],
       draft[4],
     ];
-    const plan = planReprepare(parseNotesTab(doc, TAB), VECKOMOTE, KEY, lines, rows, next);
+    const plan = planReprepare(parseNotesTab(doc, TAB), WEEKLY, KEY, lines, rows, next);
     expect(plan.mode).toBe("merge");
     expect(plan.inserts).toEqual(["add:fest"]);
     applyDoc(doc, plan.requests);
     let current = plan.lines;
     for (const id of plan.inserts) {
-      const ins = planInsert(parseNotesTab(doc, TAB), VECKOMOTE, KEY, current, next, id)!;
+      const ins = planInsert(parseNotesTab(doc, TAB), WEEKLY, KEY, current, next, id)!;
       applyDoc(doc, ins.requests);
       current = [...current, ins.line];
     }
-    const kept = carry(doc, VECKOMOTE, current, next, rows, desired, false);
+    const kept = carry(doc, WEEKLY, current, next, rows, desired, false);
     expect(linesOf(doc).slice(linesOf(doc).indexOf("Agenda"), linesOf(doc).indexOf("Vad ska vi göra till nästa gång?"))).toEqual([
       "Agenda",
       "Godkänn dagordningen",
-      "Må-runda (kort)",
+      "Nytt sedan sist (kort)",
       "Fest på universitetet",
       "Från förra veckan",
       "☐ Kassör: Boka Kårallen.",
@@ -158,6 +165,6 @@ describe("prepared agenda Doc", () => {
     // Erik's task was deleted by a human: kept as deleted, never written again.
     expect(kept.find((r) => r.carried_from_id === "n2")?.deleted_by_human).toBe(true);
     expect(kept.find((r) => r.carried_from_id === "n1")?.range_name).toBe("ss-prep-p1-c2");
-    expect(itemText(VECKOMOTE, "x", 3)).toBe("x");
+    expect(itemText(WEEKLY, "x", 3)).toBe("x");
   });
 });

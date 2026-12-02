@@ -9,17 +9,12 @@ export type SummaryState = "sending" | "sent" | "partial" | "none" | "uncertain"
 export type MeetingStatus = "live" | "ending" | "done" | "abandoned";
 export type NoteSection = "decision" | "action" | "now" | "attendees" | "note";
 export type NoteKind = "decision" | "task" | "note" | "attendee" | "now";
-export type ItemRole = "procedural" | "checkin" | "followup" | "other" | "topic";
-export type CheckinWindow = {
-  startMs: number | null;
-  endMs: number | null;
-  closed: boolean;
-  failures: number;
-  /** Detector calls made so far; absent = 0. */
-  calls?: number;
-  /** Ticks with new lines the detector schedule skipped since its last call (R-F1); absent = 0. */
-  waited?: number;
-};
+/**
+ * The Må-runda (check-in round) was removed (2026-12): there is no "checkin" role any more. Old
+ * meetings may still store "checkin" in `agenda_roles`; nothing special-cases it, so such an item
+ * is read as a plain agenda item (an unknown role falls through like any other label).
+ */
+export type ItemRole = "procedural" | "followup" | "other" | "topic";
 
 export function kindOfSection(section: NoteSection): NoteKind {
   if (section === "action") return "task";
@@ -52,7 +47,6 @@ export type MeetingEventKind =
   | "agenda_anchored"
   | "format_learned"
   | "followup_prefilled"
-  | "checkin"
   | "summary"
   | "end_tasks"
   | "task_setting"
@@ -187,7 +181,7 @@ export interface MeetingRow {
   layout?: "v1" | "format";
   is_test?: boolean;
   agenda_roles?: Record<string, ItemRole>;
-  checkin_window?: CheckinWindow | null;
+  // `checkin_window` (0023) is left in the DB, unused: no longer written or read.
   /** `ag-<n>` → the agenda item's label, safe labels only (migration 0028, org dashboard). */
   agenda_labels?: Record<string, string>;
   /** 0037: null = summary not handled yet; else why it is done. */

@@ -42,7 +42,7 @@ export function forceLearned(raw: unknown, kind: "learned" | "styrelseprotokoll"
       )
     : obj.fixedAgendaItems;
   // Repaired, not refused (final review R3 minor): a repeated key gets a suffix, a second
-  // check-in or follow-up item becomes a topic.
+  // follow-up item becomes a topic.
   if (Array.isArray(items)) {
     const keys = new Set<string>();
     const seenRole = new Set<string>();
@@ -56,18 +56,15 @@ export function forceLearned(raw: unknown, kind: "learned" | "styrelseprotokoll"
         keys.add(key);
         item.key = key;
       }
-      if (item.role === "checkin" || item.role === "followup") {
+      if (item.role === "followup") {
         if (seenRole.has(item.role)) item.role = "topic";
-        else seenRole.add(item.role as string);
+        else seenRole.add(item.role);
       }
       return item;
     });
   }
-  const { hideCheckin, ...rest } = obj;
   const parsed = FormatProfileSchema.safeParse({
-    ...rest,
-    // Må-runda hiding is opt-in: stored only when true (absent = off).
-    ...(hideCheckin === true ? { hideCheckin: true } : {}),
+    ...obj,
     fixedAgendaItems: items,
     kind,
     tone: VECKOMOTE.tone,
@@ -102,7 +99,7 @@ export async function proposeFormat(
       return { ok: false, error: "error" };
     }
     // Required items come from the stadgar, never from minutes.
-    const profile = forceLearned({ ...res.value.profile, requiredItems: [], hideCheckin: undefined });
+    const profile = forceLearned({ ...res.value.profile, requiredItems: [] });
     if (!profile) {
       console.error("format learn: proposed profile is invalid");
       return { ok: false, error: "malformed" };

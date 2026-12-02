@@ -434,7 +434,6 @@ function AgendaDemo(props: Parameters<typeof AgendaDemoStep>[0]) {
 /** A fictional Veckomöte draft: standing items, last week's open tasks, two recurring topics. */
 const prepareDraft: DraftItem[] = [
   { id: "std:approve", label: "Godkänn dagordning", role: "procedural", source: "standing", on: true },
-  { id: "std:checkin", label: "Må-runda", role: "checkin", source: "standing", on: true },
   {
     id: "std:followup",
     label: "Från förra veckan",
@@ -534,7 +533,7 @@ function AppChrome({ children }: { children: ReactNode }) {
   );
 }
 
-/** A learned proposal (fictional förening): no Må-runda, § numbering, signatures. */
+/** A learned proposal (fictional förening): § numbering, signatures. */
 const learnedProposal = {
   profile: {
     kind: "learned" as const,

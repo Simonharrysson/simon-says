@@ -25,18 +25,16 @@ export interface FormatProfile {
   tone: "full-sentences";
   signatures: string[] | null;
   requiredItems: string[];
-  /**
-   * Hide the Må-runda from the notes (detector + masking). Opt-in and experimental: the detector's
-   * precision is not proven, so it may hide real discussion. Absent (every stored profile from
-   * before) = off. Written only when true.
-   */
-  hideCheckin?: boolean;
   /** Optional display name an admin gave the format (learned ones default to "Ert format (inlärt <datum>)"). */
   name?: string;
 }
 
 const label = z.string().trim().min(1).max(80);
-const role = z.enum(["procedural", "checkin", "followup", "other", "topic"]);
+// The Må-runda (check-in round) was removed (2026-12). A profile saved before may still have a
+// "checkin" item (and a `hideCheckin` key): the item is read as a plain "procedural" item, which
+// is what every format without hiding (the default) already stored per meeting, and the unknown
+// `hideCheckin` key is stripped by zod. Nothing else treats that item specially.
+const role = z.preprocess((v) => (v === "checkin" ? "procedural" : v), z.enum(["procedural", "followup", "other", "topic"]));
 
 const fixedItem = z.object({
   key: z.string().trim().min(1).max(40),
@@ -60,7 +58,6 @@ export const FormatProfileSchema = z
     tone: z.literal("full-sentences"),
     signatures: z.array(label).max(8).nullable(),
     requiredItems: z.array(label).max(15),
-    hideCheckin: z.boolean().optional(),
     name: z.string().trim().min(1).max(60).optional(),
   })
   .superRefine((p, ctx) => {
@@ -69,10 +66,8 @@ export const FormatProfileSchema = z
       if (keys.has(item.key)) ctx.addIssue({ code: "custom", message: `duplicate key ${item.key}`, path: ["fixedAgendaItems"] });
       keys.add(item.key);
     }
-    for (const r of ["checkin", "followup"] as const) {
-      if (p.fixedAgendaItems.filter((i) => i.role === r).length > 1) {
-        ctx.addIssue({ code: "custom", message: `more than one ${r} item`, path: ["fixedAgendaItems"] });
-      }
+    if (p.fixedAgendaItems.filter((i) => i.role === "followup").length > 1) {
+      ctx.addIssue({ code: "custom", message: "more than one followup item", path: ["fixedAgendaItems"] });
     }
   });
 
@@ -80,18 +75,4 @@ export const FormatProfileSchema = z
 export function parseProfile(json: unknown): FormatProfile | null {
   const r = FormatProfileSchema.safeParse(json);
   return r.success ? (r.data as FormatProfile) : null;
-}
-
-/** The format hides the Må-runda from the notes (opt-in, see `FormatProfile.hideCheckin`). */
-export const hidesCheckin = (p: Pick<FormatProfile, "hideCheckin">): boolean => p.hideCheckin === true;
-
-/**
- * The agenda roles a meeting stores. With hiding off (the default) a Må-runda item becomes an
- * ordinary item (role "procedural": notes may land under it, still not a dashboard topic), so
- * there is no checkin role in the meeting: no detector call, no masking, no hidden Doc text, no
- * ban on notes under it. With hiding on the roles are kept as matched.
- */
-export function meetingRoles(roles: Record<string, ItemRole>, profile: Pick<FormatProfile, "hideCheckin">): Record<string, ItemRole> {
-  if (hidesCheckin(profile)) return roles;
-  return Object.fromEntries(Object.entries(roles).map(([k, r]) => [k, r === "checkin" ? "procedural" : r]));
 }

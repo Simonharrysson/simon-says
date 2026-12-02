@@ -2,7 +2,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAgentStatuses } from "@/lib/agent/status";
 import { agentState, isAgentTask, statusKey, type AgentStatusRow } from "@/lib/agent/tasks";
-import type { ItemRole } from "@/lib/db/types";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { firstSourceMs, readMoments, type MomentLine } from "@/lib/meetings/moments";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -203,9 +202,8 @@ export function buildOrgMeeting(input: {
   const meetingId = m.id;
   const member = { role };
   const all = input.rows;
-  const roles = (m.agenda_roles ?? {}) as Record<string, ItemRole>;
   const shown = all.filter(
-    (r) => !r.deleted_by_human && text(r.text) && !(r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))),
+    (r) => !r.deleted_by_human && text(r.text) && !r.anchor?.startsWith("info."),
   );
   const chain = (r: HomeNoteRow) => ({ ...r, kind: r.kind ?? null, done: r.done ?? false, copy_of: r.copy_of ?? null, carried_from_meeting: r.carried_from_meeting ?? null, carried_from_id: r.carried_from_id ?? null });
   const doneCopies = new Set(all.filter((r) => isCopy(r) && r.done).map((r) => r.copy_of ?? r.id.slice(0, -2)));

@@ -343,23 +343,26 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
 
   // 0085: the structured summary. A fake summarizer (no Claude call leaves the test).
   async function withTranscript(over: Record<string, unknown> = {}): Promise<string> {
-    const id = await meeting({ checkin_window: { startMs: 0, endMs: 90_000, closed: true, failures: 0 }, ...over });
+    const id = await meeting(over);
     const session = `el-${randomUUID()}`;
     expect((await db().from("el_sessions").insert({ id: session, meeting_id: id, max_seconds: 3600 })).error).toBeNull();
     expect((await db().from("speaker_map").insert([
       { meeting_id: id, el_session_id: session, speaker_label: "speaker_0", display_name: "Anna Berg" },
       { meeting_id: id, el_session_id: session, speaker_label: "speaker_1", display_name: "Erik Lund" },
     ])).error).toBeNull();
-    const lines = ["Jag mår inte så bra idag, ärligt talat.", "Vi kör hackathon i mars.", "Jag bokar lokalen till fredag."];
-    const segs = lines.map((text, i) => ({
+    const lines = [
+      { speaker: "speaker_1", text: "Vi kör hackathon i mars.", at: 120_000 },
+      { speaker: "speaker_0", text: "Jag bokar lokalen till fredag.", at: 180_000 },
+    ];
+    const segs = lines.map((l, i) => ({
       meeting_id: id,
       el_session_id: session,
       segment_index: i,
       run_index: 0,
-      speaker: `speaker_${i % 2}`,
-      text,
-      start_ms: 60_000 * (i + 1),
-      end_ms: 60_000 * (i + 1) + 5000,
+      speaker: l.speaker,
+      text: l.text,
+      start_ms: l.at,
+      end_ms: l.at + 5000,
       tick_no: 1,
     }));
     expect((await db().from("segments").insert(segs)).error).toBeNull();
@@ -376,7 +379,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
   };
   const usage = { input: 1000, output: 200, cacheRead: 0, cacheWrite: 0, usd: 0.008 };
 
-  it("0085: one call over the transcript without the Må-runda; the structured e-mail; stored; never a second call", async () => {
+  it("0085: one call over the transcript; the structured e-mail; stored; never a second call", async () => {
     await setMode("all");
     const id = await withTranscript();
     const seen: string[][] = [];
@@ -385,8 +388,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(await sendMeetingSummaries(id, f)).toMatchObject({ state: "sent", failed: 0 });
     await setMode("missed");
     expect(seen).toHaveLength(1);
-    // The check-in window (0–90 s) is left out; the names come from the speaker map.
-    expect(seen[0].join("\n")).not.toContain("mår inte");
+    // The names come from the speaker map.
     expect(seen[0]).toEqual(["[00:02:00] Erik Lund: Vi kör hackathon i mars.", "[00:03:00] Anna Berg: Jag bokar lokalen till fredag."]);
     // (Sara unsubscribed in an earlier test: Erik and the admin get it.)
     // The structured e-mail only for who may read the transcript (transcript_visible): the admin, a

@@ -13,8 +13,8 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic", "ag-3": "topic", "ag-4": "other" },
-  agenda_labels: { "ag-1": "Må-runda", "ag-2": "Ekonomi", "ag-3": "Spelkväll", "ag-4": "Övrigt" },
+  agenda_roles: { "ag-1": "procedural", "ag-2": "topic", "ag-3": "topic", "ag-4": "other" },
+  agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Ekonomi", "ag-3": "Spelkväll", "ag-4": "Övrigt" },
   ...over,
 });
 
@@ -68,7 +68,7 @@ describe("recurringTopics", () => {
   it("topic labels in ≥ 2 meetings, matched by normLabel, decisions per month newest first; fixed roles left out", () => {
     const meetings = [
       meeting("m1", "2026-10-01"),
-      meeting("m2", "2026-10-29", { agenda_labels: { "ag-1": "Må-runda", "ag-2": "ekonomi:", "ag-3": "Styrelsefika", "ag-4": "Övrigt" } }),
+      meeting("m2", "2026-10-29", { agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "ekonomi:", "ag-3": "Styrelsefika", "ag-4": "Övrigt" } }),
       meeting("m3", "2026-11-19"),
     ];
     const items = [
@@ -86,7 +86,7 @@ describe("recurringTopics", () => {
       { month: "2026-11", decisions: ["Nya tärningar köps in"] },
       { month: "2026-10", decisions: ["Budgeten godkänns", "Kassören byter bank"] },
     ]);
-    expect(topics.some((t) => /må-runda|övrigt/i.test(t.label))).toBe(false);
+    expect(topics.some((t) => /godkänn|övrigt/i.test(t.label))).toBe(false);
   });
 
   it("no labels stored (before 0028): no topics", () => {
@@ -121,15 +121,13 @@ const history = [
   protocol("2024-10-08", [hi("topic", "Ekonomi"), hi("topic", "Spelkafé"), hi("decision", "Kassan flyttas till ny bank", "Ekonomi"), hi("task", "Ringa banken", "Ekonomi", { owner: "Kassör", done: false })]),
   protocol("2026-10-01", [hi("decision", "Spelkaféet blir varannan fredag", "spelkafé"), hi("decision", "Utan punkt"), hi("task", "Boka lokal", "Spelkafé", { done: true })]),
 ];
-// Formalities sit in every protocol: never recurring topics; nothing under a Må-runda shows.
+// Formalities sit in every protocol: never recurring topics.
 const formalities = (date: string) =>
   protocol(date, [
     hi("topic", "§1 Mötets öppnande"),
     hi("topic", "Val av justerare"),
-    hi("topic", "Må-runda"),
     hi("topic", "Övriga frågor"),
     hi("decision", "Mötet förklaras öppnat", "Mötets öppnande"),
-    hi("decision", "Privat sak från rundan", "Må-runda"),
   ]);
 
 describe("imported protocols in the Översikt", () => {
@@ -149,7 +147,7 @@ describe("imported protocols in the Översikt", () => {
     expect(topics.some((t) => t.label === "Spelkväll")).toBe(false);
   });
 
-  it("formalities and the Må-runda in imported protocols are not topics", () => {
+  it("formalities in imported protocols are not topics", () => {
     const old = [formalities("2025-01-14"), formalities("2025-02-11"), formalities("2025-03-11")];
     expect(recurringTopics(ORG, input({ meetings: [] }), old)).toEqual([]);
   });

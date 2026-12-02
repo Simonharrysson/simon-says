@@ -8,7 +8,6 @@ import type { DraftItem } from "./types";
 
 const draft: DraftItem[] = [
   { id: "std:approve", label: "Godkänn dagordning", role: "procedural", source: "standing", on: true },
-  { id: "std:checkin", label: "Må-runda", role: "checkin", source: "standing", on: true },
   { id: "std:followup", label: "Från förra veckan", role: "followup", source: "standing", on: true, tasks: [] },
   { id: "topic:sponsring", label: "Sponsring", role: "topic", source: "suggested", on: false, meetings: 3 },
   { id: "std:other", label: "Övrigt", role: "other", source: "standing", on: true, last: true },
@@ -17,7 +16,7 @@ const draft: DraftItem[] = [
 describe("withPending", () => {
   it("puts a typed but not added point on the agenda, before Övrigt", () => {
     const out = withPending(draft, "  Rekrytering ", "add:x");
-    expect(out.filter((i) => i.on).map((i) => i.label)).toEqual(["Godkänn dagordning", "Må-runda", "Från förra veckan", "Rekrytering", "Övrigt"]);
+    expect(out.filter((i) => i.on).map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Rekrytering", "Övrigt"]);
     expect(out.find((i) => i.id === "add:x")).toMatchObject({ source: "added", role: "topic", on: true });
   });
 

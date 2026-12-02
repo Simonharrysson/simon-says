@@ -99,16 +99,15 @@ describe("briefContent", () => {
     expect(c.decisions.map((d) => d.text)).toEqual(["Synligt beslut"]);
   });
 
-  it("the app's task rules: done (on the row or its copy), deleted, Må-runda and carried-on rows are left out; a locked row shows text only", () => {
+  it("the app's task rules: done (on the row or its copy), deleted and carried-on rows are left out; a locked row shows text only", () => {
     const c = briefContent(
       base({
-        meetings: [meeting("m2", "2026-11-26T17:00:00Z", { agenda_roles: { "ag-1": "checkin" } }), meeting("m1", "2026-11-20T17:00:00Z")],
+        meetings: [meeting("m2", "2026-11-26T17:00:00Z"), meeting("m1", "2026-11-20T17:00:00Z")],
         rows: [
           row("m1", "a", "action", "Klar på raden", { done: true }),
           row("m1", "b", "action", "Klar på kopian"),
           row("m1", "b-t", "action", "Klar på kopian", { copy_of: "b", done: true }),
           row("m1", "c", "action", "Raderad", { deleted_by_human: true }),
-          row("m2", "d", "action", "Må-runda", { anchor: "ag-1" }),
           row("m1", "e", "action", "Bärs vidare", { owner: "Erik" }),
           row("m2", "e2", "action", "Bärs vidare", { owner: "Erik", carried_from_meeting: "m1", carried_from_id: "e" }),
           row("m1", "f", "action", "Ändrad i dokumentet", { owner: "Erik", due: "fredag", locked: true }),

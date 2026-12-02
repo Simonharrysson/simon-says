@@ -11,7 +11,6 @@ export const VECKOMOTE: FormatProfile = {
   agendaHeading: "Agenda",
   fixedAgendaItems: [
     { key: "approve", label: "Godkänn dagordning", role: "procedural" },
-    { key: "checkin", label: "Må-runda", role: "checkin" },
     { key: "followup", label: "Från förra veckan", role: "followup" },
     { key: "other", label: "Övrigt", role: "other", position: "last" },
   ],

@@ -3,14 +3,13 @@ import { summarizeMeeting } from "@/lib/summaries/ai";
 import type { docs_v1 } from "@googleapis/docs";
 import type { OAuth2Client } from "google-auth-library";
 import { INITIAL_LIVE_LINE } from "@/lib/agenda/anchor";
-import type { CheckinWindow, ItemRole, MeetingRow, NoteItemRow } from "@/lib/db/types";
+import type { ItemRole, MeetingRow, NoteItemRow } from "@/lib/db/types";
 import { planRender, renderedRows, toNotesItem, type RenderResult } from "@/lib/docs/notes";
 import { parseNotesTab } from "@/lib/docs/tab";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { VECKOMOTE } from "@/lib/formats/standard";
 import type { TickDeps } from "@/lib/meetings/tick";
 import { extractNames } from "@/lib/names/extract";
-import { detectCheckin } from "@/lib/notes/checkin";
 import { updateNotes, type NotesClient } from "@/lib/notes/engine";
 import { ingestSegments } from "@/lib/segments/ingest";
 import { TAB } from "./docsim";
@@ -61,7 +60,6 @@ export function docsimDeps(
     },
     appendTranscript: async (_a, _d, _t, lines) => void appended.push(lines),
     updateNotes: (input) => updateNotes(input, { client }),
-    detectCheckin: (input, o) => detectCheckin(input, { ...o, client }),
     extractNames: (segments, known, o) => extractNames(segments, known, { ...o, client }),
     summarizeMeeting: summarizeMeeting(client),
     mailer: { send: async () => false },
@@ -87,7 +85,6 @@ export async function insertFormatMeeting(opts: {
   isTest?: boolean;
   agendaDoc?: boolean;
   status?: "live" | "ending";
-  window?: CheckinWindow | null;
   prerender?: NoteItemRow[];
   transcriptTab?: boolean;
   startedAt?: Date;
@@ -119,7 +116,6 @@ export async function insertFormatMeeting(opts: {
     format_profile_id: opts.profileId,
     is_test: opts.isTest ?? false,
     agenda_roles: roles,
-    checkin_window: opts.window ?? null,
   });
   if (error) throw new Error(error.message);
   let rows: NoteItemRow[] = plan.rows.map((r) => ({ ...r, meeting_id: id }));

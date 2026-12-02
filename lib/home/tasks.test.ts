@@ -103,9 +103,8 @@ describe("myForeningTasks", () => {
     // Done through its tasks copy.
     row("m2", "n3", { owner: "Simon", text: "Köpa bollar" }),
     row("m2", "n3-t", { owner: "Simon", text: "Köpa bollar", copy_of: "n3", anchor: "tasks", done: true }),
-    // Deleted by a human; Må-runda.
+    // Deleted by a human.
     row("m2", "n4", { owner: "Simon", deleted_by_human: true }),
-    row("m2", "n5", { owner: "Simon", anchor: "maruna" }),
     // A decision is not a task.
     row("m2", "d1", { section: "decision", kind: "decision", owner: "Simon" }),
     // My role in the other förening is not Kassör: Sara holds it there.
@@ -116,8 +115,7 @@ describe("myForeningTasks", () => {
     row("test", "n1", { owner: "Simon" }),
     row("x1", "n1", { owner_person_id: "p-simon" }),
   ];
-  const withRoles = meetings.map((m) => (m.id === "m2" ? { ...m, agenda_roles: { maruna: "checkin" as const } } : m));
-  const tasks = myForeningTasks({ userId: ME, spaces, meetings: withRoles, rows, people });
+  const tasks = myForeningTasks({ userId: ME, spaces, meetings, rows, people });
 
   it("lists only my tasks, each once, open and done", () => {
     expect(tasks.map((t) => `${t.key} ${t.done ? "done" : "open"}`).sort()).toEqual(["n:a1:n2 open", "n:m2:c1 open", "n:m2:n3 done"]);
@@ -207,16 +205,15 @@ describe("sortTasks and overdue", () => {
 });
 
 describe("meetingCounts", () => {
-  it("decisions and tasks, without copies, deleted rows or Må-runda", () => {
+  it("decisions and tasks, without copies or deleted rows", () => {
     const rows = [
       row("m", "d1", { section: "decision", kind: "decision" }),
       row("m", "d2", { section: "decision", kind: "decision", deleted_by_human: true }),
       row("m", "n1"),
       row("m", "n1-t", { copy_of: "n1" }),
-      row("m", "n2", { anchor: "maruna" }),
       row("m", "note", { section: "note", kind: "note" }),
     ];
-    expect(meetingCounts(rows, { maruna: "checkin" })).toEqual({ decisions: 1, tasks: 1 });
+    expect(meetingCounts(rows, {})).toEqual({ decisions: 1, tasks: 1 });
   });
 });
 

@@ -160,7 +160,6 @@ describe("feature: transcription (how people name each other)", () => {
       { el_session_id: "sess-a", speaker_label: "speaker_1", display_name: "Anna Berg", person_id: "p-anna" },
       { el_session_id: "sess-a", speaker_label: "speaker_2", display_name: "Sam Carter", person_id: "p-sam" },
     ];
-    // Even with a Må-runda window over the second line: the Transkript is never masked (only Claude's blocks are).
     const lines = tick.transcriptLines(segments, sessions, speakers);
     expect(lines.map(formatLine)).toEqual([
       "Maja Holm 00:00:01: Eh, alltså… öh, vi kör väl igång?",
@@ -168,11 +167,6 @@ describe("feature: transcription (how people name each other)", () => {
       "Sam Carter 00:00:09: Sorry, I'll switch to English: I'll take the posters.",
       "S1-speaker_3 00:00:12: Kassören, eller nej vänta, Erik tar det.",
     ]);
-    const masked = tick.buildTranscript(segments, sessions, speakers, { startMs: 4000, endMs: 5000, closed: true, failures: 0 });
-    expect(masked.blocks[0]).not.toContain("trött");
-    expect(masked.blocks[0]).toContain("[00:00:01] S1-speaker_0: Eh, alltså… öh, vi kör väl igång?");
-    // Claude's blocks only: a voice heard only inside the window is not named to Claude either.
-    expect(masked.speakerNames).toEqual({ "S1-speaker_0": "Maja Holm", "S1-speaker_2": "Sam Carter" });
   });
 });
 
