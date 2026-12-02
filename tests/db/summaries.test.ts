@@ -477,47 +477,36 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect((await db().from("meetings").select("summary_state").eq("id", id).single()).data!.summary_state).toBeNull();
   });
 
-  it("0090: a task without an owner gets the certain speaker of its own first-person line, marked inferred; the summary carries it", async () => {
+  it("0090: an owner set from the owner's own words reaches the summary marked, never as assigned", async () => {
     await setMode("all");
     const id = await withTranscript();
-    const session = ((await db().from("el_sessions").select("id").eq("meeting_id", id).single()).data as { id: string }).id;
-    // Fictional: speaker_0 (Anna Berg, named by a person) said "Jag bokar lokalen till fredag." (segment 2);
-    // speaker_1 (Erik Lund) said "Vi kör hackathon i mars." (segment 1): "vi" names nobody.
-    const task = (id2: string, text: string, src: string, over: Record<string, unknown> = {}) => ({
-      meeting_id: id, id: id2, section: "action", kind: "task", text, position: 10, source_segment_ids: [src], said_at_ms: 0,
-      // The same keys on every row: a bulk insert fills a missing key with null, not its default.
-      locked: false, copy_of: null, anchor: null, ...over,
+    // Fictional: the final pass set Anna from "jag bokar lokalen" (owner_inferred); Erik's task a person named.
+    const task = (id2: string, text: string, over: Record<string, unknown>) => ({
+      meeting_id: id, id: id2, section: "action", kind: "task", text, position: 10, locked: false, owner_inferred: null, ...over,
     });
     expect((await db().from("note_items").insert([
-      task("n3", "Boka lokalen", `${session}:2:0`),
-      task("n3-t", "Boka lokalen", `${session}:2:0`, { copy_of: "n3", anchor: "tasks" }),
-      task("n4", "Planera hackathon", `${session}:1:0`),
-      task("n5", "Boka lokalen igen", `${session}:2:0`, { locked: true }),
+      task("n3", "Boka lokalen", { owner: "Anna Berg", owner_person_id: ids.anna, owner_inferred: "Anna Berg" }),
+      task("n4", "Planera hackathon", { owner: "Erik Lund", owner_person_id: ids.erik }),
     ])).error).toBeNull();
-    const seen: string[][] = [];
-    const summarizeMeeting = async (input: { notes: string[] }) => (
-      seen.push(input.notes),
-      { ok: true as const, value: { ...answer, tasks: [{ owner: null, text: "Boka lokalen", due: null }, { owner: null, text: "Planera hackathon", due: null }] }, usage }
-    );
+    const summarizeMeeting = async () => ({
+      ok: true as const,
+      value: { ...answer, tasks: [{ owner: null, text: "Boka lokalen", due: null }, { owner: "Erik Lund", text: "Planera hackathon", due: null }] },
+      usage,
+    });
     const f = { ...fakeMailer(), summarizeMeeting };
     expect(await sendMeetingSummaries(id, f)).toMatchObject({ state: "sent" });
     await setMode("missed");
-    const rows = (await db().from("note_items").select("id, owner, owner_person_id, owner_inferred").eq("meeting_id", id).in("id", ["n2", "n3", "n3-t", "n4", "n5"]).order("id")).data!;
-    expect(rows).toEqual([
-      { id: "n2", owner: "Sara", owner_person_id: null, owner_inferred: null },
-      { id: "n3", owner: "Anna Berg", owner_person_id: ids.anna, owner_inferred: "Anna Berg" },
-      { id: "n3-t", owner: "Anna Berg", owner_person_id: ids.anna, owner_inferred: "Anna Berg" },
-      { id: "n4", owner: null, owner_person_id: null, owner_inferred: null },
-      { id: "n5", owner: null, owner_person_id: null, owner_inferred: null },
-    ]);
-    // Before the summary: its notes have the owner, and the stored summary's same task too.
-    expect(seen[0]).toContain("Task (Anna Berg): Boka lokalen");
     const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
-    expect((stored.summary as { tasks: unknown[] }).tasks).toEqual([{ owner: "Anna Berg", text: "Boka lokalen", due: null }, { owner: null, text: "Planera hackathon", due: null }]);
-    // Once: a person who clears the owner afterwards is not overruled by the cron.
-    expect((await db().from("note_items").update({ owner: null, owner_person_id: null }).eq("meeting_id", id).in("id", ["n3", "n3-t"])).error).toBeNull();
-    await sendPendingSummaries(f, { orgId });
-    expect((await db().from("note_items").select("owner").eq("meeting_id", id).eq("id", "n3").single()).data).toEqual({ owner: null });
+    expect((stored.summary as { tasks: unknown[] }).tasks).toEqual([
+      { owner: "Anna Berg", text: "Boka lokalen", due: null, ownerSaid: true },
+      { owner: "Erik Lund", text: "Planera hackathon", due: null },
+    ]);
+    // The summary e-mail (transcript access) and the notes-only one both say it.
+    const toAdmin = f.sent.find((m) => m.to === admin.email)!;
+    expect(toAdmin.text).toContain("- Boka lokalen (sa det själv)");
+    expect(toAdmin.text).not.toContain("Planera hackathon (sa det själv)");
+    const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
+    expect(toErik.text).toContain("Anna Berg (sa det själv): Boka lokalen");
   });
 
   it("meeting_events accepts 'summary' and keeps the older kinds", async () => {

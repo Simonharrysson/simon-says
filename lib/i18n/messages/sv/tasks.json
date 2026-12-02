@@ -53,6 +53,7 @@
   "summary": {
     "doneWhen": "klart när: {text}",
     "overdue": "försenad",
+    "ownerSaid": "(sa det själv)",
     "fieldOwner": "vem",
     "fieldDue": "när",
     "fieldDoneWhen": "klart när",

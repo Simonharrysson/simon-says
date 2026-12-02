@@ -1,68 +1,76 @@
 import { describe, expect, it } from "vitest";
-import { firstPersonPromise, inferOwners, type OwnerLine, type OwnerRow } from "./owner-speech";
+import { firstPersonPromise, inferOwners, withInferredOwners, type OwnerItem, type OwnerLine } from "./owner-speech";
 
 // Fictional lines and people only.
 
 describe("firstPersonPromise", () => {
   it.each([
-    "Jag skickar länken till alla i kväll.",
-    "Okej, jag tar det.",
-    "Jag fixar fikat till nästa gång",
-    "Jag bokar lokalen på fredag.",
-    "Jag ska mejla kassören.",
-    "Jag kan ta hand om det.",
-    "Jag kommer att ringa vaktmästaren.",
-    "Det tar jag.",
-    "Bra, det fixar jag!",
-    "Den kan jag ta.",
-    "Ja. Jag ordnar det.",
-    "I'll send the invite tonight.",
-    "I will book the room.",
-    "I'm going to call the venue.",
-    "Leave it to me.",
-  ])("yes: %s", (line) => expect(firstPersonPromise(line)).toBe(true));
+    ["Jag skickar länken till alla i kväll.", "Skicka länken till alla"],
+    ["Okej, jag tar det.", "Ta fram budgeten"],
+    ["Jag fixar fikat till nästa gång", "Fixa fika"],
+    ["Jag bokar lokalen på fredag.", "Boka lokalen"],
+    ["Jag ska mejla kassören.", "Mejla kassören om fakturan"],
+    ["Jag kan ta hand om inbjudan.", "Skicka inbjudan"],
+    ["Jag kommer att ringa vaktmästaren.", "Ring vaktmästaren"],
+    ["Lokalen bokar jag.", "Boka lokalen"],
+    ["Bra, det fixar jag!", "Fixa projektorn"],
+    ["Ja. Jag ordnar priserna.", "Ordna priser till tävlingen"],
+    ["Sara skickar protokollet, jag bokar lokalen.", "Boka lokalen"],
+    ["I'll send the invite tonight.", "Send the invite"],
+    ["I will book the room.", "Book a room for March"],
+    ["I'm going to call the venue.", "Call the venue"],
+  ])("yes: %s (%s)", (line, task) => expect(firstPersonPromise(line, task)).toBe(true));
 
   it.each([
+    // reported speech, another person as subject, the wrong task
+    ["Hon sa: jag fixar det.", "Fixa fika"],
+    ["Anna sa att jag tar det.", "Ta fram budgeten"],
+    ["Jag håller med, Erik bokar lokalen.", "Boka lokalen"],
+    ["Sara skickar protokollet, jag bokar lokalen.", "Skicka protokollet"],
+    ["I can see the problem.", "Fix the problem"],
+    ["He said I'll send it.", "Send the invite"],
+    ["Okej, jag tar det.", "Boka lokalen"],
+    ["Jag bokar lokalen.", ""],
     // "vi", someone else, shared
-    "Vi skickar länken i kväll.",
-    "Vi tar det på nästa möte.",
-    "Kan du skicka länken?",
-    "Jag och Erik tar det.",
-    "Jag tar det om du bokar lokalen.",
-    "We'll send it tomorrow.",
+    ["Vi skickar länken i kväll.", "Skicka länken"],
+    ["Vi tar det på nästa möte.", "Ta fram budgeten"],
+    ["Kan du skicka länken?", "Skicka länken"],
+    ["Jag och Erik tar det.", "Ta fram budgeten"],
+    ["Jag bokar lokalen om du skickar listan.", "Boka lokalen"],
+    ["We'll send it tomorrow.", "Send the invite"],
     // questions
-    "Ska jag skicka ut till alla?",
-    "Ska jag skicka ut till alla",
-    "Tar jag det eller?",
-    "Should I book the room?",
-    "I'll send it?",
+    ["Ska jag skicka ut länken till alla?", "Skicka länken"],
+    ["Ska jag skicka ut länken till alla", "Skicka länken"],
+    ["Bokar jag lokalen eller?", "Boka lokalen"],
+    ["Should I book the room?", "Book the room"],
+    ["I'll send the invite?", "Send the invite"],
     // negation
-    "Jag tar inte det.",
-    "Jag hinner inte, jag skickar aldrig sådant.",
-    "I won't send it.",
-    "I will not book it.",
+    ["Jag bokar inte lokalen.", "Boka lokalen"],
+    ["Jag hinner inte, jag skickar aldrig länken.", "Skicka länken"],
+    ["I won't send the invite.", "Send the invite"],
+    ["I will not book the room.", "Book the room"],
     // past tense
-    "Jag skickade länken i går.",
-    "Jag har redan bokat lokalen.",
-    "Jag tog det förra veckan.",
-    "I sent it yesterday.",
+    ["Jag skickade länken i går.", "Skicka länken"],
+    ["Jag har redan bokat lokalen.", "Boka lokalen"],
+    ["I sent the invite yesterday.", "Send the invite"],
     // opinions and wishes
-    "Jag tycker att vi skickar länken.",
-    "Jag tror att Erik tar det.",
-    "I think Anna should book it.",
+    ["Jag tycker att vi skickar länken.", "Skicka länken"],
+    ["Jag tror att Erik bokar lokalen.", "Boka lokalen"],
+    ["I think Anna should book the room.", "Book the room"],
     // maybe, if, would
-    "Jag kanske skickar den.",
-    "Jag tar nog det.",
-    "Om ingen annan vill så tar jag det.",
-    "Jag skulle kunna boka lokalen.",
-    "I could send it.",
-    "Maybe I'll book it.",
-    "If nobody else does, I'll call them.",
-    // nothing first-person at all
-    "Länken ska skickas till alla.",
-    "Det är bra.",
-    "",
-  ])("no: %s", (line) => expect(firstPersonPromise(line)).toBe(false));
+    ["Jag kanske skickar länken.", "Skicka länken"],
+    ["Jag bokar nog lokalen.", "Boka lokalen"],
+    ["Om ingen annan vill, så bokar jag lokalen.", "Boka lokalen"],
+    ["Jag skulle kunna boka lokalen.", "Boka lokalen"],
+    ["I could send the invite.", "Send the invite"],
+    ["Maybe I'll book the room.", "Book the room"],
+    ["If nobody else does, I'll call the venue.", "Call the venue"],
+    // no promise at all
+    ["Länken ska skickas till alla.", "Skicka länken"],
+    ["Leave it to me.", "Book the room"],
+    ["Det är bra.", "Boka lokalen"],
+    ["", "Boka lokalen"],
+  ])("no: %s (%s)", (line, task) => expect(firstPersonPromise(line, task)).toBe(false));
 });
 
 describe("inferOwners", () => {
@@ -75,49 +83,46 @@ describe("inferOwners", () => {
     personId: "p-anna",
     ...over,
   });
-  const task = (id: string, sources: string[] | null, over: Partial<OwnerRow> = {}): OwnerRow => ({
+  const task = (id: string, sources: string[] | undefined, over: Partial<OwnerItem> = {}): OwnerItem => ({
     id,
     section: "action",
-    kind: "task",
-    owner: null,
-    source_segment_ids: sources,
+    text: "Boka lokalen",
+    sources,
     ...over,
   });
 
-  it("the certain speaker of a first-person source line owns the task, with its tasks copy", () => {
-    const rows = [task("n1", ["s:1:0"]), task("n1-t", ["s:1:0"], { copy_of: "n1" }), task("n2", ["s:2:0"])];
+  it("the certain speaker of a first-person source line owns the task; withInferredOwners sets it", () => {
+    const items = [task("n1", ["s:1:0"]), task("n2", ["s:2:0"]), { id: "n3", section: "decision", text: "Boka lokalen", sources: ["s:1:0"] }];
     const lines = [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Vi bokar lokalen.")];
-    expect(inferOwners(rows, lines)).toEqual([{ ids: ["n1", "n1-t"], owner: "Anna Berg", personId: "p-anna" }]);
+    expect(inferOwners(items, lines)).toEqual([{ id: "n1", owner: "Anna Berg", personId: "p-anna" }]);
+    const out = withInferredOwners(items, lines);
+    expect(out.items.map((i) => i.owner)).toEqual(["Anna Berg", undefined, undefined]);
+    expect(withInferredOwners(items, []).items).toBe(items);
   });
 
   it("never from an uncertain or unnamed speaker", () => {
-    const rows = [task("n1", ["s:1:0"])];
-    expect(inferOwners(rows, [line("s:1:0", "Jag bokar lokalen.", { certain: false })])).toEqual([]);
-    expect(inferOwners(rows, [line("s:1:0", "Jag bokar lokalen.", { named: false, certain: false, speaker: "S1-speaker_3", personId: null })])).toEqual([]);
+    const items = [task("n1", ["s:1:0"])];
+    expect(inferOwners(items, [line("s:1:0", "Jag bokar lokalen.", { certain: false })])).toEqual([]);
+    expect(inferOwners(items, [line("s:1:0", "Jag bokar lokalen.", { named: false, certain: false, speaker: "S1-speaker_3", personId: null })])).toEqual([]);
   });
 
   it("never when the sources point at two people, or one of the promises is uncertain", () => {
-    const rows = [task("n1", ["s:1:0", "s:2:0"])];
+    const items = [task("n1", ["s:1:0", "s:2:0"])];
     const erik = { speaker: "Erik Lund", personId: "p-erik" };
-    expect(inferOwners(rows, [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Jag tar det.", erik)])).toEqual([]);
-    expect(inferOwners(rows, [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Jag tar det.", { ...erik, certain: false })])).toEqual([]);
+    expect(inferOwners(items, [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Lokalen bokar jag.", erik)])).toEqual([]);
+    expect(inferOwners(items, [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Jag bokar lokalen.", { ...erik, certain: false })])).toEqual([]);
     // A source line that isn't a promise doesn't count against it.
-    expect(inferOwners(rows, [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Bra idé.", erik)])).toEqual([
-      { ids: ["n1"], owner: "Anna Berg", personId: "p-anna" },
-    ]);
+    expect(inferOwners(items, [line("s:1:0", "Jag bokar lokalen."), line("s:2:0", "Bra idé.", erik)])).toEqual([{ id: "n1", owner: "Anna Berg", personId: "p-anna" }]);
   });
 
-  it("only open tasks: no owner yet, not locked, deleted, carried or without sources; never a decision", () => {
+  it("only open tasks: no owner yet, not carried, not a copy, with sources", () => {
     const lines = [line("s:1:0", "Jag bokar lokalen.")];
-    for (const over of [{ owner: "Sara" }, { locked: true }, { deleted_by_human: true }, { carried_from_id: "n9" }, { kind: "decision", section: "decision" }]) {
+    for (const over of [{ owner: "Sara" }, { carried: true }, { copyOf: "n0" }, { section: "decision" }]) {
       expect(inferOwners([task("n1", ["s:1:0"], over)], lines)).toEqual([]);
     }
-    expect(inferOwners([task("n1", null)], lines)).toEqual([]);
+    expect(inferOwners([task("n1-t", ["s:1:0"])], lines)).toEqual([]);
+    expect(inferOwners([task("n1", undefined)], lines)).toEqual([]);
     expect(inferOwners([task("n1", ["s:9:0"])], lines)).toEqual([]);
-    // A copy someone locked keeps its own owner (none): only the task itself is filled.
-    expect(inferOwners([task("n1", ["s:1:0"]), task("n1-t", ["s:1:0"], { copy_of: "n1", locked: true })], lines)).toEqual([
-      { ids: ["n1"], owner: "Anna Berg", personId: "p-anna" },
-    ]);
   });
 });
 

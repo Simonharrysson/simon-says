@@ -20,7 +20,6 @@ import type { SummarizeMeetingFn, StoredSummary } from "./ai";
 import { transcriptVisible } from "./visibility";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import { sendPrivatSummary } from "@/lib/privat/send";
-import { inferTaskOwners } from "@/lib/notes/owners";
 import { viewerPeople } from "@/lib/foretag/audience";
 import { foretagScope, foretagSummaryPeople, holdCrossingTasks } from "@/lib/foretag/summary";
 import { hasTree } from "@/lib/foretag/tree";
@@ -200,11 +199,6 @@ export async function sendMeetingSummaries(
   // A Privat recording (0045): its own summary (one Claude call) to the recorder only.
   const space = must("summary: space", await db.from("orgs").select("*").eq("id", m.org_id).maybeSingle()) as { kind?: string } | null;
   if (space?.kind === "privat") return sendPrivatSummary(m.id, { mailer: deps.mailer, now: deps.now, summarize: deps.summarize }, opts);
-  // A task's owner from its owner's own words (0090): once, after the last notes pass and before
-  // anything below reads the tasks. Best effort: never stops the summary.
-  if (m.summary_state === null) {
-    await inferTaskOwners(m.id, m.org_id).catch((e: Error) => console.error(`summary ${m.id}: owners: ${e.message}`.slice(0, 300)));
-  }
   // The tree (Företag 0050, a förening with groups 0054): tasks for owners who can't see this
   // meeting wait for approval, never mailed.
   const isForetag = space?.kind === "foretag";
@@ -239,7 +233,7 @@ export async function sendMeetingSummaries(
       "summary: items",
       await db
         .from("note_items")
-        .select("meeting_id, id, section, kind, text, owner, due, position, done, deleted_by_human, copy_of, anchor, owner_person_id, carried_from_meeting, carried_from_id, done_when, due_date, locked")
+        .select("meeting_id, id, section, kind, text, owner, due, position, done, deleted_by_human, copy_of, anchor, owner_person_id, carried_from_meeting, carried_from_id, done_when, due_date, locked, owner_inferred")
         .eq("meeting_id", m.id),
     ) as SummaryItem[];
     if (mode === "off") state = "off";

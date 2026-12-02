@@ -119,4 +119,23 @@ describe("summary e-mail: concrete tasks (0049)", () => {
     expect(html).toContain("– klart när: kontraktet är påskrivet");
     expect(renderSummaryEmail({ ...input, locale: "en" }).text).toContain("Erik: Boka lokal (fredag, overdue) – done when: kontraktet är påskrivet");
   });
+
+  it("0090: an owner from their own words says so, never shown as assigned", () => {
+    const said: SummaryEmailInput = {
+      ...input,
+      content: {
+        ...input.content,
+        tasks: [
+          { text: "Boka lokal", owner: "Erik", due: null, doneWhen: null, overdue: false, missing: [], mine: false, ownerSaid: true },
+          { text: "Fixa fika", owner: "Anna", due: null, doneWhen: null, overdue: false, missing: [], mine: true, ownerSaid: true },
+        ],
+      },
+    };
+    const { text, html } = renderSummaryEmail(said);
+    expect(text).toContain("- Erik (sa det själv): Boka lokal\n");
+    expect(text).toContain("- Fixa fika (sa det själv)\n");
+    expect(html).toContain("Erik <span");
+    expect(html).toContain("(sa det själv)</span>:</span> Boka lokal");
+    expect(renderSummaryEmail({ ...said, locale: "en" }).text).toContain("- Erik (said so themselves): Boka lokal");
+  });
 });

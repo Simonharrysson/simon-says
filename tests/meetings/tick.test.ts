@@ -2002,6 +2002,45 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(linesOf(doc).filter((l) => l.includes("Kassör: Boka salen."))).toHaveLength(2);
   });
 
+  it("0090: the final pass gives a task without an owner its certain speaker's own first-person line, in the Doc too, marked inferred", async () => {
+    const { id, sessionId, doc } = await formatMeeting({ status: "ending" });
+    // Fictional: Anna (named by a person) promises the hall; Erik says "vi"; an unnamed voice promises the rent.
+    const base = segCounter;
+    await sayAs(id, sessionId, "speaker_0", "Okej, jag bokar salen till fredag.", 1000);
+    await sayAs(id, sessionId, "speaker_1", "Vi skriver inbjudan sen.", 2000);
+    await sayAs(id, sessionId, "speaker_2", "Jag fixar hyran.", 3000);
+    expect((await adminClient().from("speaker_map").insert([
+      { meeting_id: id, el_session_id: sessionId, speaker_label: "speaker_0", display_name: "Anna Berg", named_by: "human" },
+      { meeting_id: id, el_session_id: sessionId, speaker_label: "speaker_1", display_name: "Erik Lund", named_by: "human" },
+    ])).error).toBeNull();
+    const src = (n: number) => [`${sessionId}:${base + n}:0`];
+    const f = fakes(doc, {
+      answer: (input) => [
+        ...input.items,
+        { id: "n1", section: "action", text: "Boka salen", anchor: "ag-4", sources: src(0) },
+        { id: "n2", section: "action", text: "Skriv inbjudan", anchor: "ag-4", sources: src(1) },
+        { id: "n3", section: "action", text: "Fixa hyran", anchor: "ag-5", sources: src(2) },
+      ],
+    });
+    expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
+    const rows = await noteRows(id);
+    const pick = (rid: string) => {
+      const r = rows.find((x) => x.id === rid)!;
+      return { owner: r.owner, owner_person_id: r.owner_person_id, owner_inferred: r.owner_inferred ?? null };
+    };
+    expect(pick("n1")).toEqual({ owner: "Anna Berg", owner_person_id: anna, owner_inferred: "Anna Berg" });
+    expect(pick("n1-t")).toEqual({ owner: "Anna Berg", owner_person_id: anna, owner_inferred: "Anna Berg" });
+    expect(pick("n2")).toMatchObject({ owner: null, owner_inferred: null });
+    expect(pick("n3")).toMatchObject({ owner: null, owner_inferred: null });
+    // The Doc's last render has the owner: on the item and on its tasks-section copy.
+    expect(linesOf(doc).filter((l) => l.includes("Kassör: Boka salen."))).toHaveLength(2);
+    // A person who changes the owner afterwards ends the hint; the mark itself stays as it was.
+    const { ownerFromSpeech } = await import("@/lib/notes/owner-speech");
+    expect(ownerFromSpeech(rows.find((x) => x.id === "n1")!)).toBe(true);
+    expect(ownerFromSpeech({ ...rows.find((x) => x.id === "n1")!, owner: "Erik Lund" })).toBe(false);
+    await adminClient().from("meetings").update({ status: "done" }).eq("id", id);
+  });
+
   it("an agenda Testmöte (A13) uses the fixture's people: roles reach Claude and the Doc, no people rows, no owner ids", async () => {
     const { id, sessionId, doc } = await formatMeeting({ isTest: true });
     await say(id, sessionId, "Oskar betalar hyran", 1000);

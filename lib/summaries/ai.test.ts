@@ -139,6 +139,30 @@ describe("meeting summary call (0085)", () => {
     expect(withNoteOwners(a, [])).toBe(a);
   });
 
+  it("withNoteOwners: an owner from the owner's own words (0090) is marked ownerSaid, also when the summary named the same person", () => {
+    const a = { title: "T", gist: "G", topics: [], decisions: [], open_questions: [], tasks: [
+      { owner: null, text: "Boka lokalen", due: null },
+      { owner: "Anna Berg", text: "Fixa fika", due: null },
+      { owner: "Erik", text: "Skicka budgeten", due: null },
+      { owner: null, text: "Ring vaktmästaren", due: null },
+    ] };
+    const out = withNoteOwners(a, [
+      { text: "Boka lokalen", owner: "Anna Berg", owner_inferred: "Anna Berg" },
+      { text: "Fixa fika", owner: "Anna Berg", owner_inferred: "Anna Berg" },
+      // The summary named someone else: no mark.
+      { text: "Skicka budgeten", owner: "Sara", owner_inferred: "Sara" },
+      // A person changed it since, or locked the line: assigned, not said.
+      { text: "Ring vaktmästaren", owner: "Nils", owner_inferred: "Sara" },
+    ]);
+    expect(out.tasks).toEqual([
+      { owner: "Anna Berg", text: "Boka lokalen", due: null, ownerSaid: true },
+      { owner: "Anna Berg", text: "Fixa fika", due: null, ownerSaid: true },
+      { owner: "Erik", text: "Skicka budgeten", due: null },
+      { owner: "Nils", text: "Ring vaktmästaren", due: null },
+    ]);
+    expect(withNoteOwners(a, [{ text: "Boka lokalen", owner: "Anna Berg", owner_inferred: "Anna Berg", locked: true }]).tasks[0]).toEqual({ owner: "Anna Berg", text: "Boka lokalen", due: null });
+  });
+
   it("a stored summary parses; anything else is none", () => {
     expect(parseStoredSummary(fixtureSummary)).toEqual(fixtureSummary);
     expect(parseStoredSummary(null)).toBeNull();

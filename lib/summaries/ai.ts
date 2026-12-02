@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ownerFromSpeech } from "@/lib/notes/owner-speech";
 import type { Locale } from "@/lib/i18n/config";
 import type { NotesClient } from "@/lib/notes/engine";
 import { oneShot, type OneShotResult } from "@/lib/notes/oneshot";
@@ -88,7 +89,7 @@ export const StoredSummarySchema = z.object({
   gist: z.string(),
   topics: z.array(z.object({ name: z.string(), minutes: z.number().nullable(), bullets: z.array(z.string()) })),
   decisions: z.array(z.string()),
-  tasks: z.array(z.object({ owner: z.string().nullable(), text: z.string(), due: z.string().nullable() })),
+  tasks: z.array(z.object({ owner: z.string().nullable(), text: z.string(), due: z.string().nullable(), ownerSaid: z.literal(true).optional() })),
   openQuestions: z.array(z.string()),
   /** Empty when the speakers are not known well enough (unnamed voices). */
   talk: z.array(z.object({ name: z.string(), pct: z.number(), others: z.literal(true).optional() })),
@@ -271,19 +272,32 @@ const taskKey = (s: string) => line(s).toLocaleLowerCase("sv").replace(/[.!]+$/,
 
 /**
  * The summary's tasks without an owner get the owner the notes give the very same task (a person
- * named it, or it was set from the owner's own words, 0090); nothing else changes.
+ * named it, or it was set from the owner's own words, 0090). A task whose owner is that inferred
+ * one is marked `ownerSaid`, so the e-mail never presents it as assigned; nothing else changes.
  */
-export function withNoteOwners(a: MeetingSummaryAnswer, notes: { text: string; owner: string | null }[]): MeetingSummaryAnswer {
-  const owners = new Map<string, string | null>();
+export function withNoteOwners(
+  a: MeetingSummaryAnswer,
+  notes: { text: string; owner: string | null; owner_inferred?: string | null; locked?: boolean | null }[],
+): MeetingSummaryAnswer & { tasks: (MeetingSummaryAnswer["tasks"][number] & { ownerSaid?: true })[] } {
+  const owners = new Map<string, { owner: string; said: boolean } | null>();
   for (const n of notes) {
     const k = taskKey(n.text);
     const o = n.owner && line(n.owner) ? line(n.owner) : null;
     if (!k || !o) continue;
+    const prev = owners.get(k);
     // The same words with two owners: neither.
-    owners.set(k, owners.has(k) && owners.get(k) !== o ? null : o);
+    owners.set(k, owners.has(k) && (prev === null || prev!.owner !== o) ? null : { owner: o, said: ownerFromSpeech(n) });
   }
   if (!owners.size) return a;
-  return { ...a, tasks: a.tasks.map((t) => (t.owner ? t : { ...t, owner: owners.get(taskKey(t.text)) ?? null })) };
+  return {
+    ...a,
+    tasks: a.tasks.map((t) => {
+      const n = owners.get(taskKey(t.text));
+      if (!n) return t;
+      if (!t.owner) return { ...t, owner: n.owner, ...(n.said ? { ownerSaid: true as const } : {}) };
+      return n.said && line(t.owner) === n.owner ? { ...t, ownerSaid: true as const } : t;
+    }),
+  };
 }
 
 /** The stored form of an answer. */

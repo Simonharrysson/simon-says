@@ -51,6 +51,7 @@ import { heldDriftSegments } from "@/lib/segments/drift-fix";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
 import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
 import { applyTaskAnswers, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
+import { withInferredOwners, type InferredOwner } from "@/lib/notes/owner-speech";
 
 // Server-driven notes ticks (Task 10). One tick, under a per-meeting lease:
 //   assign tick_no to new segments → read notes tab → diff human edits → Claude (updateNotes)
@@ -1010,6 +1011,23 @@ async function checkinStep(
 // The tick
 
 /**
+ * 0090: mark the owners this final pass set from their own words (owner_inferred = owner), on the
+ * task and its tasks-section copy, only where the saved owner is still that name. Best effort:
+ * the owner itself is already saved; without the mark it just isn't hinted as inferred.
+ */
+async function markInferred(meetingId: string, inferred: InferredOwner[]): Promise<void> {
+  for (const x of inferred) {
+    const { error } = await db()
+      .from("note_items")
+      .update({ owner_inferred: x.owner })
+      .eq("meeting_id", meetingId)
+      .in("id", [x.id, `${x.id}-t`])
+      .eq("owner", x.owner);
+    if (error) console.error(`tick ${meetingId}: owner_inferred: ${error.message}`.slice(0, 200));
+  }
+}
+
+/**
  * One notes tick under the meeting's lease. `final` (the end pass): no interval floor, Claude
  * may tidy up, header `Avslutat HH:mm` (from ended_at). A non-final tick needs a live meeting
  * and ≥ TICK_FLOOR_SEC since the last attempt, else 'busy' (not run). Claude is skipped under
@@ -1183,6 +1201,13 @@ export async function runTick(
     }
     // The Avsluta dialog's Vem / När / Klart när, after Claude's tidy-up: a person's answer wins.
     if (final) items = applyTaskAnswers(items, parseTaskAnswers(meeting.task_answers));
+    // 0090: a task still without an owner gets the certain speaker of its own first-person line
+    // ("jag bokar lokalen"), before the last render, so the Doc, the rows and the summary agree.
+    let inferred: InferredOwner[] = [];
+    if (final) {
+      const every = ctx.segments.map((s) => ({ ...s, transcript_written_at: null }));
+      ({ items, inferred } = withInferredOwners(items, spokenLines(every, ctx.sessions, ctx.speakers, ctx.voices)));
+    }
 
     // Final pass that had to skip Claude although transcript was unsent (time or spend caps).
     const finalWithoutClaude = final && out === null && send.length > sentTick;
@@ -1197,6 +1222,7 @@ export async function runTick(
         console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving notes rows`);
         return "busy";
       }
+      await markInferred(meetingId, inferred);
       notes = "ok";
     } else if (!claudeFailed || final) {
       const target: MeetingRow = { ...meeting };
@@ -1263,6 +1289,7 @@ export async function runTick(
             return "busy";
           }
           if (res.headerRendered !== null) await updateMeeting(meetingId, { header_rendered: res.headerRendered });
+          await markInferred(meetingId, inferred);
           if (fmt) {
             // "Från förra veckan": a carried task done here is done at its source (same org and is_test).
             try {
