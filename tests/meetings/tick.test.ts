@@ -155,11 +155,34 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
     expect(out.speakerNames).toEqual({ "S1-speaker_0": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
   });
 
-  it("a human's name beats a voice; a voice beats the name round", () => {
-    const human = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" }], null, voices);
-    expect(human.speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+  it("a human's name beats a voice under 85; a line's own voice at ≥ 85 beats it on that line; a voice beats the name round", () => {
+    const erik = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" as const }];
+    // The label keeps the person's name; the lines whose own voice is at 90 and 85 carry that voice.
+    const human = tick.buildTranscript(segs, sessions, erik, null, voices);
+    expect(human.speakerNames).toEqual({ "S1-speaker_0": "Erik", "S1-speaker_0 00:00:01–00:00:10": "Simon", "S1-speaker_0 00:00:21–00:00:21": "Anna" });
+    expect(tick.transcriptLines(segs, sessions, erik, voices).map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);
+    // At 80 the person's naming stays on every line.
+    const at80 = nameLines(segs, T0, [
+      { userId: "u-simon", startMs: T0, endMs: T0 + 20_000, confidence: 80 },
+      { userId: "u-anna", startMs: T0 + 20_000, endMs: T0 + 30_000, confidence: 80 },
+    ], users);
+    expect(tick.buildTranscript(segs, sessions, erik, null, at80).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.transcriptLines(segs, sessions, erik, at80).map((l) => l.speaker).slice(0, 3)).toEqual(["Erik", "Erik", "Erik"]);
     const round = tick.buildTranscript(segs, sessions, [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "round" }], null, voices);
     expect(round.speakerNames["S1-speaker_0"]).toBe("Simon");
+  });
+
+  it("no override when the person a human named the label for is enrolled themselves, nor after Stämmer inte (voice_off)", () => {
+    const erik = { el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", person_id: "p-erik", named_by: "human" as const };
+    const enrolled = { ...voices, enrolled: new Set(["p-erik"]) };
+    expect(tick.buildTranscript(segs, sessions, [erik], null, enrolled).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.transcriptLines(segs, sessions, [erik], enrolled).map((l) => l.speaker).slice(0, 3)).toEqual(["Erik", "Erik", "Erik"]);
+    const off = [{ ...erik, person_id: null, voice_off: true }];
+    expect(tick.buildTranscript(segs, sessions, off, null, voices).speakerNames).toEqual({ "S1-speaker_0": "Erik" });
+    expect(tick.attendeesText(off, segs, sessions, voices)).not.toContain("Anna");
+    // voice_off on an unnamed label: no voice names it or its lines either.
+    const unnamed = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "speaker_0", voice_off: true }];
+    expect(tick.transcriptLines(segs, sessions, unnamed, voices).map((l) => l.speaker).slice(0, 3)).toEqual(["S1-speaker_0", "S1-speaker_0", "S1-speaker_0"]);
   });
 
   it("a label taken out by Inte samma person stays unnamed, recognised voice or not", () => {
@@ -236,6 +259,31 @@ describe("buildTranscript", () => {
       [],
     );
     expect(lines).toEqual([{ speaker: "S1-speaker_0", atMs: 3000, text: "ny" }]);
+  });
+});
+
+describe("drift guard: the Doc transcript waits for a line being re-heard (0088)", () => {
+  const sessions = [{ id: "sess-a", started_at: "2026-12-01T10:00:00Z" }];
+  const segs = [
+    seg({ segment_index: 0, start_ms: 0, text: "Hej" }),
+    seg({ segment_index: 1, start_ms: 1000, text: "हम बजट" }),
+    seg({ segment_index: 2, start_ms: 2000, text: "Bra" }),
+    seg({ segment_index: 3, start_ms: 3000, text: "Skrivet", transcript_written_at: "2026-12-01T10:01:00Z" }),
+  ];
+
+  it("nothing held: every unwritten line", () => {
+    expect(tick.transcriptWritable(segs, sessions).map((s) => s.text)).toEqual(["Hej", "हम बजट", "Bra"]);
+  });
+
+  it("stops before the first held line, so the Doc keeps its order", () => {
+    const held = new Set(["sess-a:1"]);
+    expect(tick.transcriptWritable(segs, sessions, held).map((s) => s.text)).toEqual(["Hej"]);
+    expect(tick.transcriptLines(segs, sessions, [], undefined, held).map((l) => l.text)).toEqual(["Hej"]);
+  });
+
+  it("a segment with runs on both sides of the cut waits whole", () => {
+    const split = [seg({ segment_index: 0, run_index: 0, start_ms: 0, text: "A0" }), seg({ segment_index: 1, start_ms: 500, text: "drift" }), seg({ segment_index: 0, run_index: 1, start_ms: 900, text: "A1" })];
+    expect(tick.transcriptWritable(split, sessions, new Set(["sess-a:1"]))).toEqual([]);
   });
 });
 
@@ -953,6 +1001,47 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     const sum = (rows: { claude_input_tokens: number }[] | null) => (rows ?? []).reduce((s, r) => s + Number(r.claude_input_tokens), 0);
     expect(sum(after) - sum(before)).toBe(1000);
     expect(await events(id, "tick_ok")).toHaveLength(1);
+  });
+
+  it("drift guard (0088): a queued line and the ones after it wait for the fix; the final write takes them all", async () => {
+    const { id, sessionId } = await meeting();
+    await say(id, sessionId, "Vi bestämmer budgeten", 1000);
+    const drifted = segCounter;
+    await say(id, sessionId, "हम बजट पर बात करेंगे", 2000);
+    await say(id, sessionId, "Bra", 3000);
+    await adminClient().from("drift_fixes").insert({ meeting_id: id, el_session_id: sessionId, segment_index: drifted, run_index: 0, reason: "script", original_text: "हम बजट पर बात करेंगे" });
+    const f = fakes();
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    expect(f.appended.flat().map((l) => l.text)).toEqual(["Vi bestämmer budgeten"]);
+    const written = async () =>
+      ((await adminClient().from("segments").select("segment_index, transcript_written_at").eq("meeting_id", id).order("segment_index")).data ?? []).map((r) => r.transcript_written_at !== null);
+    expect(await written()).toEqual([true, false, false]);
+
+    // The fix lands: the next write carries the fixed text, in order.
+    await adminClient().from("segments").update({ text: "Vi pratar om budgeten", corrected_at: new Date().toISOString() }).eq("el_session_id", sessionId).eq("segment_index", drifted);
+    await adminClient().from("drift_fixes").update({ status: "fixed" }).eq("el_session_id", sessionId).eq("segment_index", drifted);
+    await backdate(id);
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    expect(f.appended.flat().map((l) => l.text)).toEqual(["Vi bestämmer budgeten", "Vi pratar om budgeten", "Bra"]);
+    expect(await written()).toEqual([true, true, true]);
+  });
+
+  it("drift guard (0088): a line still waiting after the hold, or at the final write, is written as it is", async () => {
+    const { id, sessionId } = await meeting();
+    const drifted = segCounter;
+    await say(id, sessionId, "हम बजट पर बात करेंगे", 1000);
+    await adminClient().from("drift_fixes").insert({ meeting_id: id, el_session_id: sessionId, segment_index: drifted, run_index: 0, reason: "script", original_text: "हम बजट पर बात करेंगे" });
+    const f = fakes();
+    expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
+    expect(f.appended.flat().map((l) => l.text)).toEqual(["हम बजट पर बात करेंगे"]);
+
+    const b = await meeting();
+    const d2 = segCounter;
+    await say(b.id, b.sessionId, "हम बजट पर बात करेंगे", 1000);
+    await adminClient().from("drift_fixes").insert({ meeting_id: b.id, el_session_id: b.sessionId, segment_index: d2, run_index: 0, reason: "script", original_text: "हम बजट पर बात करेंगे", created_at: new Date(Date.now() - 3 * 60_000).toISOString() });
+    const g = fakes();
+    expect(await tick.runTick(b.id, { final: false }, g.deps)).toBe("ok");
+    expect(g.appended.flat().map((l) => l.text)).toEqual(["हम बजट पर बात करेंगे"]);
   });
 
   it("0069: a cited moment is stored, rendered and kept across a quiet tick (v1)", async () => {

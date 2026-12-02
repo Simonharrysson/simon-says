@@ -116,7 +116,7 @@ export async function meetingTranscript(
   if (!segments.length) return [];
   const [sessions, speakers, meeting] = await Promise.all([
     db.from("el_sessions").select("id, started_at").eq("meeting_id", meetingId),
-    db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split").eq("meeting_id", meetingId),
+    db.from("speaker_map").select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off").eq("meeting_id", meetingId),
     db.from("meetings").select("started_at").eq("id", meetingId).maybeSingle(),
   ]);
   const startedAt = (must("meeting", meeting) as { started_at: string } | null)?.started_at;

@@ -167,7 +167,13 @@
     "failed": "Couldn't save. Try again.",
     "byVoice": "known voice",
     "notSame": "Not the same person:",
-    "separate": "Not the same person: {label}"
+    "separate": "Not the same person: {label}",
+    "alsoVoice": "also {name} (voice)",
+    "voiceWrong": "Not right",
+    "voiceWrongLabel": "Not right: {name} isn't heard here",
+    "voiceOff": "Voice off",
+    "voiceUndo": "Undo",
+    "voiceUndoLabel": "Undo: turn the voice back on"
   },
   "consent": {
     "errors": {
@@ -394,8 +400,13 @@
     "turns": "What was said",
     "nameThis": "Say who {label} is",
     "toLatest": "To latest",
-    "show": "Show text",
-    "hide": "Hide text"
+    "open": "Full text",
+    "title": "Full text",
+    "close": "Close",
+    "sheetHint": "What has been said in the meeting so far.",
+    "nothing": "Nothing said yet.",
+    "corrected": "corrected",
+    "correctedHint": "First heard in the wrong language, then re-heard."
   },
   "protocol": {
     "label": "Don't write in the meeting document",

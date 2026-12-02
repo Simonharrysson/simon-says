@@ -40,6 +40,22 @@ describe("speaker list", () => {
     { id: "s2", started_at: "2026-11-25T10:30:00Z" },
     { id: "s1", started_at: "2026-11-25T10:00:00Z" },
   ];
+  it("Röster: a label's \"Stämmer inte\" (voice_off) shows on its entry, also when merged, until Ångra clears it", () => {
+    const heard = [
+      { el_session_id: "s1", speaker: "speaker_0", first_ms: 0, talk_ms: 5000 },
+      { el_session_id: "s2", speaker: "speaker_0", first_ms: 0, talk_ms: 5000 },
+    ];
+    const row = (sid: string, voice_off: boolean) => ({
+      el_session_id: sid, speaker_label: "speaker_0", display_name: "Karin Ek", person_id: "p-karin", merged_into_label: null, needs_confirm: false, named_by: "human" as const, voice_off,
+    });
+    // One person in both sessions, the voice turned off on one label: the merged entry says so.
+    const off = buildSpeakerList(heard, sessions, [row("s1", false), row("s2", true)]);
+    expect(off).toEqual([expect.objectContaining({ displayName: "Karin Ek", voiceOff: true })]);
+    // Ångra (voice_off back to false): the flag is gone.
+    const on = buildSpeakerList(heard, sessions, [row("s1", false), row("s2", false)]);
+    expect(on[0].voiceOff).toBeUndefined();
+  });
+
   it("labels: Talare n, n counted per meeting", () => {
     expect(speakerLabelText("speaker_0", 1)).toBe("Talare 1");
     expect(speakerLabelText("speaker_0", 4)).toBe("Talare 4");
@@ -427,6 +443,62 @@ describe.skipIf(!hasLocalSupabase)("/api/meetings/[id]/speakers", () => {
     ]);
     const { data: row } = await adminClient().from("speaker_map").select("split").eq("meeting_id", id).eq("el_session_id", s2).single();
     expect(row?.split).toBe(true);
+  });
+
+  it("Röster: a guest-named label shows \"även {name} (röst)\" for lines at ≥ 85; Stämmer inte turns the voice off there", async () => {
+    const { id, session } = await meeting();
+    const s1 = await session(600);
+    // Fictional: a guest and the starter (an enrolled voice) under one label.
+    await say(id, s1, "speaker_0", "gästen säger något", 1000);
+    await say(id, s1, "speaker_0", "ägaren säger något", 5000);
+    await say(id, s1, "speaker_0", "gästen igen", 9000);
+    current.db = starter.db;
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", displayName: "Gustav Gäst" })).status).toBe(200);
+    const admin = adminClient();
+    const { data: m } = await admin.from("meetings").select("started_at").eq("id", id).single();
+    const t0 = Date.parse(m!.started_at as string);
+    const { error: te } = await admin.from("voice_turns").insert({
+      meeting_id: id, seq: 0, turn: 0, user_id: starter.id,
+      start_at: new Date(t0 + 4900).toISOString(), end_at: new Date(t0 + 6100).toISOString(), confidence: 90,
+    });
+    if (te) throw new Error(te.message);
+    const voiceName = async () => ((await admin.rpc("voice_names", { p_meeting_id: id, p_user_ids: [starter.id] })).data as { name: string | null }[])[0]?.name;
+    // The starter's name in the org: their linked person (fictional), if the org has none yet.
+    if (!(await voiceName())) {
+      const { error: pe } = await admin.from("people").insert({ org_id: orgId, name: "Ada Ägare", member_user_id: starter.id });
+      if (pe) throw new Error(pe.message);
+    }
+    const owner = await voiceName();
+    expect(owner).toBeTruthy();
+
+    let view = await get(id);
+    expect(view.speakers).toEqual([expect.objectContaining({ elSessionId: s1, speakerLabel: "speaker_0", displayName: "Gustav Gäst", alsoVoices: [owner] })]);
+
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: true })).status).toBe(200);
+    view = await get(id);
+    expect(view.speakers).toEqual([expect.objectContaining({ speakerLabel: "speaker_0", displayName: "Gustav Gäst" })]);
+    expect(view.speakers[0].alsoVoices).toBeUndefined();
+    const voiceRow = async () =>
+      (await admin.from("speaker_map").select("voice_off, display_name").eq("meeting_id", id).eq("el_session_id", s1).eq("speaker_label", "speaker_0").single()).data;
+    expect(await voiceRow()).toEqual({ voice_off: true, display_name: "Gustav Gäst" });
+    expect(view.speakers[0].voiceOff).toBe(true); // "Röst avstängd · Ångra"
+    // Ångra: through the same route, the voice is back on and the note returns.
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: false })).status).toBe(200);
+    expect(await voiceRow()).toEqual({ voice_off: false, display_name: "Gustav Gäst" });
+    view = await get(id);
+    expect(view.speakers).toEqual([expect.objectContaining({ displayName: "Gustav Gäst", alsoVoices: [owner] })]);
+    expect(view.speakers[0].voiceOff).toBeUndefined();
+    // Ångra on a label nobody turned off: nothing to do, no row written.
+    await say(id, s1, "speaker_1", "någon annan", 12_000);
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_1", voiceOff: false })).status).toBe(200);
+    expect((await admin.from("speaker_map").select("speaker_label").eq("meeting_id", id).eq("speaker_label", "speaker_1")).data).toEqual([]);
+    // Off again for the access check below.
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: true })).status).toBe(200);
+    // Only members who may run the meeting.
+    current.db = outsider.db;
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: true })).status).toBe(404);
+    expect((await patch(id, { elSessionId: s1, speakerLabel: "speaker_0", voiceOff: false })).status).toBe(404);
+    expect(await voiceRow()).toEqual({ voice_off: true, display_name: "Gustav Gäst" });
   });
 
   it("Klar: skipped under the kill switch, 409 when not live", async () => {

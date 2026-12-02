@@ -96,6 +96,9 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
  * Without it the name must look like a name (validName) and is matched to the org's people
  * (any case) or added to them (the starter confirmed it).
  * Applies to transcript lines written afterwards and to the notes from the next tick.
+ * `{ elSessionId, speakerLabel, voiceOff: true }` ("Stämmer inte" on "även Simon (röst)", 0087):
+ * no recognised voice names that entry's labels or lines in this meeting again; names stay.
+ * `voiceOff: false` ("Röst avstängd · Ångra") turns the voice back on.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const meeting = await runnableMeeting((await params).id);
@@ -109,8 +112,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const personIdIn = body?.personId ?? null;
   // "Inte samma person": this label only, back to unnamed (out of the entry it was merged into).
   const separate = body?.separate === true;
+  // "Stämmer inte" on a voice (0087): no recognised voice names this entry's labels or lines again.
+  const voiceOff = typeof body?.voiceOff === "boolean" ? body.voiceOff : null;
   if (!elSessionId || !speakerLabel) return fail("bad_request", 400);
-  if (!separate && !personIdIn && !typedName) return fail("bad_name", 400);
+  if (!separate && voiceOff === null && !personIdIn && !typedName) return fail("bad_name", 400);
   if (personIdIn !== null && (typeof personIdIn !== "string" || !isUuid(personIdIn))) return fail("bad_request", 400);
 
   const db = supabaseAdmin();
@@ -155,6 +160,34 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       { onConflict: "meeting_id,el_session_id,speaker_label" },
     );
     if (ue) throw new Error(`speakers: separate: ${ue.message}`);
+    return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
+  }
+
+  if (voiceOff !== null) {
+    // Every label of the entry (the same person in other sessions too), each keeping its own name.
+    const view = await loadSpeakerView(meeting);
+    const { data: rows, error: re } = await db
+      .from("speaker_map")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label")
+      .eq("meeting_id", meeting.id);
+    if (re) throw new Error(`speakers: map: ${re.message}`);
+    const all = (rows ?? []) as SpeakerRow[];
+    const target = resolveSpeaker(all.filter((r) => r.el_session_id === elSessionId), speakerLabel).label;
+    const entry = view.speakers.find((sp) => speakerKeys(sp).some((k) => k.elSessionId === elSessionId && k.speakerLabel === target));
+    const keys = entry ? speakerKeys(entry) : [{ elSessionId, speakerLabel: target }];
+    for (const k of keys) {
+      const has = all.some((r) => r.el_session_id === k.elSessionId && r.speaker_label === k.speakerLabel);
+      if (!has && !voiceOff) continue; // nothing to turn back on
+      const { error: ue } = has
+        ? await db.from("speaker_map").update({ voice_off: voiceOff }).eq("meeting_id", meeting.id).eq("el_session_id", k.elSessionId).eq("speaker_label", k.speakerLabel)
+        : await db
+            .from("speaker_map")
+            .upsert(
+              { meeting_id: meeting.id, el_session_id: k.elSessionId, speaker_label: k.speakerLabel, display_name: k.speakerLabel, voice_off: true },
+              { onConflict: "meeting_id,el_session_id,speaker_label" },
+            );
+      if (ue) throw new Error(`speakers: voice off: ${ue.message}`);
+    }
     return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
   }
 

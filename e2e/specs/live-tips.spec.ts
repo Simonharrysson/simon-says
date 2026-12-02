@@ -2,11 +2,12 @@ import { SCRIPTED } from "../fakes/scripted";
 import { ADMIN_EMAIL } from "../env";
 import { expect, expectAccessible, fake, test } from "../fixtures";
 
-// The live page, calmer (2026-12-01): the transcript hides behind a quiet "Visa text" (remembered),
+// The live page, conclusions first (2026-12-01): who said what is a slim strip with the last lines,
+// "Hela texten" opens the whole transcript (a side sheet; a bottom sheet on a phone),
 // and "Tips från Claude" shows the person who started the meeting 0–2 private pointers (the fake
 // Claude answers; no paid call). Only on their screen: never in the Doc, never for another member.
 
-test("Visa text is off by default and remembered; Tips från Claude: private, dismissable, switchable @phone", async ({ page: memberPage, seedOrg, signedIn, newEmail, db }) => {
+test("the transcript strip and its sheet; Tips från Claude: private, dismissable, switchable @phone", async ({ page: memberPage, seedOrg, signedIn, newEmail, db }) => {
   test.setTimeout(90_000);
   const email = newEmail("ordf");
   // The shared admin is a plain member here: the one who must never see the tips.
@@ -28,19 +29,31 @@ test("Visa text is off by default and remembered; Tips från Claude: private, di
   const meetingId = page.url().split("/").at(-1)!;
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // 3. The transcript is hidden: a slim row says it is listening, "Visa text" opens it.
+  // 3. The notes come first; the transcript is a slim strip under them, the whole text a tap away.
   const turns = page.getByRole("log", { name: "Det som sagts" });
-  await expect(page.getByRole("button", { name: "Visa text" })).toBeVisible();
+  const strip = page.getByTestId("transcript-strip");
+  const notesBox = await page.getByRole("region", { name: "Anteckningar", exact: true }).boundingBox();
+  const stripBox = await strip.boundingBox();
+  expect(stripBox!.y).toBeGreaterThan(notesBox!.y);
   await expect(turns).toHaveCount(0);
+  await expect(strip).toContainText(/Talare \d/, { timeout: 30_000 });
+  // The strip holds its height whatever is said (no layout shift).
+  const h1 = (await strip.boundingBox())!.height;
+  await page.waitForTimeout(2500);
+  expect((await strip.boundingBox())!.height).toBe(h1);
   // Naming voices stays right there in the speaker list.
   await expect(page.getByRole("region", { name: "Talare", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Visa text" }).click();
+  await page.getByRole("button", { name: "Hela texten" }).click();
+  const sheet = page.getByRole("dialog", { name: "Hela texten" });
+  await expect(sheet).toBeVisible();
   await expect(turns.getByRole("listitem").first()).toBeVisible({ timeout: 30_000 });
   await expect(turns).toContainText(/Talare \d/);
-  expect(await page.evaluate(() => window.localStorage.getItem("simon-says.live.showText"))).toBe("1");
-  await page.getByRole("button", { name: "Dölj text" }).click();
+  await expectAccessible(page);
+  // Esc closes it; focus goes back to "Hela texten".
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
   await expect(turns).toHaveCount(0);
-  expect(await page.evaluate(() => window.localStorage.getItem("simon-says.live.showText"))).toBe("0");
+  await expect(page.getByRole("button", { name: "Hela texten" })).toBeFocused();
 
   // 4. Tips from the (fake) Claude, on for the starter: one line each, the long one cut to 120.
   const tips = page.getByRole("region", { name: "Tips", exact: true });

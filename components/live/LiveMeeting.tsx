@@ -140,6 +140,8 @@ export interface LiveMeetingProps {
   onAssignSpeaker: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   /** "Inte samma person": take one label back out of a merged speaker entry. */
   onSeparateSpeaker?: (part: SpeakerKey) => void;
+  /** "Stämmer inte" on a voice heard on an entry's lines. */
+  onVoiceOffSpeaker?: (speaker: SpeakerKey, off: boolean) => void;
   onNameRoundDone: () => void;
   onNameRoundSkip?: () => void;
   /** "Klar" was pressed and the names are being read. */
@@ -155,6 +157,8 @@ export interface LiveMeetingProps {
   onRetry: () => void;
   /** Leave the page (after confirming while running). Defaults to navigating to `orgHref`. */
   onLeave?: () => void;
+  /** /design: the whole transcript open. */
+  transcriptOpen?: boolean;
   /** Something stuck that `liveStatus` doesn't cover (no mic sound, posts failing, signed out). */
   notice?: LiveNotice | null;
 }
@@ -360,13 +364,6 @@ export function LiveMeeting(p: LiveMeetingProps) {
           />
         ) : (
           <>
-            <LiveTranscript
-              turns={turns}
-              partial={p.partialText}
-              mode={status.partial}
-              level={p.micLevel}
-              onNameSpeaker={nameRound ? undefined : (key) => setFocusRequest((r) => ({ key, n: (r?.n ?? 0) + 1 }))}
-            />
             <div
               className={cn(
                 "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-stretch border-t border-line max-[52rem]:grid-cols-[minmax(0,1fr)]",
@@ -420,11 +417,21 @@ export function LiveMeeting(p: LiveMeetingProps) {
                     quotes={quotes}
                     onAssign={p.onAssignSpeaker}
                     onSeparate={p.onSeparateSpeaker}
+                    onVoiceOff={p.onVoiceOffSpeaker}
                     focusRequest={focusRequest}
                   />
                 </aside>
               )}
             </div>
+            {/* Conclusions first: who said what is a slim strip at the bottom, the whole text a tap away. */}
+            <LiveTranscript
+              turns={turns}
+              partial={p.partialText}
+              mode={status.partial}
+              level={p.micLevel}
+              defaultOpen={p.transcriptOpen}
+              onNameSpeaker={nameRound ? undefined : (key) => setFocusRequest((r) => ({ key, n: (r?.n ?? 0) + 1 }))}
+            />
           </>
         )}
       </section>
@@ -459,7 +466,7 @@ export function shownTurns(heard: HeardRun[], speakers: Speaker[]): ShownTurn[] 
     }
     const who = speaker?.displayName ? `${speaker.displayName}${speaker.needsConfirm ? "?" : ""}` : label;
     // A long monologue shows its newest words (real turns run to 2000+ characters): the window stays calm.
-    return { key: turn.key, speakerKey: key, who, named, nameable: Boolean(speaker), text: tailText(turn.text, TURN_MAX_CHARS) };
+    return { key: turn.key, speakerKey: key, who, named, nameable: Boolean(speaker), text: tailText(turn.text, TURN_MAX_CHARS), ...(turn.corrected ? { corrected: true } : {}) };
   });
 }
 

@@ -47,6 +47,7 @@ import { autoEndStatus, lastSeenMs, presence, PRESENCE_GRACE_SEC } from "@/lib/m
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { addToIndex, segmentKey, type SegmentSource, type SourceIndex } from "@/lib/notes/sources";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { heldDriftSegments } from "@/lib/segments/drift-fix";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
 import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
 import { applyTaskAnswers, markPlaceholders, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
@@ -187,7 +188,7 @@ export interface SessionRead {
   started_at: string;
 }
 
-export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean };
+export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean; voice_off?: boolean };
 
 /** Session → 1-based number in start order (stable: sessions only get added later). */
 function sessionNumbers(sessions: SessionRead[]): Map<string, number> {
@@ -208,7 +209,7 @@ function sortSegments(segments: SegmentRead[], numbers: Map<string, number>): Se
 
 const oneLine = (s: string) => s.replace(/\s*\n\s*/g, " ").trim();
 
-function resolver(sessions: SessionRead[], speakers: SpeakerRead[]) {
+function resolver(sessions: SessionRead[], speakers: SpeakerRead[], enrolled: Set<string> = new Set()) {
   const numbers = sessionNumbers(sessions);
   const bySession = new Map<string, SpeakerRead[]>();
   for (const s of speakers) bySession.set(s.el_session_id, [...(bySession.get(s.el_session_id) ?? []), s]);
@@ -224,7 +225,15 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[]) {
     const row = (bySession.get(sessionId) ?? []).find((r) => r.speaker_label === res.label);
     const named = res.displayName !== res.label;
     return pickName(
-      { name: named ? res.displayName : null, namedBy: row?.named_by ?? null, needsConfirm: Boolean(row?.needs_confirm), personId: res.personId, split: row?.split === true },
+      {
+        name: named ? res.displayName : null,
+        namedBy: row?.named_by ?? null,
+        needsConfirm: Boolean(row?.needs_confirm),
+        personId: res.personId,
+        split: row?.split === true,
+        voiceOff: row?.voice_off === true,
+        enrolled: Boolean(named && res.personId && enrolled.has(res.personId)),
+      },
       voice,
     );
   };
@@ -273,7 +282,7 @@ export function buildTranscript(
   window?: CheckinWindow | null,
   voices: MeetingVoices = NO_VOICES,
 ): { blocks: string[]; speakerNames: Record<string, string>; sources: SegmentSource[][] } {
-  const r = resolver(sessions, speakers);
+  const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
   // Röster: lines whose recognised voice differs from their label's name. Sent blocks never change
   // (prompt cache), so these go to the speaker-name map as time ranges: `S1-speaker_3 00:12:31–00:12:58`.
@@ -314,12 +323,33 @@ export function buildTranscript(
   return { blocks: ticks.map((t) => byTick.get(t)!.join("\n")), speakerNames, sources: ticks.map((t) => srcByTick.get(t) ?? []) };
 }
 
+/**
+ * The assigned segments not written to the Doc yet, in transcript order, that may be written now.
+ * Drift guard (0088): `held` names segments (`${el_session_id}:${segment_index}`) waiting to be
+ * re-heard in the meeting's language; the transcript stops before the first of them, so the Doc
+ * gets the fixed text and keeps its order. A segment with runs on both sides of the cut waits whole.
+ */
+export function transcriptWritable(segments: SegmentRead[], sessions: SessionRead[], held: ReadonlySet<string> = new Set()): SegmentRead[] {
+  const pending = sortSegments(segments, sessionNumbers(sessions)).filter((s) => s.tick_no !== null && s.transcript_written_at === null);
+  if (!held.size) return pending;
+  const segKey = (s: SegmentRead) => `${s.el_session_id}:${s.segment_index}`;
+  const cut = pending.findIndex((s) => held.has(segKey(s)));
+  if (cut < 0) return pending;
+  const later = new Set(pending.slice(cut).map(segKey));
+  return pending.slice(0, cut).filter((s) => !later.has(segKey(s)));
+}
+
 /** Doc transcript lines for assigned segments not written yet: display name if known, else `S<n>-<label>`. */
-export function transcriptLines(segments: SegmentRead[], sessions: SessionRead[], speakers: SpeakerRead[], voices: MeetingVoices = NO_VOICES): TranscriptLine[] {
-  const r = resolver(sessions, speakers);
+export function transcriptLines(
+  segments: SegmentRead[],
+  sessions: SessionRead[],
+  speakers: SpeakerRead[],
+  voices: MeetingVoices = NO_VOICES,
+  held: ReadonlySet<string> = new Set(),
+): TranscriptLine[] {
+  const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
-  return sortSegments(segments, r.numbers)
-    .filter((s) => s.tick_no !== null && s.transcript_written_at === null)
+  return transcriptWritable(segments, sessions, held)
     .map((s) => {
       const resolved = r.resolve(s.el_session_id, s.speaker);
       // The line's own voice first, else its label's (Röster); without voices: the label's name.
@@ -396,7 +426,7 @@ const CHECKIN_CONTEXT_LINES = 20;
  * segment come last, by name. "" when nobody is named (the row is then not rendered).
  */
 export function attendeesText(speakers: SpeakerRead[], segments: SegmentRead[] = [], sessions: SessionRead[] = [], voices: MeetingVoices = NO_VOICES): string {
-  const r = resolver(sessions, speakers);
+  const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
   const first = new Map<string, number>();
   for (const s of segments) {
@@ -724,7 +754,7 @@ async function loadContext(meeting: MeetingRow) {
     db().from("el_sessions").select("id, started_at").eq("meeting_id", meeting.id),
     db()
       .from("speaker_map")
-      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off")
       .eq("meeting_id", meeting.id),
     db().from("note_items").select("*").eq("meeting_id", meeting.id).order("section").order("position"),
     // "*": taskMode also reads the space kind once there is one (orgs.kind, Privat).
@@ -1211,20 +1241,43 @@ export async function runTick(
     // Transcript after the notes write (it bumps the Doc revision). Held back while a session's
     // name round is still to come, so its first lines are written with names, not labels.
     if (!docless && meeting.transcript_tab_id && !holdTranscript) {
-      const lines = transcriptLines(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices);
+      // Drift guard (0088): lines being re-heard wait (at most ~2 min), unless this is the last write.
+      const held = final ? new Set<string>() : await heldDriftSegments(meetingId, deps.now());
+      const lines = transcriptLines(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices, held);
       if (lines.length) {
         await deps.appendTranscript(auth, meeting.doc_id, meeting.transcript_tab_id, lines);
-        const maxTick = Math.max(...ctx.segments.map((s) => s.tick_no ?? 0));
-        must(
-          "tick: mark written",
-          await db()
-            .from("segments")
-            .update({ transcript_written_at: new Date().toISOString() })
-            .eq("meeting_id", meetingId)
-            .is("transcript_written_at", null)
-            .not("tick_no", "is", null)
-            .lte("tick_no", maxTick),
-        );
+        if (!held.size) {
+          const maxTick = Math.max(...ctx.segments.map((s) => s.tick_no ?? 0));
+          must(
+            "tick: mark written",
+            await db()
+              .from("segments")
+              .update({ transcript_written_at: new Date().toISOString() })
+              .eq("meeting_id", meetingId)
+              .is("transcript_written_at", null)
+              .not("tick_no", "is", null)
+              .lte("tick_no", maxTick),
+          );
+        } else {
+          // Only what was written (whole segments, see transcriptWritable), per session.
+          const written = transcriptWritable(ctx.segments, ctx.sessions, held);
+          const bySession = new Map<string, number[]>();
+          for (const s of written) bySession.set(s.el_session_id, [...new Set([...(bySession.get(s.el_session_id) ?? []), s.segment_index])]);
+          const at = new Date().toISOString();
+          for (const [sessionId, indexes] of bySession) {
+            must(
+              "tick: mark written",
+              await db()
+                .from("segments")
+                .update({ transcript_written_at: at })
+                .eq("meeting_id", meetingId)
+                .eq("el_session_id", sessionId)
+                .in("segment_index", indexes)
+                .is("transcript_written_at", null)
+                .not("tick_no", "is", null),
+            );
+          }
+        }
       }
     }
 
