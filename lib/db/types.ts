@@ -181,7 +181,9 @@ export interface MeetingRow {
   layout?: "v1" | "format";
   is_test?: boolean;
   agenda_roles?: Record<string, ItemRole>;
-  // `checkin_window` (0023) is left in the DB, unused: no longer written or read.
+  // `checkin_window` (0023) is left in the DB and no longer written or read by the app. Only the 0069
+  // `transcript_moment_lines` RPC still skips an old window, on purpose: lines that were masked as
+  // Må-runda in an old meeting stay hidden from its ▶ moments.
   /** `ag-<n>` → the agenda item's label, safe labels only (migration 0028, org dashboard). */
   agenda_labels?: Record<string, string>;
   /** 0037: null = summary not handled yet; else why it is done. */
