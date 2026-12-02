@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { hasOwnNotes, isEmptySummary, MAX_DECISIONS, summaryContent, type SummaryItem } from "./content";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 let pos = 0;
 const item = (over: Partial<SummaryItem> & Pick<SummaryItem, "id" | "section" | "text">): SummaryItem => ({
   owner: null,
@@ -29,7 +32,7 @@ describe("summaryContent", () => {
     item({ id: "n10", section: "now", kind: "now", text: "Diskussion om sponsorer" }),
     item({ id: "n11", section: "attendees", kind: "attendee", text: "Anna" }),
   ];
-  const roles = { "ag-1": "checkin" as const };
+  const roles = { "ag-1": LEGACY_CHECKIN };
 
   it("decisions, open tasks and other notes; no Må-runda, info cells, copies, done or deleted rows", () => {
     const c = summaryContent(items, { agendaRoles: roles, people });

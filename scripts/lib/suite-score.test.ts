@@ -33,7 +33,7 @@ const score = (over: Partial<Score> = {}): Score => ({
   placement: { ok: 10, total: 10 },
   roles: { ok: 1, total: 1 },
   followup: { ok: 0, total: 0 },
-  checkinLeaks: [],
+  followupLeaks: [],
   ...over,
 });
 

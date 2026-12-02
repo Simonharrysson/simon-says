@@ -210,7 +210,7 @@ Todo #10: the web app is Swedish by default and can be switched to English. Buil
   `user_settings`, or for an address the confirmed account that signs in with it
   (`locale_for_email`); Swedish otherwise. The invite form's preview shows the Swedish mail.
 - **Not translated, on purpose:** everything written into Google Docs (meeting notes, agenda Docs,
-  headings, agenda items such as "Godkänn dagordning", "Må-runda", "Från förra veckan", task lines,
+  headings, agenda items such as "Godkänn dagordning", "Från förra veckan", task lines,
   speaker labels "Talare 1") follows the förening's meeting language, which is Swedish for now; the
   Claude prompts; stored labels ("Dokument 1, möte 2 av 3"); the
   `/design` gallery's chrome and fake data; role names people type.
@@ -219,7 +219,7 @@ Todo #10: the web app is Swedish by default and can be switched to English. Buil
 
 **Glossary (sv → en).** förening → association · Föreningar → Associations · Konto → Account ·
 Veckomöte → Weekly meeting · Styrelsemöte → Board meeting · Styrelseprotokoll → Board minutes ·
-Årsmöte → Annual meeting · Må-runda → Check-in round · namnrunda → name round · protokoll → minutes ·
+Årsmöte → Annual meeting · namnrunda → name round · protokoll → minutes ·
 dagordning → agenda · mötesmapp → meeting folder · stadgar → statutes · personlista → people list ·
 Kom igång → Get started · Översikt → Overview · Förbered möte → Prepare meeting · Pausa/Fortsätt →
 Pause/Resume · Avsluta mötet → End the meeting · Integritet → Privacy · mejl → e-mail.
@@ -568,14 +568,9 @@ disabled and shows "Google-väljaren är inte inställd än."
   - title;
   - info-table fields (none means no table);
   - agenda heading;
-  - the fixed items, each with a label, a type (Formalia / Må-runda / Från förra veckan / Ämne /
-    Övrigt), "Sist", ↑ ↓ and **Ta bort**. Removing the Må-runda is valid: not every förening has one.
-    The hint says so.
-  - with a Må-runda item: the checkbox "Dölj må-rundan i anteckningarna (experimentellt — kan ibland
-    dölja annat som sägs)", unchecked by default, with the hint "Utan bocken antecknas må-rundan som
-    de andra punkterna." Ticked, the format stores `hideCheckin: true` and its meetings mask the
-    Må-runda out of the notes. Unchecked (and for every format saved before), the Må-runda is an
-    ordinary item.
+  - the fixed items, each with a label, a type (Formalia / Från förra veckan / Ämne / Övrigt),
+    "Sist", ↑ ↓ and **Ta bort**. (The Må-runda type and its hide toggle were removed 2026-12; a
+    format saved with a Må-runda item reads it as a plain Formalia item.)
   - numbering (1. / § / none);
   - tasks heading on/off with group by role/person;
   - notes heading on/off;
@@ -584,7 +579,7 @@ disabled and shows "Google-väljaren är inte inställd än."
   screens). While a field is invalid, the preview keeps the last valid profile.
 
 The Swedish errors from `editorToProfile` (`lib/formats/editor.ts`) are listed under the fields,
-for example "Titeln får inte vara tom." or "Bara en punkt kan vara Må-runda.". While there are
+for example "Titeln får inte vara tom.". While there are
 errors, **Godkänn och använd** is disabled. It posts `POST /api/orgs/<id>/formats` and refreshes the
 page. **Avbryt** drops the proposal; nothing is stored before approval.
 `/design`: `format-learn-proposing`, `format-learn-editor`, `format-learn-error`.
@@ -836,7 +831,7 @@ addresses are written only by the admin functions.
 **The e-mail** (`lib/summaries/email.ts`, design A "Calm Geist" from the invite e-mail): subject
 "Sammanfattning: <förening> <24 november>", "Du missade mötet 24 november" (or "Mötet 24 november"),
 **Dina uppgifter** first in a grey box (owner id, name or role), Beslut, (Övriga) uppgifter with owners, Övrigt
-(max 3); lists capped with "… och N till i protokollet"; no Må-runda items, no info cells, no done tasks.
+(max 3); lists capped with "… och N till i protokollet"; no info cells, no done tasks.
 **Öppna protokollet**: the Doc for the starter and members it was shared with; other members go to the meeting's
 row on the förening page (`#mote-<id>`, Få åtkomst); people without an account get the Doc with a line on asking
 for access. Footer: "Ändra vilka som får sammanfattningar" (admins) · **Avsluta prenumeration** (the address's `/mejl`

@@ -18,24 +18,6 @@ describe("format editor", () => {
     expect(ok(profileToEditor(p))).toEqual({ ...p, kind: "learned" });
   });
 
-  it("Må-runda hiding: off for every standard format, stored only when ticked and a Må-runda item exists", () => {
-    const s = profileToEditor(VECKOMOTE);
-    expect(s.hideCheckin).toBe(false);
-    expect(ok(s)).not.toHaveProperty("hideCheckin");
-    const on = ok({ ...s, hideCheckin: true });
-    expect(on.hideCheckin).toBe(true);
-    expect(profileToEditor(on).hideCheckin).toBe(true);
-    expect(parseProfile(JSON.parse(JSON.stringify(on)))?.hideCheckin).toBe(true);
-    // Without a Må-runda item there is nothing to hide.
-    expect(ok({ ...s, hideCheckin: true, items: s.items.filter((i) => i.role !== "checkin") })).not.toHaveProperty("hideCheckin");
-  });
-
-  it("two Må-runda items → error", () => {
-    const s = profileToEditor(VECKOMOTE);
-    s.items.push({ label: "Hur mår vi?", role: "checkin", last: false });
-    expect(errors(s)).toContain("Bara en punkt kan vara Må-runda.");
-  });
-
   it("two follow-up items → error", () => {
     const s = profileToEditor(VECKOMOTE);
     s.items.push({ label: "Uppföljning", role: "followup", last: false });
@@ -52,12 +34,12 @@ describe("format editor", () => {
     expect(errors(s)).toContain("Varje punkt behöver en text.");
   });
 
-  it("no Må-runda is valid: removing the checkin item gives a profile without one", () => {
+  it("no Från förra veckan is valid: removing the followup item gives a profile without one", () => {
     const s = profileToEditor(VECKOMOTE);
-    s.items = s.items.filter((i) => i.role !== "checkin");
+    s.items = s.items.filter((i) => i.role !== "followup");
     const p = ok(s);
-    expect(p.fixedAgendaItems.some((i) => i.role === "checkin")).toBe(false);
-    expect(p.fixedAgendaItems.map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Övrigt"]);
+    expect(p.fixedAgendaItems.some((i) => i.role === "followup")).toBe(false);
+    expect(p.fixedAgendaItems.map((i) => i.label)).toEqual(["Godkänn dagordning", "Övrigt"]);
     expect(parseProfile(p)).toEqual(p);
   });
 

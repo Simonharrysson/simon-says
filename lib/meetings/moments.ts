@@ -3,9 +3,10 @@ import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 
 // The transcript behind a decision's or task's moment (0069), read through
 // transcript_moment_lines(): that function holds the whole visibility rule (a member who can see
-// the meeting, an org that shares its transcript, never a guest or a Privat space, never the
-// Må-runda window, only segments of that meeting). Nothing here restates it. Called with the
-// service role for an explicit, signed-in user id (the server action, the page loader, MCP).
+// the meeting, an org that shares its transcript, never a guest or a Privat space, only segments
+// of that meeting; it still skips a legacy `checkin_window`, which nothing writes any more).
+// Nothing here restates it. Called with the service role for an explicit, signed-in user id (the
+// server action, the page loader, MCP).
 
 /** Lines of context shown before and after the source in the transcript sheet. */
 export const MOMENT_CONTEXT = 4;

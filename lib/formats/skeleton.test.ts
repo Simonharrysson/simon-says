@@ -19,7 +19,7 @@ describe("skeletonBlocks", () => {
       ],
     });
     expect(blocks[2]).toEqual({ type: "heading", text: "Agenda" });
-    expect(texts(blocks, "item")).toEqual(["Godkänn dagordning", "Må-runda", "Från förra veckan", "Övriga punkter", "Övrigt"]);
+    expect(texts(blocks, "item")).toEqual(["Godkänn dagordning", "Från förra veckan", "Övriga punkter", "Övrigt"]);
     expect(texts(blocks, "heading")).toEqual(["Agenda", "Vad ska vi göra till nästa gång?", "Anteckningar"]);
     expect(texts(blocks, "para")).toEqual([]);
     // Doc order: items, then the two sections last.
@@ -45,11 +45,11 @@ describe("skeletonBlocks", () => {
 
   it("opts.items replaces the item list (with sub-items); opts.filled pre-fills table values", () => {
     const blocks = skeletonBlocks(VECKOMOTE, {
-      items: [{ label: "Må-runda" }, { label: "Kommande event", sub: ["Sommarfest", "Workshop"] }],
+      items: [{ label: "Ekonomi" }, { label: "Kommande event", sub: ["Sommarfest", "Workshop"] }],
       filled: { Datum: "2026-11-25", Sekreterare: "Elin Berglund" },
     });
     expect(blocks.filter((b) => b.type === "item" || b.type === "subitem")).toEqual([
-      { type: "item", text: "Må-runda" },
+      { type: "item", text: "Ekonomi" },
       { type: "item", text: "Kommande event" },
       { type: "subitem", text: "Sommarfest" },
       { type: "subitem", text: "Workshop" },
@@ -77,10 +77,9 @@ describe("rolesFromSkeleton", () => {
   it("maps ag-<n> in skeleton order to the fixed roles, Övriga punkter → topic", () => {
     expect(rolesFromSkeleton(VECKOMOTE)).toEqual({
       "ag-1": "procedural",
-      "ag-2": "checkin",
-      "ag-3": "followup",
-      "ag-4": "topic",
-      "ag-5": "other",
+      "ag-2": "followup",
+      "ag-3": "topic",
+      "ag-4": "other",
     });
     const styrelse = rolesFromSkeleton(STYRELSEPROTOKOLL);
     expect(Object.keys(styrelse)).toHaveLength(9);
@@ -118,7 +117,6 @@ describe("mergeRequiredItems (stadgar, Phase C)", () => {
       "Godkänn dagordning",
       "Val av justerare",
       "Mötets öppnande",
-      "Må-runda",
       "Från förra veckan",
       "Övrigt",
     ]);

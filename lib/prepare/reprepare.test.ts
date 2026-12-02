@@ -4,6 +4,7 @@ import type { NoteItemRow } from "@/lib/db/types";
 import { skeletonRequests, skeletonTableFill } from "@/lib/docs/skeleton";
 import { parseNotesTab, type NotesTab } from "@/lib/docs/tab";
 import { skeletonBlocks } from "@/lib/formats/skeleton";
+import type { FormatProfile } from "@/lib/formats/schema";
 import { VECKOMOTE } from "@/lib/formats/standard";
 import type { DocsRequest } from "@/lib/google/docs";
 import { docOf, paraEl, TAB } from "@/test/docsim";
@@ -12,27 +13,34 @@ import { followupKey, planCarried, planInsert, planItemRanges, planReprepare, pr
 import { buildDraft, type DraftItem } from "./draft";
 import { runReprepare, type ReprepareDeps } from "./reprepare";
 
+// The standard Veckomöte lost its Må-runda; these tests need a second standing item a human can
+// rename or delete, so they use a Veckomöte with one more (fictional) standing item.
+const WEEKLY: FormatProfile = {
+  ...VECKOMOTE,
+  fixedAgendaItems: [VECKOMOTE.fixedAgendaItems[0], { key: "news", label: "Nytt sedan sist", role: "procedural" }, ...VECKOMOTE.fixedAgendaItems.slice(1)],
+};
+
 const KEY = prepKey("p1");
 const people = [{ id: "p-anna", name: "Anna Berg", role: "Kassör" }];
 const ownerLabel = (o: string) => (o.startsWith("Anna") ? "Kassör" : o);
 const task = (id: string, text: string, owner: string): NoteItemRow =>
   ({ meeting_id: "m1", id, section: "action", kind: "task", text, owner, due: null, done: false, locked: false, deleted_by_human: false, position: 0 }) as NoteItemRow;
 const desired = carriedItems("m1", [task("n1", "Boka Kårallen", "Anna Berg"), task("n2", "Skicka kallelsen", "Erik")], "followup", people);
-const draft = buildDraft({ profile: VECKOMOTE, carried: desired, ctx: { profile: VECKOMOTE, ownerLabel }, topics: [] });
+const draft = buildDraft({ profile: WEEKLY, carried: desired, ctx: { profile: WEEKLY, ownerLabel }, topics: [] });
 const FEST: DraftItem = { id: "add:fest", label: "Fest på universitetet", role: "topic", source: "added", on: true };
 const agenda = (doc: ReturnType<typeof docOf>) => linesOf(doc).slice(linesOf(doc).indexOf("Agenda"), linesOf(doc).indexOf("Vad ska vi göra till nästa gång?"));
 
 function prepared() {
   const doc = docOf([paraEl("")]);
-  const blocks = skeletonBlocks(VECKOMOTE, { items: draft.filter((i) => i.on).map((i) => ({ label: i.label })) });
-  applyDoc(doc, skeletonRequests(TAB, blocks, VECKOMOTE.numbering));
+  const blocks = skeletonBlocks(WEEKLY, { items: draft.filter((i) => i.on).map((i) => ({ label: i.label })) });
+  applyDoc(doc, skeletonRequests(TAB, blocks, WEEKLY.numbering));
   applyDoc(doc, skeletonTableFill(parseNotesTab(doc, TAB), blocks));
-  const ranged = planItemRanges(parseNotesTab(doc, TAB), VECKOMOTE, KEY, draft);
+  const ranged = planItemRanges(parseNotesTab(doc, TAB), WEEKLY, KEY, draft);
   applyDoc(doc, ranged.requests);
   const tab = parseNotesTab(doc, TAB);
   const fk = followupKey(tab, ranged.lines, draft)!;
   const { plan, rows } = planCarried(tab, prepMeeting(KEY, "doc", TAB, ranged.lines, draft), [], desired.map((r) => ({ ...r, anchor: fk })), {
-    profile: VECKOMOTE,
+    profile: WEEKLY,
     ownerLabel,
     rewritten: false,
   });
@@ -66,7 +74,7 @@ function deps(doc: ReturnType<typeof docOf>, store: Store, fail: { step?: number
   };
 }
 const run = (doc: ReturnType<typeof docOf>, store: Store, items: DraftItem[], fail?: { step?: number; save?: number }) =>
-  runReprepare(deps(doc, store, fail), { key: KEY, docId: "doc", tabId: TAB, profile: VECKOMOTE, ownerLabel, ...store, items, desired });
+  runReprepare(deps(doc, store, fail), { key: KEY, docId: "doc", tabId: TAB, profile: WEEKLY, ownerLabel, ...store, items, desired });
 const fresh = () => {
   const p = prepared();
   return { doc: p.doc, store: { ...p.store, journal: null, gen: 0 } as Store };
@@ -118,7 +126,7 @@ describe("runReprepare: a failure between a Doc batch and its save never strands
 
   it("the settling batch lands but its save fails: the journal survives, still no duplicate", async () => {
     const { doc, store } = fresh();
-    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
+    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Nytt sedan sist\n")!;
     applyDoc(doc, [{ insertText: { text: " (kort)", location: { tabId: TAB, index: mr.end - 1 } } }]);
     const items = [draft[0], draft[1], FEST, draft[2], draft[3]];
     await expect(run(doc, store, items, { save: 5 })).rejects.toThrow("db down");
@@ -134,7 +142,7 @@ describe("runReprepare: a failure between a Doc batch and its save never strands
 
   it("a new item line a human edited before the save stays tracked (theirs), never inserted again", async () => {
     const { doc, store } = fresh();
-    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
+    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Nytt sedan sist\n")!;
     applyDoc(doc, [{ insertText: { text: " (kort)", location: { tabId: TAB, index: mr.end - 1 } } }]);
     const items = [draft[0], draft[1], FEST, draft[2], draft[3]];
     await expect(run(doc, store, items, { save: 5 })).rejects.toThrow("db down");
@@ -146,7 +154,7 @@ describe("runReprepare: a failure between a Doc batch and its save never strands
 
   it("merge: an inserted line whose save failed is adopted, never inserted twice", async () => {
     const { doc, store } = fresh();
-    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Må-runda\n")!;
+    const mr = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Nytt sedan sist\n")!;
     applyDoc(doc, [{ insertText: { text: " (kort)", location: { tabId: TAB, index: mr.end - 1 } } }]);
     const items = [draft[0], draft[1], FEST, draft[2], draft[3]];
     // Saves: 1 gen, 2 reconcile, 3 after merge (no batch: nothing to delete or replace), 4 insert journal, 5 after the insert.
@@ -167,18 +175,18 @@ describe("planReprepare: a region holding more than our lines is merged, never r
     const img = prepared();
     const ov = parseNotesTab(img.doc, TAB).paragraphs.find((x) => x.text === "Övrigt\n")!;
     applyDoc(img.doc, [{ insertText: { text: "￼\n", location: { tabId: TAB, index: ov.start } } }]);
-    expect(planReprepare(parseNotesTab(img.doc, TAB), VECKOMOTE, KEY, img.store.lines, img.store.carried, draft).mode).toBe("merge");
+    expect(planReprepare(parseNotesTab(img.doc, TAB), WEEKLY, KEY, img.store.lines, img.store.carried, draft).mode).toBe("merge");
     const withTable: NotesTab = { ...tab0, tables: [...(tab0.tables ?? []), { start: p.start, end: p.end, rows: [] }] };
-    expect(planReprepare(withTable, VECKOMOTE, KEY, store.lines, store.carried, draft).mode).toBe("merge");
+    expect(planReprepare(withTable, WEEKLY, KEY, store.lines, store.carried, draft).mode).toBe("merge");
     // A gap (a section break or table of contents: no paragraph there).
     const gap: NotesTab = { ...tab0, paragraphs: tab0.paragraphs.filter((x) => x !== p) };
-    expect(planReprepare(gap, VECKOMOTE, KEY, store.lines, store.carried, draft).mode).toBe("merge");
-    expect(planReprepare(tab0, VECKOMOTE, KEY, store.lines, store.carried, draft).mode).toBe("rewrite");
+    expect(planReprepare(gap, WEEKLY, KEY, store.lines, store.carried, draft).mode).toBe("merge");
+    expect(planReprepare(tab0, WEEKLY, KEY, store.lines, store.carried, draft).mode).toBe("rewrite");
   });
 
   it("rewrite: the new lines are normal list items, not the tasks heading's style", () => {
     const { doc, store } = prepared();
-    const plan = planReprepare(parseNotesTab(doc, TAB), VECKOMOTE, KEY, store.lines, store.carried, [draft[0], FEST, draft[2], draft[3]]);
+    const plan = planReprepare(parseNotesTab(doc, TAB), WEEKLY, KEY, store.lines, store.carried, [draft[0], FEST, draft[2], draft[3]]);
     applyDoc(doc, plan.requests);
     const fest = parseNotesTab(doc, TAB).paragraphs.find((x) => x.text === "Fest på universitetet\n")!;
     expect(fest.style).toBe("NORMAL_TEXT");
@@ -191,9 +199,9 @@ describe("planReprepare: a region holding more than our lines is merged, never r
     const ov = parseNotesTab(doc, TAB).paragraphs.find((x) => x.text === "Övrigt\n")!;
     applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: ov.start, endIndex: ov.end } } }]);
     const items = [draft[0], draft[1], draft[2], FEST, draft[3]];
-    const plan = planReprepare(parseNotesTab(doc, TAB), VECKOMOTE, KEY, store.lines, store.carried, items);
+    const plan = planReprepare(parseNotesTab(doc, TAB), WEEKLY, KEY, store.lines, store.carried, items);
     applyDoc(doc, plan.requests);
-    const ins = planInsert(parseNotesTab(doc, TAB), VECKOMOTE, KEY, plan.lines, items, "add:fest")!;
+    const ins = planInsert(parseNotesTab(doc, TAB), WEEKLY, KEY, plan.lines, items, "add:fest")!;
     applyDoc(doc, ins.requests);
     expect(agenda(doc).slice(-3)).toEqual(["☐ Erik: Skicka kallelsen.", "☐ Kassör: Boka Kårallen.", "Fest på universitetet"]);
   });

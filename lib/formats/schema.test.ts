@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FormatProfileSchema, hidesCheckin, meetingRoles, parseProfile } from "./schema";
+import { FormatProfileSchema, parseProfile } from "./schema";
 import { ARSMOTE, ENKEL, FORMAT_NAMES, STANDARD, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "./standard";
 import { skeletonBlocks } from "./skeleton";
 
@@ -55,12 +55,20 @@ describe("standard formats", () => {
 describe("FormatProfileSchema", () => {
   const withItems = (fixedAgendaItems: unknown[]) => ({ ...VECKOMOTE, fixedAgendaItems });
 
-  it("rejects two checkin items", () => {
-    const items = [
-      { key: "a", label: "Må-runda", role: "checkin" },
-      { key: "b", label: "Incheckning", role: "checkin" },
-    ];
-    expect(FormatProfileSchema.safeParse(withItems(items)).success).toBe(false);
+  it("reads a profile saved before the Må-runda removal: its checkin item is a plain procedural item", () => {
+    const legacy = {
+      ...VECKOMOTE,
+      hideCheckin: true,
+      fixedAgendaItems: [
+        { key: "approve", label: "Godkänn dagordning", role: "procedural" },
+        { key: "checkin", label: "Må-runda", role: "checkin" },
+        { key: "followup", label: "Från förra veckan", role: "followup" },
+      ],
+    };
+    const p = parseProfile(JSON.parse(JSON.stringify(legacy)));
+    expect(p).not.toBeNull();
+    expect(p!.fixedAgendaItems[1]).toEqual({ key: "checkin", label: "Må-runda", role: "procedural" });
+    expect("hideCheckin" in p!).toBe(false);
   });
 
   it("rejects two followup items and duplicate keys", () => {
@@ -109,19 +117,6 @@ describe("formatLabel (final review R3-I2)", () => {
     expect(formatLabel({ kind: "veckomote", createdAt: at, custom: true, requiredCount: 0 })).toBe("Veckomöte, anpassat (2026-11-25)");
     expect(formatLabel({ kind: "learned", createdAt: at, custom: true, requiredCount: 0 })).toBe("Ert format (inlärt 25 nov)");
     expect(formatLabel({ kind: "learned", createdAt: at, custom: true, requiredCount: 0, name: "Styrelsen 2026" })).toBe("Styrelsen 2026");
-  });
-});
-
-describe("Må-runda hiding (opt-in)", () => {
-  const roles = { "ag-1": "procedural", "ag-2": "checkin", "ag-3": "followup", "ag-4": "topic" } as const;
-  it("is off for every standard format and for a stored profile without the flag", () => {
-    for (const p of Object.values(STANDARD)) expect(hidesCheckin(p)).toBe(false);
-    expect(hidesCheckin(parseProfile(JSON.parse(JSON.stringify(VECKOMOTE)))!)).toBe(false);
-  });
-  it("off: the Må-runda becomes an ordinary (procedural) item; on: the roles are kept", () => {
-    expect(meetingRoles(roles, VECKOMOTE)).toEqual({ ...roles, "ag-2": "procedural" });
-    expect(meetingRoles(roles, { hideCheckin: false })).toEqual({ ...roles, "ag-2": "procedural" });
-    expect(meetingRoles(roles, { ...VECKOMOTE, hideCheckin: true })).toEqual(roles);
   });
 });
 

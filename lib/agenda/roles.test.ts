@@ -17,7 +17,8 @@ const ITEMS = ["Godkänn dagordning", "Må-runda", "Från förra veckan", "Komma
   key: `ag-${i + 1}`,
   label,
 }));
-const FUZZY = { "ag-1": "procedural", "ag-2": "checkin", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" };
+// The A1 fixture's "Må-runda" is a plain topic since the check-in round was removed.
+const FUZZY = { "ag-1": "procedural", "ag-2": "topic", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" };
 
 function fakeClient(answer: unknown, over: Partial<BetaMessage> = {}) {
   const bodies: BetaMessageStreamParams[] = [];
@@ -60,14 +61,14 @@ describe("fuzzyRoles", () => {
 
   it("matches synonyms, numbers and case", () => {
     const items = [
-      { key: "ag-1", label: "Måsrunda" },
+      { key: "ag-1", label: "Godkännande av dagordningen" },
       { key: "ag-2", label: "§6. FÖREGÅENDE PROTOKOLL:" },
       { key: "ag-3", label: "Val av justerare" },
       { key: "ag-4", label: "Övriga frågor" },
       { key: "ag-5", label: "Sommarfest" },
     ];
     expect(fuzzyRoles(items, VECKOMOTE.fixedAgendaItems)).toEqual({
-      "ag-1": "checkin",
+      "ag-1": "procedural",
       "ag-2": "followup",
       "ag-3": "procedural",
       "ag-4": "other",
@@ -76,14 +77,12 @@ describe("fuzzyRoles", () => {
     expect(fuzzyRoles([{ key: "ag-1", label: "Mötets öppnande" }], STYRELSEPROTOKOLL.fixedAgendaItems)).toEqual({ "ag-1": "procedural" });
   });
 
-  it("keeps only the first checkin and followup", () => {
+  it("keeps only the first followup", () => {
     const items = [
-      { key: "ag-1", label: "Må-runda" },
-      { key: "ag-2", label: "Incheckning" },
-      { key: "ag-3", label: "Från förra veckan" },
-      { key: "ag-4", label: "Uppföljning" },
+      { key: "ag-1", label: "Från förra veckan" },
+      { key: "ag-2", label: "Uppföljning" },
     ];
-    expect(fuzzyRoles(items, VECKOMOTE.fixedAgendaItems)).toEqual({ "ag-1": "checkin", "ag-2": "topic", "ag-3": "followup", "ag-4": "topic" });
+    expect(fuzzyRoles(items, VECKOMOTE.fixedAgendaItems)).toEqual({ "ag-1": "followup", "ag-2": "topic" });
   });
 });
 
@@ -94,7 +93,7 @@ describe("matchFixedItems", () => {
     const { client, bodies } = fakeClient({
       roles: [
         { key: "ag-1", role: "procedural" },
-        { key: "ag-2", role: "checkin" },
+        { key: "ag-2", role: "topic" },
         { key: "ag-3", role: "followup" },
         { key: "ag-4", role: "topic" },
         { key: "ag-5", role: "procedural" }, // differs from fuzzy: Claude wins
@@ -118,14 +117,14 @@ describe("matchFixedItems", () => {
     expect(recorded[0].usd).toBeGreaterThan(0);
   });
 
-  it("fills items Claude left out with their fuzzy role and enforces one checkin", async () => {
-    const { client } = fakeClient({ roles: [{ key: "ag-2", role: "checkin" }, { key: "ag-4", role: "checkin" }] });
+  it("fills items Claude left out with their fuzzy role and enforces one followup", async () => {
+    const { client } = fakeClient({ roles: [{ key: "ag-2", role: "followup" }, { key: "ag-3", role: "followup" }] });
     const roles = await matchFixedItems(ITEMS, VECKOMOTE.fixedAgendaItems, opts(client));
-    expect(roles).toEqual({ ...FUZZY, "ag-4": "topic" });
+    expect(roles).toEqual({ ...FUZZY, "ag-2": "followup", "ag-3": "topic" });
   });
 
   it("an unknown key falls back to fuzzy", async () => {
-    const { client } = fakeClient({ roles: [{ key: "ag-1", role: "procedural" }, { key: "ag-9", role: "checkin" }] });
+    const { client } = fakeClient({ roles: [{ key: "ag-1", role: "procedural" }, { key: "ag-9", role: "followup" }] });
     expect(await matchFixedItems(ITEMS, VECKOMOTE.fixedAgendaItems, opts(client))).toEqual(FUZZY);
   });
 

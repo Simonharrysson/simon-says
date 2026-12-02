@@ -10,7 +10,7 @@ import { FALLBACK_BETA, messageUsage, NOTES_MODEL, type NotesClient, type NotesU
 // One shared one-shot Claude call (pre-flight F17): the notes engine's settings (model,
 // server-side fallbacks, effort medium, structured output via output_config.format, stop_reason
 // checked before content), usage recorded per org, KILL_SWITCH and the daily dollar cap checked
-// first. Reused by agenda role matching (A5), check-in detection (A8), format learning (B1) and
+// first. Reused by agenda role matching (A5), format learning (B1) and
 // stadgar items (C1). Never throws and never logs prompt or answer text: the caller falls back.
 
 export const ONESHOT_TIMEOUT_MS = 45_000;

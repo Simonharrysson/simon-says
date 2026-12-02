@@ -82,4 +82,15 @@ describe("the meeting page (buildOrgMeeting)", () => {
     expect(buildOrgMeeting(input("u2")).tasks[0]).toMatchObject({ agent: { status: "open" }, canTick: false });
     expect(buildOrgMeeting(input("u2", "admin")).tasks[0]).toMatchObject({ canTick: true });
   });
+  it("LEGACY: nothing under an old meeting's hidden Må-runda (stored role checkin) is shown", () => {
+    const old = meeting({ agenda_roles: { "ag-1": "checkin" as never, "ag-2": "topic" } });
+    const rows = [
+      row({ id: "n1", anchor: "ag-2" }),
+      row({ id: "n2", section: "action", text: "Jag ska vila mer", owner: "Anna", anchor: "ag-1" }),
+      row({ id: "n3", section: "decision", text: "Alla mår bra", owner: null, anchor: "ag-1" }),
+    ];
+    const built = buildOrgMeeting({ ...input("u1"), meeting: old, rows });
+    expect(JSON.stringify(built)).not.toMatch(/vila mer|mår bra/);
+    expect(built.tasks.map((t) => t.text)).toEqual(["Sammanställ offerterna"]);
+  });
 });

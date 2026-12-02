@@ -55,7 +55,7 @@ const TASKS_LABELS = ["vad ska vi göra till nästa gång", "att göra", "till n
 const NOTES_LABELS = ["anteckningar", "övriga anteckningar", "noteringar"];
 const DEFAULT_INFO = ["Datum", "Tid", "Närvarande"];
 /** Fixed items known whatever the profile says (Ruling R-A5 rule 4). */
-const DEFAULT_FIXED = ["Godkänn dagordning", "Må-runda", "Från förra veckan", "Övrigt"];
+const DEFAULT_FIXED = ["Godkänn dagordning", "Från förra veckan", "Övrigt"];
 
 /** A typed item number: "4. ", "4) ", "§4 ", "§ 4. ". Bare digits ("17 maj-fest") are kept. */
 const LEADING_NUMBER = /^\s*(?:§\s*\d+[.)]?|\d+[.)])\s*/;

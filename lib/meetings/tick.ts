@@ -8,7 +8,7 @@ import { adoptedAgendaRanges, anchoredStarts, itemAt, newAgendaItems, normLabel,
 import { saveAgendaLabels } from "@/lib/dashboard/labels";
 import { recordClaudeUsage } from "@/lib/db/claude-usage";
 import { logEvent } from "@/lib/db/events";
-import type { CheckinWindow, ItemRole, MeetingRow, MeetingStatus, NoteItemRow, PersonRow } from "@/lib/db/types";
+import type { ItemRole, MeetingRow, MeetingStatus, NoteItemRow, PersonRow } from "@/lib/db/types";
 import { closeElSession, dayUsd } from "@/lib/db/usage";
 import { expandCopies, planFormatRender, withoutOwnLines } from "@/lib/docs/format-render";
 import {
@@ -26,7 +26,6 @@ import type { FormatProfile } from "@/lib/formats/schema";
 import { FORMAT_NAMES } from "@/lib/formats/standard";
 import { profileFor } from "@/lib/formats/store";
 import type { AgendaContext } from "@/lib/notes/agenda-prompt";
-import { CHECKIN_MAX_FAILURES, CHECKIN_MAX_MS, CHECKIN_PLACEHOLDER, countCall, detectCheckin, detectorDue, skipTick, maskCheckin, nextWindow, type CheckinFound } from "@/lib/notes/checkin";
 import { ownerLabel, resolveOwner } from "@/lib/people/roles";
 import { testPeople, usesTestPeople } from "@/lib/testmeeting/fixture";
 import { appendTranscript, formatTimestamp, type TranscriptLine } from "@/lib/docs/transcript";
@@ -51,6 +50,7 @@ import { heldDriftSegments } from "@/lib/segments/drift-fix";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
 import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
 import { applyTaskAnswers, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
+import { inLegacyCheckinSpan, isLegacyCheckin, LEGACY_CHECKIN_PLACEHOLDER, legacyCheckinSpan } from "@/lib/meetings/legacy-checkin";
 
 // Server-driven notes ticks (Task 10). One tick, under a per-meeting lease:
 //   assign tick_no to new segments → read notes tab → diff human edits → Claude (updateNotes)
@@ -98,8 +98,6 @@ export interface TickDeps {
   updateNotes(input: UpdateNotesInput, opts?: { timeoutMs?: number }): Promise<UpdateNotesResult>;
   /** The name round's Claude call (lib/names/extract). */
   extractNames: ExtractFn;
-  /** The Må-runda detector's Claude call (lib/notes/checkin; format layout only). */
-  detectCheckin: typeof detectCheckin;
   mailer: Mailer;
   now(): Date;
   sleep(ms: number): Promise<void>;
@@ -126,7 +124,6 @@ function defaultDeps(): TickDeps {
           : {},
       ),
     extractNames,
-    detectCheckin,
     mailer: defaultMailer(),
     now: () => new Date(),
     sleep,
@@ -249,38 +246,22 @@ function labelVoiceMap(segments: SegmentRead[], r: ReturnType<typeof resolver>, 
   return labelVoices(segments.filter((s) => s.tick_no !== null), voices, (s) => `${s.el_session_id}::${r.resolve(s.el_session_id, (s as SegmentRead).speaker).label}`);
 }
 
-/** Speaker of the Må-runda placeholder line (maskCheckin's). */
-const MASK_SPEAKER = "–";
-const isPlaceholder = (s: SegmentRead) => s.speaker === MASK_SPEAKER && s.text === CHECKIN_PLACEHOLDER;
-
-/**
- * Sorted segments with the Må-runda window masked (maskCheckin) per tick and per session, so a
- * run never spans two ticks: a tick wholly inside the window still gets its own block (one
- * placeholder line), and a block's bytes depend on its own tick's segments only.
- */
-function maskedSegments(sorted: SegmentRead[], window: CheckinWindow, numbers: Map<string, number>): SegmentRead[] {
-  const groups = new Map<string, SegmentRead[]>();
-  for (const s of sorted) {
-    const key = `${s.tick_no}\u0000${s.el_session_id}`;
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
-  const out = [...groups.values()].flatMap((g) => maskCheckin(g, window, (s) => s.start_ms));
-  return sortSegments(out, numbers);
-}
-
 /**
  * Claude's transcript blocks (one per tick_no, oldest first; lines `[HH:MM:SS] S<n>-<raw>: text`)
  * and the speaker-name map `S<n>-<raw>` → display name for labels that resolve (through merges)
- * to a named speaker. Only segments with a tick_no count. With a Må-runda `window` (format
- * layout) the segments inside it are masked first: one `[HH:MM:SS] –: [Må-runda — utelämnad]`
- * line per run, per tick and session. Without one the output is exactly v1's.
+ * to a named speaker. Only segments with a tick_no count.
+ *
+ * `hidden` (LEGACY, lib/meetings/legacy-checkin.ts): an old meeting's stored Må-runda window. Each
+ * run of lines inside it becomes one `[HH:MM:SS] –: [Må-runda — utelämnad]` line, the bytes such a
+ * meeting already sent before the removal, so every tick keeps its block and nothing said there
+ * reaches the notes engine. Never a source.
  */
 export function buildTranscript(
   segments: SegmentRead[],
   sessions: SessionRead[],
   speakers: SpeakerRead[],
-  window?: CheckinWindow | null,
   voices: MeetingVoices = NO_VOICES,
+  hidden: { fromMs: number; toMs: number } | null = null,
 ): { blocks: string[]; speakerNames: Record<string, string>; sources: SegmentSource[][] } {
   const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
@@ -288,18 +269,22 @@ export function buildTranscript(
   // (prompt cache), so these go to the speaker-name map as time ranges: `S1-speaker_3 00:12:31–00:12:58`.
   const overrides: { label: string; name: string; from: number; to: number }[] = [];
   const byTick = new Map<number, string[]>();
-  // 0069: the real lines of each block (never a Må-runda placeholder), the moments Claude may cite.
+  // 0069: the lines of each block, the moments Claude may cite.
   const srcByTick = new Map<number, SegmentSource[]>();
   const speakerNames: Record<string, string> = {};
   const sorted = sortSegments(segments, r.numbers);
-  for (const s of window ? maskedSegments(sorted, window, r.numbers) : sorted) {
+  /** Ticks whose last line so far is a LEGACY Må-runda placeholder (one per run). */
+  const inHidden = new Set<number>();
+  for (const s of sorted) {
     if (s.tick_no === null) continue;
-    if (window && isPlaceholder(s)) {
-      const lines = byTick.get(s.tick_no) ?? [];
-      lines.push(`[${formatTimestamp(s.start_ms)}] ${MASK_SPEAKER}: ${CHECKIN_PLACEHOLDER}`);
-      byTick.set(s.tick_no, lines);
+    if (inLegacyCheckinSpan(hidden, s.start_ms)) {
+      if (!inHidden.has(s.tick_no)) {
+        byTick.set(s.tick_no, [...(byTick.get(s.tick_no) ?? []), `[${formatTimestamp(s.start_ms)}] –: ${LEGACY_CHECKIN_PLACEHOLDER}`]);
+        inHidden.add(s.tick_no);
+      }
       continue;
     }
+    inHidden.delete(s.tick_no);
     const label = r.label(s.el_session_id, s.speaker);
     const lines = byTick.get(s.tick_no) ?? [];
     lines.push(`[${formatTimestamp(s.start_ms)}] ${label}: ${oneLine(s.text)}`);
@@ -415,10 +400,6 @@ export function desiredItems(items: NotesItem[], diff: ReadState["diff"]): Notes
 /** Server rows of the format layout: never Claude's to write. */
 export const ATTENDEES_ROW = "info-narvarande";
 export const TID_ROW = "info-tid";
-export const CHECKIN_DONE_ROW = "checkin-done";
-export const CHECKIN_DONE_TEXT = "Må-runda genomförd.";
-/** Earlier transcript lines the Må-runda detector gets for context. */
-const CHECKIN_CONTEXT_LINES = 20;
 
 /**
  * The Närvarande text: every distinct named speaker (display name, through merges) in
@@ -477,9 +458,11 @@ export function agendaContext(
     const role: ItemRole = roles[key] ?? "topic";
     const span = itemSpan(tab, (ranges[key] as string | undefined) ?? itemRangeName(meeting.id, key));
     const item = span ? itemAt(scan, span.paraStart) : null;
+    // LEGACY: what was typed under an old meeting's hidden Må-runda never reaches the engine.
+    const humanText = item && !isLegacyCheckin(roles, key) ? item.humanText : "";
     placed.push(
       item
-        ? { key, label: item.label, role, humanText: item.humanText, at: span!.paraStart }
+        ? { key, label: item.label, role, humanText, at: span!.paraStart }
         : { key, label: "", role, humanText: "", gone: true, at: Infinity },
     );
   }
@@ -498,40 +481,8 @@ export function agendaContext(
   };
 }
 
-/**
- * Må-runda text typed in the Doc never reaches the notes engine (final review R2-M2): the checkin
- * item's human text is blanked in the agenda context, and the paragraphs of its blocks after the
- * item line are left out of the notes tab text. Item line and other items unchanged.
- */
-export function hideCheckinText(
-  tab: NotesTab,
-  scan: AgendaScan,
-  meeting: Pick<MeetingRow, "section_ranges" | "agenda_roles">,
-  agenda: AgendaContext,
-): { agenda: AgendaContext; text: string } {
-  const all = tab.paragraphs.map((p) => p.text).join("");
-  const key = checkinAnchor(meeting);
-  if (!key) return { agenda, text: all };
-  const span = itemSpan(tab, (meeting.section_ranges as Record<string, string>)[key]);
-  const item = span ? itemAt(scan, span.paraStart) : null;
-  const blanked = { ...agenda, anchors: agenda.anchors.map((a) => (a.key === key ? { ...a, humanText: "" } : a)) };
-  if (!item) return { agenda: blanked, text: all };
-  const hidden = item.blocks.map((b, i) => ({ start: i === 0 ? item.paraEnd : b.start, limit: b.limit }));
-  const text = tab.paragraphs
-    .filter((p) => !hidden.some((h) => p.start >= h.start && p.start < h.limit))
-    .map((p) => p.text)
-    .join("");
-  return { agenda: blanked, text };
-}
-
-/** The anchor key of the Må-runda item (role checkin, with a range), or null. */
-export function checkinAnchor(meeting: Pick<MeetingRow, "agenda_roles" | "section_ranges">): string | null {
-  const ranges = (meeting.section_ranges ?? {}) as Record<string, unknown>;
-  return Object.entries(meeting.agenda_roles ?? {}).find(([key, role]) => role === "checkin" && typeof ranges[key] === "string")?.[0] ?? null;
-}
-
-/** A row the server writes itself (info cells, Må-runda line) or a tasks-section copy: not Claude's. */
-export const isServerItem = (id: string) => id.startsWith("info-") || id === CHECKIN_DONE_ROW || id.endsWith("-t");
+/** A row the server writes itself (info cells) or a tasks-section copy: not Claude's. */
+export const isServerItem = (id: string) => id.startsWith("info-") || id.endsWith("-t");
 
 /** Claude's share of the items (and of the locked ones): no server rows, no `-t` copies. */
 export const claudeItems = (items: NotesItem[]) => items.filter((i) => !isServerItem(i.id) && !i.copyOf);
@@ -548,14 +499,11 @@ export function formatDesired(items: NotesItem[], diff: ReadState["diff"], serve
 }
 
 /**
- * The server rows this tick: Närvarande (when someone is named), the Må-runda line once the
- * window closed after it had started (anchored at the checkin item), and on the final pass the
+ * The server rows this tick: Närvarande (when someone is named), and on the final pass the
  * Tid cell "HH:mm–HH:mm" (only when the start wrote it: an `info-tid` row exists).
  */
 export function serverItems(input: {
   attendees: string;
-  window: CheckinWindow | null;
-  checkinKey: string | null;
   tidRow: boolean;
   final: boolean;
   startedAt: Date;
@@ -563,10 +511,6 @@ export function serverItems(input: {
 }): NotesItem[] {
   const out: NotesItem[] = [];
   if (input.attendees) out.push({ id: ATTENDEES_ROW, section: "attendees", text: input.attendees, anchor: "info.narvarande" });
-  // Not after a close without an answer (detector failures, or the end pass's over-mask).
-  if (input.window?.closed && input.window.startMs !== null && input.window.failures < CHECKIN_MAX_FAILURES && input.checkinKey) {
-    out.push({ id: CHECKIN_DONE_ROW, section: "note", text: CHECKIN_DONE_TEXT, anchor: input.checkinKey });
-  }
   if (input.final && input.tidRow) {
     out.push({ id: TID_ROW, section: "note", text: `${stockholmTime(input.startedAt)}–${stockholmTime(input.endedAt)}`, anchor: "info.tid" });
   }
@@ -600,39 +544,6 @@ export function rekeyNewItems(
     }
     return { ...i, key: `ag-${++max}` };
   });
-}
-
-/**
- * The span `nextWindow` gets for this tick's segments: their first and last time, with the first
- * raised above every earlier tick's segment, so a window edge never moves into a block already
- * built (a late segment can carry an earlier start_ms than lines already sent).
- */
-export function checkinSpan(fresh: SegmentRead[], earlier: SegmentRead[]): { firstMs: number; lastMs: number } {
-  const firstNew = Math.min(...fresh.map((s) => s.start_ms));
-  const lastMs = Math.max(...fresh.map((s) => s.start_ms));
-  const floor = earlier.length ? Math.max(...earlier.map((s) => s.start_ms)) + 1 : -Infinity;
-  return { firstMs: Math.max(firstNew, floor), lastMs };
-}
-
-/** The tick numbers of the blocks already sent to the notes engine (the first `sentTick` ticks). */
-export function sentTicks(segments: SegmentRead[], sentTick: number): Set<number> {
-  const ticks = [...new Set(segments.map((s) => s.tick_no).filter((t): t is number => t !== null))].sort((a, b) => a - b);
-  return new Set(ticks.slice(0, Math.max(0, sentTick)));
-}
-
-/**
- * The window for an end pass while the Må-runda start is still unknown and the detector gave no
- * answer (ruling, fix round 1): mask from the first unsent segment up to the earlier of
- * CHECKIN_MAX_MS after the meeting start and the end of the unsent segments. Over-masking is the
- * safe side. Closed with `failures = CHECKIN_MAX_FAILURES`, so no "Må-runda genomförd." line
- * claims a round nobody confirmed. Nothing left to mask → closed without a window.
- */
-export function endPassWindow(prev: CheckinWindow, span: { firstMs: number; lastMs: number }): CheckinWindow {
-  const endMs = Math.min(CHECKIN_MAX_MS, span.lastMs + 1);
-  const calls = prev.calls !== undefined ? { calls: prev.calls } : {};
-  return span.firstMs < endMs
-    ? { startMs: span.firstMs, endMs, closed: true, failures: Math.max(prev.failures, CHECKIN_MAX_FAILURES), ...calls }
-    : { startMs: null, endMs: null, closed: true, failures: Math.max(prev.failures, CHECKIN_MAX_FAILURES), ...calls };
 }
 
 /**
@@ -887,78 +798,6 @@ export function withOwnerIds(rows: NoteItemRow[], people: PersonRow[]): NoteItem
   });
 }
 
-/**
- * The Må-runda detector for this tick (format layout). While the window is open, one Claude call
- * over every segment not yet sent to the notes engine (20 sent lines as context), then
- * nextWindow; the span's floor is the last SENT segment, so no edge moves into a sent block.
- * Skipped without unsent lines or when `allowed` is false (kill switch, dollar cap, deadline).
- * Schedule (Ruling R-F1): every tick in the first 10 minutes, then every 3rd tick with new lines
- * (skipped ticks hold the lines like an unanswered one, and are no failures); the end pass always.
- * `hold`: the start is still unknown and the detector gave no answer, so the unsent lines must
- * not reach the notes engine yet (they wait for a later tick). The end pass never holds: it
- * masks by `endPassWindow` instead. Usage is recorded here; the window is stored (lease-guarded)
- * when it changed and a `checkin` event (state and times only) logged when it opened or closed.
- * `lost`: the lease moved on, nothing stored.
- */
-async function checkinStep(
-  meeting: MeetingRow,
-  leaseId: string,
-  ctx: { segments: SegmentRead[]; sessions: SessionRead[]; speakers: SpeakerRead[] },
-  sentTick: number,
-  agenda: AgendaContext,
-  allowed: boolean,
-  final: boolean,
-  deps: TickDeps,
-): Promise<{ window: CheckinWindow | null; hold: boolean; lost: boolean }> {
-  const prev = meeting.checkin_window ?? null;
-  if (!prev || prev.closed) return { window: prev, hold: false, lost: false };
-  const r = resolver(ctx.sessions, ctx.speakers);
-  const sorted = sortSegments(ctx.segments, r.numbers);
-  const sent = sentTicks(sorted, sentTick);
-  const unsent = sorted.filter((s) => s.tick_no !== null && !sent.has(s.tick_no));
-  if (!unsent.length) return { window: prev, hold: false, lost: false };
-  const earlier = sorted.filter((s) => s.tick_no !== null && sent.has(s.tick_no));
-  const span = checkinSpan(unsent, earlier);
-  const line = (s: SegmentRead) => ({ atMs: s.start_ms, speaker: r.label(s.el_session_id, s.speaker), text: s.text });
-  let next = prev;
-  let answered = false;
-  // R-F1: every tick for the first 10 minutes, then every 3rd tick with new lines (the end pass always).
-  const due = final || detectorDue(prev, span.lastMs);
-  if (allowed && !due) next = skipTick(prev, span);
-  if (allowed && due) {
-    let found: CheckinFound | "failed" = "failed";
-    try {
-      const res = await deps.detectCheckin(
-        {
-          lines: unsent.map(line),
-          context: earlier.slice(-CHECKIN_CONTEXT_LINES).map(line),
-          agenda: agenda.anchors.filter((a) => !a.gone).map(({ key, label, role }) => ({ key, label, role })),
-          window: prev,
-        },
-        { orgId: meeting.org_id },
-      );
-      found = res.found;
-      if (res.usage) await recordUsage(meeting.org_id, res.usage);
-    } catch (e) {
-      console.error(`tick ${meeting.id}: checkin: ${errorText(e)}`);
-    }
-    answered = found !== "failed";
-    next = countCall(nextWindow(prev, found, span), prev.calls ?? 0);
-  }
-  let hold = false;
-  if (!answered && !next.closed && next.startMs === null) {
-    if (final) next = endPassWindow(next, span);
-    else hold = true;
-  }
-  if (JSON.stringify(next) !== JSON.stringify(prev)) {
-    if (!(await updateMeetingLeased(meeting.id, leaseId, { checkin_window: next }))) return { window: prev, hold: true, lost: true };
-  }
-  if (next.closed !== prev.closed || next.startMs !== prev.startMs) {
-    await logEvent(meeting.id, "checkin", { state: next.closed ? "closed" : "open", startMs: next.startMs, endMs: next.endMs });
-  }
-  return { window: next, hold, lost: false };
-}
-
 // ---------------------------------------------------------------------------------------------
 // The tick
 
@@ -1015,20 +854,15 @@ export async function runTick(
     const layout = docless ? "v1" : (meeting.layout ?? "v1");
     const left = () => (opts.deadlineAt ? opts.deadlineAt.getTime() - deps.now().getTime() : Infinity);
 
-    // Format layout (A12): read the Doc first; the agenda (and the Må-runda window) shape the input.
+    // Format layout (A12): read the Doc first; the agenda shapes the input.
     let fmt: {
       profile: FormatProfile;
       people: PersonRow[];
       tab: NotesTab;
       agenda: AgendaContext;
       fresh: { key: string; start: number; end: number; label: string }[];
-      window: CheckinWindow | null;
-      /** The Må-runda start is unknown and the detector gave no answer: no notes call this tick. */
-      hold: boolean;
       /** Primaries whose (unlocked) tasks copy Claude edits under the primary's id (R-A6). */
       proxied: Set<string>;
-      /** The notes tab text the engine reads: the Må-runda item's lines left out (R2-M2). */
-      text: string;
     } | null = null;
     const sentTick = meeting.notes_sent_tick ?? 0;
     if (layout === "format") {
@@ -1046,21 +880,13 @@ export async function runTick(
       // Items from the anchors, the mode fixed at the start; the scan only adds new items (R1-I1).
       const scan = scanAgenda(withoutOwnLines(tab, ctx.rows), profile, { anchors: anchoredStarts(tab, meeting.section_ranges ?? {}, meeting.id) });
       const fresh = newAgendaItems(scan, tab, meeting.section_ranges ?? {}, meeting.id).map((n) => ({ ...n, label: itemAt(scan, n.start)?.label ?? "" }));
-      // Må-runda text in the Doc stays out of what the notes engine reads (R2-M2).
-      const hidden = hideCheckinText(tab, scan, meeting, agendaContext(tab, scan, meeting, profile, people, fresh));
-      const agenda = hidden.agenda;
-      // The detector runs on the lines not yet sent, within the spend caps and time.
-      const detectOk = spendOk && left() >= NAME_ROUND_MIN_LEFT_MS;
-      const step = await checkinStep(meeting, leaseId, ctx, sentTick, agenda, detectOk, final, deps);
-      if (step.lost) return "busy"; // a newer tick holds the lease: it does this tick's work
-      fmt = { profile, people, tab, agenda, fresh, window: step.window, hold: step.hold, proxied: new Set(), text: hidden.text };
+      const agenda = agendaContext(tab, scan, meeting, profile, people, fresh);
+      fmt = { profile, people, tab, agenda, fresh, proxied: new Set() };
     }
 
-    const { blocks, speakerNames, sources } = fmt
-      ? buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, fmt.window, ctx.voices)
-      : buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, null, ctx.voices);
+    const { blocks, speakerNames, sources } = buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices, legacyCheckinSpan(meeting.checkin_window));
     const timeLeft = left();
-    const claudeAllowed = timeLeft >= MIN_CLAUDE_MS && spendOk && !fmt?.hold;
+    const claudeAllowed = timeLeft >= MIN_CLAUDE_MS && spendOk;
     const header = headerWithEvent(
       final ? endedHeader(meeting.ended_at ? new Date(meeting.ended_at) : deps.now(), layout) : liveHeader(deps.now(), layout),
       meeting.calendar_event,
@@ -1068,7 +894,7 @@ export async function runTick(
 
     // read → diff → Claude
     const first = fmt
-      ? { ...readState(fmt.tab, ctx.rows), text: fmt.text }
+      ? readState(fmt.tab, ctx.rows)
       : docless
         ? doclessState(ctx.rows)
         : readState(await deps.readNotes(auth, meeting), ctx.rows, { cells: false });
@@ -1157,8 +983,6 @@ export async function runTick(
       const server = fmt
         ? serverItems({
             attendees: attendeesText(ctx.speakers, ctx.segments, ctx.sessions, ctx.voices),
-            window: fmt.window,
-            checkinKey: checkinAnchor(meeting),
             tidRow: ctx.rows.some((r) => r.id === TID_ROW),
             final,
             startedAt: new Date(meeting.started_at),
@@ -1299,7 +1123,7 @@ export async function runTick(
       dropped: out?.dropped ?? 0,
       stopReason: out?.stopReason ?? null,
       usd: out?.usage.usd ?? 0,
-      ...(fmt ? { anchorsAdded, held: fmt.hold } : {}),
+      ...(fmt ? { anchorsAdded } : {}),
       // The topic the notes were on ("now"): the live page's "Hittills" is the trail of these.
       now: items.find((i) => i.section === "now")?.text?.slice(0, 200) ?? null,
     });
