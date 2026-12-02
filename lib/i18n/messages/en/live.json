@@ -170,7 +170,10 @@
     "separate": "Not the same person: {label}",
     "alsoVoice": "also {name} (voice)",
     "voiceWrong": "Not right",
-    "voiceWrongLabel": "Not right: {name} isn't heard here"
+    "voiceWrongLabel": "Not right: {name} isn't heard here",
+    "voiceOff": "Voice off",
+    "voiceUndo": "Undo",
+    "voiceUndoLabel": "Undo: turn the voice back on"
   },
   "consent": {
     "errors": {

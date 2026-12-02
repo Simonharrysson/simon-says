@@ -141,7 +141,7 @@ export interface LiveMeetingProps {
   /** "Inte samma person": take one label back out of a merged speaker entry. */
   onSeparateSpeaker?: (part: SpeakerKey) => void;
   /** "Stämmer inte" on a voice heard on an entry's lines. */
-  onVoiceOffSpeaker?: (speaker: SpeakerKey) => void;
+  onVoiceOffSpeaker?: (speaker: SpeakerKey, off: boolean) => void;
   onNameRoundDone: () => void;
   onNameRoundSkip?: () => void;
   /** "Klar" was pressed and the names are being read. */

@@ -98,6 +98,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
  * Applies to transcript lines written afterwards and to the notes from the next tick.
  * `{ elSessionId, speakerLabel, voiceOff: true }` ("Stämmer inte" on "även Simon (röst)", 0087):
  * no recognised voice names that entry's labels or lines in this meeting again; names stay.
+ * `voiceOff: false` ("Röst avstängd · Ångra") turns the voice back on.
  */
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const meeting = await runnableMeeting((await params).id);
@@ -112,9 +113,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   // "Inte samma person": this label only, back to unnamed (out of the entry it was merged into).
   const separate = body?.separate === true;
   // "Stämmer inte" on a voice (0087): no recognised voice names this entry's labels or lines again.
-  const voiceOff = body?.voiceOff === true;
+  const voiceOff = typeof body?.voiceOff === "boolean" ? body.voiceOff : null;
   if (!elSessionId || !speakerLabel) return fail("bad_request", 400);
-  if (!separate && !voiceOff && !personIdIn && !typedName) return fail("bad_name", 400);
+  if (!separate && voiceOff === null && !personIdIn && !typedName) return fail("bad_name", 400);
   if (personIdIn !== null && (typeof personIdIn !== "string" || !isUuid(personIdIn))) return fail("bad_request", 400);
 
   const db = supabaseAdmin();
@@ -162,7 +163,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json(await loadSpeakerView(meeting), { headers: noStore });
   }
 
-  if (voiceOff) {
+  if (voiceOff !== null) {
     // Every label of the entry (the same person in other sessions too), each keeping its own name.
     const view = await loadSpeakerView(meeting);
     const { data: rows, error: re } = await db
@@ -176,8 +177,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const keys = entry ? speakerKeys(entry) : [{ elSessionId, speakerLabel: target }];
     for (const k of keys) {
       const has = all.some((r) => r.el_session_id === k.elSessionId && r.speaker_label === k.speakerLabel);
+      if (!has && !voiceOff) continue; // nothing to turn back on
       const { error: ue } = has
-        ? await db.from("speaker_map").update({ voice_off: true }).eq("meeting_id", meeting.id).eq("el_session_id", k.elSessionId).eq("speaker_label", k.speakerLabel)
+        ? await db.from("speaker_map").update({ voice_off: voiceOff }).eq("meeting_id", meeting.id).eq("el_session_id", k.elSessionId).eq("speaker_label", k.speakerLabel)
         : await db
             .from("speaker_map")
             .upsert(

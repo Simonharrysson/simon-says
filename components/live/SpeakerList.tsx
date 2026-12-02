@@ -42,8 +42,8 @@ export function SpeakerList({
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   /** "Inte samma person": take one label back out of a merged entry. */
   onSeparate?: (part: SpeakerKey) => void;
-  /** "Stämmer inte" on "även Simon (röst)": no voice names this entry in this meeting. */
-  onVoiceOff?: (speaker: SpeakerKey) => void;
+  /** "Stämmer inte" on "även Simon (röst)" (off) and "Ångra" (back on) for this entry in this meeting. */
+  onVoiceOff?: (speaker: SpeakerKey, off: boolean) => void;
   /** Inside the live surface: no frame of its own. */
   bare?: boolean;
   /** Below another section in the surface: a hairline above. */
@@ -177,7 +177,7 @@ function SpeakerRow({
   onEdit: (on: boolean) => void;
   onAssign: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   onSeparate?: (part: SpeakerKey) => void;
-  onVoiceOff?: (speaker: SpeakerKey) => void;
+  onVoiceOff?: (speaker: SpeakerKey, off: boolean) => void;
   /** Its name field is in use: keep it, even once the (optimistic) name is set. */
   draft: boolean;
   onDraft: (on: boolean) => void;
@@ -241,13 +241,28 @@ function SpeakerRow({
           {onVoiceOff && (
             <button
               type="button"
-              onClick={() => onVoiceOff({ elSessionId: speaker.elSessionId, speakerLabel: speaker.speakerLabel })}
+              onClick={() => onVoiceOff({ elSessionId: speaker.elSessionId, speakerLabel: speaker.speakerLabel }, true)}
               aria-label={t("voiceWrongLabel", { name: speaker.alsoVoices.join(", ") })}
               className="-my-2 inline-flex min-h-11 cursor-pointer items-center rounded-md px-1.5 font-semibold text-ink-2 underline-offset-2 transition-colors duration-120 hover:bg-sunk hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100"
             >
               {t("voiceWrong")}
             </button>
           )}
+        </p>
+      ) : null}
+      {speaker.voiceOff && onVoiceOff ? (
+        // Gentle and reversible: the voice is off here until someone takes it back.
+        <p className="flex flex-wrap items-center gap-x-1 text-sm text-ink-3">
+          <IconMic size={12} aria-hidden="true" />
+          {t("voiceOff")} ·
+          <button
+            type="button"
+            onClick={() => onVoiceOff({ elSessionId: speaker.elSessionId, speakerLabel: speaker.speakerLabel }, false)}
+            aria-label={t("voiceUndoLabel")}
+            className="-my-2 inline-flex min-h-11 cursor-pointer items-center rounded-md px-1.5 font-semibold text-ink-2 underline-offset-2 transition-colors duration-120 hover:bg-sunk hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100"
+          >
+            {t("voiceUndo")}
+          </button>
         </p>
       ) : null}
       {!named && quotes.length > 0 && (

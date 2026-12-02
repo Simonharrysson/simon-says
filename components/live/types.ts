@@ -42,6 +42,8 @@ export interface Speaker extends SpeakerKey {
    * "Stämmer inte" to turn the voice off for the entry in this meeting.
    */
   alsoVoices?: string[];
+  /** "Stämmer inte" was tapped: no voice names this entry in this meeting ("Röst avstängd · Ångra"). */
+  voiceOff?: boolean;
 }
 
 /** Every key a speaker entry stands for: its own, then its aliases. */

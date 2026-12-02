@@ -1040,15 +1040,17 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     await loadSpeakers();
   };
 
-  /** "Stämmer inte" on "även Simon (röst)": the voice is off for that entry; the list comes back without it. */
-  const onVoiceOffSpeaker = async (key: SpeakerKey) => {
+  /** "Stämmer inte" (off) or "Ångra" (back on) for an entry's voice; the server's list follows. */
+  const onVoiceOffSpeaker = async (key: SpeakerKey, off: boolean) => {
     if (!speakersUrl) return;
-    setSpeakers((all) => all.map((s) => (s.elSessionId === key.elSessionId && s.speakerLabel === key.speakerLabel ? { ...s, alsoVoices: undefined } : s)));
+    setSpeakers((all) =>
+      all.map((s) => (s.elSessionId === key.elSessionId && s.speakerLabel === key.speakerLabel ? { ...s, voiceOff: off, ...(off ? { alsoVoices: undefined } : {}) } : s)),
+    );
     try {
       const res = await fetch(speakersUrl, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ elSessionId: key.elSessionId, speakerLabel: key.speakerLabel, voiceOff: true }),
+        body: JSON.stringify({ elSessionId: key.elSessionId, speakerLabel: key.speakerLabel, voiceOff: off }),
       });
       if (res.ok) return applyView((await res.json()) as SpeakerView);
     } catch {
@@ -1442,7 +1444,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       onReLogin={reLogin}
       onAssignSpeaker={onAssignSpeaker}
       onSeparateSpeaker={(key) => void onSeparateSpeaker(key)}
-      onVoiceOffSpeaker={(key) => void onVoiceOffSpeaker(key)}
+      onVoiceOffSpeaker={(key, off) => void onVoiceOffSpeaker(key, off)}
       onNameRoundDone={onNameRoundDone}
       onNameRoundSkip={closeNameRound}
       onResumeMeeting={onResumeMeeting}

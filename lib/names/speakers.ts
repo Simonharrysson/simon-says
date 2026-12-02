@@ -66,6 +66,7 @@ function speakerEntries(heard: HeardLabel[], sessions: { id: string; started_at:
       label: speakerLabelText(target, no),
       displayName: isNamed(row) ? row!.display_name : null,
       needsConfirm: isNamed(row) ? Boolean(row!.needs_confirm) : false,
+      ...(row?.voice_off ? { voiceOff: true } : {}),
       talkSeconds: Number(h.talk_ms) / 1000,
       firstMs: Number(h.first_ms),
       no,
@@ -124,6 +125,8 @@ export function mergeSpeakers(entries: (Entry & { personId?: string | null })[])
         no: first.no,
       };
       if (list.some((e) => e.byVoice)) merged.byVoice = true;
+      if (list.some((e) => e.voiceOff)) merged.voiceOff = true;
+      else delete merged.voiceOff;
       const also = [...new Set(list.flatMap((e) => e.alsoVoices ?? []))].filter((n) => n !== merged.displayName);
       if (also.length) merged.alsoVoices = also;
       else delete merged.alsoVoices;
