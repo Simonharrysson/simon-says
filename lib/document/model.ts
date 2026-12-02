@@ -3,7 +3,7 @@ import { formatLine, kindRank, type LineCtx } from "@/lib/docs/format-render";
 import { clean, toNotesItem } from "@/lib/docs/notes";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { ownerLabel, resolveOwner, type RolePerson } from "@/lib/people/roles";
-import { isOverdue, stockholmDay } from "@/lib/notes/tasks";
+import { stockholmDay } from "@/lib/notes/tasks";
 
 // The meeting's protocol as the app shows it (spec 2026-12-02 "The protocol lives in Simon Says",
 // PR A): one model for the live page, the meeting page and (later) the start card's preview.
@@ -29,8 +29,6 @@ export interface DocLine {
   dueDate: string | null;
   doneWhen: string | null;
   done: boolean;
-  /** A carried task ("Från förra veckan") past its deadline. */
-  overdue: boolean;
   carried: boolean;
   /** A person wrote or changed the line (in the app or in the Doc): the notes engine leaves it alone. */
   edited: boolean;
@@ -111,7 +109,6 @@ export function docLineOf(row: NoteItemRow, ctx: LineCtx, people: RolePerson[]):
     dueDate: docText ? null : (row.due_date ?? null),
     doneWhen: docText ? null : row.done_when ? clean(row.done_when) : null,
     done: row.done === true,
-    overdue: kind === "task" && row.carried_from_id != null && !row.done && Boolean(today) && isOverdue(row.due_date, today!),
     carried: row.carried_from_id != null,
     edited: row.locked === true || row.edited_at != null,
     docLine: docText ? clean(row.text) : formatLine(item, ctx),

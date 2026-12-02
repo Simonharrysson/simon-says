@@ -10,6 +10,7 @@ import { clockTime, longDay } from "@/lib/privat/format";
 import type { DocGroup, DocLine, LineKind, MeetingDocument as MeetingDocumentModel } from "@/lib/document/model";
 import type { EditResult, LineOp } from "@/lib/document/ops";
 import { MAX_LINE, shortDue } from "@/lib/document/ops";
+import { lineFamily } from "@/lib/document/counts";
 import { cn } from "@/lib/utils";
 
 // The meeting's protocol as one calm page (spec 2026-12-02, PR A): the live page, the meeting page
@@ -86,7 +87,7 @@ export function MeetingDocument({ doc, people = [], onEdit, moments, live, heade
   }
 
   const apply = (line: DocLine): DocLine | null => {
-    const o = overrides[line.id];
+    const o = overrides[lineFamily(line)];
     if (o?.deleted) return null;
     return o?.patch ? { ...line, ...o.patch } : line;
   };
@@ -111,17 +112,20 @@ export function MeetingDocument({ doc, people = [], onEdit, moments, live, heade
     return false;
   }
 
-  const patchLine = (line: DocLine, op: LineOp, patch: Partial<DocLine> | null) =>
-    send(
+  // Keyed by the task's family: the line under its item and its copy in the tasks section change together.
+  const patchLine = (line: DocLine, op: LineOp, patch: Partial<DocLine> | null) => {
+    const key = lineFamily(line);
+    return send(
       op,
       line.id,
-      () => setOverrides((o) => ({ ...o, [line.id]: patch ? { patch: { ...o[line.id]?.patch, ...patch }, seq: seq.current } : { deleted: true, seq: seq.current } })),
-      () => setOverrides(({ [line.id]: _gone, ...rest }) => rest),
+      () => setOverrides((o) => ({ ...o, [key]: patch ? { patch: { ...o[key]?.patch, ...patch }, seq: seq.current } : { deleted: true, seq: seq.current } })),
+      () => setOverrides(({ [key]: _gone, ...rest }) => rest),
     );
+  };
 
   const addLine = async (group: DocGroup, kind: LineKind, text: string) => {
     const tempId = `tmp-${seq.current + 1}`;
-    const line: DocLine = { id: tempId, kind, text, owner: null, ownerPersonId: null, due: null, dueDate: null, doneWhen: null, done: false, overdue: false, carried: false, edited: true, docLine: text, copyOf: null };
+    const line: DocLine = { id: tempId, kind, text, owner: null, ownerPersonId: null, due: null, dueDate: null, doneWhen: null, done: false, carried: false, edited: true, docLine: text, copyOf: null };
     return send(
       { op: "add", anchor: group.key, kind, text },
       `add:${group.key}`,
@@ -157,7 +161,7 @@ export function MeetingDocument({ doc, people = [], onEdit, moments, live, heade
         return (
           // A plain block, not a region: the page's own card is the landmark (and a group named like it,
           // "Anteckningar", must never be a second one). The list is named by the heading.
-          <div key={g.key} className={cn("border-t border-line px-6 py-4", g.key === "tasks" && "bg-[color-mix(in_srgb,var(--sunk)_55%,transparent)]")}>
+          <div key={g.key} className={cn("group/section border-t border-line px-6 py-4", g.key === "tasks" && "bg-[color-mix(in_srgb,var(--sunk)_55%,transparent)]")}>
             <Item id={headingId} className="text-sm font-semibold wrap-anywhere">
               {name}
             </Item>
@@ -241,8 +245,7 @@ function Line({
       {line.kind === "task" && line.due && (
         <span className="text-ink-2">
           {" "}
-          ({line.due}
-          {line.overdue ? `, ${t("overdue")}` : ""})
+          ({line.due})
         </span>
       )}
     </>
@@ -511,7 +514,11 @@ function AddLine({
           type="button"
           onClick={onOpen}
           aria-label={t("addUnder", { item: name })}
-          className="-ml-1.5 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-sm text-ink-3 transition-[color,background-color,opacity] duration-150 hover:bg-sunk hover:text-ink"
+          className={cn(
+            "-ml-1.5 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-sm text-ink-3 transition-[color,background-color,opacity] duration-150 hover:bg-sunk hover:text-ink",
+            // A mouse: only on the section's hover or focus (no "Lägg till" under every item). Touch: always, quiet.
+            "pointer-fine:opacity-0 pointer-fine:group-hover/section:opacity-100 pointer-fine:group-focus-within/section:opacity-100",
+          )}
         >
           <IconPlus size={14} aria-hidden="true" />
           {t("add")}

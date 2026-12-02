@@ -108,7 +108,7 @@ test("Nästa möte: live → notes being finished → just ended, recap and the 
   await expect(recap).toBeVisible();
   await expect(recap).toContainText("Sammanfattningen mejlades till de 2 som missade mötet.");
   await expect(page.getByRole("region", { name: "Protokoll", exact: true })).toContainText("Vi bokar Kårallen");
-  await expect(page.getByRole("list", { name: "Uppgifter" })).toContainText("Skicka kallelsen");
+  await expect(page.getByRole("region", { name: "Protokoll", exact: true })).toContainText("Skicka kallelsen");
   await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toBeVisible();
   await expectNoOverflow(page);
   await expectAccessible(page);

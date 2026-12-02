@@ -20,6 +20,7 @@ import { MeetingTasks } from "./MeetingTasks";
 import { DecisionList } from "./DecisionList";
 import { DocumentPanel } from "@/components/document/DocumentPanel";
 import type { DocumentView } from "@/lib/document/load";
+import { documentCounts } from "@/lib/document/counts";
 import { DownloadMeeting } from "./DownloadMeeting";
 import { MomentsProvider } from "./Moments";
 import type { SaveTick, TickState } from "./MyTasks";
@@ -67,8 +68,14 @@ export function OrgMeetingView({
   const locale = useLocale() === "en" ? "en" : "sv";
   const { org, meeting, decisions, tasks } = page;
   const decisionItems = page.decisionItems ?? decisions.map((text, i) => ({ itemId: `d${i}`, text, saidAtMs: null }));
-  const done = tasks.filter((x) => x.done).length;
-  const anyTick = tasks.some((x) => x.canTick);
+  // With the protocol on the page, its numbers are the recap's, and the tasks are ticked in it: the
+  // Uppgifter card stays only for what the protocol can't show (a task Claude is working on).
+  const counts = document ? documentCounts(document.doc) : null;
+  const cardTasks = document ? tasks.filter((x) => x.agent) : tasks;
+  const decisionCount = counts?.decisions ?? decisions.length;
+  const taskCount = counts?.tasks ?? tasks.length;
+  const done = counts?.done ?? tasks.filter((x) => x.done).length;
+  const anyTick = cardTasks.some((x) => x.canTick);
   // Never shorter than the transcript (a Testmöte plays back faster than real time): see lib/meetings/duration.ts.
   const seconds = meeting.durationSeconds ?? (meeting.endedAt ? (Date.parse(meeting.endedAt) - Date.parse(meeting.startedAt)) / 1000 : null);
   const attendees = page.attendees ?? [];
@@ -145,14 +152,14 @@ export function OrgMeetingView({
               <div className="flex flex-col gap-1">
                 <dt className="text-sm text-ink-3">{t("meeting.statDecisions")}</dt>
                 <dd className="text-2xl font-semibold tabular-nums">
-                  <CountUp text={String(decisions.length)} />
+                  <CountUp text={String(decisionCount)} />
                 </dd>
               </div>
               <div className="flex flex-col gap-1">
                 <dt className="text-sm text-ink-3">{t("meeting.statTasks")}</dt>
                 <dd className="flex items-baseline gap-2">
-                  <CountUp className="text-2xl font-semibold tabular-nums" text={String(tasks.length)} />
-                  {tasks.length > 0 && <span className="text-sm text-ink-3">{t("meeting.statDone", { count: done })}</span>}
+                  <CountUp className="text-2xl font-semibold tabular-nums" text={String(taskCount)} />
+                  {taskCount > 0 && <span className="text-sm text-ink-3">{t("meeting.statDone", { count: done })}</span>}
                 </dd>
               </div>
               {seconds !== null && seconds >= 0 && (
@@ -238,16 +245,18 @@ export function OrgMeetingView({
             </Panel>
           )}
 
-          <Panel flush title={t("meeting.tasksTitle")} titleId="tasks-title">
-            {anyTick && page.isAdmin && <p className="-mt-2 px-6 pb-2 text-sm text-ink-2">{t("meeting.adminTickHint")}</p>}
-            {tasks.length ? (
-              <div className="pb-2">
-                <MeetingTasks tasks={tasks} today={today} docUrl={page.docUrl} save={save} initialStates={initialStates} />
-              </div>
-            ) : (
-              <p className={`${panelPadClass} text-sm text-ink-3`}>{t("meeting.noTasks")}</p>
-            )}
-          </Panel>
+          {(!document || cardTasks.length > 0) && (
+            <Panel flush title={t("meeting.tasksTitle")} titleId="tasks-title">
+              {anyTick && page.isAdmin && <p className="-mt-2 px-6 pb-2 text-sm text-ink-2">{t("meeting.adminTickHint")}</p>}
+              {cardTasks.length ? (
+                <div className="pb-2">
+                  <MeetingTasks tasks={cardTasks} today={today} docUrl={page.docUrl} save={save} initialStates={initialStates} />
+                </div>
+              ) : (
+                <p className={`${panelPadClass} text-sm text-ink-3`}>{t("meeting.noTasks")}</p>
+              )}
+            </Panel>
+          )}
 
         </Enter>
       </MomentsProvider>

@@ -116,6 +116,23 @@ describe.skipIf(!hasLocalSupabase)("meeting document: read and line edits", () =
     expect(await row(meetingId, "n3")).toMatchObject({ owner: "Fia Fiktiv", owner_person_id: personId, due_date: "2026-12-05", done: true, locked: true });
   });
 
+  it("a task and its copy in the tasks section change together: tick or edit either, both follow", async () => {
+    expect(
+      (
+        await db()
+          .from("note_items")
+          .insert([
+            { meeting_id: meetingId, id: "n4", section: "action", text: "Skicka kallelsen", position: 5 },
+            { meeting_id: meetingId, id: "n4-t", section: "action", text: "Skicka kallelsen", position: 6, anchor: "tasks", copy_of: "n4" },
+          ])
+      ).error,
+    ).toBeNull();
+    m.db = member.db;
+    expect((await patch(meetingId, { op: "done", id: "n4-t", done: true })).status).toBe(200);
+    expect((await patch(meetingId, { op: "text", id: "n4", text: "Skicka kallelsen i dag" })).status).toBe(200);
+    for (const id of ["n4", "n4-t"]) expect(await row(meetingId, id)).toMatchObject({ done: true, text: "Skicka kallelsen i dag", locked: true });
+  });
+
   it("a member adds and deletes a line; a deleted line stays as deleted by a person", async () => {
     m.db = member.db;
     const res = await patch(meetingId, { op: "add", anchor: "notes", kind: "decision", text: "Vi köper en ny klocka" });
