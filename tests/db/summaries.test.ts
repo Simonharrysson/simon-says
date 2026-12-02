@@ -484,7 +484,9 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     // Fictional: speaker_0 (Anna Berg, named by a person) said "Jag bokar lokalen till fredag." (segment 2);
     // speaker_1 (Erik Lund) said "Vi kör hackathon i mars." (segment 1): "vi" names nobody.
     const task = (id2: string, text: string, src: string, over: Record<string, unknown> = {}) => ({
-      meeting_id: id, id: id2, section: "action", kind: "task", text, position: 10, source_segment_ids: [src], said_at_ms: 0, ...over,
+      meeting_id: id, id: id2, section: "action", kind: "task", text, position: 10, source_segment_ids: [src], said_at_ms: 0,
+      // The same keys on every row: a bulk insert fills a missing key with null, not its default.
+      locked: false, copy_of: null, anchor: null, ...over,
     });
     expect((await db().from("note_items").insert([
       task("n3", "Boka lokalen", `${session}:2:0`),
