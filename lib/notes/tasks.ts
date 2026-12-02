@@ -1,7 +1,7 @@
 // Concrete tasks (docs/superpowers/specs/2026-11-26-concrete-tasks-design.md): every task has
 // Vem (owner), När (due) and Klart när (doneWhen). Pure helpers shared by the tick, the Doc
-// renderers, the live page's API and the summaries: which tasks are incomplete, the visible
-// placeholders, the Avsluta dialog's answers, and deadlines as dates (overdue).
+// renderers, the live page's API and the summaries: which tasks are incomplete, the old
+// placeholders (read, never written), the Avsluta dialog's answers, and deadlines as dates (overdue).
 
 import type { NoteItemRow } from "@/lib/db/types";
 import type { NotesItem } from "@/lib/notes/schema";
@@ -10,7 +10,7 @@ import type { NotesItem } from "@/lib/notes/schema";
 // eslint-disable-next-line no-control-regex
 const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
 
-/** How a space treats incomplete tasks. "require": placeholders, prompts, Avsluta asks. */
+/** How a space treats incomplete tasks. "require": the Avsluta dialog asks (quietly, in the app; never in the Doc). */
 export type TaskMode = "require" | "suggest";
 
 /**
@@ -23,7 +23,10 @@ export function taskMode(org: { require_task_fields?: boolean | null; kind?: str
   return org.require_task_fields === false ? "suggest" : "require";
 }
 
-/** What the Doc shows for a missing field (Swedish: the Doc's own language). */
+/**
+ * What the Doc showed for a missing field before 2026-12 (Swedish). Never written any more: a task
+ * shows only what is known. Kept to read and strip it from older Docs and human-edited lines.
+ */
 export const PLACEHOLDER = { owner: "(vem?)", due: "(deadline?)", doneWhen: "(klart när?)" } as const;
 /** The words in front of a known "Klart när" in a Doc line. */
 export const DONE_WHEN_LABEL = "klart när:";
@@ -36,17 +39,6 @@ export const TASK_FIELDS: TaskField[] = ["owner", "due", "doneWhen"];
 /** The fields a task lacks (empty when complete). */
 export function missingFields(item: Pick<NotesItem, "owner" | "due" | "doneWhen">): TaskField[] {
   return TASK_FIELDS.filter((f) => !item[f]?.trim());
-}
-
-/** Does this item get placeholders in the Doc: an open task of this meeting (not done, not carried, not the Från förra veckan copy). */
-export function asksForFields(item: Pick<NotesItem, "section" | "done" | "carried">): boolean {
-  return item.section === "action" && !item.done && !item.carried;
-}
-
-/** Items marked for placeholder rendering (`placeholders: true`) when the mode requires them. */
-export function markPlaceholders<T extends NotesItem>(items: T[], mode: TaskMode): T[] {
-  if (mode !== "require") return items;
-  return items.map((i) => (asksForFields(i) && !i.placeholders ? { ...i, placeholders: true } : i));
 }
 
 /**

@@ -219,30 +219,33 @@ const task = (id: string, anchor: string, text: string, owner?: string, due?: st
 });
 
 describe("formatLine", () => {
-  it("formats tasks role-first, decisions with the prefix, notes as sentences", () => {
+  it("formats tasks ☐ role-first, decisions ✓ without a prefix or moment, notes as sentences", () => {
     const t: NotesItem = { id: "n1", section: "action", text: "Mejla klubben om avgiften.", owner: "Anna Berg", due: "fre" };
-    expect(formatLine(t, ctx)).toBe("Kassör: Mejla klubben om avgiften (fre).");
-    expect(formatLine({ ...t, done: true }, ctx)).toBe("Kassör: Mejla klubben om avgiften (fre). ✓ klart");
-    expect(formatLine({ ...t, owner: undefined, due: undefined }, ctx)).toBe("Mejla klubben om avgiften.");
-    expect(formatLine({ id: "n2", section: "decision", text: "vi köper flaggor" }, ctx)).toBe("Beslut: vi köper flaggor.");
+    expect(formatLine(t, ctx)).toBe("☐ Kassör: Mejla klubben om avgiften (fre).");
+    expect(formatLine({ ...t, done: true }, ctx)).toBe("☐ Kassör: Mejla klubben om avgiften (fre). ✓ klart");
+    expect(formatLine({ ...t, owner: undefined, due: undefined }, ctx)).toBe("☐ Mejla klubben om avgiften.");
+    expect(formatLine({ id: "n2", section: "decision", text: "vi köper flaggor" }, ctx)).toBe("✓ vi köper flaggor.");
+    expect(formatLine({ id: "n2", section: "decision", text: "vi köper flaggor", saidAtMs: 95_000 }, ctx)).toBe("✓ vi köper flaggor.");
     expect(formatLine({ id: "n3", section: "note", text: "Alla  var\nnöjda!" }, ctx)).toBe("Alla var nöjda!");
     expect(formatLine({ id: "n4", section: "note", text: "Budgeten håller" }, ctx)).toBe("Budgeten håller.");
   });
 
-  it("concrete tasks (0049): placeholders for what is missing, Klart när when known, overdue on carried tasks", () => {
+  it("concrete tasks: never a placeholder for what is missing, Klart när when known, overdue on carried tasks", () => {
     const t: NotesItem = { id: "n1", section: "action", text: "Boka lokal", owner: "Anna Berg" };
-    expect(formatLine({ ...t, placeholders: true }, ctx)).toBe("Kassör: Boka lokal (deadline?) – (klart när?).");
-    expect(formatLine({ ...t, owner: undefined, placeholders: true }, ctx)).toBe("(vem?): Boka lokal (deadline?) – (klart när?).");
-    expect(formatLine({ ...t, due: "fredag", doneWhen: "kontraktet är påskrivet.", placeholders: true }, ctx)).toBe(
-      "Kassör: Boka lokal (fredag) – klart när: kontraktet är påskrivet.",
+    expect(formatLine(t, ctx)).toBe("☐ Kassör: Boka lokal.");
+    expect(formatLine({ ...t, owner: undefined }, ctx)).toBe("☐ Boka lokal.");
+    expect(formatLine({ ...t, due: "fredag", doneWhen: "kontraktet är påskrivet." }, ctx)).toBe(
+      "☐ Kassör: Boka lokal (fredag) – klart när: kontraktet är påskrivet.",
     );
-    expect(formatLine({ ...t, doneWhen: "kontraktet är påskrivet" }, ctx)).toBe("Kassör: Boka lokal – klart när: kontraktet är påskrivet.");
-    // Done or carried: never asks.
-    expect(formatLine({ ...t, done: true, placeholders: true }, ctx)).toBe("Kassör: Boka lokal. ✓ klart");
-    const carried: NotesItem = { ...t, carried: true, due: "fredag", dueDate: "2026-11-27", placeholders: true };
-    expect(formatLine(carried, { ...ctx, today: "2026-12-01" })).toBe("Kassör: Boka lokal (fredag, försenad).");
-    expect(formatLine(carried, { ...ctx, today: "2026-11-27" })).toBe("Kassör: Boka lokal (fredag).");
-    expect(formatLine(carried, ctx)).toBe("Kassör: Boka lokal (fredag).");
+    expect(formatLine({ ...t, doneWhen: "kontraktet är påskrivet" }, ctx)).toBe("☐ Kassör: Boka lokal – klart när: kontraktet är påskrivet.");
+    for (const line of [formatLine(t, ctx), formatLine({ ...t, owner: undefined }, ctx)]) {
+      for (const p of ["(vem?)", "(deadline?)", "(klart när?)"]) expect(line).not.toContain(p);
+    }
+    expect(formatLine({ ...t, done: true }, ctx)).toBe("☐ Kassör: Boka lokal. ✓ klart");
+    const carried: NotesItem = { ...t, carried: true, due: "fredag", dueDate: "2026-11-27" };
+    expect(formatLine(carried, { ...ctx, today: "2026-12-01" })).toBe("☐ Kassör: Boka lokal (fredag, försenad).");
+    expect(formatLine(carried, { ...ctx, today: "2026-11-27" })).toBe("☐ Kassör: Boka lokal (fredag).");
+    expect(formatLine(carried, ctx)).toBe("☐ Kassör: Boka lokal (fredag).");
   });
 
   it("writes info cells and attendees as is (F1: no final period)", () => {
@@ -398,6 +401,64 @@ describe("planFormatRender under agenda items", () => {
   });
 });
 
+describe("the approved layout per agenda item: – facts, then ✓ decisions (bold), then ☐ tasks", () => {
+  it("(c): a decision and a task get their own mark and no dash; only the fact gets '– '; the decision is bold", () => {
+    const d = { id: "n1", section: "decision" as const, text: "Vi köper flaggor", anchor: "ag-5", saidAtMs: 95_000 };
+    const t = task("n2", "ag-5", "Beställa flaggorna", "Anna Berg");
+    const f = note("n3", "ag-5", "Två leverantörer har svarat");
+    // Desired in the "wrong" order: the batch still writes fact, decision, task.
+    const p = plan(anchored(), [], [t, d, f]);
+    expect(inserts(p)).toEqual([[204, "\nTvå leverantörer har svarat.\n✓ Vi köper flaggor.\n☐ Kassör: Beställa flaggorna."], [205, "– "]]);
+    const ranges = named(p);
+    const factLen = "– Två leverantörer har svarat.".length;
+    expect(ranges["ss-m1-n3"]).toEqual([205, 205 + factLen]);
+    const decStart = 205 + factLen + 1;
+    expect(ranges["ss-m1-n1"]).toEqual([decStart, decStart + "✓ Vi köper flaggor.".length]);
+    expect(p.requests).toContainEqual({
+      updateTextStyle: { range: { tabId: TAB, startIndex: decStart, endIndex: decStart + "✓ Vi köper flaggor.".length }, textStyle: { bold: true }, fields: "bold" },
+    });
+    // Only the decision is bold; no moment "(01:35)" in the Doc.
+    expect(p.requests.filter((r) => r.updateTextStyle?.textStyle?.bold === true)).toHaveLength(1);
+    const rows = renderedRows("m1", [], [t, d, f], p);
+    expect(rows.map((r) => [r.id, r.last_rendered_text])).toEqual(
+      expect.arrayContaining([
+        ["n1", "✓ Vi köper flaggor."],
+        ["n2", "☐ Kassör: Beställa flaggorna."],
+        ["n3", "– Två leverantörer har svarat."],
+      ]),
+    );
+  });
+
+  it("a new fact goes above our decision and task already there; a new decision between them", () => {
+    const d = { id: "n1", section: "decision" as const, text: "Vi köper flaggor", anchor: "ag-5" };
+    const t = task("n2", "ag-5", "Beställa flaggorna", "Anna Berg");
+    const doc = anchored(
+      (x) => {
+        insertAfter(x, "Ekonomi", "✓ Vi köper flaggor.");
+        insertAfter(x, "✓ Vi köper flaggor.", "☐ Kassör: Beställa flaggorna.");
+      },
+      [["ss-m1-n1", "✓ Vi köper flaggor."], ["ss-m1-n2", "☐ Kassör: Beställa flaggorna."]],
+    );
+    const rows = [row(d, "✓ Vi köper flaggor."), row(t, "☐ Kassör: Beställa flaggorna.")];
+    const tab = parseNotesTab(doc, TAB);
+    const end = (text: string) => tab.paragraphs.find((x) => x.text === `${text}\n`)!.end - 1;
+    const fact = note("n3", "ag-5", "Två leverantörer har svarat");
+    expect(inserts(plan(doc, rows, [d, t, fact]))).toEqual([[end("Ekonomi"), "\nTvå leverantörer har svarat."], [end("Ekonomi") + 1, "– "]]);
+    const d2 = { id: "n4", section: "decision" as const, text: "Budgeten är 500 kr", anchor: "ag-5" };
+    expect(inserts(plan(doc, rows, [d, t, d2]))).toEqual([[end("✓ Vi köper flaggor."), "\n✓ Budgeten är 500 kr."]]);
+    const t2 = task("n5", "ag-5", "Hämta flaggorna", "Erik Lund");
+    expect(inserts(plan(doc, rows, [d, t, t2]))[0]).toEqual([end("☐ Kassör: Beställa flaggorna."), "\n☐ Ordförande: Hämta flaggorna."]);
+  });
+
+  it("an older '– Beslut: …' line of ours is rewritten whole as '✓ …' (its range covers the dash)", () => {
+    const d = { id: "n1", section: "decision" as const, text: "Vi köper flaggor", anchor: "ag-5" };
+    const doc = anchored((x) => insertAfter(x, "Ekonomi", "– Beslut: Vi köper flaggor."), [["ss-m1-n1", "– Beslut: Vi köper flaggor."]]);
+    expect(plan(doc, [row(d, "– Beslut: Vi köper flaggor.")], [d]).requests).toEqual([
+      { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: "✓ Vi köper flaggor.", tabsCriteria: { tabIds: [TAB] } } },
+    ]);
+  });
+});
+
 describe("probe (final review R1-I1): a separate bulleted list under a numbered item mid-meeting", () => {
   it("stays the item's sub-points: no new items, notes land under Ekonomi and Övrigt", () => {
     const doc = anchored((d) => {
@@ -520,7 +581,7 @@ describe("planFormatRender tasks and their copies", () => {
     const tab = parseNotesTab(doc, TAB);
     const p = planFormatRender(m, tab, [], [task("n1-t", "tasks", "Ring banken", "Lisa Holm")], { profile: { ...VECKOMOTE, notesSection: null }, ownerLabel: ctx.ownerLabel });
     const last = tab.paragraphs.find((x) => x.text === "Ordförande: Boka lokal.\n")!;
-    expect(inserts(p)).toEqual([[last.end - 1, "\nKassör: Ring banken."]]);
+    expect(inserts(p)).toEqual([[last.end - 1, "\n☐ Kassör: Ring banken."]]);
   });
 
   it("expandCopies adds one -t copy per unlocked, uncarried task primary", () => {
@@ -537,57 +598,56 @@ describe("planFormatRender tasks and their copies", () => {
     const at = (t: string) => tab.paragraphs.find((x) => x.text === `${t}\n`)!.end - 1;
     const p = plan(doc, [], expandCopies([anna, erik], [], VECKOMOTE));
     expect(inserts(p)).toEqual([
-      [at("Sekreterare: Skicka protokollet."), "\nKassör: Mejla klubben om avgiften (fre)."],
-      [at("Ordförande: Boka lokal."), "\nOrdförande: Boka bussen."],
-      [204, "\nKassör: Mejla klubben om avgiften (fre).\nOrdförande: Boka bussen."],
-      [246, "– "],
-      [205, "– "],
+      [at("Sekreterare: Skicka protokollet."), "\n☐ Kassör: Mejla klubben om avgiften (fre)."],
+      [at("Ordförande: Boka lokal."), "\n☐ Ordförande: Boka bussen."],
+      [204, "\n☐ Kassör: Mejla klubben om avgiften (fre).\n☐ Ordförande: Boka bussen."],
     ]);
     expect(Object.keys(named(p)).sort()).toEqual(["ss-m1-n1", "ss-m1-n1-t", "ss-m1-n2", "ss-m1-n2-t"]);
     const rows = renderedRows("m1", [], expandCopies([anna, erik], [], VECKOMOTE), p);
-    expect(rows.find((r) => r.id === "n1-t")).toMatchObject({ anchor: "tasks", copy_of: "n1", kind: "task", last_rendered_text: "Kassör: Mejla klubben om avgiften (fre)." });
-    expect(rows.find((r) => r.id === "n1")).toMatchObject({ last_rendered_text: "– Kassör: Mejla klubben om avgiften (fre).", copy_of: null });
+    expect(rows.find((r) => r.id === "n1-t")).toMatchObject({ anchor: "tasks", copy_of: "n1", kind: "task", last_rendered_text: "☐ Kassör: Mejla klubben om avgiften (fre)." });
+    expect(rows.find((r) => r.id === "n1")).toMatchObject({ last_rendered_text: "☐ Kassör: Mejla klubben om avgiften (fre).", copy_of: null });
   });
 
   it("a second Kassör task's copy lands right after the first Kassör copy", () => {
-    const copy = "Kassör: Mejla klubben om avgiften (fre).";
+    const copy = "☐ Kassör: Mejla klubben om avgiften (fre).";
     const doc = withRanges(
       tasksDoc((d) => {
-        insertAfter(d, "Ekonomi", `– ${copy}`);
+        insertAfter(d, "Ekonomi", copy);
         insertAfter(d, "Ordförande: Boka lokal.", copy);
       }),
-      [...ANCHORS, ["ss-m1-n1", `– ${copy}`], ["ss-m1-n1-t", copy]],
+      [...ANCHORS, ["ss-m1-n1", copy], ["ss-m1-n1-t", copy]],
     );
-    const rows = [row(anna, `– ${copy}`), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
+    const rows = [row(anna, copy), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
     const lisa = task("n3", "ag-4", "Betala hyran", "Lisa Holm");
     const p = plan(doc, rows, expandCopies([anna, lisa], rows, VECKOMOTE));
     const tab = parseNotesTab(doc, TAB);
-    const ourCopy = tab.paragraphs.find((x) => x.text === `${copy}\n`)!;
-    expect(inserts(p)).toContainEqual([ourCopy.end - 1, "\nKassör: Betala hyran."]);
+    // The primary under Ekonomi reads the same: the copy is the last such line.
+    const ourCopy = tab.paragraphs.filter((x) => x.text === `${copy}\n`).at(-1)!;
+    expect(inserts(p)).toContainEqual([ourCopy.end - 1, "\n☐ Kassör: Betala hyran."]);
   });
 
   it("copy edited by a human → copy locked, the primary still updated next render", () => {
-    const copy = "Kassör: Mejla klubben om avgiften (fre).";
+    const copy = "☐ Kassör: Mejla klubben om avgiften (fre).";
     const doc = withRanges(
       tasksDoc((d) => {
-        insertAfter(d, "Ekonomi", `– ${copy}`);
+        insertAfter(d, "Ekonomi", copy);
         insertAfter(d, "Ordförande: Boka lokal.", `${copy} Klart!`);
       }),
-      [...ANCHORS, ["ss-m1-n1", `– ${copy}`], ["ss-m1-n1-t", `${copy} Klart!`]],
+      [...ANCHORS, ["ss-m1-n1", copy], ["ss-m1-n1-t", `${copy} Klart!`]],
     );
-    const rows = [row(anna, `– ${copy}`), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
+    const rows = [row(anna, copy), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
     const state = readState(parseNotesTab(doc, TAB), rows);
     expect(state.diff.rows.find((r) => r.id === "n1-t")).toMatchObject({ locked: true, text: `${copy} Klart!` });
     expect(state.diff.rows.find((r) => r.id === "n1")!.locked).toBe(false);
     const changed = { ...anna, due: "mån" };
     const p = plan(doc, state.diff.rows, expandCopies([changed, ...state.diff.locked], state.diff.rows, VECKOMOTE));
     expect(p.requests).toEqual([
-      { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: "– Kassör: Mejla klubben om avgiften (mån).", tabsCriteria: { tabIds: [TAB] } } },
+      { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: "☐ Kassör: Mejla klubben om avgiften (mån).", tabsCriteria: { tabIds: [TAB] } } },
     ]);
   });
 
   it("primary locked (R-A6) → the tasks copy keeps updating, incl. ✓ klart; also when the primary is deleted", () => {
-    const copy = "Kassör: Mejla klubben om avgiften (fre).";
+    const copy = "☐ Kassör: Mejla klubben om avgiften (fre).";
     const doc = withRanges(
       tasksDoc((d) => {
         insertAfter(d, "Ekonomi", "– Anna mejlar klubben.");
@@ -595,7 +655,7 @@ describe("planFormatRender tasks and their copies", () => {
       }),
       [...ANCHORS, ["ss-m1-n1", "– Anna mejlar klubben."], ["ss-m1-n1-t", copy]],
     );
-    const rows = [row(anna, `– ${copy}`), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
+    const rows = [row(anna, copy), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
     const state = readState(parseNotesTab(doc, TAB), rows);
     expect(state.diff.rows.find((r) => r.id === "n1")!.locked).toBe(true);
     const replaceCopy = (text: string) => ({
@@ -608,7 +668,7 @@ describe("planFormatRender tasks and their copies", () => {
     // The copy given by the caller (Claude's own item for it) is reworded in place.
     const copyItem = { ...toNotesItem(state.diff.rows.find((r) => r.id === "n1-t")!), due: "mån" };
     expect(plan(doc, state.diff.rows, expandCopies([...state.diff.locked, copyItem], state.diff.rows, VECKOMOTE)).requests).toEqual([
-      replaceCopy("Kassör: Mejla klubben om avgiften (mån)."),
+      replaceCopy("☐ Kassör: Mejla klubben om avgiften (mån)."),
     ]);
     // Done reported on the (locked) primary reaches the copy.
     const doneRows = state.diff.rows.map((r) => (r.id === "n1" ? { ...r, done: true } : r));
@@ -624,20 +684,20 @@ describe("planFormatRender tasks and their copies", () => {
   });
 
   it("copy locked (R-A6) → the primary keeps updating, incl. ✓ klart, the copy is never touched", () => {
-    const copy = "Kassör: Mejla klubben om avgiften (fre).";
+    const copy = "☐ Kassör: Mejla klubben om avgiften (fre).";
     const doc = withRanges(
       tasksDoc((d) => {
-        insertAfter(d, "Ekonomi", `– ${copy}`);
+        insertAfter(d, "Ekonomi", copy);
         insertAfter(d, "Ordförande: Boka lokal.", "Anna har redan mejlat.");
       }),
-      [...ANCHORS, ["ss-m1-n1", `– ${copy}`], ["ss-m1-n1-t", "Anna har redan mejlat."]],
+      [...ANCHORS, ["ss-m1-n1", copy], ["ss-m1-n1-t", "Anna har redan mejlat."]],
     );
-    const rows = [row(anna, `– ${copy}`), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
+    const rows = [row(anna, copy), row({ ...anna, id: "n1-t", anchor: "tasks", copyOf: "n1" }, copy)];
     const state = readState(parseNotesTab(doc, TAB), rows);
     expect(state.diff.rows.find((r) => r.id === "n1-t")!.locked).toBe(true);
     const p = plan(doc, state.diff.rows, expandCopies([{ ...anna, done: true }, ...state.diff.locked], state.diff.rows, VECKOMOTE));
     expect(p.requests).toEqual([
-      { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: `– ${copy} ✓ klart`, tabsCriteria: { tabIds: [TAB] } } },
+      { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: `${copy} ✓ klart`, tabsCriteria: { tabIds: [TAB] } } },
     ]);
   });
 });
@@ -714,10 +774,10 @@ describe("planFormatRender never merges a human paragraph into ours", () => {
     });
     const p = plan(doc, [], [task("n1-t", "tasks", "Ring banken", "Lisa Holm")]);
     const at = parseNotesTab(doc, TAB).paragraphs.find((x) => x.text === "Ordförande: Boka lokal.\n")!.end;
-    expect(p.requests).toContainEqual({ deleteParagraphBullets: { range: { tabId: TAB, startIndex: at, endIndex: at + 20 } } });
+    expect(p.requests).toContainEqual({ deleteParagraphBullets: { range: { tabId: TAB, startIndex: at, endIndex: at + 22 } } });
     expect(p.requests).toContainEqual({
       updateParagraphStyle: {
-        range: { tabId: TAB, startIndex: at, endIndex: at + 20 },
+        range: { tabId: TAB, startIndex: at, endIndex: at + 22 },
         paragraphStyle: { namedStyleType: "NORMAL_TEXT", indentStart: { magnitude: 0, unit: "PT" }, indentFirstLine: { magnitude: 0, unit: "PT" } },
         fields: "namedStyleType,indentStart,indentFirstLine",
       },

@@ -120,12 +120,12 @@ describe("feature: transcription (how people name each other)", () => {
     const lines = linesOf(sim.doc);
     expect(lines.slice(lines.indexOf("Vad ska vi göra till nästa gång?") + 1, lines.indexOf("Anteckningar:"))).toEqual([
       "Ordförande: Boka lokal.",
-      "Ordförande: Mejla revisorn.",
-      "Kassör: Boka Kårallen.",
-      "Kassör: Betala hyran.",
-      "Erik Lund: Ringa kommunen.",
-      "Lisa: Låna ut släpvagnen.",
-      "PR-ansvarig: Post the event on Instagram.",
+      "☐ Ordförande: Mejla revisorn.",
+      "☐ Kassör: Boka Kårallen.",
+      "☐ Kassör: Betala hyran.",
+      "☐ Erik Lund: Ringa kommunen.",
+      "☐ Lisa: Låna ut släpvagnen.",
+      "☐ PR-ansvarig: Post the event on Instagram.",
     ]);
     expect(Object.fromEntries(sim.rows.filter((r) => /^n\d+$/.test(r.id)).map((r) => [r.owner, r.owner_person_id ?? null]))).toEqual({
       "Anna Berg": "p-anna",
@@ -259,7 +259,7 @@ describe.skipIf(!hasLocalSupabase)("feature: transcription (runTick on the local
       "Anna Berg": ids.get("Anna Berg"),
       Lisa: null,
     });
-    expect(linesOf(doc)).toContain("Lisa: Låna ut släpvagnen.");
+    expect(linesOf(doc)).toContain("☐ Lisa: Låna ut släpvagnen.");
     expect(f.appended.flat().map(formatLine)).toEqual([
       "Maja Holm 00:00:01: Eh, alltså, Erik ringer kommunen och kassören betalar hyran.",
       "Anna Berg 00:00:06: Jag– jag mejlar revisorn. Lisa lånar ut släpvagnen.",

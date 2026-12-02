@@ -11,7 +11,6 @@ import {
   incompleteTasks,
   stripPlaceholders,
   isOverdue,
-  markPlaceholders,
   meetingTasks,
   missingFields,
   parseTaskAnswers,
@@ -88,16 +87,6 @@ describe("mode and missing fields", () => {
     expect(missingFields({ owner: "Kassör", due: "fredag", doneWhen: "bokat" })).toEqual([]);
   });
 
-  it("markPlaceholders marks open tasks only, and only in require mode", () => {
-    const items: NotesItem[] = [
-      { id: "n1", section: "action", text: "a" },
-      { id: "n2", section: "action", text: "b", done: true },
-      { id: "c1", section: "action", text: "c", carried: true },
-      { id: "n3", section: "decision", text: "d" },
-    ];
-    expect(markPlaceholders(items, "require").map((i) => i.placeholders ?? false)).toEqual([true, false, false, false]);
-    expect(markPlaceholders(items, "suggest")).toBe(items);
-  });
 });
 
 describe("incomplete tasks (live panel, Avsluta dialog)", () => {

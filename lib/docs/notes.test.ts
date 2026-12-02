@@ -770,13 +770,11 @@ describe("planRender", () => {
   });
 });
 
-describe("concrete tasks: placeholders (0049)", () => {
-  it("formatItem writes the missing fields visibly only when asked, and Klart när when known", () => {
-    expect(formatItem({ section: "action", text: "boka lokal", owner: "Kassör", placeholders: true })).toBe(
-      "☐ Kassör: boka lokal (deadline?) – (klart när?)",
-    );
-    expect(formatItem({ section: "action", text: "boka lokal", placeholders: true })).toBe("☐ (vem?): boka lokal (deadline?) – (klart när?)");
-    expect(formatItem({ section: "action", text: "boka lokal", owner: "Kassör", due: "fre", doneWhen: "kontraktet är påskrivet", placeholders: true })).toBe(
+describe("concrete tasks: no placeholders, only what is known", () => {
+  it("formatItem never writes the missing fields, and Klart när when known", () => {
+    expect(formatItem({ section: "action", text: "boka lokal", owner: "Kassör" })).toBe("☐ Kassör: boka lokal");
+    expect(formatItem({ section: "action", text: "boka lokal" })).toBe("☐ boka lokal");
+    expect(formatItem({ section: "action", text: "boka lokal", owner: "Kassör", due: "fre", doneWhen: "kontraktet är påskrivet" })).toBe(
       "☐ Kassör: boka lokal (fre) – klart när: kontraktet är påskrivet",
     );
     expect(formatItem({ section: "action", text: "boka lokal", doneWhen: "bokat" })).toBe("☐ boka lokal – klart när: bokat");
@@ -787,16 +785,16 @@ describe("concrete tasks: placeholders (0049)", () => {
   const placeholderRows = (): NoteItemRow[] => [
     row("n3", "action", "budget", {
       owner: "Anna",
-      last_rendered_text: formatItem({ section: "action", text: "budget", owner: "Anna", placeholders: true }),
+      last_rendered_text: formatItem({ section: "action", text: "budget", owner: "Anna" }),
     }),
   ];
   const placeholderTab = (line: string) =>
     [H, SEC("attendees", "Närvarande"), SEC("decision", "Beslut"), SEC("action", "Att göra"), R("n3", line), SEC("now", "Pågår nu")].join("\n");
 
-  it("a field said later replaces its placeholder in place (one replace of our own range)", async () => {
+  it("a field said later is added in place (one replace of our own range)", async () => {
     const { requests } = await tick(
-      placeholderTab("☐ Anna: budget (deadline?) – (klart när?)"),
-      (rs) => desiredFrom(rs).map((d) => ({ ...d, due: "fredag", doneWhen: "budgeten är mejlad till styrelsen", placeholders: true })),
+      placeholderTab("☐ Anna: budget"),
+      (rs) => desiredFrom(rs).map((d) => ({ ...d, due: "fredag", doneWhen: "budgeten är mejlad till styrelsen" })),
       undefined,
       { rows: placeholderRows() },
     );
@@ -811,10 +809,10 @@ describe("concrete tasks: placeholders (0049)", () => {
     ]);
   });
 
-  it("a person who filled a placeholder in the Doc wins: the line is theirs, never rewritten", async () => {
+  it("a person who added a field in the Doc wins: the line is theirs, never rewritten", async () => {
     const { result } = await tick(
-      placeholderTab("☐ Anna: budget (fredag) – (klart när?)"),
-      (rs) => desiredFrom(rs).map((d) => ({ ...d, due: "måndag", doneWhen: "x", placeholders: true })),
+      placeholderTab("☐ Anna: budget (fredag)"),
+      (rs) => desiredFrom(rs).map((d) => ({ ...d, due: "måndag", doneWhen: "x" })),
       undefined,
       { rows: placeholderRows() },
     );
@@ -822,9 +820,9 @@ describe("concrete tasks: placeholders (0049)", () => {
     expect(api.batchUpdate).not.toHaveBeenCalled();
   });
 
-  it("renderedRows stores done_when and the placeholder line as last_rendered_text", () => {
+  it("renderedRows stores done_when and the line (no placeholder) as last_rendered_text", () => {
     const rs = placeholderRows();
-    const out = renderedRows(M, rs, [{ ...toNotesItem(rs[0]), doneWhen: "klart", placeholders: true }], { applied: new Set(["n3"]), removed: new Set() });
-    expect(out[0]).toMatchObject({ done_when: "klart", last_rendered_text: "☐ Anna: budget (deadline?) – klart när: klart" });
+    const out = renderedRows(M, rs, [{ ...toNotesItem(rs[0]), doneWhen: "klart" }], { applied: new Set(["n3"]), removed: new Set() });
+    expect(out[0]).toMatchObject({ done_when: "klart", last_rendered_text: "☐ Anna: budget – klart när: klart" });
   });
 });

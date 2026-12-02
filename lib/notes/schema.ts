@@ -25,8 +25,6 @@ export interface NotesItem {
   carried?: boolean;
   /** The deadline as a day (YYYY-MM-DD), from the row's due_date (0049); marks a carried task overdue. */
   dueDate?: string;
-  /** Render missing Vem/När/Klart när as visible placeholders (the space requires them, lib/notes/tasks.ts). Never stored. */
-  placeholders?: boolean;
   /** 0069: the transcript segments it was said in (segment keys, lib/notes/sources.ts). Decisions and tasks only. */
   sources?: string[];
   /** 0069: the first source's meeting-relative start; rendered as " (41:52)". */

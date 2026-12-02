@@ -249,7 +249,7 @@ describe("Styrelseprotokoll: signatures", () => {
     const ins = rendered.requests.find((r) => r.insertText)!;
     const tasksHeading = bodyLines(after).find((x) => paraLine(x) === "Att göra")!;
     expect(ins.insertText!.location!.index).toBe(tasksHeading.end - 1);
-    expect(ins.insertText!.text).toBe("\nJusterare: Skicka protokollet.");
+    expect(ins.insertText!.text).toBe("\n☐ Justerare: Skicka protokollet.");
   });
 
   it("a task line 'Justerare: …' is not taken for a signature", () => {

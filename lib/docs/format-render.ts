@@ -1,10 +1,9 @@
-import { saidAtSuffix } from "@/lib/notes/sources";
 import { anchoredStarts, itemAt, normLabel, scanAgenda, type AgendaScan } from "@/lib/agenda/scan";
 import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { replaceRange, type DocsRequest } from "@/lib/google/docs";
 import type { NotesItem } from "@/lib/notes/schema";
-import { DONE_WHEN_LABEL, OVERDUE_MARK, PLACEHOLDER, isOverdue, stockholmDay } from "@/lib/notes/tasks";
+import { DONE_WHEN_LABEL, OVERDUE_MARK, isOverdue, stockholmDay } from "@/lib/notes/tasks";
 import {
   INSERT,
   REPLACE,
@@ -49,8 +48,17 @@ export interface LineCtx {
 /** The A1-measured nested insert rules, by name. */
 export const NESTED_INSERT = { withSubitems: "inherit-after-subitem", withoutSubitems: "indent-no-list" } as const;
 
-/** Prefix of our (c)-style lines under a list item without sub-bullets. Part of the range (R-A1). */
+/** Prefix of our (c)-style fact lines under a list item without sub-bullets. Part of the range (R-A1). */
 export const DASH = "– ";
+/** The mark in front of a decision line (bold in the Doc; no "Beslut:" label). */
+export const DECISION_MARK = "✓ ";
+/** The mark in front of a task line (no "Att göra:" label). */
+export const TASK_MARK = "☐ ";
+
+/** Order of our lines under one agenda item: facts, then decisions, then tasks. */
+export function kindRank(section: NotesItem["section"]): number {
+  return section === "decision" ? 1 : section === "action" ? 2 : 0;
+}
 /** Prefix of the attendee line when the Doc has no Närvarande cell. */
 export const ATTENDEES_PREFIX = "Närvarande: ";
 const C_INDENT_START = 54;
@@ -68,16 +76,15 @@ export function sentence(s: string): string {
 /**
  * The single line we render for an item (without a placement prefix). Never contains a newline.
  * - `info.*` anchors, attendees and "now": the text as is (F1: "18:05–19:10" gets no ".");
- * - decision: "<decisionPrefix> <sentence>";
- * - task: "<label>: <text without final period>[ (<due>)][ – klart när: <doneWhen>].[ ✓ klart]" (no
- *   owner: no label). With `placeholders` the missing ones read "(vem?)", "(deadline?)",
- *   "(klart när?)"; a carried task past its deadline (`dueDate` before `ctx.today`) gets
- *   "(<due>, försenad)";
+ * - decision: "✓ <sentence>" (bold when inserted; no decision prefix, no moment: the app has it);
+ * - task: "☐ <label>: <text without final period>[ (<due>)][ – klart när: <doneWhen>].[ ✓ klart]" (no
+ *   owner: no label). What is not known is left out, never asked for in the Doc; a carried task
+ *   past its deadline (`dueDate` before `ctx.today`) gets "(<due>, försenad)";
  * - note: <sentence>.
  */
 export function formatLine(
   item: Pick<NotesItem, "section" | "text"> &
-    Partial<Pick<NotesItem, "id" | "owner" | "due" | "anchor" | "done" | "doneWhen" | "placeholders" | "carried" | "dueDate" | "saidAtMs">>,
+    Partial<Pick<NotesItem, "id" | "owner" | "due" | "anchor" | "done" | "doneWhen" | "carried" | "dueDate" | "saidAtMs">>,
   ctx: LineCtx,
 ): string {
   const raw = clean(item.text);
@@ -86,20 +93,17 @@ export function formatLine(
   const text = raw.replace(/^[–•-]\s+/, "");
   switch (item.section) {
     case "decision":
-      return `${clean(ctx.profile.decisionPrefix)} ${sentence(text)}${saidAtSuffix(item.saidAtMs)}`;
+      return `${DECISION_MARK}${sentence(text)}`;
     case "action": {
-      const ask = item.placeholders === true && !item.done && !item.carried;
-      const owner = item.owner ? clean(ctx.ownerLabel(clean(item.owner))) : ask ? PLACEHOLDER.owner : "";
+      const owner = item.owner ? clean(ctx.ownerLabel(clean(item.owner))) : "";
       const body = text.replace(/[.\s]+$/, "");
       const overdue = item.carried && !item.done && ctx.today && isOverdue(item.dueDate, ctx.today);
-      const due = item.due ? `(${clean(item.due)}${overdue ? `, ${OVERDUE_MARK}` : ""})` : ask ? PLACEHOLDER.due : "";
-      const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen).replace(/[.\s]+$/, "")}` : ask ? PLACEHOLDER.doneWhen : "";
-      let line = `${owner ? `${owner}: ` : ""}${body}`;
+      const due = item.due ? `(${clean(item.due)}${overdue ? `, ${OVERDUE_MARK}` : ""})` : "";
+      const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen).replace(/[.\s]+$/, "")}` : "";
+      let line = `${TASK_MARK}${owner ? `${owner}: ` : ""}${body}`;
       if (due) line += ` ${due}`;
       if (doneWhen) line += ` – ${doneWhen}`;
       if (due || doneWhen || !/[!?]$/.test(body)) line += ".";
-      // 0069: where it was said, after the sentence; never on a carried task (another meeting's).
-      if (!item.carried) line += saidAtSuffix(item.saidAtMs);
       if (item.done) line += " ✓ klart";
       return line;
     }
@@ -177,7 +181,9 @@ export function withoutOwnLines(tab: NotesTab, rows: NoteItemRow[]): NotesTab {
 /** The placement prefix a rendered row carries in front of its formatLine. */
 function prefixOf(row: NoteItemRow): string {
   const last = row.last_rendered_text ?? "";
-  if (row.anchor?.startsWith("ag-") && last.startsWith(DASH)) return DASH;
+  // Only fact lines keep the dash: a decision or task line has its own mark (an older "– Beslut: …"
+  // line is rewritten whole, its range covers the prefix, R-A1).
+  if (row.anchor?.startsWith("ag-") && last.startsWith(DASH) && kindRank(row.section) === 0) return DASH;
   if (row.anchor === ATTENDEES_ANCHOR && last.startsWith(ATTENDEES_PREFIX)) return ATTENDEES_PREFIX;
   return "";
 }
@@ -192,7 +198,10 @@ interface Slot {
   /** Sort key inside a merged insert (lower first); ties keep desired order. */
   rank: number;
   item: NotesItem;
+  /** The whole line in the Doc, placement prefix included. */
   line: string;
+  /** The placement prefix at the start of `line` ("– " for (c) facts, else ""). */
+  prefix: string;
 }
 
 export type FormatRenderOpts = FormatPlanOpts;
@@ -306,6 +315,14 @@ export function planFormatRender(
   const usable = (from: number, limit: number) =>
     tab.paragraphs.filter((p) => p.start >= from && p.start < limit && !paraInTable(p) && nonEmpty(p) && alive(p));
 
+  /** Our own lines' kind rank by paragraph start (for the facts → decisions → tasks order). */
+  const ourRank = new Map<number, number>();
+  for (const r of rows) {
+    if (!r.range_name || r.deleted_by_human || removed.has(r.id)) continue;
+    const span = itemSpan(tab, r.range_name);
+    if (span) ourRank.set(span.paraStart, kindRank(r.section));
+  }
+
   const slots: Slot[] = [];
   fresh.forEach((item, order) => {
     const key = item.anchor;
@@ -316,7 +333,11 @@ export function planFormatRender(
       const agItem = start === null ? null : itemAt(scanned(), start);
       if (!agItem) return;
       const block = agItem.blocks[agItem.blocks.length - 1];
-      const after = usable(block.start, block.limit).at(-1);
+      // Facts, then decisions, then tasks: a new line goes before our first line of a later kind.
+      const paras = usable(block.start, block.limit);
+      const rank = kindRank(item.section);
+      const later = paras.findIndex((p, k) => k > 0 && (ourRank.get(p.start) ?? -1) > rank);
+      const after = later > 0 ? paras[later - 1] : paras.at(-1);
       if (!after) return;
       // (b) only into a sub-point exactly one level below the item (heading items: level 0 of a
       // sub-point list); after a deeper point (a human's sub-sub-point, or ours after a human Tab)
@@ -333,7 +354,8 @@ export function planFormatRender(
           : headingItem && !bullet
             ? "bullet"
             : "c";
-      slots.push({ at: after.end - 1, mode, after, rank: order, item, line: mode === "c" ? DASH + line : line });
+      const prefix = mode === "c" && rank === 0 ? DASH : "";
+      slots.push({ at: after.end - 1, mode, after, rank: rank * 100_000 + order, item, line: prefix + line, prefix });
       return;
     }
     if (key === "tasks" || key === "notes") {
@@ -343,19 +365,20 @@ export function planFormatRender(
       let after = paras.at(-1);
       let rank = 1_000_000 + order;
       if (key === "tasks" && item.section === "action" && item.owner) {
-        const label = `${clean(ctx.ownerLabel(clean(item.owner)))}: `;
-        const same = paras.filter((p) => paraLine(p).startsWith(label)).at(-1);
+        const label = `${TASK_MARK}${clean(ctx.ownerLabel(clean(item.owner)))}: `;
+        // A person's line in the block has the label without our mark ("Ordförande: Boka lokal.").
+        const same = paras.filter((p) => paraLine(p).startsWith(label) || paraLine(p).startsWith(label.slice(TASK_MARK.length))).at(-1);
         if (same) {
           after = same;
           rank = order;
         } else {
           // Lines with a label new to the block stay together, in first-seen order.
-          const firstSeen = fresh.findIndex((f) => f.anchor === "tasks" && f.owner && clean(ctx.ownerLabel(clean(f.owner))) === label.slice(0, -2));
+          const firstSeen = fresh.findIndex((f) => f.anchor === "tasks" && f.owner && `${TASK_MARK}${clean(ctx.ownerLabel(clean(f.owner)))}: ` === label);
           rank = 1_000_000 + firstSeen * 1000 + order;
         }
       }
       if (!after) return;
-      slots.push({ at: after.end - 1, mode: "plain", after, rank, item, line });
+      slots.push({ at: after.end - 1, mode: "plain", after, rank, item, line, prefix: "" });
       return;
     }
     if (key === ATTENDEES_ANCHOR && item.id === ATTENDEES_ROW) {
@@ -368,13 +391,13 @@ export function planFormatRender(
           ? tab.paragraphs.filter((x) => x.inTable && x.inTable.table === inCell.table && x.inTable.row === inCell.row && x.inTable.col === inCell.col).map((x) => x.text).join("")
           : null;
         if (cellText === null || cellText.trim() !== "") return;
-        slots.push({ at: cell.valueCell.paragraphStart, mode: "cell", after: null, rank: order, item, line });
+        slots.push({ at: cell.valueCell.paragraphStart, mode: "cell", after: null, rank: order, item, line, prefix: "" });
         return;
       }
       const live = meeting.header_range ?? rangeOf("live");
       const span = live ? itemSpan(tab, live) : null;
       if (!span) return;
-      slots.push({ at: span.paraEnd - 1, mode: "plain", after: null, rank: -1, item, line: ATTENDEES_PREFIX + line });
+      slots.push({ at: span.paraEnd - 1, mode: "plain", after: null, rank: -1, item, line: ATTENDEES_PREFIX + line, prefix: "" });
     }
     // Any other anchor (info.* without a range, unknown keys): not inserted.
   });
@@ -441,7 +464,7 @@ function insertGroup(tabId: string, meetingId: string, at: number, slots: Slot[]
   }
 
   // The text without placement prefixes: (c) inserts its "– " after the bullets are gone.
-  const bare = slots.map((s) => (mode === "c" ? s.line.slice(DASH.length) : s.line));
+  const bare = slots.map((s) => s.line.slice(s.prefix.length));
   const requests: DocsRequest[] = [{ insertText: { text: `\n${bare.join("\n")}`, location: { tabId, index: at } } }];
   const starts: number[] = [];
   let offset = at + 1;
@@ -491,10 +514,24 @@ function insertGroup(tabId: string, meetingId: string, at: number, slots: Slot[]
     });
     // Prefixes last-to-first, so each start is still valid when its insert runs.
     for (let i = starts.length - 1; i >= 0; i--) {
-      requests.push({ insertText: { text: DASH, location: { tabId, index: starts[i] } } });
+      if (slots[i].prefix) requests.push({ insertText: { text: slots[i].prefix, location: { tabId, index: starts[i] } } });
     }
-    slots.forEach((s, i) => requests.push(named(s, starts[i] + DASH.length * i)));
   }
-  requests.push(plainText(at + 1, mode === "c" ? end + DASH.length * slots.length : end));
+  // Where each line starts once the prefixes are in.
+  let shift = 0;
+  const finalStarts = slots.map((s, i) => {
+    const x = starts[i] + (mode === "c" ? shift : 0);
+    if (mode === "c") shift += s.prefix.length;
+    return x;
+  });
+  if (mode === "c") slots.forEach((s, i) => requests.push(named(s, finalStarts[i])));
+  requests.push(plainText(at + 1, end + (mode === "c" ? shift : 0)));
+  // Decisions stand out: the whole line bold ("✓ …").
+  slots.forEach((s, i) => {
+    if (s.item.section !== "decision") return;
+    requests.push({
+      updateTextStyle: { range: range(finalStarts[i], finalStarts[i] + s.line.length), textStyle: { bold: true }, fields: "bold" },
+    });
+  });
   return { index: at, kind: INSERT, requests };
 }

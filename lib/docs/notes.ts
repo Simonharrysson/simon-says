@@ -4,8 +4,8 @@ import { kindOfSection, type MeetingRow, type NoteItemRow, type NoteSection } fr
 import type { FormatProfile } from "@/lib/formats/schema";
 import { docsApi, isRevisionConflict, replaceRange, type DocsRequest } from "@/lib/google/docs";
 import type { NotesItem } from "@/lib/notes/schema";
-import { saidAtSuffix, stripSaidAt } from "@/lib/notes/sources";
-import { DONE_WHEN_LABEL, PLACEHOLDER } from "@/lib/notes/tasks";
+import { stripSaidAt } from "@/lib/notes/sources";
+import { DONE_WHEN_LABEL } from "@/lib/notes/tasks";
 
 // Notes items in the notes tab: one paragraph per item, one named range `ss-<meetingId>-<itemId>`
 // over the item's text. What Task 2 measured on a real Doc decides the rules here:
@@ -27,20 +27,18 @@ export function clean(s: string): string {
 
 /** The single line we render for an item (what `last_rendered_text` stores). Never contains a newline. */
 export function formatItem(
-  item: Pick<NotesItem, "section" | "text" | "owner" | "due"> & Partial<Pick<NotesItem, "doneWhen" | "placeholders" | "saidAtMs">>,
+  item: Pick<NotesItem, "section" | "text" | "owner" | "due"> & Partial<Pick<NotesItem, "doneWhen">>,
 ): string {
   const text = clean(item.text);
-  // 0069: where it was said, after the line ("✓ Vi kör (41:52)"); decisions and tasks only.
-  const at = saidAtSuffix(item.saidAtMs);
-  const ask = item.placeholders === true;
-  const owner = item.owner ? clean(item.owner) : ask ? PLACEHOLDER.owner : "";
-  const due = item.due ? `(${clean(item.due)})` : ask ? PLACEHOLDER.due : "";
-  const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen)}` : ask ? PLACEHOLDER.doneWhen : "";
+  // No moment ("(41:52)") in the Doc: the app shows it, clickable. What is not known is left out.
+  const owner = item.owner ? clean(item.owner) : "";
+  const due = item.due ? `(${clean(item.due)})` : "";
+  const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen)}` : "";
   switch (item.section) {
     case "action":
-      return `☐ ${owner ? `${owner}: ` : ""}${text}${due ? ` ${due}` : ""}${doneWhen ? ` – ${doneWhen}` : ""}${at}`;
+      return `☐ ${owner ? `${owner}: ` : ""}${text}${due ? ` ${due}` : ""}${doneWhen ? ` – ${doneWhen}` : ""}`;
     case "decision":
-      return `✓ ${text}${at}`;
+      return `✓ ${text}`;
     default:
       return text;
   }

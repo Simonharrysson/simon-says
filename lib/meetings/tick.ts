@@ -50,7 +50,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { heldDriftSegments } from "@/lib/segments/drift-fix";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
 import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
-import { applyTaskAnswers, markPlaceholders, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
+import { applyTaskAnswers, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
 
 // Server-driven notes ticks (Task 10). One tick, under a per-meeting lease:
 //   assign tick_no to new segments → read notes tab → diff human edits → Claude (updateNotes)
@@ -1111,8 +1111,7 @@ export async function runTick(
         transcriptBlocks: send,
         speakerNames,
         notesTabText: first.text,
-        // The same placeholder lines the render writes, so our own lines are not read as human text.
-        items: markPlaceholders(first.items, ctx.taskMode),
+        items: first.items,
         locked: first.diff.locked,
         deletedIds: first.diff.deletedIds,
         final,
@@ -1180,7 +1179,7 @@ export async function runTick(
           newLabels = newAnchors.map((a) => ({ key: a.key, label: itemAt(scan, a.start)?.label ?? "" }));
           const groupBy = fmt.profile.tasksSection?.groupBy ?? "person";
           const people = fmt.people;
-          const desired = markPlaceholders(formatDesired(unproxy(items, fmt.proxied), st.diff, server, fmt.profile), ctx.taskMode);
+          const desired = formatDesired(unproxy(items, fmt.proxied), st.diff, server, fmt.profile);
           res = await deps.render(auth, target, st.diff.rows, desired, st.revisionId, header, {
             plan: planFormatRender,
             profile: fmt.profile,
@@ -1188,7 +1187,7 @@ export async function runTick(
             newAnchors,
           });
         } else {
-          res = await deps.render(auth, target, st.diff.rows, desiredItems(markPlaceholders(items, ctx.taskMode), st.diff), st.revisionId, header);
+          res = await deps.render(auth, target, st.diff.rows, desiredItems(items, st.diff), st.revisionId, header);
         }
         if (res.status === "ok") {
           // Deadlines as days ("fredag" → the Friday after the meeting), for overdue marks later.

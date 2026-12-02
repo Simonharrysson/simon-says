@@ -280,6 +280,19 @@ describe("discussion points (Diskuterat) without an agenda", () => {
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("Diskuterat");
   });
 
+  it("terse notes: both prompts cap a line at ~12 words, ban narration, and merge instead of append; decisions and tasks are never capped", () => {
+    for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, AGENDA_SYSTEM_PROMPT_AGENT_TASKS]) {
+      expect(p).toContain("at most ~12 words");
+      expect(p).toContain("det påpekades att");
+      expect(p).toContain("no hedging, no meta");
+      expect(p).toContain("note it only if it is a real decision, task or discussion point of the meeting");
+      expect(p).toContain("Only change an item when its meaning changes");
+    }
+    expect(AGENDA_SYSTEM_PROMPT).toContain("At most 3 notes per agenda item (decisions and tasks are never counted, never capped and never cut)");
+    expect(AGENDA_SYSTEM_PROMPT).toContain("When a 4th point comes up under the same item, do not add it");
+    expect(SYSTEM_PROMPT).toContain("replace or merge it into its existing note");
+  });
+
   it("a note op is accepted (no owner, due or moment kept), and changed in place as the sub-topic develops", async () => {
     quiet();
     const { client } = fakeClient(
@@ -541,15 +554,16 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
       expect(p).toContain('with owner "Claude"');
       expect(p).toContain("never give a task to Claude yourself, and never move a person's task to Claude");
     }
-    // The 0065 prompts, re-pinned for source moments (0069, "src"); the v1 one again for Diskuterat ("note").
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("b21c1268d4a38d0becfd4963350e7e21b0d12f91f5811e18da02e9e82e87e89a");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("bbcff9a7abc08e0ce7efde08d0dccd8950bc48dd59fe27116d84af35c4420f93");
+    // The 0065 prompts, re-pinned for source moments (0069, "src"); the v1 one again for Diskuterat ("note");
+    // all four again for terse notes (at most 3 notes per item, ~12 words, "discussion point" in the guard).
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("625bf70bd181768408cd18e9fc454bbbe8b2172a77514442f4e32f9ecabb9dee");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
-    expect(sha(SYSTEM_PROMPT)).toBe("db13eaa9f7a9925d1ba2b388b6832e902d78a8fb4eac9e8fd2da3132eb0e5a8a");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("2a07f4dc00e4406a08c4bf103d99020d97d0c0064c7fb0b03dd6e16b51447a56");
+    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("a5c6d1e723088841f38bee8af64f5449f24fa57d54af351d7fc4b23aeea50394");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -616,7 +630,7 @@ describe("v1 prompt and schema stay byte-identical", () => {
   // for source moments (0069: the "src" field and its paragraph); re-pinned for the Diskuterat
   // discussion points (the "note" section, meetings without an agenda).
   it("SYSTEM_PROMPT and OPS_JSON_SCHEMA hash as pinned", () => {
-    expect(sha(SYSTEM_PROMPT)).toBe("db13eaa9f7a9925d1ba2b388b6832e902d78a8fb4eac9e8fd2da3132eb0e5a8a");
+    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
   });
 
@@ -704,7 +718,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("2a07f4dc00e4406a08c4bf103d99020d97d0c0064c7fb0b03dd6e16b51447a56");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("a5c6d1e723088841f38bee8af64f5449f24fa57d54af351d7fc4b23aeea50394");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 

@@ -77,6 +77,11 @@ export interface Expected {
   points?: { min: number; max: number; byMs?: number; topics?: { key: string; text: string; match: Match }[] };
 }
 
+/** Terse notes: at most this many note lines per agenda item (decisions and tasks never count). */
+export const MAX_NOTES_PER_ITEM = 3;
+/** Terse notes: the median note line has at most this many words. */
+export const MAX_MEDIAN_WORDS = 14;
+
 /** At most one discussion point per this much meeting time, live (the pace bar of `points`). */
 export const POINT_PACE_MS = 120_000;
 
@@ -153,6 +158,12 @@ export interface Score {
   doneWhen?: { ok: number; total: number };
   /** Discussion points (`expected.points`): the final count and the problems found (empty = pass). */
   points?: { count: number; problems: string[] };
+  /**
+   * Terse notes: the most note lines under one agenda item (final notes and every live tick;
+   * null without an agenda), the median words per final note line (NaN without notes), and the
+   * problems (empty = pass). Optional so older saved scores still read.
+   */
+  terse?: { maxPerItem: number | null; medianWords: number; problems: string[] };
   /**
    * Agenda mode: items under a followup item; with Må-runda hiding on also Må-runda content in the
    * final or any live notes, or items under the checkin item.
@@ -246,6 +257,8 @@ export function score(items: NotesItem[], expected: Expected, ticks: TickItems[]
   recall.push(...wrong);
   const points = expected.points ? scorePoints(items, expected.points, ticks) : undefined;
   if (points) recall.push(...points.problems.map((p) => `WRONG   points: ${p}`));
+  const terse = scoreTerse(items, expected, ticks);
+  recall.push(...terse.problems.map((p) => `WRONG   terse: ${p}`));
   return {
     found,
     total,
@@ -258,8 +271,52 @@ export function score(items: NotesItem[], expected: Expected, ticks: TickItems[]
     followup,
     doneWhen,
     ...(points ? { points } : {}),
+    terse,
     checkinLeaks: checkinLeaks(items, expected, ticks, opts.hideCheckin),
   };
+}
+
+const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+const medianOf = (xs: number[]) => {
+  if (!xs.length) return NaN;
+  const v = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+};
+
+/**
+ * The terse-notes bars: at most MAX_NOTES_PER_ITEM note lines under any agenda item ("notes",
+ * the loose remarks, counts as one item too), in the final notes and in every live tick; and the
+ * median final note line at most MAX_MEDIAN_WORDS words. Decisions and tasks never count.
+ * Without an agenda a Diskuterat line is one sub-topic, so only the words bar applies.
+ */
+export function scoreTerse(items: NotesItem[], expected: Expected, ticks: TickItems[] = []): NonNullable<Score["terse"]> {
+  const problems: string[] = [];
+  const notes = (list: NotesItem[]) => list.filter((i) => i.section === "note" && !i.carried);
+  let maxPerItem: number | null = null;
+  if (expected.agenda) {
+    const most = (list: NotesItem[]) => {
+      const per = new Map<string, number>();
+      for (const i of notes(list)) per.set(i.anchor ?? "notes", (per.get(i.anchor ?? "notes") ?? 0) + 1);
+      let best: [string, number] = ["", 0];
+      for (const e of per) if (e[1] > best[1]) best = e;
+      return best;
+    };
+    const [anchor, n] = most(items);
+    maxPerItem = n;
+    if (n > MAX_NOTES_PER_ITEM) problems.push(`${n} note lines under ${anchor} in the final notes, at most ${MAX_NOTES_PER_ITEM}`);
+    for (const [k, t] of ticks.entries()) {
+      const [a, m] = most(t.items);
+      maxPerItem = Math.max(maxPerItem, m);
+      if (m > MAX_NOTES_PER_ITEM) {
+        problems.push(`${m} note lines under ${a} live at tick ${k + 1}, at most ${MAX_NOTES_PER_ITEM}`);
+        break;
+      }
+    }
+  }
+  const medianWords = medianOf(notes(items).map((i) => words(i.text)));
+  if (medianWords > MAX_MEDIAN_WORDS) problems.push(`median ${medianWords} words per note line, at most ${MAX_MEDIAN_WORDS}`);
+  return { maxPerItem, medianWords, problems };
 }
 
 /** The discussion-point bars (see `Expected.points`); `problems` empty when they all hold. */
@@ -336,6 +393,7 @@ export const scorePasses = (s: Score) =>
   s.followup.ok === s.followup.total &&
   (s.doneWhen?.ok ?? 0) === (s.doneWhen?.total ?? 0) &&
   (s.points?.problems.length ?? 0) === 0 &&
+  (s.terse?.problems.length ?? 0) === 0 &&
   s.checkinLeaks.length === 0;
 
 /**
