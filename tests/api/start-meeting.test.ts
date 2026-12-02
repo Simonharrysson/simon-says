@@ -198,6 +198,8 @@ vi.mock("@/lib/crypto", () => ({ decrypt: (b: string) => b, encrypt: (b: string)
 vi.mock("@/lib/foretag/start", () => ({ planForetagStart: m.planForetag, saveAttendees: m.saveAttendees, customerForEvent: m.customerForEvent }));
 
 const { POST } = await import("@/app/api/meetings/route");
+const { startMeeting } = await import("@/lib/meetings/start");
+const { createSupabaseServerClient } = await import("@/lib/supabase/server");
 const { AgendaShapeError } = await import("@/lib/agenda/anchor");
 const { planFormatRender } = await import("@/lib/docs/format-render");
 const { VECKOMOTE, STYRELSEPROTOKOLL } = await import("@/lib/formats/standard");
@@ -1478,6 +1480,19 @@ describe("POST /api/meetings in a Företag (0050)", () => {
     expect(input.meetingFolderId).toBeNull();
     expect(input.memberEmails).toEqual(["c@x.se"]);
     expect(insertedRow()).toMatchObject({ group_id: GROUP, private: false, layout: "format", agenda_doc: false });
+  });
+
+  it("a Testmöte stays Enkel, whatever format it is sent, with the tree on or off", async () => {
+    for (const groups_enabled of [true, false]) {
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Testbolag", kind: "foretag", groups_enabled, share_transcript: true });
+      m.createMeetingDoc.mockClear();
+      m.createFormatDoc.mockClear();
+      const res = await startMeeting(await createSupabaseServerClient(), { id: "u1", email: "starter@x.se" }, ORG, "test_started", { formatKind: "veckomote", isTest: true });
+      expect(res.ok).toBe(true);
+      expect(m.createFormatDoc).not.toHaveBeenCalled();
+      expect(m.createMeetingDoc).toHaveBeenCalledTimes(1);
+      expect(insertedRow()).toMatchObject({ layout: "v1", is_test: true });
+    }
   });
 
   it("a template of another org: 400, nothing written", async () => {

@@ -181,3 +181,63 @@ describe.skipIf(!hasLocalSupabase)("followup (db)", () => {
     expect(await propagateDone([w3c1], orgId, false, db)).toBe(0);
   });
 });
+
+// A Företag's customers (0050, meetings.context_id): "Från förra veckan" never carries one
+// customer's open tasks into another customer's meeting (its Doc may be shared with them).
+describe.skipIf(!hasLocalSupabase)("followup across customers (db)", () => {
+  let orgId: string;
+  let acme: string;
+  let globex: string;
+  const m: Record<"acme" | "globex" | "internal", string> = { acme: "", globex: "", internal: "" };
+
+  beforeAll(async () => {
+    const u = await createTestUser("fucust");
+    const r = await createOrg(u.db, "Kundbolaget");
+    if (!r.ok) throw new Error("org setup failed");
+    orgId = r.id;
+    const db = adminClient();
+    const ctx = async (name: string) => {
+      const { data, error } = await db.from("contexts").insert({ org_id: orgId, name }).select("id").single();
+      if (error) throw new Error(`context: ${error.message}`);
+      return (data as { id: string }).id;
+    };
+    acme = await ctx("Acme");
+    globex = await ctx("Globex");
+    // Oldest first: Acme, then Globex, then an internal meeting (no customer), the newest.
+    const seeded: [keyof typeof m, string | null, string, string][] = [
+      ["acme", acme, "2026-01-01T10:00:00Z", "Skicka offerten till Acme"],
+      ["globex", globex, "2026-02-01T10:00:00Z", "Ring Globex om avtalet"],
+      ["internal", null, "2026-03-01T10:00:00Z", "Boka lokal"],
+    ];
+    for (const [key, customer, startedAt, task] of seeded) {
+      const id = (await seedMeeting(orgId, u.id, "done")).meetingId;
+      m[key] = id;
+      const up = await db.from("meetings").update({ started_at: startedAt, context_id: customer }).eq("id", id);
+      if (up.error) throw new Error(`meeting: ${up.error.message}`);
+      const ins = await db.from("note_items").insert({ meeting_id: id, id: "n1", section: "action", text: task });
+      if (ins.error) throw new Error(`task: ${ins.error.message}`);
+    }
+  });
+
+  const now = new Date("2026-04-01T00:00:00Z");
+
+  it("a customer's meeting carries only from that customer's earlier meetings", async () => {
+    expect((await previousMeeting(orgId, false, now, adminClient(), undefined, { customerId: acme }))?.id).toBe(m.acme);
+    expect((await previousMeeting(orgId, false, now, adminClient(), undefined, { customerId: globex }))?.id).toBe(m.globex);
+  });
+
+  it("a meeting without a customer carries only from meetings without one", async () => {
+    expect((await previousMeeting(orgId, false, now, adminClient(), undefined, { customerId: null }))?.id).toBe(m.internal);
+    // Before the internal meeting: no earlier meeting without a customer, so nothing (never Globex's).
+    expect(await previousMeeting(orgId, false, new Date("2026-02-15T00:00:00Z"), adminClient(), undefined, { customerId: null })).toBeNull();
+  });
+
+  it("a new customer with no earlier meeting gets nothing, never another customer's tasks", async () => {
+    const { data } = await adminClient().from("contexts").insert({ org_id: orgId, name: "Initech" }).select("id").single();
+    expect(await previousMeeting(orgId, false, now, adminClient(), undefined, { customerId: (data as { id: string }).id })).toBeNull();
+  });
+
+  it("with the group too: both must match", async () => {
+    expect((await previousMeeting(orgId, false, now, adminClient(), undefined, { groupId: null, customerId: acme }))?.id).toBe(m.acme);
+  });
+});
