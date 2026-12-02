@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { importTitle, isSummaryTopic, MAX_TAKEAWAYS, meetingCard, oneLine, pickTakeaways, splitAttendees, type AiCardSource, type CardSource } from "./takeaways";
+
+// Fictional data only.
+
+const notes = (over: Partial<CardSource> = {}): CardSource => ({ notesTitle: "Styrelsemöte", decisions: [], tasks: [], attendees: [], ...over });
+const ai = (over: Partial<AiCardSource> = {}): AiCardSource => ({
+  title: "Rådgivningsmöte med Kvarnbacken – budget, kassa och lokal",
+  gist: "Mötet gick igenom budgeten och bestämde lokal.",
+  decisions: [],
+  topics: [],
+  talk: [],
+  ...over,
+});
+
+describe("pickTakeaways", () => {
+  it("decisions first, then tasks with their owner; never more than three", () => {
+    const t = pickTakeaways(
+      notes({
+        decisions: ["Budgeten är 5 000 kr", "Hackathon i mars"],
+        tasks: [{ text: "Boka lokalen", owner: "Anna" }, { text: "Skicka inbjudan" }],
+      }),
+    );
+    expect(MAX_TAKEAWAYS).toBe(3);
+    expect(t).toEqual([
+      { kind: "decision", text: "Budgeten är 5 000 kr" },
+      { kind: "decision", text: "Hackathon i mars" },
+      { kind: "task", text: "Anna: Boka lokalen" },
+    ]);
+  });
+
+  it("four decisions: the first three, no task", () => {
+    const t = pickTakeaways(notes({ decisions: ["A", "B", "C", "D"], tasks: [{ text: "E" }] }));
+    expect(t.map((x) => x.text)).toEqual(["A", "B", "C"]);
+    expect(t.every((x) => x.kind === "decision")).toBe(true);
+  });
+
+  it("with the AI summary: its decisions, then the gist, then the topics' first points; the notes are not mixed in", () => {
+    const t = pickTakeaways(
+      notes({
+        decisions: ["Notes-beslut som inte ska dubbleras"],
+        tasks: [{ text: "Notes-uppgift" }],
+        ai: ai({ decisions: ["Fast pris per månad"], topics: [{ name: "Kassan", bullets: ["", "SumUp kopplas in"] }, { name: "Lokal", bullets: [] }] }),
+      }),
+    );
+    expect(t).toEqual([
+      { kind: "decision", text: "Fast pris per månad" },
+      { kind: "gist", text: "Mötet gick igenom budgeten och bestämde lokal." },
+      { kind: "point", text: "SumUp kopplas in" },
+    ]);
+  });
+
+  it("an AI summary with nothing in it falls back to the notes", () => {
+    const t = pickTakeaways(notes({ decisions: ["Ett beslut"], ai: ai({ gist: " ", decisions: [], topics: [] }) }));
+    expect(t).toEqual([{ kind: "decision", text: "Ett beslut" }]);
+  });
+
+  it("an import: decisions, then its own summary line, then reports, then tasks", () => {
+    const t = pickTakeaways(notes({ decisions: ["Ny kassör: Erik"], summaryLine: "Året gick med vinst.", reports: ["Hemsidan är klar", "Bidraget beviljat"], tasks: [{ text: "X" }] }));
+    expect(t).toEqual([
+      { kind: "decision", text: "Ny kassör: Erik" },
+      { kind: "gist", text: "Året gick med vinst." },
+      { kind: "report", text: "Hemsidan är klar" },
+    ]);
+  });
+
+  it("one line each, cut with …; empty and repeated lines are skipped", () => {
+    const long = "ord ".repeat(60);
+    const t = pickTakeaways(notes({ decisions: ["Vi kör\nhackathon", "vi kör hackathon.", "   ", long] }));
+    expect(t[0]).toEqual({ kind: "decision", text: "Vi kör hackathon" });
+    expect(t).toHaveLength(2);
+    expect(t[1].text.length).toBeLessThanOrEqual(140);
+    expect(t[1].text.endsWith("…")).toBe(true);
+  });
+
+  it("nothing at all: no takeaways", () => {
+    expect(pickTakeaways(notes())).toEqual([]);
+  });
+});
+
+describe("meetingCard", () => {
+  it("title: the AI title, else the notes title, else null (the date)", () => {
+    expect(meetingCard(notes({ ai: ai() })).title).toBe("Rådgivningsmöte med Kvarnbacken – budget, kassa och lokal");
+    expect(meetingCard(notes()).title).toBe("Styrelsemöte");
+    expect(meetingCard(notes({ notesTitle: null })).title).toBeNull();
+    // A long AI title is not cut at a word count, only at 80 characters.
+    const long = "Mötet med föreningen om budget, lokal, kassa, hemsida, styrelse, val och framtid för alla";
+    expect(meetingCard(notes({ ai: ai({ title: long }) })).title!.length).toBeLessThanOrEqual(80);
+  });
+
+  it("attendees: Närvarande first; the named speakers only when there is no Närvarande (and only with the AI summary)", () => {
+    expect(meetingCard(notes({ attendees: ["Anna Berg, Erik Lund och Sara Holm"], ai: ai({ talk: [{ name: "Nils" }] }) })).attendees).toEqual(["Anna Berg", "Erik Lund", "Sara Holm"]);
+    expect(meetingCard(notes({ ai: ai({ talk: [{ name: "Nils Ek" }, { name: "S1-speaker_0" }] }) })).attendees).toEqual(["Nils Ek"]);
+    expect(meetingCard(notes()).attendees).toEqual([]);
+  });
+});
+
+describe("splitAttendees", () => {
+  it("splits typed lists, drops a role in brackets, keeps each name once", () => {
+    expect(splitAttendees(["Anna, Erik och Sara", "Nils (kassör)", "anna", "Kim & Lo; Mo/No and Po"])).toEqual(["Anna", "Erik", "Sara", "Nils", "Kim", "Lo", "Mo", "No", "Po"]);
+  });
+});
+
+describe("importTitle", () => {
+  it("subject and the first two topics; either alone; nothing → null", () => {
+    expect(importTitle("Revelo", ["Budget", "SumUp", "Övrigt"], "och")).toBe("Revelo – budget och SumUp");
+    expect(importTitle("Revelo", [], "och")).toBe("Revelo");
+    expect(importTitle(null, ["Ekonomi", "Spelkväll"], "och")).toBe("Ekonomi och spelkväll");
+    expect(importTitle(" ", [], "och")).toBeNull();
+  });
+});
+
+describe("helpers", () => {
+  it("oneLine and isSummaryTopic", () => {
+    expect(oneLine(42)).toBeNull();
+    expect(oneLine(" a\tb ")).toBe("a b");
+    expect(isSummaryTopic("Sammanfattning")).toBe(true);
+    expect(isSummaryTopic("Summary of the year")).toBe(true);
+    expect(isSummaryTopic("Ekonomi")).toBe(false);
+    expect(isSummaryTopic(null)).toBe(false);
+  });
+});

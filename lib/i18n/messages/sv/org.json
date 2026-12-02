@@ -61,6 +61,18 @@
   "deleteForever": "Radera för alltid",
   "deleting": "Raderar…",
   "meetingsTitle": "Möten",
+  "cardsError": "Kunde inte läsa anteckningarna just nu. Ladda om sidan för att försöka igen.",
+  "cardNothing": "Inga beslut eller uppgifter antecknade.",
+  "cardImported": "Inläst protokoll",
+  "cardPresent": "Närvarande: {names}",
+  "cardMore": "+{count}",
+  "takeaway": {
+    "decision": "Beslut",
+    "gist": "Sammanfattning",
+    "point": "Diskussion",
+    "report": "Läget",
+    "task": "Uppgift"
+  },
   "noMeetingsTitle": "Inga möten än",
   "noMeetingsText": "Tryck Starta möte när ni ses.",
   "status": {

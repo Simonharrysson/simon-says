@@ -35,7 +35,7 @@
   "customers": {
     "meetings": "{count, plural, =0 {Inga möten du ser} one {# möte} other {# möten}}",
     "tasks": "{count, plural, =0 {inga öppna uppgifter} one {# öppen uppgift} other {# öppna uppgifter}}",
-    "back": "Kunder",
+    "back": "Möten",
     "domain": "Hittad från {domain}",
     "meetingsTitle": "Möten",
     "noMeetings": "Du ser inga möten med kunden.",

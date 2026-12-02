@@ -1,11 +1,17 @@
-// Which tab of an organisation's page to show (Möten, Översikt, Kunder, Inställningar). Pure.
+// Which tab of an organisation's page to show (Möten, Översikt, Personer, Inställningar). Pure.
+//
+// The page is about meetings: Kunder is no longer a tab (its data and the customer page stay).
+// An old `?flik=kunder` link is sent to Möten (the page redirects, `isRetiredTab`).
 //
 // `?flik=` picks it; Inställningar is for admins only (anyone else gets Möten). Server actions
 // redirect to the bare page with `?fel=` / `?klart=`: a code that belongs to a setting opens
 // Inställningar, so the message shows next to what it is about (the actions stay unchanged).
 // "Koppla kalender" in Inställningar returns through `/orgs/<id>/installningar` (a plain path).
 
-export type OrgTabId = "moten" | "oversikt" | "kunder" | "personer" | "installningar";
+export type OrgTabId = "moten" | "oversikt" | "personer" | "installningar";
+
+/** A tab that no longer exists (Kunder): its links redirect to the bare page (Möten). */
+export const isRetiredTab = (flik: string | null | undefined) => flik === "kunder";
 
 /** `?fel=` / `?klart=` codes of Inställningar's forms (lib/ui/messages.ts, app/(app)/orgs/actions.ts). */
 export function isSettingsCode(code: string | null | undefined): boolean {
@@ -18,14 +24,11 @@ export function orgTab(input: {
   isAdmin: boolean;
   /** The page notice's code (`?fel=` / `?klart=`), if any. */
   noticeCode?: string | null;
-  /** The Kunder module is on (0072): the Kunder tab exists. */
-  customers?: boolean;
   /** The tree module is on (0072): the Personer tab exists (everyone reads it, admins edit it). */
   tree?: boolean;
 }): OrgTabId {
   const { flik, isAdmin } = input;
   if (flik === "oversikt") return "oversikt";
-  if (flik === "kunder") return input.customers ? "kunder" : "moten";
   if (flik === "personer" && input.tree) return "personer";
   if (!isAdmin) return "moten";
   // Personer without the tree: its switch and the people list sit in Inställningar.

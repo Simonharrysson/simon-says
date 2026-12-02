@@ -6,9 +6,10 @@ import { Activity, startTransition, useEffect, useOptimistic, useRef, useState, 
 import { useEntrance } from "@/components/motion/Enter";
 import { useSlider } from "@/components/motion/Slider";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MeetingCardsSkeleton } from "./MeetingCardsSkeleton";
 
-/** Föreningar: moten | oversikt | installningar. Företag (0050): moten | kunder | personer | installningar. */
-export type OrgTabId = "moten" | "oversikt" | "installningar" | "kunder" | "personer";
+/** Föreningar: moten | oversikt | installningar. Företag (0050): moten | personer | installningar. */
+export type OrgTabId = "moten" | "oversikt" | "installningar" | "personer";
 
 /** How long next keeps a full prefetch (staleTimes.static, 5 min): only then is it fetched again. */
 const KEPT_MS = 5 * 60_000;
@@ -194,6 +195,12 @@ function TabSkeleton({ tab, label, settingsNav }: { tab: OrgTabId; label: string
             <Skeleton className="h-32 rounded-lg" />
           </div>
         </div>
+      ) : tab === "moten" ? (
+        // The Nästa möte card, then the meeting cards.
+        <>
+          <Skeleton className="h-44 rounded-lg" />
+          <MeetingCardsSkeleton />
+        </>
       ) : (
         <>
           <Skeleton className="h-44 rounded-lg" />

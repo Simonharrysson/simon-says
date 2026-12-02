@@ -61,6 +61,18 @@
   "deleteForever": "Delete forever",
   "deleting": "Deleting…",
   "meetingsTitle": "Meetings",
+  "cardsError": "Couldn't read the notes right now. Reload the page to try again.",
+  "cardNothing": "No decisions or tasks noted.",
+  "cardImported": "Imported notes",
+  "cardPresent": "Present: {names}",
+  "cardMore": "+{count}",
+  "takeaway": {
+    "decision": "Decision",
+    "gist": "Summary",
+    "point": "Discussion",
+    "report": "Status",
+    "task": "Task"
+  },
   "noMeetingsTitle": "No meetings yet",
   "noMeetingsText": "Press Start meeting when you meet.",
   "status": {

@@ -86,3 +86,19 @@ export function formatCount(n: number, locale: Locale = defaultLocale): string {
   if (locale === "en") return new Intl.NumberFormat("en-GB").format(n);
   return new Intl.NumberFormat("sv-SE").format(n).replace(/[\s  ]/g, " ");
 }
+
+/** "2026-12": the Stockholm month an instant falls in (the Möten tab groups its cards by it). */
+export function monthKey(iso: string): string {
+  return new Date(iso).toLocaleDateString("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit" }).slice(0, 7);
+}
+
+/** "December 2026" (en: "December 2026"): a month header, in Stockholm time. */
+export function formatMonth(iso: string, locale: Locale = defaultLocale): string {
+  const s = new Date(iso).toLocaleDateString(intlTag(locale), { timeZone: TZ, month: "long", year: "numeric" });
+  return s.charAt(0).toLocaleUpperCase(intlTag(locale)) + s.slice(1);
+}
+
+/** "tis 24 nov" (the year only when it isn't `now`'s year): a day without a time (imported protocols). */
+export function formatDay(day: string, now: Date = new Date(), locale: Locale = defaultLocale): string {
+  return formatMeetingDate(`${day}T12:00:00.000Z`, now, locale).replace(/ · .*$/, "");
+}

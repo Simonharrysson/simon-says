@@ -3,9 +3,9 @@ import { currentOrgId, switcherTabs, switchHref } from "./switch";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
-const admin = { id: B, tabs: switcherTabs({ customers: false, tree: false, isAdmin: true }) };
-const member = { id: B, tabs: switcherTabs({ customers: false, tree: false, isAdmin: false }) };
-const company = { id: B, tabs: switcherTabs({ customers: true, tree: true, isAdmin: false }) };
+const admin = { id: B, tabs: switcherTabs({ tree: false, isAdmin: true }) };
+const member = { id: B, tabs: switcherTabs({ tree: false, isAdmin: false }) };
+const company = { id: B, tabs: switcherTabs({ tree: true, isAdmin: false }) };
 const from = (search: string, pathname = `/orgs/${A}`) => ({ pathname, search });
 
 describe("switchHref", () => {
@@ -25,8 +25,8 @@ describe("switchHref", () => {
     expect(switchHref(member, from("?flik=oversikt"))).toBe(`/orgs/${B}?flik=oversikt`);
   });
 
-  it("keeps Kunder and Personer only where the modules are on", () => {
-    expect(switchHref(company, from("?flik=kunder"))).toBe(`/orgs/${B}?flik=kunder`);
+  it("keeps Personer only where the module is on; Kunder is no tab any more", () => {
+    expect(switchHref(company, from("?flik=kunder"))).toBe(`/orgs/${B}`);
     expect(switchHref(company, from("?flik=personer"))).toBe(`/orgs/${B}?flik=personer`);
     expect(switchHref(admin, from("?flik=kunder"))).toBe(`/orgs/${B}`);
     // Not orgTab's admin mapping (Personer → Inställningar): the target has no Personer tab.
@@ -51,8 +51,8 @@ describe("switchHref", () => {
 
 describe("switcherTabs", () => {
   it("follows modules and role", () => {
-    expect(switcherTabs({ customers: false, tree: false, isAdmin: false })).toEqual(["moten", "oversikt"]);
-    expect(switcherTabs({ customers: true, tree: true, isAdmin: true })).toEqual(["moten", "oversikt", "kunder", "personer", "installningar"]);
+    expect(switcherTabs({ tree: false, isAdmin: false })).toEqual(["moten", "oversikt"]);
+    expect(switcherTabs({ tree: true, isAdmin: true })).toEqual(["moten", "oversikt", "personer", "installningar"]);
   });
 });
 
