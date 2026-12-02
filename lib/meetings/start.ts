@@ -911,8 +911,8 @@ async function prefill(input: {
   prepared?: PreparedAgenda | null;
   /** The tree (0050, 0054): which earlier meetings may carry tasks in; "none" for a Privat möte. Null: every one (no tree). */
   scope?: CarryScope | "none";
-  /** The org uses the tree (0054): which imported protocols every member reads (0082). */
-  tree?: boolean;
+  /** The org uses the tree (0054): which imported protocols every member reads (0082). Required: no permissive default. */
+  tree: boolean;
   log: (kind: MeetingEventKind, detail: Record<string, unknown>) => Promise<unknown>;
 }): Promise<number> {
   const { auth, meeting, profile } = input;
@@ -946,7 +946,7 @@ async function prefill(input: {
     let imported: { id: string; rows: NoteItemRow[] } | null = null;
     if (!input.isTest && (!scope || scope.groupId === null) && !(prepared && preparedSkipsMeetings(prepared))) {
       const startDate = localDate(input.startedAt);
-      const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree ?? false);
+      const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree);
       const src = startImportSource({
         prepared,
         prev: prevMeeting ? { id: prevMeeting.id, date: prevMeeting.startedAt ? localDate(new Date(prevMeeting.startedAt)) : "0000-00-00" } : null,

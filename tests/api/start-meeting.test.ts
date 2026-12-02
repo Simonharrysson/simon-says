@@ -149,7 +149,7 @@ function builder(table: string) {
         .then(resolve, reject),
   };
   b.or = (v: string) => (q.filters.push(["or", "", v]), b);
-  for (const op of ["eq", "in", "lt", "gte", "lte"]) b[op] = (col: string, v: unknown) => (q.filters.push([op, col, v]), b);
+  for (const op of ["eq", "in", "lt", "gte", "lte", "is"]) b[op] = (col: string, v: unknown) => (q.filters.push([op, col, v]), b);
   return b;
 }
 
@@ -1163,8 +1163,22 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
       const res = await agendaCall();
       expect(res.status).toBe(200);
       expect((await res.json()).carried).toBe(0);
-      const inserted = (m.noteInsert.mock.calls[0]?.[0] ?? []) as Record<string, unknown>[];
-      expect(inserted.filter((r) => String(r.id).startsWith("c"))).toEqual([]);
+      // The pre-fill ran (info-tid saved) and asked for the shared reader's protocols only.
+      const inserted = m.noteInsert.mock.calls[0][0] as Record<string, unknown>[];
+      expect(inserted.map((r) => r.id)).toEqual(["info-tid"]);
+      const asked = m.queries.filter((q) => q.table === "history_protocols");
+      expect(asked.map((q) => q.filters.find(([op]) => op === "or")?.[2])).toEqual(["audience.eq.org"]);
+    });
+
+    it("tree on, imports set to every member (Alla): carried", async () => {
+      setup("org");
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Styrelsen", share_transcript: true, kind: "forening", groups_enabled: true });
+      m.planForetag.mockReset().mockResolvedValue({ ok: true, plan: { groupId: null, private: false, attendees: [], customerId: null, eventTitle: null, viewers: new Set(["u1"]), members: [] } });
+      const res = await agendaCall();
+      expect(res.status).toBe(200);
+      expect((await res.json()).carried).toBe(2);
+      const inserted = m.noteInsert.mock.calls[0][0] as Record<string, unknown>[];
+      expect(inserted.filter((r) => String(r.id).startsWith("c")).map((r) => r.carried_from_id)).toEqual(["h4", "h1"]);
     });
 
     it("tree off: an old import (no audience) is every member's, so it is carried", async () => {
