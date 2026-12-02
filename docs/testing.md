@@ -32,6 +32,10 @@ CI: the five `e2e-shard` jobs in `.github/workflows/ci.yml` each start their own
 shard of the suite with 4 workers and upload `playwright-report/` and `test-results/` (traces) as
 an artifact; the `e2e` job is the required check over all shards.
 
+Draft PRs run only `check`: the shards run when the PR is marked ready (`gh pr ready`), and on
+every push to v1/main. A newer push to a PR cancels its older run. Mark a PR ready before shipping;
+the `e2e` check then runs once on the final code.
+
 ### Keeping it stable (why the shards were flaky)
 
 The suite runs against `next dev`, not a production build: the e2e mode (`lib/e2e/guard.ts`) is
