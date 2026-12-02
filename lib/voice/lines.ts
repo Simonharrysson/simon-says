@@ -16,9 +16,11 @@ export interface MeetingVoices {
   lines: Map<string, LineVoiceName>;
   /** userId → name in this meeting's org (for labels). */
   users: Map<string, VoiceUser>;
+  /** Person ids in the org with an enrolled voice (precedence: a label named for one isn't overruled). */
+  enrolled: Set<string>;
 }
 
-export const NO_VOICES: MeetingVoices = { lines: new Map(), users: new Map() };
+export const NO_VOICES: MeetingVoices = { lines: new Map(), users: new Map(), enrolled: new Set() };
 
 export interface VoiceSegment {
   el_session_id: string;
@@ -31,8 +33,14 @@ export interface VoiceSegment {
 
 const keyOf = (s: VoiceSegment) => `${s.el_session_id}:${s.segment_index}:${s.run_index}`;
 
-export function nameLines(segments: VoiceSegment[], meetingStartMs: number, turns: VoiceTurn[], users: Map<string, VoiceUser>): MeetingVoices {
-  if (!turns.length) return { lines: new Map(), users };
+export function nameLines(
+  segments: VoiceSegment[],
+  meetingStartMs: number,
+  turns: VoiceTurn[],
+  users: Map<string, VoiceUser>,
+  enrolled: Set<string> = new Set(),
+): MeetingVoices {
+  if (!turns.length) return { lines: new Map(), users, enrolled };
   const voices = voicesForLines(
     segments.map((s) => ({ key: keyOf(s), ...lineTime(s, meetingStartMs) })),
     turns,
@@ -43,7 +51,7 @@ export function nameLines(segments: VoiceSegment[], meetingStartMs: number, turn
     if (!u) continue; // a voice deleted meanwhile, or no name to give
     lines.set(key, { name: u.name, personId: u.personId, level: v.level, userId: v.userId, confidence: v.confidence });
   }
-  return { lines, users };
+  return { lines, users, enrolled };
 }
 
 /**

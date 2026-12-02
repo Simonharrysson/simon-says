@@ -1,5 +1,12 @@
 // Röster (0081): which name a transcript line (or a speaker on the live page) gets. Pure.
 //
+//   0. a line's own voice at confidence ≥ VOICE_OVER_HUMAN (85): it beats even a person's naming of
+//      the label, because labels mix people and this voice was checked on this very line. Never on
+//      a label a person split off, never from a whole label's voice (that has no confidence), and
+//      never when the person the label was named for has an enrolled voice themselves (theirs
+//      would have matched: the naming is probably right, and pyannote's exclusive matching can
+//      hand a guest's line to an enrolled person who was silent in that chunk);
+//   -  "Stämmer inte" on a voice (speaker_map.voice_off): no voice names the label or its lines.
 //   1. a name a person gave on the live page (speaker_map, named_by 'human'; null = before 0081;
 //      never one still waiting for "Stämmer");
 //   2. a recognised voice (confidence ≥ 70);
@@ -8,6 +15,9 @@
 //   5. the ElevenLabs label.
 
 import type { VoiceLevel } from "./align";
+
+/** A line's own voice at least this sure names the line over a person's naming of its label. */
+export const VOICE_OVER_HUMAN = 85;
 
 export interface LabelName {
   /** The label's name (speaker_map, through merges), or null when it has none. */
@@ -18,12 +28,18 @@ export interface LabelName {
   personId?: string | null;
   /** "Inte samma person" (0084): a person took this label out of a merge; no voice names it. */
   split?: boolean;
+  /** "Stämmer inte" on a voice (0087): no voice names this label or its lines. */
+  voiceOff?: boolean;
+  /** The person the label is named for has an enrolled voice in this meeting's org. */
+  enrolled?: boolean;
 }
 
 export interface VoiceName {
   name: string;
   personId: string | null;
   level: VoiceLevel;
+  /** The line's own voice confidence (0–100); absent for a whole label's voice. */
+  confidence?: number;
 }
 
 export type NameSource = "human" | "voice" | "round" | "suggest" | "label";
@@ -36,8 +52,17 @@ export interface PickedName {
   personId: string | null;
 }
 
-export function pickName(label: LabelName, voice?: VoiceName | null): PickedName {
+/** Rule 0: a line's own voice at ≥ VOICE_OVER_HUMAN that names the line over its label's name. */
+export function voiceOverrides(label: LabelName, voice: VoiceName): boolean {
+  if (label.split || label.voiceOff || label.enrolled) return false;
+  return voice.level === "match" && typeof voice.confidence === "number" && voice.confidence >= VOICE_OVER_HUMAN;
+}
+
+export function pickName(label: LabelName, voiceIn?: VoiceName | null): PickedName {
   const named = Boolean(label.name);
+  const voice = label.voiceOff ? null : voiceIn;
+  // A line's own voice, very sure: over any name of its label (labels mix people), see above.
+  if (voice && voiceOverrides(label, voice)) return { name: voice.name, source: "voice", needsConfirm: false, personId: voice.personId };
   // A guess waiting for "Stämmer" is never a person's word, whoever wrote it.
   const human = named && label.namedBy !== "round" && !label.needsConfirm;
   if (human) return { name: label.name, source: "human", needsConfirm: false, personId: label.personId ?? null };

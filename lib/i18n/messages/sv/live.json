@@ -167,7 +167,13 @@
     "failed": "Det gick inte att spara. Försök igen.",
     "byVoice": "känd röst",
     "notSame": "Inte samma person:",
-    "separate": "Inte samma person: {label}"
+    "separate": "Inte samma person: {label}",
+    "alsoVoice": "även {name} (röst)",
+    "voiceWrong": "Stämmer inte",
+    "voiceWrongLabel": "Stämmer inte: {name} hörs inte här",
+    "voiceOff": "Röst avstängd",
+    "voiceUndo": "Ångra",
+    "voiceUndoLabel": "Ångra: slå på rösten igen"
   },
   "consent": {
     "errors": {
