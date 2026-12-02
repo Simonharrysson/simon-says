@@ -104,7 +104,7 @@ describe.skipIf(!hasLocalSupabase)("meeting cards: the AI summary only with tran
           title: "Styrelsemöte i december",
           takeaways: [
             { kind: "decision", text: "Hackathon i mars" },
-            { kind: "task", text: "Sara bokar lokal" },
+            { kind: "task", text: "Sara: Boka lokal" },
           ],
           attendees: ["Anna Berg", "Erik Lund"],
         });

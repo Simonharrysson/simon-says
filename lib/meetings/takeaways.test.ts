@@ -25,7 +25,7 @@ describe("pickTakeaways", () => {
     expect(t).toEqual([
       { kind: "decision", text: "Budgeten är 5 000 kr" },
       { kind: "decision", text: "Hackathon i mars" },
-      { kind: "task", text: "Anna bokar lokalen" },
+      { kind: "task", text: "Anna: Boka lokalen" },
     ]);
   });
 
@@ -55,7 +55,7 @@ describe("pickTakeaways", () => {
     expect(t).toEqual([
       { kind: "decision", text: "Fast pris" },
       { kind: "gist", text: "Mötet gick igenom budgeten och bestämde lokal." },
-      { kind: "task", text: "Erik skickar offerten" },
+      { kind: "task", text: "Erik: Skicka offerten" },
     ]);
   });
 
@@ -105,11 +105,11 @@ describe("meetingCard", () => {
 });
 
 describe("shortTask", () => {
-  it("the owner's first name and the verb in the present tense; otherwise as written", () => {
-    expect(shortTask("Boka lokalen före fredag", "Erik Lund")).toBe("Erik bokar lokalen före fredag");
-    expect(shortTask("Ring hyresvärden", "Anna")).toBe("Anna ringer hyresvärden");
-    expect(shortTask("Ta fram en affisch", "Johan Ek")).toBe("Johan tar fram en affisch");
-    expect(shortTask("Kör bilen", "Lo")).toBe("Lo kör bilen");
+  it("the owner's first name, capitalised, then the task as written; never conjugated", () => {
+    expect(shortTask("Boka lokalen före fredag", "Erik Lund")).toBe("Erik: Boka lokalen före fredag");
+    // Never conjugated: "Göra" must not become "görar".
+    expect(shortTask("Göra bokföringen och lägga undan momspengar", "viktor")).toBe("Viktor: Göra bokföringen och lägga undan momspengar");
+    expect(shortTask("Skriva mejl till företagen", "Lars-Henrik")).toBe("Lars-Henrik: Skriva mejl till företagen");
     expect(shortTask("Boka lokalen", null)).toBe("Boka lokalen");
     expect(shortTask("SumUp-kontot", "Erik")).toBe("Erik: SumUp-kontot");
     expect(shortTask("Book the venue", "Erik Lund", "en")).toBe("Erik: Book the venue");
