@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { SECTIONS } from "@/lib/docs/sections";
 import type { NoteSection } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
@@ -22,8 +23,8 @@ export type PreviewBlock =
   /** The Doc's own title line (a format's H1, e.g. "Mötesprotokoll"). */
   | { type: "title"; text: string }
   | { type: "heading"; text: string }
-  /** An info-table row: label and the value the start writes ("" = stays empty). */
-  | { type: "field"; label: string; value: string }
+  /** An info-table row: label and the value the start writes ("" = stays empty; `atStart`: the start time, written when it starts). */
+  | { type: "field"; label: string; value: string; atStart?: true }
   /** An agenda item (numbered 1., 2. … when the format numbers them; § is in the text). */
   | { type: "item"; text: string; number: number | null }
   | { type: "subitem"; text: string }
@@ -80,10 +81,11 @@ export interface PreviewInput {
   profile: FormatProfile;
   /** A prepared agenda's items (on), in order; absent: the format's default items. */
   items?: SkeletonItem[];
-  /** Swedish local `YYYY-MM-DD` the meeting is on. */
+  /**
+   * Swedish local `YYYY-MM-DD` of the start: the day "Starta mötet" is pressed (today), never a
+   * calendar event's or prepared agenda's date. anchorAgenda writes the real day and start time.
+   */
   date: string;
-  /** `HH:MM` when known. */
-  time?: string | null;
 }
 
 /** The new Doc's blocks, as the card shows them. */
@@ -92,8 +94,8 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
   if (profile.kind === ENKEL.kind) {
     return SECTIONS.flatMap((s, i) => [{ type: "heading", text: s.title } as PreviewBlock, sectionPlaceholder(s.section, i)]);
   }
-  // The start fills the empty Datum and Tid cells (anchorAgenda); Närvarande only from voices heard.
-  const filled: Record<string, string> = { Datum: input.date, Tid: input.time?.slice(0, 5) ?? "" };
+  // The start fills the empty Datum and Tid cells (anchorAgenda): today, and the time it starts
+  // (not known yet: said quietly). Närvarande only from voices heard.
   const blocks = skeletonBlocks(profile, { items: input.items });
   // The format layout writes under each item: short facts, ✓ decisions, ☐ tasks. Shown once, as
   // quiet bars, under the item where loose topics land (else the first item).
@@ -107,7 +109,8 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
         out.push({ type: "title", text: b.text });
         break;
       case "table":
-        for (const [label] of b.rows) out.push({ type: "field", label, value: filled[label] ?? "" });
+        for (const [label] of b.rows)
+          out.push(label === "Tid" ? { type: "field", label, value: "", atStart: true } : { type: "field", label, value: label === "Datum" ? input.date : "" });
         break;
       case "heading":
         out.push({ type: "heading", text: b.text });
@@ -175,6 +178,25 @@ export function initialTemplate(
   const byKind = last?.kind ? templates.find((t) => "formatKind" in t.start && t.start.formatKind === last.kind) : undefined;
   if (byKind) return byKind.key;
   return templates.find((t) => t.isDefault)?.key ?? STANDARD_KEY;
+}
+
+/**
+ * The viewer's last real meeting here, for the picker's default (`initialTemplate`): never a
+ * Testmöte (a try-out in Tom must not become the förening's next default).
+ */
+export function lastTemplateMeeting(
+  db: Pick<SupabaseClient, "from">,
+  orgId: string,
+  userId: string,
+): PromiseLike<{ data: { layout: string | null; format_profile_id: string | null }[] | null; error: { message: string } | null }> {
+  return db
+    .from("meetings")
+    .select("layout, format_profile_id")
+    .eq("org_id", orgId)
+    .eq("started_by", userId)
+    .eq("is_test", false)
+    .order("started_at", { ascending: false })
+    .limit(1);
 }
 
 /** The start screen's `?mall=`: which format it preselects, only when it is one this förening offers. */

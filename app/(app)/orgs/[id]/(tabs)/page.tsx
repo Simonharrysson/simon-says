@@ -31,7 +31,7 @@ import { orgMemberList, type OrgMember } from "@/lib/db/members";
 import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
 import { formatLabel, formatName } from "@/lib/formats/standard";
 import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
-import { initialTemplate, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
+import { initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { hasImportAccess } from "@/lib/google/client";
@@ -281,7 +281,7 @@ async function loadCardTemplates(
     const [read, last] = await Promise.all([
       ids.length ? db.from("format_profiles").select("id, profile").eq("org_id", orgId).in("id", ids) : Promise.resolve({ data: [], error: null }),
       me
-        ? db.from("meetings").select("layout, format_profile_id").eq("org_id", orgId).eq("started_by", me).order("started_at", { ascending: false }).limit(1)
+        ? lastTemplateMeeting(db, orgId, me)
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (read.error) throw new Error(read.error.message);

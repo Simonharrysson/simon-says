@@ -123,6 +123,7 @@ function DocPage({ blocks, animate, label }: { blocks: PreviewBlock[]; animate: 
 }
 
 function Block({ block: b, first }: { block: PreviewBlock; first: boolean }) {
+  const t = useTranslations("start.hero");
   switch (b.type) {
     case "title":
       return (
@@ -140,7 +141,7 @@ function Block({ block: b, first }: { block: PreviewBlock; first: boolean }) {
       return (
         <p className="flex gap-3">
           <span className="w-24 flex-none text-ink-3">{b.label}</span>
-          {b.value ? <span className="tabular-nums">{b.value}</span> : <Bar width={28} />}
+          {b.value ? <span className="tabular-nums">{b.value}</span> : b.atStart ? <span className="text-ink-3 italic">{t("atStart")}</span> : <Bar width={28} />}
         </p>
       );
     case "item":

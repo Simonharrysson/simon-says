@@ -51,6 +51,7 @@
     "doclessPrepare": "Prepare meeting needs Google Drive.",
     "meetingOn": "Meeting · {when}",
     "nowShort": "happening now",
+    "atStart": "when you start",
     "expected": "Expected: {names}",
     "templateLabel": "Template",
     "previewLabel": "The document it creates: {name}",

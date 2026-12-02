@@ -264,7 +264,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       preview = p.profile ? (
         <StartPreview
           fixed
-          templates={[{ key: "prepared", name: t("agenda"), param: "", blocks: previewBlocks({ profile: p.profile, items: p.items?.map((label) => ({ label })), date: p.date, time: p.time }) }]}
+          templates={[{ key: "prepared", name: t("agenda"), param: "", blocks: previewBlocks({ profile: p.profile, items: p.items?.map((label) => ({ label })), date: today }) }]}
           initialKey="prepared"
           startHref={startHref}
           links={agendaLinks}
@@ -283,7 +283,6 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
     case "unprepared": {
       const ev = state.event;
       // No agenda is a normal state: the card says what the meeting is and shows its page.
-      const date = ev?.date ?? today;
       title = ev ? ev.title || tCal("untitled") : t("meetingOn", { when: nextMeetingWhen(today, null, locale) });
       text = ev ? (
         <>
@@ -304,7 +303,8 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
         key: tpl.key,
         name: tpl.name,
         param: templateParam(tpl),
-        blocks: previewBlocks({ profile: tpl.profile, date, time: ev?.time ?? null }),
+        // The Doc gets the day and time it is started (anchorAgenda), whatever the calendar says.
+        blocks: previewBlocks({ profile: tpl.profile, date: today }),
       }));
       preview = templates.length ? (
         <StartPreview templates={templates} initialKey={props.initialTemplate ?? templates[0].key} startHref={startHref} prepare={{ href: prepareHref, label: prepareLabel }} />
@@ -345,6 +345,10 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   const announce = state.kind === "live" ? t("liveTitle") : state.kind === "ending" ? t("endingTitle") : state.kind === "ended" ? t("announceEnded") : "";
   const later = props.later ?? [];
 
+  // The loading card reserves exactly what the answered one renders: a prepared agenda shows its
+  // page (no picker) only when its format is known; an unprepared one shows the picker and page.
+  const pendingPage = state.kind === "prepared" ? !!state.prepared.profile : state.kind === "unprepared" && !!props.templates?.length;
+  const pendingPicker = state.kind === "unprepared" && (props.templates?.length ?? 0) > 1;
   if (props.pending)
     return (
       <section data-slot="card" data-hero="pending" className={cn(cardClass, "p-6")} aria-labelledby="next-meeting-title" aria-busy="true">
@@ -361,9 +365,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             <Skeleton className="my-1 h-4 w-72 max-w-full" aria-hidden="true" />
           </div>
           {/* The page and its picker keep their place while the calendar answers (no layout shift). */}
-          {props.templates?.length ? (
+          {pendingPage ? (
             <>
-              {props.templates.length > 1 && <Skeleton className="h-10 w-56 max-w-full" aria-hidden="true" />}
+              {pendingPicker && <Skeleton className="h-10 w-56 max-w-full" aria-hidden="true" />}
               <div aria-hidden="true" className={cn("w-full max-w-xl rounded-md bg-sunk px-5 pt-4 sm:px-7 sm:pt-5", PAGE_HEIGHT)}>
                 <div className="flex flex-col gap-3">
                   <Skeleton className="h-3 w-24" />

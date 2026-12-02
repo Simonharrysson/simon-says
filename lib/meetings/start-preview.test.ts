@@ -10,6 +10,7 @@ import {
   TASK_MARK,
   TOM_KEY,
   initialTemplate,
+  lastTemplateMeeting,
   parseTemplateParam,
   previewBlocks,
   startTemplates,
@@ -51,7 +52,7 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
   for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, ARSMOTE, TOM]) {
     it(`${profile.kind}: the same title, headings, items and lines as skeletonBlocks`, () => {
       const skeleton = skeletonBlocks(profile);
-      const blocks = previewBlocks({ profile, date: "2026-12-02", time: "18:00" });
+      const blocks = previewBlocks({ profile, date: "2026-12-02" });
       const sk = (type: string) => skeleton.filter((b) => b.type === type).map((b) => ("text" in b ? b.text : ""));
       expect(texts(blocks, "title")).toEqual(sk("title"));
       expect(texts(blocks, "heading")).toEqual(sk("heading"));
@@ -61,7 +62,7 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
       const fields = blocks.filter((b) => b.type === "field");
       expect(fields.map((f) => f.label)).toEqual(profile.infoTable);
       expect(fields.find((f) => f.label === "Datum")?.value).toBe("2026-12-02");
-      expect(fields.find((f) => f.label === "Tid")?.value).toBe("18:00");
+      expect(fields.find((f) => f.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "", atStart: true });
       if (profile.infoTable?.includes("Närvarande")) expect(fields.find((f) => f.label === "Närvarande")?.value).toBe("");
     });
   }
@@ -97,19 +98,22 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
   });
 
   it("Tom: near-blank (title, Datum, Tid, one open item), no tasks section or signatures", () => {
-    const blocks = previewBlocks({ profile: TOM, date: "2026-12-02", time: "18:00:00" });
+    const blocks = previewBlocks({ profile: TOM, date: "2026-12-02" });
     expect(texts(blocks, "title")).toEqual(["Möte"]);
     expect(blocks.filter((b) => b.type === "field")).toEqual([
       { type: "field", label: "Datum", value: "2026-12-02" },
-      { type: "field", label: "Tid", value: "18:00" },
+      { type: "field", label: "Tid", value: "", atStart: true },
     ]);
     expect(texts(blocks, "item")).toEqual(["Övriga punkter"]);
     expect(texts(blocks, "para")).toEqual([]);
   });
 
-  it("no time known: Tid stays empty", () => {
-    const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-02" });
-    expect(blocks.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "" });
+  it("Datum is the day it is given (the start's day); Tid is the start time, never a calendar or agenda time", () => {
+    // The start writes today's date and the real start time (lib/agenda/anchor.ts), so the preview
+    // takes no event time at all: Tid says "when you start".
+    const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-02", ...({ time: "18:00" } as object) });
+    expect(blocks.find((b) => b.type === "field" && b.label === "Datum")).toEqual({ type: "field", label: "Datum", value: "2026-12-02" });
+    expect(blocks.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "", atStart: true });
   });
 });
 
@@ -199,5 +203,27 @@ describe("the ?mall= round trip", () => {
 
   it("refuses anything else", () => {
     for (const raw of [undefined, "", "k-learned", "k-x", "f-not-an-id", "standard", `f-${ID_A}x`]) expect(parseTemplateParam(raw)).toBeNull();
+  });
+});
+
+describe("lastTemplateMeeting", () => {
+  it("reads the viewer's newest meeting here, never a Testmöte", () => {
+    const calls: unknown[][] = [];
+    const chain = {
+      eq: (...a: unknown[]) => (calls.push(["eq", ...a]), chain),
+      order: (...a: unknown[]) => (calls.push(["order", ...a]), chain),
+      limit: (n: number) => (calls.push(["limit", n]), "result"),
+    };
+    const db = { from: (table: "meetings") => (calls.push(["from", table]), { select: (c: string) => (calls.push(["select", c]), chain) }) };
+    expect(lastTemplateMeeting(db as unknown as Parameters<typeof lastTemplateMeeting>[0], "org-1", "user-1")).toBe("result");
+    expect(calls).toEqual([
+      ["from", "meetings"],
+      ["select", "layout, format_profile_id"],
+      ["eq", "org_id", "org-1"],
+      ["eq", "started_by", "user-1"],
+      ["eq", "is_test", false],
+      ["order", "started_at", { ascending: false }],
+      ["limit", 1],
+    ]);
   });
 });
