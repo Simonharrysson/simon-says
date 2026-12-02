@@ -72,7 +72,7 @@ test("no double borders: a company in Organisationer, its tabs, Funktioner and i
   const name = `Ramlösa Bygg ${Date.now().toString(36)}`;
   const { data: id, error } = await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Vera Dahl" });
   if (error) throw new Error(`create_foretag: ${error.message}`);
-  // Kunder is a module (0072): on, so its tab is audited too.
+  // Kunder is a module (0072): on (it has no tab any more; the Möten cards are audited instead).
   const on = await db.from("orgs").update({ customers_enabled: true }).eq("id", id);
   if (on.error) throw new Error(`customers on: ${on.error.message}`);
   const { page } = await signedIn(email, "/orgs");
@@ -82,7 +82,6 @@ test("no double borders: a company in Organisationer, its tabs, Funktioner and i
   await visit(page, "/orgs", offenders, (p) => p.getByRole("region", { name: "Dina organisationer" }).getByRole("link", { name }));
   const tab = (label: string) => (p: Page) => p.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: label, exact: true }).and(p.locator('[aria-current="page"]'));
   await visit(page, `/orgs/${id}`, offenders, tab("Möten"));
-  await visit(page, `/orgs/${id}?flik=kunder`, offenders, tab("Kunder"));
   // The tree (0062), now under Inställningar › Teamet och medlemmar: the canvas card on a desktop, the list row on a phone.
   await visit(page, `/orgs/${id}?flik=personer`, offenders, (p) =>
     p.locator('[data-person-card="Vera Dahl"], [data-person-row="Vera Dahl"]').filter({ visible: true }).first(),

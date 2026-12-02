@@ -236,7 +236,7 @@ test("Företag: a developer starts a meeting for Utveckling; visibility per leve
   expect((await com.request.post(`/api/orgs/${company.id}/formats`, { data: {} })).status()).toBe(404);
 });
 
-test("Företag: Kunder is off until an admin turns it on; the customer page per level @phone", async ({ db, signedIn, newEmail }) => {
+test("Företag: Kunder is off until an admin turns it on; no Kunder tab; the customer page per level @phone", async ({ db, signedIn, newEmail }) => {
   test.setTimeout(120_000);
   const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
   const company = await seedCompany(db, people);
@@ -262,8 +262,11 @@ test("Företag: Kunder is off until an admin turns it on; the customer page per 
       .single(),
   ) as { id: string }).id;
   must("acme task", await db.from("note_items").insert({ meeting_id: acmeMeeting, id: "a1", section: "action", kind: "task", text: "Skicka offert till Acme", owner: "Utvecklaren", due: "fredag" }));
+  // The page is about meetings: no Kunder tab; the old link lands on Möten. The customer page stays at its address.
   await ceo.goto(`${company.url}?flik=kunder`);
-  await ceo.getByRole("link", { name: /Acme/ }).click();
+  await expect(ceo).toHaveURL(new RegExp(`/orgs/${company.id}$`));
+  await expect(ceo.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await ceo.goto(`/orgs/${company.id}/kund/${acme}`);
   await expect(ceo.getByRole("heading", { name: "Acme", level: 1 })).toBeVisible();
   await expect(ceo.getByText("acme.se", { exact: true })).toBeVisible();
   await expect(ceo.getByRole("list", { name: "Öppna uppgifter" }).getByText("Skicka offert till Acme")).toBeVisible();

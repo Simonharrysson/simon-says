@@ -332,16 +332,19 @@ function ImportCard({ card }: { card: ImportedCard }) {
   );
 }
 
-/** At most three quiet lines; a decision carries a check. */
+/**
+ * At most three quiet lines; a decision carries a check. Lines, not a list: the cards are the
+ * list's items, and a list in each would make every card a nested list.
+ */
 function Takeaways({ items, empty }: { items: Takeaway[]; empty: string }) {
   const t = useTranslations("org");
   if (!items.length) return <p className="mt-3 text-sm text-ink-3">{empty}</p>;
   return (
-    <ul className="mt-3 flex flex-col gap-1.5 text-sm leading-snug text-ink-2">
+    <div className="mt-3 flex flex-col gap-1.5 text-sm leading-snug text-ink-2">
       {items.map((x, i) => (
-        <li key={i} className="flex items-start gap-2">
+        <p key={i} className="flex items-start gap-2" data-takeaway>
           {x.kind === "decision" ? (
-            <IconCheck size={14} aria-hidden="true" className="mt-[0.2rem] flex-none text-success" />
+            <IconCheck size={14} aria-hidden="true" className="mt-[0.2rem] flex-none text-green" />
           ) : (
             <span aria-hidden="true" className="mt-[0.2rem] flex size-3.5 flex-none items-center justify-center">
               <span className="size-1 rounded-full bg-ink-3" />
@@ -351,9 +354,9 @@ function Takeaways({ items, empty }: { items: Takeaway[]; empty: string }) {
             <span className="sr-only">{t(`takeaway.${x.kind}`)}: </span>
             {x.text}
           </span>
-        </li>
+        </p>
       ))}
-    </ul>
+    </div>
   );
 }
 
