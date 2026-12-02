@@ -9,7 +9,7 @@ import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/
 
 vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
 
-const { createOrg, joinOrg, listMeetings } = await import("@/lib/db/orgs");
+const { createOrg, getOrg, joinOrg, listMeetings } = await import("@/lib/db/orgs");
 const { loadMeetingCards } = await import("@/lib/meetings/cards");
 
 // Sentinels: every transcript-derived field of the stored summary.
@@ -150,5 +150,40 @@ describe.skipIf(!hasLocalSupabase)("meeting cards: the AI summary only with tran
     if (!mine.ok || !theirs.ok) throw new Error("cards failed");
     expect(mine.imported.map((c) => ({ title: c.title, takeaways: c.takeaways }))).toEqual([{ title: "Budget", takeaways: [{ kind: "decision", text: "Fast pris per månad" }] }]);
     expect(theirs.imported).toEqual([]);
+  });
+  it("a Privat möte the member can't see is never on their cards, not even asked for by id; its starter (the admin) gets it", async () => {
+    const PRIV = `SENTINEL-PRIVATE-${randomUUID()}`;
+    const m = await db()
+      .from("meetings")
+      .insert({ org_id: orgId, started_by: admin.id, doc_id: `doc-${randomUUID()}`, notes_tab_id: "t", status: "done", ended_at: new Date().toISOString(), private: true })
+      .select("id")
+      .single();
+    if (m.error) throw new Error(m.error.message);
+    const privId = m.data.id as string;
+    expect((await db().from("note_items").insert({ meeting_id: privId, id: "n1", section: "decision", kind: "decision", text: PRIV, position: 0 })).error).toBeNull();
+    const summary = { v: 1, locale: "sv", title: PRIV, gist: PRIV, topics: [], decisions: [PRIV], tasks: [], openQuestions: [], talk: [], durationSeconds: 60, generatedAt: new Date().toISOString() };
+    expect((await db().from("meeting_ai_summaries").insert({ meeting_id: privId, summary })).error).toBeNull();
+
+    // The member's list never holds it, so the page never asks for it.
+    expect((await listMeetings(member.db as SupabaseClient, orgId)).map((x) => x.id)).not.toContain(privId);
+    expect(JSON.stringify(await cardsFor(member, false))).not.toContain(PRIV);
+    // Even asked for by id (a bug upstream): nothing of it, notes or summary.
+    const byId = await loadMeetingCards(member.db as SupabaseClient, { orgId, userId: member.id, isAdmin: false, org: { kind: "forening" }, meetings: [{ id: privId, title: null }], and: "och" });
+    expect(JSON.stringify(byId)).not.toContain(PRIV);
+    // Its starter, an admin, sees it (the positive control).
+    expect(JSON.stringify(await cardsFor(admin, true))).toContain(PRIV);
+  });
+
+  it("a guest of a meeting (0067) gets no cards: the org page is not theirs, and never the summary", async () => {
+    const guest = await createTestUser("cardsguest");
+    expect((await db().from("meeting_guests").insert({ meeting_id: meetingId, user_id: guest.id, email: guest.email })).error).toBeNull();
+    // Not a member: the org page (getOrg as the viewer) is a 404, so no cards render.
+    expect(await getOrg(guest.db as SupabaseClient, orgId)).toBeNull();
+    // Asked for the meeting by id anyway: no AI field, no import.
+    const out = await loadMeetingCards(guest.db as SupabaseClient, { orgId, userId: guest.id, isAdmin: false, org: { kind: "forening" }, meetings: [{ id: meetingId, title: null }], and: "och" });
+    if (!out.ok) throw new Error("cards failed");
+    expect(sentinels(out)).toEqual([]);
+    expect(out.cards[meetingId].title).toBeNull();
+    expect(out.imported).toEqual([]);
   });
 });

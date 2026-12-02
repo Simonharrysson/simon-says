@@ -6,6 +6,7 @@ import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { IconCheck, IconClock, IconExternal, IconTrash, IconUsers } from "@/components/ui/icons";
 import { formatDateTime } from "@/lib/format";
+import { DocAccessButton } from "@/components/views/DocAccessButton";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel, panelPadClass } from "@/components/ui/Panel";
 import type { OrgMeetingPage } from "@/lib/home/meeting";
@@ -35,6 +36,7 @@ export function OrgMeetingView({
   justEnded = false,
   setGuestAccess,
   deleteMeeting,
+  docAccess,
 }: {
   page: OrgMeetingPage;
   today: string;
@@ -48,6 +50,8 @@ export function OrgMeetingView({
   setGuestAccess?: FormAction;
   /** "Radera mötet" (shown when `page.canDelete`): back to the org page with its notice. */
   deleteMeeting?: FormAction;
+  /** The viewer can't open the Doc yet: "Få åtkomst" (or who to ask) instead of the link. */
+  docAccess?: { access: "request" | "ask"; starter: string | null; email: string | null };
 }) {
   const t = useTranslations("home");
   const to = useTranslations("org");
@@ -81,7 +85,10 @@ export function OrgMeetingView({
         }
         actions={
           <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">
-            {page.docUrl && (
+            {page.docUrl && docAccess && (
+              <DocAccessButton meetingId={meeting.id} docHref={page.docUrl} starter={docAccess.starter ?? to("starterFallback")} email={docAccess.email} askOnly={docAccess.access === "ask"} />
+            )}
+            {page.docUrl && !docAccess && (
               <ButtonLink href={page.docUrl} target="_blank" rel="noreferrer" variant="secondary" icon={<IconExternal />} className="max-sm:w-full">
                 {t("meeting.openDoc")}
               </ButtonLink>

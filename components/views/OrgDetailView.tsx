@@ -429,7 +429,10 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
   const access = (m: OrgDetailMeeting): DocAccess => props.docAccess?.[m.id] ?? "open";
   const starter = (m: OrgDetailMeeting) => members?.find((x) => x.userId === m.started_by)?.email || t("starterFallback");
   // A live meeting wins over one whose notes are still being finished.
-  const active = meetings.find((m) => m.status === "live") ?? meetings.find((m) => m.status === "ending");
+  // Every running meeting gets its own Nästa möte card with its own Avsluta: a company can run
+  // several at once (0050). Live ones first, then those whose notes are being finished. The cards
+  // below never repeat them.
+  const actives = [...meetings.filter((m) => m.status === "live"), ...meetings.filter((m) => m.status === "ending")];
   const settingsHere = isAdmin && (!tabs || tab === "installningar");
   const meetingsHere = !tabs || tab === "moten";
   return (
@@ -443,9 +446,11 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
       {meetingsHere && (
         <div className={isAdmin ? "flex flex-col gap-6" : "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-start gap-6 max-[56rem]:grid-cols-[minmax(0,1fr)]"}>
           <div className="flex flex-col gap-6">
-            {active ? (
+            {actives.length ? (
               // The Nästa möte card's running states: live ("Fortsätt mötet") or the notes being finished.
+              actives.map((active) => (
               <NextMeetingHero
+                key={active.id}
                 orgId={org.id}
                 state={active.status === "live" ? { kind: "live", meetingId: active.id } : { kind: "ending", meetingId: active.id }}
                 meeting={{ id: active.id, title: null, startedAt: active.started_at, endedAt: active.ended_at, decisions: 0, tasks: 0 }}
@@ -501,6 +506,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                   ) : undefined
                 }
               />
+              ))
             ) : (
               startMeeting
             )}
@@ -514,7 +520,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               viewerEmail={viewerEmail}
               liveMeetingHref={liveMeetingHref}
               docless={props.docless}
-              activeId={active?.id ?? null}
+              activeIds={actives.map((m) => m.id)}
             />
           </div>
 

@@ -10,6 +10,30 @@ import { JUST_ENDED_MS } from "@/lib/meetings/next-meeting";
 import { loadSummaryStatus } from "@/lib/meetings/recap";
 import { stockholmDay } from "@/lib/home/tasks";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { sharedMeetingIds } from "@/lib/docs/access";
+import { docAccessFor, type DocAccess } from "@/lib/docs/access-state";
+import { orgMemberList } from "@/lib/db/members";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * Can the viewer open this meeting's Doc (lib/docs/access-state.ts)? When not, the page offers "Få
+ * åtkomst" (or names who to ask) instead of a link to Google's access-denied page: the org page's
+ * cards have no Doc button any more. A failed read keeps the plain link (as before 0030).
+ */
+async function docAccess(db: SupabaseClient, userId: string, orgId: string, meetingId: string): Promise<{ access: DocAccess; starter: string | null } | null> {
+  try {
+    const { data } = await db.from("meetings").select("*").eq("id", meetingId).maybeSingle();
+    if (!data) return null;
+    const m = data as { id: string; started_by: string | null; agenda_doc?: boolean | null; app_created_doc?: boolean | null };
+    const access = docAccessFor([m], userId, await sharedMeetingIds(db))[meetingId];
+    if (access === "open") return { access, starter: null };
+    // Service role (the member list), only after RLS let this viewer read the meeting.
+    const starter = (await orgMemberList(orgId).catch(() => [])).find((x) => x.userId === m.started_by)?.email ?? null;
+    return { access, starter };
+  } catch {
+    return null;
+  }
+}
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,6 +60,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
   const ended = page.meeting.endedAt ? now - Date.parse(page.meeting.endedAt) : null;
   const justEnded = page.meeting.status === "done" && ended !== null && ended >= 0 && ended <= JUST_ENDED_MS;
   const summary = page.meeting.status === "done" ? await loadSummaryStatus(db, meetingId) : null;
+  const doc = page.docUrl && !page.guest ? await docAccess(db, user.id, id, meetingId) : null;
   return (
     <OrgMeetingView
       page={page}
@@ -44,6 +69,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
       justEnded={justEnded}
       setGuestAccess={page.isAdmin ? setGuestAccessAction : undefined}
       deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
+      docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
     />
   );
 }

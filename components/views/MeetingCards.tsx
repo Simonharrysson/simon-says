@@ -82,13 +82,13 @@ export type MeetingsPanelProps = {
   liveMeetingHref?: (meetingId: string) => string;
   /** "Ladda upp" (0074): meetings get no Google Doc, so the empty state never promises one. */
   docless?: boolean;
-  /** The running meeting the Nästa möte card shows: not repeated here (and no "Inga möten än" beside it). */
-  activeId?: string | null;
+  /** The running meetings the Nästa möte cards show: not repeated here (and no "Inga möten än" beside them). */
+  activeIds?: string[];
 };
 
 export function MeetingsPanel(props: MeetingsPanelProps) {
-  const { info, viewerEmail, cards, activeId } = props;
-  const meetings = props.meetings.filter((m) => m.id !== activeId);
+  const { info, viewerEmail, cards, activeIds = [] } = props;
+  const meetings = props.meetings.filter((m) => !activeIds.includes(m.id));
   const t = useTranslations("org");
   const imported = cards?.ok ? cards.imported : [];
   const { shown, more, tests } = splitEntries(meetings, imported, info);
@@ -110,7 +110,7 @@ export function MeetingsPanel(props: MeetingsPanelProps) {
           <span>{t("cardsError")}</span>
         </p>
       )}
-      {empty && activeId ? null : empty ? (
+      {empty && activeIds.length ? null : empty ? (
         <EmptyState title={t("noMeetingsTitle")}>
           <p>{t(props.docless ? "noMeetingsTextUpload" : "noMeetingsText")}</p>
         </EmptyState>

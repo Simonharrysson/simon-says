@@ -4,8 +4,12 @@
  * Paid (one Claude call per meeting), so it is a DRY RUN unless `--apply` is passed: the dry run
  * prints how many meetings qualify and an estimated cost, and calls nothing.
  *
- *   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npx tsx --conditions=react-server scripts/backfill-meeting-summaries.ts [--org <id>] [--limit <n>]
+ *   SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… npx tsx --conditions=react-server scripts/backfill-meeting-summaries.ts [--org <id>] [--limit <n>] [--max-usd 0.25]
  *   … --apply   (also needs the app's env: ANTHROPIC_API_KEY etc.; asks nothing, so approve the dry run's cost first)
+ *
+ * Guards: only Simon Says' own Supabase project (PROJECT_REF in SUPABASE_URL), and a spend cap:
+ * `--max-usd` (default $0.25) stops BEFORE a call whose estimate would cross it (the dry run says
+ * how many fit). Re-running picks up where it stopped: done meetings have a stored summary.
  *
  * Which meetings: exactly the ones richSummary (lib/summaries/rich.ts) would summarise today, i.e. a
  * finished meeting of a förening or Företag that is not a Testmöte or a Privat möte, has a
@@ -19,6 +23,9 @@ import { TRANSCRIPT_MAX_CHARS } from "@/lib/privat/summary";
 import { MEETING_SUMMARY_SYSTEM_PROMPT } from "@/lib/summaries/ai";
 
 const PAGE = 1000;
+/** Simon Says' Supabase project: any other URL is refused (no backfill against the wrong database). */
+const PROJECT_REF = "orvdeynkpfcujocrjgud";
+const DEFAULT_MAX_USD = 0.25;
 const CHARS_PER_TOKEN = 3;
 /** Instructions + people + notes around the transcript, in tokens (rounded up). */
 const FIXED_INPUT_TOKENS = Math.ceil(MEETING_SUMMARY_SYSTEM_PROMPT.length / CHARS_PER_TOKEN) + 1500;
@@ -96,6 +103,9 @@ async function main() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.");
+  if (!url.includes(PROJECT_REF)) throw new Error(`SUPABASE_URL is not Simon Says' project (${PROJECT_REF}): refusing.`);
+  const maxUsd = Number(arg("--max-usd") ?? DEFAULT_MAX_USD);
+  if (!Number.isFinite(maxUsd) || maxUsd < 0) throw new Error("--max-usd must be a number ≥ 0.");
   const apply = process.argv.includes("--apply");
   const limit = Number(arg("--limit") ?? Infinity);
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -107,10 +117,20 @@ async function main() {
     const chars = await transcriptChars(db, m.id);
     if (chars > 0) withTranscript.push({ m, chars });
   }
+  const estimate = (chars: number) => ((FIXED_INPUT_TOKENS + chars / CHARS_PER_TOKEN) * price.input + OUTPUT_TOKENS * price.output) / 1e6;
   const picked = withTranscript.slice(0, Number.isFinite(limit) ? limit : undefined);
-  const usd = picked.reduce((sum, { chars }) => sum + ((FIXED_INPUT_TOKENS + chars / CHARS_PER_TOKEN) * price.input + OUTPUT_TOKENS * price.output) / 1e6, 0);
+  const usd = picked.reduce((sum, { chars }) => sum + estimate(chars), 0);
+  // The cap: the meetings, in order, while the running estimate stays within --max-usd.
+  let capped = 0;
+  const within: typeof picked = [];
+  for (const p of picked) {
+    if (capped + estimate(p.chars) > maxUsd) break;
+    capped += estimate(p.chars);
+    within.push(p);
+  }
   console.log(`finished meetings without a summary: ${all.length}; with a transcript (would be summarised): ${withTranscript.length}; picked: ${picked.length}`);
-  console.log(`estimated cost: $${usd.toFixed(2)} (${NOTES_MODEL}, about $${picked.length ? (usd / picked.length).toFixed(3) : "0"} per meeting; rounded up)`);
+  console.log(`estimated cost for all picked: $${usd.toFixed(2)} (${NOTES_MODEL}, about $${picked.length ? (usd / picked.length).toFixed(3) : "0"} per meeting; rounded up)`);
+  console.log(`within --max-usd $${maxUsd.toFixed(2)}: ${within.length} meetings, about $${capped.toFixed(2)}`);
   if (!apply) {
     console.log("dry run: nothing called. Re-run with --apply after approving the cost.");
     return;
@@ -120,7 +140,7 @@ async function main() {
   const { richSummary } = await import("@/lib/summaries/rich");
   let ok = 0;
   let none = 0;
-  for (const { m } of picked) {
+  for (const { m } of within) {
     const { data: items, error } = await db.from("note_items").select("*").eq("meeting_id", m.id).order("position");
     if (error) throw new Error(`items: ${error.message}`);
     const rows = (items ?? []) as { section: string; text: string; deleted_by_human?: boolean | null }[];
@@ -134,7 +154,7 @@ async function main() {
     else none++;
     console.log(`${m.id}: ${res.status}${res.status === "none" ? ` (${res.reason})` : ""}`);
   }
-  console.log(`done: ${ok} summarised, ${none} not`);
+  console.log(`done: ${ok} summarised, ${none} not${within.length < picked.length ? `; stopped before the $${maxUsd.toFixed(2)} cap (${picked.length - within.length} left; re-run to continue)` : ""}`);
 }
 
 main().catch((e) => {
