@@ -12,6 +12,7 @@ interface DocumentView {
   doc: MeetingDocument;
   people: DocumentPerson[];
   canEdit: boolean;
+  untickable?: string[];
 }
 
 /**
@@ -64,13 +65,17 @@ export function useMeetingDocument(meetingId: string | null, opts: { poll?: bool
   const onEdit = useCallback(
     async (op: LineOp): Promise<EditResult> => {
       if (!meetingId) return { ok: false, error: "failed" };
-      try {
-        const res = await fetch(`/api/meetings/${meetingId}/lines`, {
+      const send = () =>
+        fetch(`/api/meetings/${meetingId}/lines`, {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(op),
           signal: AbortSignal.timeout(30_000),
         });
+      try {
+        // No answer (the network): once more, the same body. Safe: an add carries its own id and
+        // every other op sets a value, so a second arrival changes nothing.
+        const res = await send().catch(() => send());
         const body = (await res.json().catch(() => ({}))) as { error?: string; id?: string };
         if (!res.ok) return { ok: false, error: (body.error as Exclude<EditResult, { ok: true }>["error"]) ?? "failed" };
         void refresh();
@@ -85,6 +90,7 @@ export function useMeetingDocument(meetingId: string | null, opts: { poll?: bool
   return {
     doc: view?.doc,
     people: view?.people ?? [],
+    untickable: view?.untickable ?? [],
     onEdit: view?.canEdit ? onEdit : undefined,
     refresh,
   };

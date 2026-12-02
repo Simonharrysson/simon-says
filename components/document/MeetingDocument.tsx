@@ -9,7 +9,7 @@ import { IconCheck, IconPlus, IconTrash } from "@/components/ui/icons";
 import { clockTime, longDay } from "@/lib/privat/format";
 import type { DocGroup, DocLine, LineKind, MeetingDocument as MeetingDocumentModel } from "@/lib/document/model";
 import type { EditResult, LineOp } from "@/lib/document/ops";
-import { MAX_LINE, shortDue } from "@/lib/document/ops";
+import { MAX_LINE, newLineId, shortDue } from "@/lib/document/ops";
 import { lineFamily } from "@/lib/document/counts";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +39,8 @@ export interface MeetingDocumentProps {
   showTitle?: boolean;
   /** Heading level of the title (items are one below). */
   level?: 2 | 3;
+  /** Task lines this editor may not tick (after the meeting: someone else's task); their box is read-only. */
+  untickable?: string[];
   /** "▶ 41:52" after a line (its id → said at, ms): only where the viewer may follow it (inside a MomentsProvider). */
   moments?: Record<string, number>;
   /** /design only: a line open in the editor from the start ("add:<group key>": the add form). */
@@ -52,7 +54,7 @@ type Added = { tempId: string; anchor: string; line: DocLine };
 const errorKey = (r: EditResult) => (r.ok ? null : r.error === "doc_failed" ? "errorDoc" : r.error === "doc_line_not_ours" ? "errorLine" : "errorOther");
 
 /** The document, with local (optimistic) changes until the next read shows them. */
-export function MeetingDocument({ doc, people = [], onEdit, moments, live, header = true, showTitle = true, level = 2, initialEditing = null, className }: MeetingDocumentProps) {
+export function MeetingDocument({ doc, people = [], onEdit, untickable, moments, live, header = true, showTitle = true, level = 2, initialEditing = null, className }: MeetingDocumentProps) {
   const t = useTranslations("document");
   const locale = useLocale() === "en" ? "en" : "sv";
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
@@ -127,7 +129,8 @@ export function MeetingDocument({ doc, people = [], onEdit, moments, live, heade
     const tempId = `tmp-${seq.current + 1}`;
     const line: DocLine = { id: tempId, kind, text, owner: null, ownerPersonId: null, due: null, dueDate: null, doneWhen: null, done: false, carried: false, edited: true, docLine: text, copyOf: null };
     return send(
-      { op: "add", anchor: group.key, kind, text },
+      // Our own id: sent again (a retry), it is the same line, never a second one.
+      { op: "add", anchor: group.key, kind, text, id: newLineId() },
       `add:${group.key}`,
       () => setAdded((a) => [...a, { tempId, anchor: group.key, line }]),
       () => setAdded((a) => a.filter((x) => x.tempId !== tempId)),
@@ -182,6 +185,7 @@ export function MeetingDocument({ doc, people = [], onEdit, moments, live, heade
                       onPatch={(op, patch) => patchLine(line, op, patch)}
                       error={errors[line.id]}
                       saidAtMs={moments?.[line.id]}
+                      tickable={!untickable?.includes(line.id)}
                     />
                   </PresenceLi>
                 ))}
@@ -219,6 +223,7 @@ function Line({
   onPatch,
   error,
   saidAtMs,
+  tickable = true,
 }: {
   line: DocLine;
   people: DocumentPerson[];
@@ -229,6 +234,7 @@ function Line({
   onPatch: (op: LineOp, patch: Partial<DocLine> | null) => Promise<boolean>;
   error?: string;
   saidAtMs?: number;
+  tickable?: boolean;
 }) {
   const t = useTranslations("document");
   // Back from the editor: focus returns to the line (keyboard users keep their place).
@@ -268,7 +274,7 @@ function Line({
     <div className="flex flex-col">
       <div className={cn("flex items-start gap-1 py-1 text-[0.9375rem] leading-6", line.kind === "decision" && "font-semibold")}>
         {line.kind === "task" ? (
-          <TaskBox line={line} editable={editable} onToggle={(done) => onPatch({ op: "done", id: line.id, done }, { done })} />
+          <TaskBox line={line} editable={editable && tickable} onToggle={(done) => onPatch({ op: "done", id: line.id, done }, { done })} />
         ) : (
           mark
         )}

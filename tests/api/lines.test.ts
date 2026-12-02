@@ -16,6 +16,8 @@ vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/t
 
 const { PATCH } = await import("@/app/api/meetings/[id]/lines/route");
 const { GET } = await import("@/app/api/meetings/[id]/document/route");
+const { editLine, defaultEditDeps } = await import("@/lib/document/edit");
+const { ensurePrivatSpace } = await import("@/lib/privat/space");
 
 const patch = (meetingId: string, body: unknown) =>
   PATCH(
@@ -184,5 +186,76 @@ describe.skipIf(!hasLocalSupabase)("meeting document: read and line edits", () =
     const { error: e2 } = await db().rpc("save_note_rows", { p_meeting_id: id, p_lease_id: lease, p_rows: rows });
     expect(e2).toBeNull();
     expect(await row(id, "n2")).toMatchObject({ text: "Höstfesten blir 28 november", locked: true, edited_by: member.id });
+  });
+
+  it("after the meeting a task is ticked by its owner or an admin, not another member (the Mina uppgifter rule); live: any member", async () => {
+    const id = await seedDoclessMeeting(orgId, admin.id);
+    const { data: mine, error } = await db().from("people").insert({ org_id: orgId, name: "Mia Medlem", member_user_id: member.id }).select("id").single();
+    if (error) throw new Error(error.message);
+    expect(
+      (
+        await db()
+          .from("note_items")
+          .insert([
+            { meeting_id: id, id: "n5", section: "action", text: "Skicka inbjudan", owner: "Fia Fiktiv", owner_person_id: personId, position: 1 },
+            { meeting_id: id, id: "n6", section: "action", text: "Köp fika", owner: "Mia Medlem", owner_person_id: mine.id, position: 2 },
+          ])
+      ).error,
+    ).toBeNull();
+    // Live: any member ticks any task.
+    m.db = member.db;
+    expect((await patch(id, { op: "done", id: "n5", done: true })).status).toBe(200);
+    expect((await patch(id, { op: "done", id: "n5", done: false })).status).toBe(200);
+    expect((await db().from("meetings").update({ status: "done", ended_at: new Date().toISOString() }).eq("id", id)).error).toBeNull();
+    // Done: the member may not tick Fia's task (403, unchanged), but may tick their own; who ticked is kept.
+    expect((await patch(id, { op: "done", id: "n5", done: true })).status).toBe(403);
+    expect(await row(id, "n5")).toMatchObject({ done: false });
+    expect((await patch(id, { op: "done", id: "n6", done: true })).status).toBe(200);
+    expect(await row(id, "n6")).toMatchObject({ done: true, done_by: member.id });
+    // The page shows Fia's box read-only to the member, and everything tickable to the admin.
+    const asMember = await (await read(id)).json();
+    expect(asMember.untickable).toContain("n5");
+    expect(asMember.untickable).not.toContain("n6");
+    m.db = admin.db;
+    expect((await (await read(id)).json()).untickable).toEqual([]);
+    expect((await patch(id, { op: "done", id: "n5", done: true })).status).toBe(200);
+    expect(await row(id, "n5")).toMatchObject({ done: true, done_by: admin.id });
+  });
+
+  it("an add sent twice with the page's id is one line", async () => {
+    m.db = member.db;
+    const body = { op: "add", anchor: "notes", kind: "fact", text: "Nycklarna hos vaktmästaren", id: "p00112233aabb" };
+    expect((await patch(meetingId, body)).status).toBe(200);
+    expect((await patch(meetingId, body)).status).toBe(200);
+    const { count } = await db().from("note_items").select("id", { count: "exact", head: true }).eq("meeting_id", meetingId).eq("text", body.text);
+    expect(count).toBe(1);
+  });
+
+  it("a Doc write that fails leaves the rows as they were (rows first, then put back): never DB and Doc apart", async () => {
+    const { data, error } = await db().from("meetings").insert({ org_id: orgId, started_by: admin.id, doc_id: "doc", notes_tab_id: "t.notes", status: "live" }).select("id").single();
+    if (error) throw new Error(error.message);
+    const id = data.id as string;
+    expect((await db().from("note_items").insert({ meeting_id: id, id: "n2", section: "decision", text: "Vi kör", position: 0 })).error).toBeNull();
+    const before = await row(id, "n2");
+    const deps = { ...defaultEditDeps, getAuth: async () => ({}) as never, readTab: async () => Promise.reject(new Error("Docs down")) };
+    expect(await editLine(member.db, member.id, id, { op: "text", id: "n2", text: "Vi kör inte" }, deps)).toEqual({ ok: false, error: "doc_failed" });
+    expect(await row(id, "n2")).toEqual(before);
+    expect(await editLine(member.db, member.id, id, { op: "add", anchor: "notes", kind: "fact", text: "Ny", id: "p00112233ccdd" }, deps)).toEqual({ ok: false, error: "doc_failed" });
+    expect(await row(id, "p00112233ccdd")).toBeNull();
+  });
+
+  it("Privat: the owner edits their own notes; nobody else", async () => {
+    const owner = await createTestUser("ln-privat");
+    const space = await ensurePrivatSpace(owner.db);
+    const id = await seedDoclessMeeting(space, owner.id);
+    m.db = owner.db;
+    expect((await read(id)).status).toBe(200);
+    expect((await (await read(id)).json()).canEdit).toBe(true);
+    expect((await patch(id, { op: "text", id: "n2", text: "Höstfesten blir 7 november" })).status).toBe(200);
+    expect(await row(id, "n2")).toMatchObject({ text: "Höstfesten blir 7 november", edited_by: owner.id });
+    for (const u of [member, outsider]) {
+      m.db = u.db;
+      expect((await patch(id, { op: "text", id: "n2", text: "Kapat" })).status).toBe(404);
+    }
   });
 });

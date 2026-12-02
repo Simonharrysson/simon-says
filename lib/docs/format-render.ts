@@ -3,7 +3,7 @@ import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { replaceRange, type DocsRequest } from "@/lib/google/docs";
 import type { NotesItem } from "@/lib/notes/schema";
-import { DONE_WHEN_LABEL, OVERDUE_MARK, isOverdue, stockholmDay } from "@/lib/notes/tasks";
+import { DONE_WHEN_LABEL, stockholmDay } from "@/lib/notes/tasks";
 import {
   INSERT,
   REPLACE,
@@ -42,7 +42,7 @@ import { paraBullet, paraInTable, paraLine, paraStyle, type NotesTab, type Parag
 export interface LineCtx {
   profile: FormatProfile;
   ownerLabel(owner: string): string;
-  /** The meeting's day (YYYY-MM-DD): a carried task whose deadline is before it is marked "försenad". */
+  /** The meeting's day (YYYY-MM-DD). Never used to call a task late: only certain claims, the date as said. */
   today?: string;
 }
 
@@ -79,8 +79,8 @@ export function sentence(s: string): string {
  * - `info.*` anchors, attendees and "now": the text as is (F1: "18:05–19:10" gets no ".");
  * - decision: "✓ <sentence>" (bold when inserted; no decision prefix, no moment: the app has it);
  * - task: "☐ <label>: <text without final period>[ (<due>)][ – klart när: <doneWhen>].[ ✓ klart]" (no
- *   owner: no label). What is not known is left out, never asked for in the Doc; a carried task
- *   past its deadline (`dueDate` before `ctx.today`) gets "(<due>, försenad)";
+ *   owner: no label). What is not known is left out, never asked for in the Doc; a task past its
+ *   deadline is never called late (only certain claims): the date as said;
  * - note: <sentence>.
  */
 export function formatLine(
@@ -99,8 +99,7 @@ export function formatLine(
     case "action": {
       const owner = item.owner ? clean(ctx.ownerLabel(clean(item.owner))) : "";
       const body = text.replace(/[.\s]+$/, "");
-      const overdue = item.carried && !item.done && ctx.today && isOverdue(item.dueDate, ctx.today);
-      const due = item.due ? `(${clean(item.due)}${overdue ? `, ${OVERDUE_MARK}` : ""})` : "";
+      const due = item.due ? `(${clean(item.due)})` : "";
       const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen).replace(/[.\s]+$/, "")}` : "";
       let line = `${TASK_MARK}${owner ? `${owner}: ` : ""}${body}`;
       if (due) line += ` ${due}`;

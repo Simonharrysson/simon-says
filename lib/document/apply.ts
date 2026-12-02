@@ -2,7 +2,7 @@ import type { ItemRole, NoteItemRow, NoteSection } from "@/lib/db/types";
 import { kindOfSection } from "@/lib/db/types";
 import { isCopy } from "@/lib/meetings/summary";
 import { lineKind, shownRow, type LineKind } from "./model";
-import { shortDue, type LineOp, type LineOpError } from "./ops";
+import { newLineId, shortDue, type LineOp, type LineOpError } from "./ops";
 
 // What one line op does to the stored rows (pure): the rows to write, each marked as a person's
 // edit (locked, edited_at, edited_by: the notes engine and the tick's save never overwrite it,
@@ -42,11 +42,7 @@ export type ApplyResult =
 
 const SECTION: Record<LineKind, NoteSection> = { fact: "note", decision: "decision", task: "action" };
 
-/** A fresh id that never looks like the engine's (`n<k>`), a carried task's (`c…`) or a copy (`…-t`). */
-export function newLineId(): string {
-  const rand = globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  return `p${rand}`;
-}
+export { newLineId };
 
 /** The task and its copy (either way round), in that order; one row for anything else. */
 function family(rows: NoteItemRow[], row: NoteItemRow): NoteItemRow[] {
@@ -66,7 +62,14 @@ export function applyLineOp(rows: NoteItemRow[], op: LineOp, ctx: ApplyCtx): App
       if (!ctx.format || !(op.anchor in ctx.anchors) || ctx.anchors[op.anchor] === "checkin") return { ok: false, error: "not_found" };
     }
     const section = SECTION[op.kind];
-    const id = (ctx.newId ?? newLineId)();
+    const id = op.id ?? (ctx.newId ?? newLineId)();
+    const had = rows.find((r) => r.id === id || r.id === `${id}-t`);
+    if (had) {
+      // The same add again (a retry after a lost answer): already there, nothing to do. Anything
+      // else under that id is not this line.
+      const same = had.id === id && !had.deleted_by_human && had.section === section && had.text === op.text;
+      return same ? { ok: true, before: [], after: [], id } : { ok: false, error: "bad_request" };
+    }
     const position = Math.max(-1, ...rows.filter((r) => r.section === section).map((r) => r.position)) + 1;
     const base: NoteItemRow = {
       meeting_id: ctx.meetingId,
@@ -95,6 +98,8 @@ export function applyLineOp(rows: NoteItemRow[], op: LineOp, ctx: ApplyCtx): App
   }
 
   const row = rows.find((r) => r.id === op.id);
+  // Deleted already (the same delete again): nothing to do.
+  if (op.op === "delete" && row?.deleted_by_human) return { ok: true, before: [], after: [] };
   if (!row || !shownRow(row, roles)) return { ok: false, error: "not_found" };
   const kind = lineKind(row);
   const group = family(rows, row);
@@ -106,7 +111,8 @@ export function applyLineOp(rows: NoteItemRow[], op: LineOp, ctx: ApplyCtx): App
       return { ok: true, before: group, after: group.map((r) => mark({ ...r, deleted_by_human: true })) };
     case "done":
       if (kind !== "task") return { ok: false, error: "bad_request" };
-      return { ok: true, before: group, after: group.map((r) => mark({ ...r, done: op.done })) };
+      // Who ticked it (0091 done_by): a later hint on the page; cleared with the tick.
+      return { ok: true, before: group, after: group.map((r) => mark({ ...r, done: op.done, done_by: op.done ? ctx.userId : null })) };
     case "owner": {
       if (kind !== "task") return { ok: false, error: "bad_request" };
       const person = op.personId ? ctx.people.find((p) => p.id === op.personId) : null;

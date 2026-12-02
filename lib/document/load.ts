@@ -3,19 +3,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import { isUuid } from "@/lib/db/ids";
 import { profileFor } from "@/lib/formats/store";
-import { canRunMeeting, type OrgRole } from "@/lib/meetings/access";
-import { buildDocument, type MeetingDocument } from "./model";
+import type { HomePerson } from "@/lib/home/tasks";
+import { isCopy } from "@/lib/meetings/summary";
+import { buildDocument, lineKind, type MeetingDocument } from "./model";
+import { canEditDocument, mayTickRow } from "./rules";
+
+export { canEditDocument };
 
 // Reading a meeting's document for the page (GET /api/meetings/<id>/document, the meeting page).
 // As the viewer: RLS decides who sees the meeting and its lines (members; a guest with a live
-// grant, read-only). Who may edit is the rule for the Doc and the speaker names: a member of the
-// org (admin or member), never a guest, never in Privat (lib/meetings/access.ts canRunMeeting).
+// grant, read-only). Who may edit and tick: lib/document/rules.ts (a member, never a guest; in
+// Privat its owner; after the meeting a task is ticked by its owner or an admin).
 
 export interface DocumentView {
   doc: MeetingDocument;
   /** The org's people (for "Vem"), only for someone who may edit. */
   people: { id: string; name: string }[];
   canEdit: boolean;
+  /** Task lines (ids, copies too) this editor may not tick: the page shows their box read-only. */
+  untickable: string[];
 }
 
 /** The meeting columns the document needs. */
@@ -43,11 +49,6 @@ export type DocMeetingRow = Pick<
   | "drive_account_sub"
 >;
 
-/** May this role edit a meeting of an org of this kind? */
-export function canEditDocument(role: OrgRole | string | null, orgKind: string | null | undefined): boolean {
-  return orgKind !== "privat" && canRunMeeting(role === "admin" || role === "member" ? role : null);
-}
-
 /** The document as `userId` may see it, or null (not found for them). `db` is the viewer's own client. */
 export async function loadDocumentView(db: SupabaseClient, userId: string, meetingId: string): Promise<DocumentView | null> {
   if (!isUuid(meetingId)) return null;
@@ -61,9 +62,12 @@ export async function loadDocumentView(db: SupabaseClient, userId: string, meeti
     db.from("org_members").select("role").eq("org_id", m.org_id).eq("user_id", userId).maybeSingle(),
   ]);
   if (rows.error || org.error || member.error) throw new Error(`document: ${(rows.error ?? org.error ?? member.error)!.message}`);
-  const canEdit = canEditDocument((member.data?.role as string | undefined) ?? null, (org.data?.kind as string | undefined) ?? null);
+  const role = (member.data?.role as string | undefined) ?? null;
+  const orgKind = (org.data?.kind as string | undefined) ?? null;
+  const isStarter = m.started_by === userId;
+  const canEdit = canEditDocument({ role, orgKind, isStarter });
   // People only for an editor (a guest sees names as written, never the org's list).
-  const people = canEdit ? await db.from("people").select("id, name, role").eq("org_id", m.org_id).order("name") : { data: [], error: null };
+  const people = canEdit ? await db.from("people").select("id, org_id, name, role, member_user_id").eq("org_id", m.org_id).order("name") : { data: [], error: null };
   if (people.error) throw new Error(`document: people: ${people.error.message}`);
   const profile = await profileFor(m);
   const doc = buildDocument({
@@ -72,5 +76,19 @@ export async function loadDocumentView(db: SupabaseClient, userId: string, meeti
     profile,
     people: (people.data ?? []) as { id: string; name: string; role: string | null }[],
   });
-  return { doc, people: ((people.data ?? []) as { id: string; name: string }[]).map((p) => ({ id: p.id, name: p.name })), canEdit };
+  const all = (rows.data ?? []) as NoteItemRow[];
+  const tickCtx = {
+    mayEdit: canEdit,
+    live: m.status === "live",
+    privat: orgKind === "privat",
+    isAdmin: role === "admin",
+    isStarter,
+    userId,
+    orgId: m.org_id,
+    people: (people.data ?? []) as HomePerson[],
+  };
+  // A copy in the tasks section ticks with its task: the task's owner decides.
+  const primary = (r: NoteItemRow) => (isCopy(r) ? (all.find((x) => x.id === (r.copy_of ?? r.id.slice(0, -2))) ?? r) : r);
+  const untickable = canEdit ? all.filter((r) => lineKind(r) === "task" && !mayTickRow(primary(r), tickCtx)).map((r) => r.id) : [];
+  return { doc, people: ((people.data ?? []) as { id: string; name: string }[]).map((p) => ({ id: p.id, name: p.name })), canEdit, untickable };
 }

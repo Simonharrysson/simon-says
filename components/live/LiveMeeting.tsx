@@ -134,7 +134,7 @@ export interface LiveMeetingProps {
    * main content. Absent: the Doc card (the meeting isn't known yet). `doc` undefined: not read yet.
    * `onEdit`: the viewer may edit it line by line (members).
    */
-  liveNotes?: { doc: MeetingDocument | undefined; people?: DocumentPerson[]; onEdit?: (op: LineOp) => Promise<EditResult>; initialEditing?: string };
+  liveNotes?: { doc: MeetingDocument | undefined; people?: DocumentPerson[]; onEdit?: (op: LineOp) => Promise<EditResult>; untickable?: string[]; initialEditing?: string };
   /** "Skriv inte i protokollet": no Doc for this meeting, said on the notes. */
   protocolUntouched?: boolean;
   /** Avsluta asks about these first (the förening requires Vem, När, Klart när). */
@@ -380,6 +380,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
                     bare
                     doc={p.liveNotes.doc}
                     people={p.liveNotes.people}
+                    untickable={p.liveNotes.untickable}
                     onEdit={p.liveNotes.onEdit}
                     initialEditing={p.liveNotes.initialEditing}
                     docUrl={p.docUrl}

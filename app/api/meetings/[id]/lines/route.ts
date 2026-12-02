@@ -10,7 +10,7 @@ export const maxDuration = 60;
 const noStore = { "cache-control": "no-store" };
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: noStore });
 
-const STATUS = { not_found: 404, bad_request: 400, not_editable: 409, doc_line_not_ours: 409, doc_failed: 503 } as const;
+const STATUS = { not_found: 404, bad_request: 400, forbidden: 403, not_editable: 409, doc_line_not_ours: 409, doc_failed: 503 } as const;
 
 /**
  * One line edit of the meeting's document (lib/document/ops.ts): change a line's words, add a line

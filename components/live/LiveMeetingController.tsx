@@ -1460,7 +1460,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           ? { on: tipsOn, onToggle: setTipsOn, tips, onDismiss: (id: string) => setTips((all) => all.filter((x) => x.id !== id)) }
           : undefined
       }
-      liveNotes={meeting ? { doc: meetingDoc.doc, people: meetingDoc.people, onEdit: meetingDoc.onEdit } : undefined}
+      liveNotes={meeting ? { doc: meetingDoc.doc, people: meetingDoc.people, onEdit: meetingDoc.onEdit, untickable: meetingDoc.untickable } : undefined}
       protocolUntouched={protocolUntouched}
       askTasks={askTasks}
       onReLogin={reLogin}

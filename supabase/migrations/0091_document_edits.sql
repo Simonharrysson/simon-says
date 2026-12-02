@@ -4,6 +4,8 @@
 -- 1. note_items.edited_at / edited_by: a person edited, added, ticked or deleted this line in the
 --    app. Such a row is locked (as a line a person edited in the Doc), but its stored fields are the
 --    truth (lib/docs/notes.ts diffHumanEdits keeps it while the Doc still shows what we wrote).
+--    note_items.done_by: who ticked a task done in the app (a later hint on the page). Never set
+--    by the tick's save (it carries the stored value).
 -- 2. meetings.agenda_outline: the agenda items in Doc order with their labels ([{key, label, role}]),
 --    kept by the tick; the document's headings. Readable as the meeting row is (members, guests).
 -- 3. save_note_rows (the tick's atomic save) never overwrites or drops a row a person edited in
@@ -14,7 +16,8 @@
 
 alter table public.note_items
   add column if not exists edited_at timestamptz,
-  add column if not exists edited_by uuid references auth.users (id) on delete set null;
+  add column if not exists edited_by uuid references auth.users (id) on delete set null,
+  add column if not exists done_by uuid references auth.users (id) on delete set null;
 
 alter table public.meetings
   add column if not exists agenda_outline jsonb;

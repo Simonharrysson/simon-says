@@ -21,6 +21,7 @@ export function LiveNotes({
   doc: document,
   people,
   onEdit,
+  untickable,
   initialEditing,
   docUrl,
   lastUpdatedAt,
@@ -35,6 +36,8 @@ export function LiveNotes({
   doc: MeetingDocumentModel | undefined;
   /** The org's people (who a task is for), when the viewer may edit. */
   people?: DocumentPerson[];
+  /** Task lines the viewer may not tick. */
+  untickable?: string[];
   /** The viewer may edit: one line change, resolved once the server has it. */
   onEdit?: (op: LineOp) => Promise<EditResult>;
   /** /design: a line open in the editor. */
@@ -103,7 +106,7 @@ export function LiveNotes({
           {failure === "usage_limit" ? t("failureLimit") : t("failureOther")}
         </p>
       )}
-      <MeetingDocument doc={document} people={people} onEdit={onEdit} initialEditing={initialEditing} live header showTitle={false} className="border-t border-line pb-2 [&>div:first-child]:pt-4" />
+      <MeetingDocument doc={document} people={people} onEdit={onEdit} untickable={untickable} initialEditing={initialEditing} live header showTitle={false} className="border-t border-line pb-2 [&>div:first-child]:pt-4" />
     </section>
   );
 }

@@ -257,7 +257,7 @@ function DocMeetingDemo({ editing, readOnly }: { editing?: string; readOnly?: bo
           isAdmin: true,
           docUrl: "#",
         }}
-        document={{ doc, people: readOnly ? [] : demoPeople, canEdit: !readOnly }}
+        document={{ doc, people: readOnly ? [] : demoPeople, canEdit: !readOnly, untickable: [] }}
         documentDemo={readOnly ? undefined : { onEdit: demoEdit, initialEditing: editing }}
       />
     </div>

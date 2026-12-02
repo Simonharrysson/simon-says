@@ -110,8 +110,6 @@ test("Mina uppgifter: my tasks from two föreningar and Privat; tick one → ✓
   await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   await expect(page.getByText("Vi paddlar i maj")).toBeVisible();
   await expect(page.getByRole("region", { name: "Protokoll", exact: true })).toContainText("Skicka inbjudan");
-  // The protocol is edited line by line by every member (the Doc's writer rule, PR A): another's
-  // task is ticked there, as in the Doc; the old card's "own tasks only" is gone with the card.
-  await expect(page.getByRole("checkbox", { name: "Klar: Skicka inbjudan" }).first()).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Skicka inbjudan" })).toHaveCount(0);
   await expectAccessible(page);
 });

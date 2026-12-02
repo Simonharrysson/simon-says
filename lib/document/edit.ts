@@ -16,7 +16,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { testPeople, usesTestPeople } from "@/lib/testmeeting/fixture";
 import { applyLineOp } from "./apply";
 import { planDocEdit } from "./doc-write";
-import { canEditDocument } from "./load";
+import type { HomePerson } from "@/lib/home/tasks";
+import { canEditDocument, mayTickRow } from "./rules";
 import type { EditResult, LineOp } from "./ops";
 
 // One line edit from the meeting's document (PATCH /api/meetings/<id>/lines). Checked as the user
@@ -66,16 +67,18 @@ export async function editLine(db: SupabaseClient, userId: string, meetingId: st
   ]);
   if (e2 || e3) throw new Error(`editLine: ${(e2 ?? e3)!.message}`);
   // A guest (0067) can read the meeting but never edit it; to them, as to anyone else, it isn't there.
-  if (!org || !canEditDocument((member?.role as string | undefined) ?? null, org.kind as string)) return { ok: false, error: "not_found" };
+  const role = (member?.role as string | undefined) ?? null;
+  const isStarter = meeting.started_by === userId;
+  if (!org || !canEditDocument({ role, orgKind: org.kind as string, isStarter })) return { ok: false, error: "not_found" };
 
   const admin = deps.admin();
   const [{ data: rowData, error: e4 }, { data: peopleData, error: e5 }] = await Promise.all([
     admin.from("note_items").select("*").eq("meeting_id", meetingId),
-    admin.from("people").select("id, name, role").eq("org_id", meeting.org_id),
+    admin.from("people").select("id, org_id, name, role, member_user_id").eq("org_id", meeting.org_id),
   ]);
   if (e4 || e5) throw new Error(`editLine: ${(e4 ?? e5)!.message}`);
   const rows = (rowData ?? []) as NoteItemRow[];
-  const people = (peopleData ?? []) as { id: string; name: string; role: string | null }[];
+  const people = (peopleData ?? []) as HomePerson[];
   const docless = isDocless(meeting);
   const format = !docless && meeting.layout === "format";
   const profile = await profileFor(meeting);
@@ -92,24 +95,60 @@ export async function editLine(db: SupabaseClient, userId: string, meetingId: st
     testPeople: usesTestPeople(meeting),
   });
   if (!applied.ok) return applied;
-  let out = applied.after;
+  // The same add again (a retry): it is there already.
+  if (!applied.after.length) return { ok: true, ...(applied.id ? { id: applied.id } : {}) };
+
+  // A tick: the one rule (lib/document/rules.ts), decided on the task itself (not its copy).
+  if (op.op === "done") {
+    const primary = applied.after[0];
+    const may = mayTickRow(primary, {
+      mayEdit: true,
+      live: meeting.status === "live",
+      privat: org.kind === "privat",
+      isAdmin: role === "admin",
+      isStarter,
+      userId,
+      orgId: meeting.org_id,
+      people,
+    });
+    if (!may) return { ok: false, error: "forbidden" };
+  }
+
+  // The rows first, then the Doc: a Doc write that fails puts the rows back, so the two never
+  // disagree; a retried add (same id) is then a fresh one, or a no-op once it landed.
+  const save = async (out: NoteItemRow[]) => {
+    const { error } = await admin.from("note_items").upsert(out, { onConflict: "meeting_id,id" });
+    if (error) throw new Error(`editLine: save: ${error.message}`);
+  };
+  const rollback = async () => {
+    const added = applied.after.filter((r) => !applied.before.some((b) => b.id === r.id)).map((r) => r.id);
+    if (applied.before.length) await save(applied.before);
+    if (added.length) {
+      const { error } = await admin.from("note_items").delete().eq("meeting_id", meetingId).in("id", added);
+      if (error) throw new Error(`editLine: rollback: ${error.message}`);
+    }
+  };
+  await save(applied.after);
 
   if (!docless && meeting.notes_tab_id) {
     const written = await writeToDoc(meeting, rows, applied.before, applied.after, people, profile, deps).catch((err) => {
       console.error(`editLine ${meetingId}: Doc not written: ${(err as Error).message}`.slice(0, 300));
       return null;
     });
-    if (!written) return { ok: false, error: "doc_failed" };
-    if (!written.ok) return written;
-    out = written.rows;
+    if (!written || !written.ok) {
+      await rollback();
+      return written ?? { ok: false, error: "doc_failed" };
+    }
+    // Where it sits in the Doc now; a fresh edit time, so a tick that read the rows before this
+    // save can't put the old bookkeeping back (0091 save_note_rows).
+    const later = new Date(Math.max(Date.now(), Date.parse(now) + 1)).toISOString();
+    await save(written.rows.map((r) => ({ ...r, edited_at: later })));
   }
-
-  const { error: e6 } = await admin.from("note_items").upsert(out, { onConflict: "meeting_id,id" });
-  if (e6) throw new Error(`editLine: save: ${e6.message}`);
 
   // Ticked done after the meeting: the tasks it was carried from, and later copies, close too (as Mina uppgifter).
   if (op.op === "done" && op.done && meeting.status !== "live" && !meeting.is_test) {
     try {
+      const out = applied.after;
       await propagateDone(out, meeting.org_id, false, admin);
       const primary = out.find((r) => !r.copy_of && !r.id.endsWith("-t")) ?? out[0];
       await propagateForward(meetingId, primary.id, meeting.org_id, admin);
@@ -125,7 +164,7 @@ async function writeToDoc(
   rows: NoteItemRow[],
   before: NoteItemRow[],
   after: NoteItemRow[],
-  people: { id: string; name: string; role: string | null }[],
+  people: HomePerson[],
   profile: Awaited<ReturnType<typeof profileFor>>,
   deps: EditDeps,
 ): Promise<{ ok: true; rows: NoteItemRow[] } | { ok: false; error: "doc_line_not_ours" }> {

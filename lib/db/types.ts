@@ -275,6 +275,8 @@ export interface NoteItemRow {
   edited_at?: string | null;
   /** 0091: who made that edit. */
   edited_by?: string | null;
+  /** 0091: who ticked the task done in the app (null: not ticked there, or unticked). */
+  done_by?: string | null;
 }
 
 export interface UsageDailyRow {

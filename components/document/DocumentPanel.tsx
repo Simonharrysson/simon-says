@@ -20,7 +20,7 @@ export function DocumentPanel({
   meetingId: string;
   /** "▶ 41:52" after the lines the viewer may follow to the transcript (the page's MomentsProvider). */
   moments?: Record<string, number>;
-  initial: { doc: MeetingDocumentModel; people: DocumentPerson[]; canEdit: boolean };
+  initial: { doc: MeetingDocumentModel; people: DocumentPerson[]; canEdit: boolean; untickable?: string[] };
   /** /design: edits stay in the page (no server), and nothing is read. */
   demo?: { onEdit: (op: LineOp) => Promise<EditResult>; initialEditing?: string };
 }) {
@@ -29,7 +29,7 @@ export function DocumentPanel({
   const view = demo ? { ...served, onEdit: demo.onEdit } : served;
   return (
     <Panel flush title={t("title")} titleId="document-title">
-      <MeetingDocument doc={view.doc} people={view.people} onEdit={view.onEdit} moments={moments} header={false} level={3} initialEditing={demo?.initialEditing} className="pb-2" />
+      <MeetingDocument doc={view.doc} people={view.people} onEdit={view.onEdit} untickable={view.untickable} moments={moments} header={false} level={3} initialEditing={demo?.initialEditing} className="pb-2" />
     </Panel>
   );
 }

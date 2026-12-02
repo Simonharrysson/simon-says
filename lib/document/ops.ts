@@ -12,8 +12,11 @@ function clean(s: string): string {
 export type LineOp =
   /** New words for a line. */
   | { op: "text"; id: string; text: string }
-  /** A new line under an agenda item (`ag-<n>`), in the notes ("notes") or the tasks section ("tasks"). */
-  | { op: "add"; anchor: string; kind: LineKind; text: string }
+  /**
+   * A new line under an agenda item (`ag-<n>`), in the notes ("notes") or the tasks section ("tasks").
+   * `id`: chosen by the page (newLineId's shape), so a retry of the same add is the same line, never a second one.
+   */
+  | { op: "add"; anchor: string; kind: LineKind; text: string; id?: string }
   /** Tick (or untick) a task. */
   | { op: "done"; id: string; done: boolean }
   /** A task's owner: a person of the org, or none. */
@@ -22,7 +25,7 @@ export type LineOp =
   | { op: "due"; id: string; date: string | null }
   | { op: "delete"; id: string };
 
-export type LineOpError = "not_found" | "bad_request" | "doc_failed" | "doc_line_not_ours" | "not_editable";
+export type LineOpError = "not_found" | "bad_request" | "doc_failed" | "doc_line_not_ours" | "not_editable" | "forbidden";
 export type EditResult = { ok: true; id?: string } | { ok: false; error: LineOpError | "failed" };
 
 /** Longest line a person may write (a line, not a document). */
@@ -31,6 +34,13 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ANCHOR = /^(?:ag-\d{1,4}|notes|tasks)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** A line id the page may choose: "p" + 12 hex (lib/document/apply.ts newLineId). */
+export const NEW_LINE_ID = /^p[0-9a-f]{12}$/;
+
+/** A fresh id for a line a person adds: never the engine's (`n<k>`), a carried task's (`c…`) or a copy (`…-t`). */
+export function newLineId(): string {
+  return `p${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+}
 
 /** The cleaned text, or null when empty or too long. */
 export function lineText(v: unknown): string | null {
@@ -62,7 +72,8 @@ export function parseLineOp(body: unknown): LineOp | null {
       if (!text || !anchor || !kind) return null;
       // The tasks section holds tasks only.
       if (anchor === "tasks" && kind !== "task") return null;
-      return { op: "add", anchor, kind, text };
+      if (b.id !== undefined && !(typeof b.id === "string" && NEW_LINE_ID.test(b.id))) return null;
+      return { op: "add", anchor, kind, text, ...(typeof b.id === "string" ? { id: b.id } : {}) };
     }
     case "done":
       return id && typeof b.done === "boolean" ? { op: "done", id, done: b.done } : null;

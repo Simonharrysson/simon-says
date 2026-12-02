@@ -12,7 +12,8 @@ import { docsApi, writeWithRevisionGuard, type DocsRequest } from "@/lib/google/
 import { isCopy, isTask } from "@/lib/meetings/summary";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { planDocDone } from "./doc-done";
-import { canTick, countsMeeting, isMine, myPersonIds, visible, type HomePerson } from "./tasks";
+import { mayTickTask } from "@/lib/document/rules";
+import { countsMeeting, isMine, myPersonIds, visible, type HomePerson } from "./tasks";
 
 // Ticking a task done in the app (Mina uppgifter, the meeting page). Checked as the user (their
 // own client: RLS shows only what membership allows), written by the server:
@@ -91,7 +92,8 @@ export async function completeNoteTask(
   const mine = isMine(row, orgPeople, myPersonIds(orgPeople, meeting.org_id, userId));
   // A task the meeting gave Claude (lib/agent/tasks.ts): its assigner, the meeting's runner, stands in as owner.
   const assigner = meeting.started_by === userId && isAgentTask(row, orgPeople);
-  if (!canTick({ mine: mine || assigner, isAdmin: member.role === "admin" })) return { ok: false, error: "forbidden" };
+  // The one tick rule (lib/document/rules.ts), shared with the protocol: a finished meeting here.
+  if (!mayTickTask({ mayEdit: true, live: false, mine, assigner, isAdmin: member.role === "admin" })) return { ok: false, error: "forbidden" };
 
   const copies = all.filter((r) => isCopy(r) && (r.copy_of ?? r.id.slice(0, -2)) === row.id);
   const admin = deps.admin();

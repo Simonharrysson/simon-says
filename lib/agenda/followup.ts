@@ -46,8 +46,9 @@ export function openTasks(rows: NoteItemRow[]): NoteItemRow[] {
         !r.deleted_by_human &&
         !r.id.endsWith("-t"),
     )
-    // A person's line: kept as written, minus our placeholders ("(deadline?)" is not theirs).
-    .map((r) => (r.locked ? { ...r, text: stripPlaceholders(r.text), owner: null, due: null, done_when: null, due_date: null } : r))
+    // A person's line edited in the Doc: kept as written, minus our placeholders ("(deadline?)" is
+    // not theirs), no fields. Edited in the app (0091): the row is the truth, owner and due stay.
+    .map((r) => (r.locked && !r.edited_at ? { ...r, text: stripPlaceholders(r.text), owner: null, due: null, done_when: null, due_date: null } : r))
     .sort(
       (a, b) => cmp(a.owner ?? "", b.owner ?? "") || a.position - b.position,
     );
