@@ -188,8 +188,13 @@ test("delete a meeting whose Doc cannot be trashed: the meeting still goes, the 
   await db.from("meetings").update({ doc_id: "e2e-missing-doc-0000000000" }).eq("id", meeting.id);
   await page.goto(org.url);
   const meetings = page.getByRole("list", { name: "Möten" });
-  await meetings.getByRole("button", { name: /Radera mötet/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Radera mötet" }).click();
+  // A click that lands before the page has hydrated opens nothing (as in the test above): again.
+  const dialog = page.getByRole("dialog", { name: "Radera mötet?" });
+  await expect(async () => {
+    await meetings.getByRole("button", { name: /Radera mötet/ }).click({ timeout: 2000 });
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Radera mötet" }).click();
   await expect(page.getByText("Mötet är raderat. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive.")).toBeVisible();
   await expect(page.getByText("Inga möten än")).toBeVisible();
   const { count } = await db.from("meetings").select("id", { count: "exact", head: true }).eq("id", meeting.id);
