@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import { VECKOMOTE } from "@/lib/formats/standard";
 import { expect, expectAccessible, fake, test, type Fixtures, type SeededOrg } from "../fixtures";
 
 // The Nästa möte card shows the page "Starta mötet" will create, before it is created, for each
@@ -12,6 +11,28 @@ async function expectNoOverflow(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
+
+// lib/formats/standard.ts's Veckomöte, as data: that module loads the i18n JSON, which the
+// Playwright runner can't import. The test compares the card with the Doc, never with this.
+const VECKOMOTE = {
+  kind: "veckomote",
+  title: "Mötesprotokoll",
+  infoTable: ["Datum", "Tid", "Närvarande", "Sekreterare"],
+  agendaHeading: "Agenda",
+  fixedAgendaItems: [
+    { key: "approve", label: "Godkänn dagordning", role: "procedural" },
+    { key: "followup", label: "Från förra veckan", role: "followup" },
+    { key: "other", label: "Övrigt", role: "other", position: "last" },
+  ],
+  numbering: "numbered",
+  tasksSection: { label: "Vad ska vi göra till nästa gång?", groupBy: "role" },
+  notesSection: { label: "Anteckningar" },
+  decisionPrefix: "Beslut:",
+  taskStyle: "role-first",
+  tone: "full-sentences",
+  signatures: null,
+  requiredItems: [],
+};
 
 /** A förening whose default format is Veckomöte (seeded as the admin's choice would store it). */
 async function veckomoteOrg(seedOrg: Fixtures["seedOrg"], db: Fixtures["db"], admin: string): Promise<SeededOrg> {

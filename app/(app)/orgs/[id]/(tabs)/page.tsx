@@ -431,9 +431,11 @@ export default async function OrgPage({
 
   // The Möten tab's Nästa möte card (the weekly loop), from the lists read above as the viewer.
   let hero: ReactNode = null;
-  // Its templates and the page each makes (lib/meetings/start-preview.ts): a förening with Docs only.
+  // Its templates and the page each makes (lib/meetings/start-preview.ts): a förening with Docs,
+  // and an admin only: a member's start begins with "Skriv inte i protokollet" on (no Doc,
+  // lib/meetings/protocol.ts), so a Doc preview would promise what the start won't make.
   const cardFormats =
-    tab === "moten" && !company && !startsDocless(org)
+    tab === "moten" && isAdmin && !company && !startsDocless(org)
       ? await loadCardTemplates(db, id, me, format, formats, prepared.flatMap((p) => (p.format_profile_id ? [p.format_profile_id] : [])), locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
       : { templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() };
   if (tab === "moten") {

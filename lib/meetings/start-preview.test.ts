@@ -30,8 +30,8 @@ describe("previewBlocks: Standard (the v1 Doc)", () => {
 
   it("puts the notes writer's own marks on the decision and task placeholders", () => {
     // The marks formatItem writes in front of a decision and a task (what the Doc will show).
-    const decision = formatItem({ section: "decision", text: "x", owner: null, due: null }).split(" ")[0];
-    const task = formatItem({ section: "action", text: "x", owner: null, due: null }).split(" ")[0];
+    const decision = formatItem({ section: "decision", text: "x" } as Parameters<typeof formatItem>[0]).split(" ")[0];
+    const task = formatItem({ section: "action", text: "x" } as Parameters<typeof formatItem>[0]).split(" ")[0];
     expect(DECISION_MARK).toBe(decision);
     expect(TASK_MARK).toBe(task);
     const after = (title: string) => blocks[blocks.findIndex((b) => b.type === "heading" && b.text === title) + 1];

@@ -291,8 +291,12 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
           {ev.now && ` · ${t("nowShort")}`}
           {ev.expected?.length ? <span className="block">{t("expected", { names: ev.expected.join(", ") })}</span> : null}
         </>
+      ) : props.calendar && props.calendar.state !== "disconnected" ? (
+        // Nothing in the calendar (or it didn't answer): said in the line under the title, the
+        // same place an event's day and time take, so the card keeps its height when it answers.
+        <span className="block text-sm leading-6 text-ink-3">{props.calendar.state === "unavailable" ? tCal("unavailable") : tCal("nothingUpcoming")}</span>
       ) : null;
-      extra = calendarLine();
+      extra = ev || props.calendar?.state !== "disconnected" ? null : calendarLine();
       const prepareHref = ev ? `/orgs/${orgId}/forbered?datum=${ev.date}&event=${encodeURIComponent(ev.id)}` : `/orgs/${orgId}/forbered`;
       const startHref = `/meetings/ny/${orgId}${ev?.now ? `?event=${encodeURIComponent(ev.id)}` : ""}`;
       const prepareLabel = state.day?.type === "date" ? t("prepareDate", { date: nextMeetingWhen(state.day.date, null, locale) }) : t(`prepare.${dayKey(state.day)}`);
@@ -355,9 +359,6 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
               <Skeleton className="my-1 h-5 w-52 max-w-full" aria-hidden="true" />
             </h2>
             <Skeleton className="my-1 h-4 w-72 max-w-full" aria-hidden="true" />
-          </div>
-          <div className="flex min-h-8 items-center">
-            <Skeleton className="h-4 w-40 max-w-full" aria-hidden="true" />
           </div>
           {/* The page and its picker keep their place while the calendar answers (no layout shift). */}
           {props.templates?.length ? (
