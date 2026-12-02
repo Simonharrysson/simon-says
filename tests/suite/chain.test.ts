@@ -109,11 +109,11 @@ describe("feature: chain (information from n meetings)", () => {
         ]),
       },
     });
-    expect(linesOf(m2.doc)).toContain("– ☐ Erik Lund: Skicka kallelsen.");
-    expect(linesOf(m2.doc)).toContain("– ☐ Kassör: Boka Kårallen.");
+    expect(linesOf(m2.doc)).toContain("☐ Erik Lund: Skicka kallelsen.");
+    expect(linesOf(m2.doc)).toContain("☐ Kassör: Boka Kårallen.");
     await m2.tick(block([{ at: 1000, speaker: 0, text: "Kårallen är bokad. Ordföranden beställer tröjor." }]));
     await m2.tick(null, { final: true });
-    expect(linesOf(m2.doc)).toContain("– Kassör: Boka Kårallen. ✓ klart");
+    expect(linesOf(m2.doc)).toContain("☐ Kassör: Boka Kårallen. ✓ klart");
     store.set("w2", m2.rows);
     propagate(store, m2.rows);
     expect(store.get("w1")!.find((r) => r.id === "n1")!.done).toBe(true);
@@ -143,7 +143,7 @@ describe("feature: chain (information from n meetings)", () => {
     });
     await m3.tick(block([{ at: 1000, speaker: 1, text: "Kallelsen är skickad." }]));
     await m3.tick(null, { final: true });
-    expect(linesOf(m3.doc).filter((l) => l.includes("Skicka kallelsen"))).toEqual(["– Erik Lund: Skicka kallelsen. ✓ klart"]);
+    expect(linesOf(m3.doc).filter((l) => l.includes("Skicka kallelsen"))).toEqual(["☐ Erik Lund: Skicka kallelsen. ✓ klart"]);
     store.set("w3", m3.rows);
     propagate(store, m3.rows);
     // Week 3's c1 came from week 2's c1, which came from week 1's n2: all three are done.
@@ -265,7 +265,7 @@ describe.skipIf(!hasLocalSupabase)("feature: chain (runTick, previousMeeting and
     const docId3 = `doc-${randomUUID()}`;
     const f3 = await run({ at: week(12), ops: [], doc: doc3, docId: docId3, endAtOnce: true });
     const w3 = await run({ at: new Date(week(12).getTime() + 600_000), ops: [[{ op: "change", id: "c1", done: true }]], doc: f3.doc, docId: docId3 });
-    expect(linesOf(f3.doc).filter((l) => l.includes("Skicka kallelsen"))).toEqual(["– Erik Lund: Skicka kallelsen. ✓ klart"]);
+    expect(linesOf(f3.doc).filter((l) => l.includes("Skicka kallelsen"))).toEqual(["☐ Erik Lund: Skicka kallelsen. ✓ klart"]);
     const w3rows = await db.noteRows(w3.id);
     expect(w3rows.find((r) => r.id === "c1")).toMatchObject({ done: true, carried_from_meeting: w2.id, range_name: `ss-${f3.id}-c1` });
     // Up the chain: the week-2 row and the week-1 original are both closed.

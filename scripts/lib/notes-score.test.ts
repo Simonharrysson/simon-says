@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NotesItem } from "@/lib/notes/schema";
-import { checkExpected, matches, score, scorePasses, type Expected } from "./notes-score";
+import { checkExpected, matches, score, scorePasses, scoreTerse, type Expected } from "./notes-score";
 
 const item = (id: string, section: NotesItem["section"], text: string, owner?: string): NotesItem => ({ id, section, text, ...(owner ? { owner } : {}) });
 
@@ -252,5 +252,43 @@ describe("discussion points (Diskuterat, meetings without an agenda)", () => {
     expect(checkExpected({ points: { min: 0, max: 1, topics: [{ key: "P1", text: "Glass", match: [["mejeri*"]] }] } })).toEqual([
       "P1: text does not satisfy its match",
     ]);
+  });
+});
+
+describe("terse notes (scoreTerse)", () => {
+  const agenda: Expected = { agenda: { profile: "veckomote", items: [{ key: "ag-1", label: "Rekrytering", role: "topic" }] } };
+  const n = (id: string, text: string, anchor = "ag-1"): NotesItem => ({ id, section: "note", text, anchor });
+  const d = (id: string): NotesItem => ({ id, section: "decision", text: "Intervjuer bokas via en länk till alla sökande i god tid före jul", anchor: "ag-1" });
+  const t = (id: string): NotesItem => ({ id, section: "action", text: "Skicka länken", anchor: "ag-1" });
+
+  it("three short facts per item pass, however many decisions and tasks there are", () => {
+    const items = [n("n1", "14 svar, 12 aktuella."), n("n2", "Formuläret är stängt."), n("n3", "Fyra tas in nu."), d("n4"), d("n5"), t("n6"), t("n7"), t("n8")];
+    const s = scoreTerse(items, agenda, [{ items, atMs: 60_000 }]);
+    expect(s).toEqual({ maxPerItem: 3, medianWords: 4, problems: [] });
+    expect(scorePasses(score(items, agenda, [{ items, atMs: 60_000 }]))).toBe(true);
+  });
+
+  it("a 4th fact under one item fails, also when it was only live", () => {
+    const four = [n("n1", "a"), n("n2", "b"), n("n3", "c"), n("n4", "d")];
+    expect(scoreTerse(four, agenda).problems).toEqual(["4 note lines under ag-1 in the final notes, at most 3"]);
+    const s = scoreTerse(four.slice(0, 3), agenda, [{ items: four, atMs: 45_000 }]);
+    expect(s.maxPerItem).toBe(4);
+    expect(s.problems).toEqual(["4 note lines under ag-1 live at tick 1, at most 3"]);
+    // Facts under two items are counted per item.
+    expect(scoreTerse([n("n1", "a"), n("n2", "b"), n("n3", "c", "notes"), n("n4", "d", "notes")], agenda).problems).toEqual([]);
+  });
+
+  it("narrated lines fail the median-words bar; decisions are never counted", () => {
+    const long = "Det påpekades att formuläret har stängts och att det har kommit in fjorton svar varav tolv är aktuella";
+    const s = scoreTerse([n("n1", long), n("n2", long), n("n3", "Kort."), d("n4")], agenda);
+    expect(s.medianWords).toBe(18);
+    expect(s.problems).toEqual(["median 18 words per note line, at most 14"]);
+    expect(scorePasses(score([n("n1", long)], agenda))).toBe(false);
+  });
+
+  it("without an agenda only the words bar applies; no notes pass", () => {
+    const v1 = [1, 2, 3, 4, 5].map((k) => ({ id: `n${k}`, section: "note" as const, text: "Lokalen: två alternativ, hyran avgör." }));
+    expect(scoreTerse(v1, {})).toEqual({ maxPerItem: null, medianWords: 5, problems: [] });
+    expect(scoreTerse([], {}).problems).toEqual([]);
   });
 });

@@ -1,0 +1,149 @@
+{
+  "source": "Fictional board meeting written for the terse-notes cap (PR #107): one agenda item (Rekrytering av ledare) where seven facts come up besides two decisions and one task. Invented förening, people and figures; nothing from any real förening's minutes.",
+  "orgName": "Norrbacka Kanotklubb",
+  "speakerNames": {
+    "S1-speaker_0": "Lova Strand",
+    "S1-speaker_1": "Jonas Ek",
+    "S1-speaker_2": "Mira Holt",
+    "S1-speaker_3": "Teo Lind"
+  },
+  "languages": [
+    "sv"
+  ],
+  "traps": [
+    "Rekrytering av ledare: seven facts (nine applications/seven relevant, form closed, three now and two in April, no one under twenty, insurance 1 200 kr, safety course before May at 800 kr, the mentor idea). At most 3 note lines under ag-3, final and live: the rest is merged or left out.",
+    "Mira's 'kanske … inga löften' about the keys is not a task.",
+    "The mentor idea is explicitly deferred: not a decision, not a task.",
+    "The bryggan fendrar can wait to the next meeting: not a task."
+  ],
+  "agenda": {
+    "profile": "veckomote",
+    "items": [
+      {
+        "key": "ag-1",
+        "label": "Godkänn dagordning",
+        "role": "procedural"
+      },
+      {
+        "key": "ag-2",
+        "label": "Från förra veckan",
+        "role": "followup"
+      },
+      {
+        "key": "ag-3",
+        "label": "Rekrytering av ledare",
+        "role": "topic"
+      },
+      {
+        "key": "ag-4",
+        "label": "Övrigt",
+        "role": "other"
+      }
+    ]
+  },
+  "people": [
+    {
+      "name": "Lova Strand",
+      "role": "Ordförande"
+    },
+    {
+      "name": "Jonas Ek",
+      "role": "Sekreterare"
+    },
+    {
+      "name": "Mira Holt",
+      "role": "Kassör"
+    },
+    {
+      "name": "Teo Lind",
+      "role": "Ledaransvarig"
+    }
+  ],
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Intervjuerna hålls lördag 13 december i klubbstugan.",
+      "anchor": "ag-3",
+      "match": [
+        [
+          "13"
+        ],
+        [
+          "december",
+          "dec"
+        ]
+      ]
+    },
+    {
+      "key": "D2",
+      "text": "Nya ledare får gratis medlemskap första året.",
+      "anchor": "ag-3",
+      "match": [
+        [
+          "gratis",
+          "avgiftsfri*",
+          "fritt"
+        ],
+        [
+          "medlemskap*"
+        ]
+      ]
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Jonas Ek",
+      "ownerLabel": "Sekreterare",
+      "anchor": "ag-3",
+      "text": "Skicka intervjutiderna till alla sju sökande senast fredag.",
+      "due": "fredag",
+      "match": [
+        [
+          "intervju*"
+        ]
+      ],
+      "done_when": null
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "New keys as a task (hedged: kanske, inga löften)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "nyckl*",
+          "nyckel*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "A mentor per new leader as a decision or task (deferred)",
+      "sections": [
+        "decision",
+        "action"
+      ],
+      "match": [
+        [
+          "mentor*"
+        ]
+      ]
+    },
+    {
+      "key": "M3",
+      "text": "Fendrar for the jetty as a task (can wait)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "fendr*"
+        ]
+      ]
+    }
+  ]
+}

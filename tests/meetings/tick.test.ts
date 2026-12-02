@@ -625,8 +625,8 @@ describe("format layout: the render list (F2) and Claude's view of own lines (F3
       rows = out.rows;
     }
     const lines = linesOf(doc);
-    expect(lines.filter((l) => l.endsWith("Boka sal. (41:52)"))).toHaveLength(2); // the item and its tasks copy
-    expect(lines.some((l) => l.endsWith("Höstfesten blir 14 november. (41:20)"))).toBe(true);
+    expect(lines.filter((l) => l.endsWith("Boka sal."))).toHaveLength(2); // the item and its tasks copy (no moment in the Doc)
+    expect(lines.some((l) => l.endsWith("Höstfesten blir 14 november."))).toBe(true);
     for (const id of ["n1", "n1-t", "n2"]) expect(rows.find((r) => r.id === id)).toMatchObject({ locked: false, source_segment_ids: expect.any(Array), said_at_ms: expect.any(Number) });
     const back = tick.readState(parseNotesTab(doc, TAB), rows);
     expect(back.diff.locked).toEqual([]);
@@ -705,7 +705,7 @@ describe("format layout: fix round 1 (pure)", () => {
     const meeting = fmtMeeting(M, plan);
     const n1: NotesItem = { id: "n1", section: "action", text: "Boka salen", owner: "Kassör", anchor: "ag-4" };
     const rows = renderInto(doc, meeting, [], tick.formatDesired([n1], emptyDiff([]), [], VECKOMOTE)).rows;
-    expect(linesOf(doc).filter((l) => l === "Kassör: Boka salen.")).toHaveLength(2);
+    expect(linesOf(doc).filter((l) => l === "☐ Kassör: Boka salen.")).toHaveLength(2);
     humanEdit(doc, "n1", " gärna");
     const st = tick.readState(parseNotesTab(doc, TAB), rows);
     expect(st.diff.locked.map((i) => i.id)).toEqual(["n1"]);
@@ -719,8 +719,8 @@ describe("format layout: fix round 1 (pure)", () => {
     ]);
     const out = renderInto(doc, meeting, st.diff.rows, tick.formatDesired(tick.unproxy(answer, proxied), st.diff, [], VECKOMOTE));
     const lines = linesOf(doc);
-    expect(lines).toContain("Kassör: Boka salen gärna."); // the human's primary, untouched
-    expect(lines).toContain("Kassör: Boka salen. ✓ klart"); // the copy keeps updating
+    expect(lines).toContain("☐ Kassör: Boka salen gärna."); // the human's primary, untouched
+    expect(lines).toContain("☐ Kassör: Boka salen. ✓ klart"); // the copy keeps updating
     expect(out.rows.find((r) => r.id === "n1")).toMatchObject({ locked: true });
     expect(out.rows.find((r) => r.id === "n1-t")).toMatchObject({ done: true, locked: false, anchor: "tasks", copy_of: "n1" });
     // A copy whose primary is not human-edited is never proxied; a locked copy neither.
@@ -1062,7 +1062,7 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     const row = async () =>
       (await adminClient().from("note_items").select("locked, last_rendered_text, source_segment_ids, said_at_ms").eq("meeting_id", id).eq("id", "n1").single()).data as Partial<NoteItemRow>;
     const first = await row();
-    expect(first).toMatchObject({ locked: false, last_rendered_text: "✓ Budgeten antas (00:01)", said_at_ms: 1000 });
+    expect(first).toMatchObject({ locked: false, last_rendered_text: "✓ Budgeten antas", said_at_ms: 1000 });
     expect(first.source_segment_ids).toEqual([`${sessionId}:${segCounter - 1}:0`]);
     cite = false;
     await say(id, sessionId, "Nästa punkt", 5000);
@@ -1788,7 +1788,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(lines.slice(lines.indexOf("Budget 2027"), lines.indexOf("Övrigt"))).toEqual([
       "Budget 2027",
       "– Budgeten ska vara klar i januari.",
-      "– Beslut: Budgeten antas.",
+      "✓ Budgeten antas.",
     ]);
     m = await read(id);
     expect(Object.keys(m.section_ranges).filter((k) => k.startsWith("ag-"))).toHaveLength(7);
@@ -1885,7 +1885,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     const prev = await prevMeeting();
     const { id, sessionId, doc } = await formatMeeting({ window: OPEN, prerender: [carried(prev)] });
     const before = docText(doc);
-    expect(linesOf(doc)).toContain("– Kassör: Mejla klubben om avgiften.");
+    expect(linesOf(doc)).toContain("☐ Kassör: Mejla klubben om avgiften.");
     await say(id, sessionId, "Hej", 1000);
     envOverride.KILL_SWITCH = true;
     const f = fakes(doc, { detect: () => ({ startMs: 1000, endMs: null }) });
@@ -1954,7 +1954,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     const f = fakes(doc, { answer: (input) => input.items.map((i) => (i.id === "c1" ? { ...i, done: true } : i)) });
     expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
     expect(f.calls[0].items).toEqual([expect.objectContaining({ id: "c1", carried: true })]);
-    expect(linesOf(doc)).toContain("– Kassör: Mejla klubben om avgiften. ✓ klart");
+    expect(linesOf(doc)).toContain("☐ Kassör: Mejla klubben om avgiften. ✓ klart");
     const rows = await noteRows(id);
     expect(rows.find((r) => r.id === "c1")).toMatchObject({ done: true, owner_person_id: anna, carried_from_id: "n3" });
     const { data: source } = await adminClient().from("note_items").select("done").eq("meeting_id", prev).eq("id", "n3").single();
@@ -2095,7 +2095,7 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
           : input.items.map((i) => (i.id === "n1" ? { ...i, done: true } : i)),
     });
     expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(linesOf(doc).filter((l) => l === "Kassör: Boka salen.")).toHaveLength(2);
+    expect(linesOf(doc).filter((l) => l === "☐ Kassör: Boka salen.")).toHaveLength(2);
     // A human edits the primary (under Kommande event): it locks.
     const span = itemSpan(parseNotesTab(doc, TAB), `ss-${id}-n1`)!;
     applyDoc(doc, [{ insertText: { text: " gärna", location: { tabId: TAB, index: span.paraEnd - 2 } } }]);
@@ -2108,8 +2108,8 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(input.locked.map((i) => i.id)).not.toContain("n1");
     expect(input.deletedIds).not.toContain("n1");
     const lines = linesOf(doc);
-    expect(lines).toContain("Kassör: Boka salen gärna.");
-    expect(lines).toContain("Kassör: Boka salen. ✓ klart");
+    expect(lines).toContain("☐ Kassör: Boka salen gärna.");
+    expect(lines).toContain("☐ Kassör: Boka salen. ✓ klart");
     const rows = await noteRows(id);
     expect(rows.find((r) => r.id === "n1")).toMatchObject({ locked: true, done: false });
     expect(rows.find((r) => r.id === "n1-t")).toMatchObject({ locked: false, done: true, anchor: "tasks", copy_of: "n1" });
