@@ -39,7 +39,7 @@ import { defaultMailer, type Mailer } from "@/lib/mail";
 import { updateNotes, type NotesClient, type UpdateNotesInput, type UpdateNotesResult } from "@/lib/notes/engine";
 import type { NotesItem } from "@/lib/notes/schema";
 import { labelVoices, NO_VOICES, type MeetingVoices } from "@/lib/voice/lines";
-import { pickName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
+import { pickName, VOICE_OVER_HUMAN, type PickedName, type VoiceName } from "@/lib/voice/precedence";
 import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
 import { pendingNameRounds, runNameRound, type ExtractFn } from "@/lib/names/round";
@@ -339,6 +339,63 @@ export function transcriptWritable(segments: SegmentRead[], sessions: SessionRea
   return pending.slice(0, cut).filter((s) => !later.has(segKey(s)));
 }
 
+/** A transcript line with who said it, as far as the names are known (Taltid, task owners). */
+export interface SpokenLine extends TranscriptLine {
+  /** The segment's key (`<el_session_id>:<segment_index>:<run_index>`, lib/notes/sources.ts). */
+  key: string;
+  /** Meeting-relative end; the start when the segment has no end. */
+  endMs: number;
+  /** The line has a name (`speaker` is not a label). */
+  named: boolean;
+  personId: string | null;
+  /**
+   * Who said it is certain: a person's naming of the label, a confirmed name-round name, or the
+   * line's own voice at ≥ VOICE_OVER_HUMAN; never a whole label's voice, a 70–84 match or a
+   * suggestion, and never when the line's own recognised voice names someone else.
+   */
+  certain: boolean;
+}
+
+/**
+ * The lines of transcriptLines with who said them: the same names, by the same precedence
+ * (lib/voice/precedence.ts) as the Doc and the notes.
+ */
+export function spokenLines(
+  segments: SegmentRead[],
+  sessions: SessionRead[],
+  speakers: SpeakerRead[],
+  voices: MeetingVoices = NO_VOICES,
+  held: ReadonlySet<string> = new Set(),
+): SpokenLine[] {
+  const r = resolver(sessions, speakers, voices.enrolled);
+  const byLabel = labelVoiceMap(segments, r, voices);
+  return transcriptWritable(segments, sessions, held).map((s) => {
+    const resolved = r.resolve(s.el_session_id, s.speaker);
+    // The line's own voice first, else its label's (Röster); without voices: the label's name.
+    const own = voices.lines.get(lineKey(s));
+    const voice = own ?? byLabel.get(`${s.el_session_id}::${resolved.label}`);
+    const p = r.pick(s.el_session_id, s.speaker, voice);
+    const name = p.name !== null && p.source !== "suggest" ? p.name : null;
+    const sameAsOwn = !own || own.level !== "match" || (own.personId && p.personId ? own.personId === p.personId : own.name === name);
+    const certain =
+      name !== null &&
+      sameAsOwn &&
+      (p.source === "human" ||
+        (p.source === "round" && !p.needsConfirm) ||
+        (p.source === "voice" && own !== undefined && own.level === "match" && own.confidence >= VOICE_OVER_HUMAN));
+    return {
+      speaker: name ?? r.label(s.el_session_id, resolved.label),
+      atMs: s.start_ms,
+      text: s.text,
+      key: lineKey(s),
+      endMs: Math.max(s.start_ms, Number(s.end_ms ?? s.start_ms)),
+      named: name !== null,
+      personId: name !== null ? p.personId : null,
+      certain,
+    };
+  });
+}
+
 /** Doc transcript lines for assigned segments not written yet: display name if known, else `S<n>-<label>`. */
 export function transcriptLines(
   segments: SegmentRead[],
@@ -347,17 +404,7 @@ export function transcriptLines(
   voices: MeetingVoices = NO_VOICES,
   held: ReadonlySet<string> = new Set(),
 ): TranscriptLine[] {
-  const r = resolver(sessions, speakers, voices.enrolled);
-  const byLabel = labelVoiceMap(segments, r, voices);
-  return transcriptWritable(segments, sessions, held)
-    .map((s) => {
-      const resolved = r.resolve(s.el_session_id, s.speaker);
-      // The line's own voice first, else its label's (Röster); without voices: the label's name.
-      const voice = voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${resolved.label}`);
-      const p = r.pick(s.el_session_id, s.speaker, voice);
-      const name = p.name !== null && p.source !== "suggest" ? p.name : null;
-      return { speaker: name ?? r.label(s.el_session_id, resolved.label), atMs: s.start_ms, text: s.text };
-    });
+  return spokenLines(segments, sessions, speakers, voices, held).map((l) => ({ speaker: l.speaker, atMs: l.atMs, text: l.text }));
 }
 
 /** The blocks for one Claude call: everything already sent plus at most MAX_NEW_BLOCKS new ones. */

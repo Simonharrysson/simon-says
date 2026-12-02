@@ -2,11 +2,12 @@ import "server-only";
 import type { ItemRole } from "@/lib/db/types";
 import type { Locale } from "@/lib/i18n/config";
 import { localeForUser } from "@/lib/i18n/user-locale";
+import { translator } from "@/lib/i18n/translator";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { claudeAllowed } from "@/lib/notes/oneshot";
 import { meetingTranscript, promptLine } from "@/lib/privat/send";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { isUnnamedSpeaker, parseStoredSummary, summarizeMeeting, talkShares, toStored, type StoredSummary, type SummarizeMeetingFn } from "./ai";
+import { parseStoredSummary, withNoteOwners, summarizeMeeting, talkShares, toStored, type StoredSummary, type SummarizeMeetingFn } from "./ai";
 import { promptNotes, type SummaryItem } from "./content";
 
 // The structured summary of a förening's or Företag's meeting (0085), made once when the summary
@@ -99,7 +100,7 @@ export async function richSummary(
 
   const locale: Locale = await localeForUser(m.started_by, db);
   const durationSeconds = await readMeetingSeconds({ id: m.id, started_at: m.started_at, ended_at: row.ended_at }).catch(() => null);
-  const named = [...new Set(lines.map((l) => l.speaker).filter((s) => !isUnnamedSpeaker(s)))];
+  const named = [...new Set(lines.filter((l) => l.named).map((l) => l.speaker))];
   const summarize = deps.summarizeMeeting ?? summarizeMeeting();
   const answer = await summarize(
     {
@@ -117,7 +118,8 @@ export async function richSummary(
     await db.from("meetings").update({ summary_lease_until: null }).eq("id", m.id);
     return { status: "none", reason: answer.reason, ai: answer.reason };
   }
-  const summary = toStored(answer.value, { locale, talk: talkShares(lines), durationSeconds, now: deps.now() });
+  const tasks = ctx.items.filter((i) => (i.kind === "task" || (i.kind == null && i.section === "action")) && !i.deleted_by_human && !i.copy_of && !i.id.endsWith("-t"));
+  const summary = toStored(withNoteOwners(answer.value, tasks), { locale, talk: talkShares(lines, translator(locale)("emails.summary.rich.talkOthers")), durationSeconds, now: deps.now() });
   const saved = await db.from("meeting_ai_summaries").upsert({ meeting_id: m.id, summary }, { onConflict: "meeting_id", ignoreDuplicates: true });
   await db.from("meetings").update({ summary_lease_until: null }).eq("id", m.id);
   if (saved.error) {

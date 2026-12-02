@@ -76,6 +76,8 @@ export interface TalkShare {
   name: string;
   /** Whole percent, the shares summing to 100. */
   pct: number;
+  /** The voices no name was found for, together ("Övriga"): never a person. */
+  others?: true;
 }
 
 /** What is stored in meeting_ai_summaries (0085, server-only), mailed and shown on the page. */
@@ -89,7 +91,7 @@ export const StoredSummarySchema = z.object({
   tasks: z.array(z.object({ owner: z.string().nullable(), text: z.string(), due: z.string().nullable() })),
   openQuestions: z.array(z.string()),
   /** Empty when the speakers are not known well enough (unnamed voices). */
-  talk: z.array(z.object({ name: z.string(), pct: z.number() })),
+  talk: z.array(z.object({ name: z.string(), pct: z.number(), others: z.literal(true).optional() })),
   durationSeconds: z.number().nullable(),
   generatedAt: z.string(),
 });
@@ -181,34 +183,68 @@ export function cleanMeetingAnswer(a: MeetingSummaryAnswer, durationSeconds: num
 /** A speaker label the transcript uses for an unknown voice ("S1-speaker_0"). */
 export const isUnnamedSpeaker = (name: string) => /^S\d+-/.test(name);
 
+/** A transcript line for Taltid: who said it (as the notes name them) and for how long. */
+export interface TalkLine {
+  speaker: string;
+  /** `speaker` is a name, not a label. */
+  named: boolean;
+  /** The same person under two spellings counts once. */
+  personId?: string | null;
+  atMs: number;
+  endMs: number;
+}
+
+/** Taltid is shown only when a named person said at least this share of everything. */
+export const TALK_MIN_NAMED_SHARE = 0.3;
+/** At most this many named rows; the rest count with the unnamed voices. */
+const TALK_MAX_ROWS = 8;
+
 /**
- * Taltid: each named speaker's share of what was said (by length of speech). Empty when unknown
- * voices said more than a tenth of it (the bars would mislead) or fewer than two people spoke.
+ * Taltid: each named speaker's share of what was said, by the length of their lines (segment
+ * durations; names as in the notes: a person's naming, recognised voices, the name round). The
+ * voices without a name are one row, `othersName` ("Övriga"), last. Empty when no named person
+ * said at least TALK_MIN_NAMED_SHARE of it (the bars would mislead) or fewer than two rows are left.
  */
-export function talkShares(lines: { speaker: string; text: string }[]): TalkShare[] {
-  const by = new Map<string, number>();
+export function talkShares(lines: TalkLine[], othersName: string): TalkShare[] {
+  const by = new Map<string, { names: Map<string, number>; ms: number }>();
   let total = 0;
   let unnamed = 0;
   for (const l of lines) {
-    const n = l.text.trim().length;
-    if (!n) continue;
-    total += n;
-    if (isUnnamedSpeaker(l.speaker)) unnamed += n;
-    else by.set(l.speaker, (by.get(l.speaker) ?? 0) + n);
+    const ms = Math.max(0, Number(l.endMs) - Number(l.atMs));
+    if (!ms || !Number.isFinite(ms)) continue;
+    total += ms;
+    if (!l.named) {
+      unnamed += ms;
+      continue;
+    }
+    const key = l.personId ? `p:${l.personId}` : `n:${l.speaker.trim().toLocaleLowerCase("sv")}`;
+    const e = by.get(key) ?? { names: new Map<string, number>(), ms: 0 };
+    e.ms += ms;
+    e.names.set(l.speaker, (e.names.get(l.speaker) ?? 0) + ms);
+    by.set(key, e);
   }
-  if (!total || unnamed / total > 0.1 || by.size < 2) return [];
-  const named = total - unnamed;
-  const rows = [...by.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8);
+  if (!total) return [];
+  // A person's name: the spelling most of their talk carries.
+  const named = [...by.values()]
+    .map((e) => ({ name: [...e.names.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0], ms: e.ms }))
+    .sort((a, b) => b.ms - a.ms || a.name.localeCompare(b.name));
+  if (!named.length || named[0].ms / total < TALK_MIN_NAMED_SHARE) return [];
+  const shown = named.slice(0, TALK_MAX_ROWS);
+  const others = unnamed + named.slice(TALK_MAX_ROWS).reduce((n, x) => n + x.ms, 0);
+  const rows: { name: string; ms: number; others?: true }[] = [...shown, ...(others ? [{ name: othersName, ms: others, others: true as const }] : [])];
+  if (rows.length < 2) return [];
   // Largest remainder: whole percents that sum to 100.
-  const raw = rows.map(([name, n]) => ({ name, exact: (n / named) * 100 }));
-  const out = raw.map((r) => ({ name: r.name, pct: Math.floor(r.exact), rest: r.exact - Math.floor(r.exact) }));
+  const out = rows.map((r) => {
+    const exact = (r.ms / total) * 100;
+    return { ...r, pct: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
   let left = 100 - out.reduce((s, r) => s + r.pct, 0);
   for (const r of [...out].sort((a, b) => b.rest - a.rest)) {
     if (left <= 0) break;
     r.pct++;
     left--;
   }
-  return out.filter((r) => r.pct > 0).map(({ name, pct }) => ({ name, pct }));
+  return out.filter((r) => r.pct > 0).map((r) => (r.others ? { name: r.name, pct: r.pct, others: true as const } : { name: r.name, pct: r.pct }));
 }
 
 export type SummarizeMeetingFn = (input: MeetingSummaryInput, opts: { orgId: string | null; timeoutMs?: number }) => Promise<OneShotResult<MeetingSummaryAnswer>>;
@@ -228,6 +264,26 @@ export function summarizeMeeting(client?: NotesClient): SummarizeMeetingFn {
     });
     return res.ok ? { ...res, value: cleanMeetingAnswer(res.value, input.durationSeconds) } : res;
   };
+}
+
+/** A task's words, for matching the summary's tasks with the notes' tasks. */
+const taskKey = (s: string) => line(s).toLocaleLowerCase("sv").replace(/[.!]+$/, "");
+
+/**
+ * The summary's tasks without an owner get the owner the notes give the very same task (a person
+ * named it, or it was set from the owner's own words, 0092); nothing else changes.
+ */
+export function withNoteOwners(a: MeetingSummaryAnswer, notes: { text: string; owner: string | null }[]): MeetingSummaryAnswer {
+  const owners = new Map<string, string | null>();
+  for (const n of notes) {
+    const k = taskKey(n.text);
+    const o = n.owner && line(n.owner) ? line(n.owner) : null;
+    if (!k || !o) continue;
+    // The same words with two owners: neither.
+    owners.set(k, owners.has(k) && owners.get(k) !== o ? null : o);
+  }
+  if (!owners.size) return a;
+  return { ...a, tasks: a.tasks.map((t) => (t.owner ? t : { ...t, owner: owners.get(taskKey(t.text)) ?? null })) };
 }
 
 /** The stored form of an answer. */
