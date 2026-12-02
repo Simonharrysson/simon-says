@@ -24,6 +24,7 @@ import { listContexts } from "@/lib/privat/contexts-db";
 import { isPrivat, privatHref } from "@/lib/privat/space";
 import { listTeams } from "@/lib/foretag/teams";
 import { hasTree, treeRows } from "@/lib/foretag/tree";
+import { parseTemplateParam } from "@/lib/meetings/start-preview";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -37,7 +38,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * see it is offered to follow along ("Mötet spelas redan in av X – följ med").
  */
 /** Styrelseprotokoll is chosen in Mötesformat's "Byt format" (todo #15), so it is offered here only as the default or a saved version. */
-const STANDARD_KINDS = ["veckomote", "arsmote", "enkel"] as const;
+const STANDARD_KINDS = ["veckomote", "arsmote", "enkel", "tom"] as const;
 
 /**
  * The start screen's format choices: the förening's default first, the other standard formats,
@@ -66,10 +67,10 @@ export default async function NewMeetingPage({
   searchParams,
 }: {
   params: Promise<{ orgId: string }>;
-  searchParams: Promise<{ sammanhang?: string; event?: string }>;
+  searchParams: Promise<{ sammanhang?: string; event?: string; mall?: string }>;
 }) {
   const { orgId } = await params;
-  const { sammanhang, event } = await searchParams;
+  const { sammanhang, event, mall } = await searchParams;
   const db = await createSupabaseServerClient();
   const {
     data: { user },
@@ -188,6 +189,18 @@ export default async function NewMeetingPage({
       : Promise.resolve(null),
   ]);
   const groupRows = tree ? treeRows(tree[0]) : [];
+  const formats = startFormats(def, rows, await getLocale());
+  // The template picked on the Nästa möte card: preselected only when this förening offers it
+  // (the start re-checks any format it is sent, lib/meetings/start.ts).
+  const template = parseTemplateParam(mall);
+  const initialFormat =
+    template && "formatProfileId" in template
+      ? formats.some((f) => f.id === template.formatProfileId)
+        ? { formatProfileId: template.formatProfileId, formatKind: null }
+        : null
+      : template && formats.some((f) => f.kind === template.formatKind)
+        ? { formatProfileId: null, formatKind: template.formatKind }
+        : null;
 
   return (
     <main id="innehall">
@@ -201,7 +214,8 @@ export default async function NewMeetingPage({
         docless={startsDocless(org)}
         // "Skriv inte i protokollet": any member, for this meeting; on by default for a non-admin.
         protocol={startsDocless(org) ? undefined : { isAdmin: role === "admin" }}
-        formats={startFormats(def, rows, await getLocale())}
+        formats={formats}
+        initialFormat={initialFormat}
         pickerEnabled={pickerEnabled(getEnv())}
         goals={goals.map((g) => ({ id: g.goalId, label: goalLabel(g.title), reason: g.reason }))}
         calendarEvent={picked ? { id: picked.id, title: picked.title } : null}

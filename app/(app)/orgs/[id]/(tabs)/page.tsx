@@ -29,7 +29,9 @@ import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
 import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
-import { formatName } from "@/lib/formats/standard";
+import { formatLabel, formatName } from "@/lib/formats/standard";
+import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
+import { initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { hasImportAccess } from "@/lib/google/client";
@@ -257,6 +259,62 @@ async function safeGroupNames(db: Awaited<ReturnType<typeof createSupabaseServer
   }
 }
 
+/**
+ * The Nästa möte card's templates (Standard, the förening's own format, its newest learned one),
+ * the one preselected (the viewer's last meeting here), and the profiles of the formats the card
+ * needs to draw a page (prepared agendas' too). Read as the viewer (RLS); a failure only leaves the
+ * page out (the card keeps its buttons).
+ */
+async function loadCardTemplates(
+  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orgId: string,
+  me: string | null,
+  def: Awaited<ReturnType<typeof orgDefaultFormat>>,
+  rows: Awaited<ReturnType<typeof listOrgFormats>>,
+  preparedIds: string[],
+  locale: Locale,
+  standardName: string,
+): Promise<{ templates: StartTemplate[] | undefined; initial: string | undefined; profiles: Map<string, FormatProfile> }> {
+  try {
+    const learned = rows.filter((r) => r.kind === "learned" && r.id !== def.id).slice(0, 1);
+    const ids = [...new Set([...learned.map((r) => r.id), ...preparedIds])];
+    const [read, last] = await Promise.all([
+      ids.length ? db.from("format_profiles").select("id, profile").eq("org_id", orgId).in("id", ids) : Promise.resolve({ data: [], error: null }),
+      me
+        ? lastTemplateMeeting(db, orgId, me)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (read.error) throw new Error(read.error.message);
+    const profiles = new Map<string, FormatProfile>();
+    for (const r of (read.data ?? []) as { id: string; profile: unknown }[]) {
+      const profile = parseProfile(r.profile);
+      if (profile) profiles.set(r.id, profile);
+    }
+    const defRow = rows.find((r) => r.id === def.id);
+    const templates = startTemplates({
+      standardName,
+      tomName: formatName("tom", locale),
+      def: { id: def.id, profile: def.profile, name: defRow?.custom ? formatLabel(defRow, locale) : formatName(def.profile.kind, locale) },
+      learned: learned.flatMap((r) => {
+        const profile = profiles.get(r.id);
+        // One learned format: its plain name ("Ert format"), short enough for the picker at 390 px.
+        return profile ? [{ id: r.id, profile, name: r.name ?? formatName(r.kind, locale) }] : [];
+      }),
+    });
+    const lastRow = ((last.data ?? []) as { layout: string | null; format_profile_id: string | null }[])[0] ?? null;
+    // A start from a standard kind (Tom, Veckomöte…) stored the row it ensured: match it by kind.
+    let lastKind: string | null = null;
+    if (lastRow?.format_profile_id && !templates.some((t) => "formatProfileId" in t.start && t.start.formatProfileId === lastRow.format_profile_id)) {
+      const { data } = await db.from("format_profiles").select("kind").eq("org_id", orgId).eq("id", lastRow.format_profile_id).maybeSingle();
+      lastKind = (data?.kind as string | undefined) ?? null;
+    }
+    return { templates, initial: initialTemplate(templates, lastRow && { ...lastRow, kind: lastKind }), profiles };
+  } catch (err) {
+    console.error(`org page: card templates: ${(err as Error).message}`);
+    return { templates: undefined, initial: undefined, profiles: new Map() };
+  }
+}
+
 export default async function OrgPage({
   params,
   searchParams,
@@ -380,11 +438,25 @@ export default async function OrgPage({
 
   // The Möten tab's Nästa möte card (the weekly loop), from the lists read above as the viewer.
   let hero: ReactNode = null;
+  // Its templates and the page each makes (lib/meetings/start-preview.ts): a förening with Docs,
+  // and an admin only: a member's start begins with "Skriv inte i protokollet" on (no Doc,
+  // lib/meetings/protocol.ts), so a Doc preview would promise what the start won't make.
+  const cardFormats =
+    tab === "moten" && isAdmin && !company && !startsDocless(org)
+      ? await loadCardTemplates(db, id, me, format, formats, prepared.flatMap((p) => (p.format_profile_id ? [p.format_profile_id] : [])), locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
+      : { templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() };
   if (tab === "moten") {
     const now = new Date();
     const input: HeroInput = {
       meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
-      prepared: prepared.map((p) => ({ date: p.meeting_date, time: p.meeting_time, kind: p.kind, docUrl: docUrl(p.doc_id) })),
+      prepared: prepared.map((p) => ({
+        date: p.meeting_date,
+        time: p.meeting_time,
+        kind: p.kind,
+        docUrl: docUrl(p.doc_id),
+        profile: p.format_profile_id ? (cardFormats.profiles.get(p.format_profile_id) ?? null) : null,
+        items: (p.items ?? []).filter((i) => i.on).map((i) => i.label),
+      })),
       now,
       today: stockholmDay(now),
       // "Ladda upp" (0074): no Förbered (it writes an agenda Doc); the card offers Starta only.
@@ -397,6 +469,9 @@ export default async function OrgPage({
     const heroProps: Omit<NextMeetingHeroProps, "state" | "calendar"> = {
       orgId: org.id,
       docless: startsDocless(org),
+      templates: cardFormats.templates,
+      initialTemplate: cardFormats.initial,
+      today: stockholmDay(new Date()),
       meeting: about
         ? {
             id: about.id,
@@ -415,7 +490,7 @@ export default async function OrgPage({
     hero =
       me && org.calendar_id && (state.kind === "prepared" || state.kind === "unprepared") ? (
         <Suspense fallback={<NextMeetingHero {...heroProps} state={state} pending />}>
-          <HeroCalendarSlot org={org} userId={me} input={input} hero={heroProps} />
+          <HeroCalendarSlot org={org} userId={me} input={input} hero={heroProps} match={{ people, memberEmails: new Map((members ?? []).map((m) => [m.userId, m.email.toLowerCase()])) }} />
         </Suspense>
       ) : (
         <NextMeetingHero {...heroProps} state={state} />

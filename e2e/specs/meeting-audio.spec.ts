@@ -23,7 +23,7 @@ test("a meeting's audio lands in chunks, Pausa stops them, Radera mötet removes
   const org = await seedOrg({ admin: email });
   const { page } = await signedIn(email, org.url);
 
-  await page.getByRole("link", { name: "Starta utan förberedelse" }).click();
+  await page.getByRole("link", { name: "Starta mötet" }).click();
   const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });

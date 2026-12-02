@@ -10,7 +10,7 @@ import { expect, expectAccessible, fake, test, type Fixtures, type SeededOrg } f
 
 async function startMeeting(page: Page, org: SeededOrg): Promise<{ meetingId: string; docId: string }> {
   await page.goto(org.url);
-  await page.getByRole("link", { name: "Starta utan förberedelse" }).click();
+  await page.getByRole("link", { name: "Starta mötet" }).click();
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   // No agenda in the folder: a new Doc in the förening's format, chosen without a click.
   await expect(page.locator("p").filter({ hasText: /^Nytt dokument i / })).toBeVisible();

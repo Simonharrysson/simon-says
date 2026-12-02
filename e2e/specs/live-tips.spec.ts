@@ -19,7 +19,7 @@ test("the transcript strip and its sheet; Tips från Claude: private, dismissabl
   });
 
   await page.goto(org.url);
-  await page.getByRole("link", { name: "Starta utan förberedelse" }).click();
+  await page.getByRole("link", { name: "Starta mötet" }).click();
   const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });

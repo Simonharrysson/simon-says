@@ -4,7 +4,8 @@
     "styrelseprotokoll": "Styrelseprotokoll",
     "enkel": "Enkel",
     "learned": "Ert format",
-    "arsmote": "Årsmöte"
+    "arsmote": "Årsmöte",
+    "tom": "Tom"
   },
   "labelLearned": "Ert format (inlärt {date})",
   "labelStatutes": "{name} med stadgarnas punkter ({date})",

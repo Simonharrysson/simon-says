@@ -17,6 +17,9 @@ import type { HeroDay, HeroState } from "@/lib/meetings/next-meeting";
 import type { SummaryStatus } from "@/lib/meetings/recap";
 import { cn } from "@/lib/utils";
 import { RefreshWhile } from "./RefreshWhile";
+import { PAGE_HEIGHT } from "./doc-page";
+import { StartPreview, type PreviewTemplate } from "./StartPreview";
+import { previewBlocks, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
 
 /** "ons 2 dec" (+ " 12.00"); English "Wed 2 Dec" (+ " 12:00"). */
 export function nextMeetingWhen(date: string, time: string | null, locale: Locale = "sv"): string {
@@ -45,6 +48,8 @@ export interface CalendarEventLink {
   time: string;
   /** From 30 minutes before its start until its end: "Starta" is offered. */
   now: boolean;
+  /** Invited people of the förening (matched, not declined), by name. */
+  expected?: string[];
 }
 
 /** The card's calendar part: absent when the förening has no calendar. */
@@ -97,12 +102,21 @@ export interface NextMeetingHeroProps {
    * Doc, so it is not offered; the card says why, once, instead of a button that would fail.
    */
   docless?: boolean;
+  /**
+   * The templates a new Doc can be made from (Standard first, lib/meetings/start-preview.ts), and
+   * the one preselected. Absent: the card offers the plain buttons (no page preview).
+   */
+  templates?: StartTemplate[];
+  initialTemplate?: string;
+  /** Swedish local today (`YYYY-MM-DD`): the day a meeting started now is on. */
+  today?: string;
 }
 
 /**
  * The Möten tab's "Nästa möte" card: the weekly loop in one place, its state from
- * `nextMeetingState` (lib/meetings/next-meeting.ts). Not prepared ("Förbered tisdagens möte" /
- * "Starta utan förberedelse") → prepared (Dagordning, "Starta mötet") → live ("Fortsätt mötet") →
+ * `nextMeetingState` (lib/meetings/next-meeting.ts). Not prepared (the page "Starta mötet" will
+ * create, its template picker, and a quiet "Förbered tisdagens möte") → prepared (the agenda's
+ * page, "Starta mötet") → live ("Fortsätt mötet") →
  * notes being finished → just ended (recap, the summary e-mail, "Se beslut och uppgifter"). Each
  * state rises in when it replaces another (a client render), never on a page load.
  */
@@ -121,6 +135,10 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   let text: ReactNode = null;
   let extra: ReactNode = null;
   let actions: ReactNode = null;
+  let preview: ReactNode = null;
+  const today = props.today ?? stockholmDay(new Date());
+  /** "Väntas: Anna, Erik" from the calendar invite, when known; else nothing. */
+  const expectedLine = (names: string[] | undefined): ReactNode => (names?.length ? t("expected", { names: names.join(", ") }) : null);
 
   const calendarLine = (): ReactNode => {
     const cal = props.calendar;
@@ -141,7 +159,8 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
         <span className="min-w-0 wrap-anywhere">{tCal("nothingUpcoming")}</span>
       );
     else if (!state.event) line = <span className="min-w-0 wrap-anywhere">{tCal("nothingUpcoming")}</span>;
-    else line = <span className="min-w-0 wrap-anywhere">{t("calendarWhen", { when: nextMeetingWhen(state.event.date, state.event.time, locale) })}</span>;
+    // The card's own event: its day and time are already under the title.
+    else line = null;
     if (!line) return null;
     return <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-3">{line}</div>;
   };
@@ -223,51 +242,81 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       const p = state.prepared;
       title = `${tTypes(`${p.kind}.name`)} · ${nextMeetingWhen(p.date, p.time, locale)}`;
       text = (
-        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span>{t("preparedText")}</span>
-          <a href={p.docUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1">
+        <>
+          {t("preparedText")}
+          {state.event?.expected?.length ? <span className="block">{expectedLine(state.event.expected)}</span> : null}
+        </>
+      );
+      extra = calendarLine();
+      const startHref = `/meetings/ny/${orgId}${state.event?.now ? `?event=${encodeURIComponent(state.event.id)}` : ""}`;
+      const agendaLinks = (
+        <>
+          <a href={p.docUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-2">
             {t("agenda")}
             <IconExternal size={14} />
           </a>
           <AppLink href={`/orgs/${orgId}/forbered?datum=${p.date}`} className="text-ink-3">
             {t("change")}
           </AppLink>
-        </span>
+        </>
       );
-      extra = calendarLine();
-      actions = (
-        <ButtonLink href={`/meetings/ny/${orgId}${state.event?.now ? `?event=${encodeURIComponent(state.event.id)}` : ""}`} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
-          {t("startPrepared")}
-        </ButtonLink>
+      // The agenda Doc exists: the page shows what was written into it (its format and items).
+      preview = p.profile ? (
+        <StartPreview
+          fixed
+          templates={[{ key: "prepared", name: t("agenda"), param: "", blocks: previewBlocks({ profile: p.profile, items: p.items?.map((label) => ({ label })), date: today }) }]}
+          initialKey="prepared"
+          startHref={startHref}
+          links={agendaLinks}
+        />
+      ) : null;
+      actions = preview ? null : (
+        <>
+          <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
+            {t("startPrepared")}
+          </ButtonLink>
+          <span className="flex items-center gap-4 text-sm">{agendaLinks}</span>
+        </>
       );
       break;
     }
     case "unprepared": {
       const ev = state.event;
-      title = ev ? ev.title || tCal("untitled") : t("notPreparedTitle");
-      text = ev ? (ev.now ? t("eventNowText") : t("eventText")) : t("notPreparedText");
-      extra = calendarLine();
+      // No agenda is a normal state: the card says what the meeting is and shows its page.
+      title = ev ? ev.title || tCal("untitled") : t("meetingOn", { when: nextMeetingWhen(today, null, locale) });
+      text = ev ? (
+        <>
+          {t("calendarWhen", { when: nextMeetingWhen(ev.date, ev.time, locale) })}
+          {ev.now && ` · ${t("nowShort")}`}
+          {ev.expected?.length ? <span className="block">{t("expected", { names: ev.expected.join(", ") })}</span> : null}
+        </>
+      ) : props.calendar && props.calendar.state !== "disconnected" ? (
+        // Nothing in the calendar (or it didn't answer): said in the line under the title, the
+        // same place an event's day and time take, so the card keeps its height when it answers.
+        <span className="block text-sm leading-6 text-ink-3">{props.calendar.state === "unavailable" ? tCal("unavailable") : tCal("nothingUpcoming")}</span>
+      ) : null;
+      extra = ev || props.calendar?.state !== "disconnected" ? null : calendarLine();
       const prepareHref = ev ? `/orgs/${orgId}/forbered?datum=${ev.date}&event=${encodeURIComponent(ev.id)}` : `/orgs/${orgId}/forbered`;
       const startHref = `/meetings/ny/${orgId}${ev?.now ? `?event=${encodeURIComponent(ev.id)}` : ""}`;
       const prepareLabel = state.day?.type === "date" ? t("prepareDate", { date: nextMeetingWhen(state.day.date, null, locale) }) : t(`prepare.${dayKey(state.day)}`);
-      actions = ev?.now ? (
-        // Happening now: starting is the thing to do; preparing comes second.
+      const templates: PreviewTemplate[] = (props.templates ?? []).map((tpl) => ({
+        key: tpl.key,
+        name: tpl.name,
+        param: templateParam(tpl),
+        // The Doc gets the day and time it is started (anchorAgenda), whatever the calendar says.
+        blocks: previewBlocks({ profile: tpl.profile, date: today }),
+      }));
+      preview = templates.length ? (
+        <StartPreview templates={templates} initialKey={props.initialTemplate ?? templates[0].key} startHref={startHref} prepare={{ href: prepareHref, label: prepareLabel }} />
+      ) : null;
+      actions = preview ? null : (
         <>
           <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
-            {t("start")}
+            {t("startPrepared")}
           </ButtonLink>
-          <ButtonLink href={prepareHref} variant="secondary" size="lg" className="max-sm:w-full">
+          <AppLink href={prepareHref} className="text-sm text-ink-2">
             {prepareLabel}
-          </ButtonLink>
-        </>
-      ) : (
-        <>
-          <ButtonLink href={prepareHref} variant="primary" size="lg" className="max-sm:w-full">
-            {prepareLabel}
-          </ButtonLink>
-          <ButtonLink href={startHref} variant="secondary" size="lg" icon={<IconMic />} className="max-sm:w-full">
-            {t("startWithout")}
-          </ButtonLink>
+          </AppLink>
         </>
       );
       break;
@@ -296,6 +345,10 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   const announce = state.kind === "live" ? t("liveTitle") : state.kind === "ending" ? t("endingTitle") : state.kind === "ended" ? t("announceEnded") : "";
   const later = props.later ?? [];
 
+  // The loading card reserves exactly what the answered one renders: a prepared agenda shows its
+  // page (no picker) only when its format is known; an unprepared one shows the picker and page.
+  const pendingPage = state.kind === "prepared" ? !!state.prepared.profile : state.kind === "unprepared" && !!props.templates?.length;
+  const pendingPicker = state.kind === "unprepared" && (props.templates?.length ?? 0) > 1;
   if (props.pending)
     return (
       <section data-slot="card" data-hero="pending" className={cn(cardClass, "p-6")} aria-labelledby="next-meeting-title" aria-busy="true">
@@ -311,12 +364,24 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             </h2>
             <Skeleton className="my-1 h-4 w-72 max-w-full" aria-hidden="true" />
           </div>
-          <div className="flex min-h-8 items-center">
-            <Skeleton className="h-4 w-40 max-w-full" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row" aria-hidden="true">
-            <Skeleton className="h-12 w-full sm:w-52" />
-            <Skeleton className="h-12 w-full sm:w-56" />
+          {/* The page and its picker keep their place while the calendar answers (no layout shift). */}
+          {pendingPage ? (
+            <>
+              {pendingPicker && <Skeleton className="h-10 w-56 max-w-full" aria-hidden="true" />}
+              <div aria-hidden="true" className={cn("w-full max-w-xl rounded-md bg-sunk px-5 pt-4 sm:px-7 sm:pt-5", PAGE_HEIGHT)}>
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-2 w-3/5" />
+                  <Skeleton className="h-2 w-2/5" />
+                  <Skeleton className="mt-2 h-3 w-20" />
+                  <Skeleton className="h-2 w-1/2" />
+                </div>
+              </div>
+            </>
+          ) : null}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center" aria-hidden="true">
+            <Skeleton className="h-12 w-full sm:w-44" />
+            <Skeleton className="h-4 w-40 self-center" />
           </div>
         </div>
       </section>
@@ -340,6 +405,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             {text && <div className="text-ink-2">{text}</div>}
           </div>
           {extra}
+          {preview}
           {actions && <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">{actions}</div>}
           {later.length > 0 && (state.kind === "prepared" || state.kind === "unprepared") && (
             <div className="flex flex-col gap-1 border-t border-line pt-3">

@@ -114,7 +114,8 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
 
   // Möten: Veckomöte, set when the guide was finished (the old "Så brukar ni ha möten" step).
   await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Möten" }).click();
-  await expect(page.getByText("Veckomöte").first()).toBeVisible();
+  // In the format card (the Möten tab, kept mounted but hidden, also names it in its start card).
+  await expect(page.locator('[aria-labelledby="format-title"]').getByText("Veckomöte").first()).toBeVisible();
 
   // Kom igång is done, so its card is gone; Föreningen offers it again as a checklist.
   await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Föreningen" }).click();
