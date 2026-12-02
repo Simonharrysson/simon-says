@@ -11,6 +11,7 @@ import type { MeetingStatus } from "@/lib/db/types";
 import type { StoredSummary } from "@/lib/summaries/ai";
 import { transcriptVisible } from "@/lib/summaries/visibility";
 import { canTick, countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
+import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
 // from the stored notes, read with the user's own client (members only: RLS), and which tasks the
@@ -203,7 +204,7 @@ export function buildOrgMeeting(input: {
   const member = { role };
   const all = input.rows;
   const shown = all.filter(
-    (r) => !r.deleted_by_human && text(r.text) && !r.anchor?.startsWith("info."),
+    (r) => !r.deleted_by_human && text(r.text) && !r.anchor?.startsWith("info.") && !isLegacyCheckin(m.agenda_roles, r.anchor),
   );
   const chain = (r: HomeNoteRow) => ({ ...r, kind: r.kind ?? null, done: r.done ?? false, copy_of: r.copy_of ?? null, carried_from_meeting: r.carried_from_meeting ?? null, carried_from_id: r.carried_from_id ?? null });
   const doneCopies = new Set(all.filter((r) => isCopy(r) && r.done).map((r) => r.copy_of ?? r.id.slice(0, -2)));

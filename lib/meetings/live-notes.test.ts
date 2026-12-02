@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { earlierTopics, isEmptyNotes, liveNotes } from "./live-notes";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const row = (id: string, section: "decision" | "action" | "now" | "attendees" | "note", text: string, more: Partial<{ deleted_by_human: boolean; anchor: string | null; position: number }> = {}) => ({
   id,
   section,
@@ -28,14 +31,15 @@ describe("live notes of a meeting without a Doc (0074)", () => {
     expect(isEmptyNotes(n)).toBe(false);
   });
 
-  it("leaves out what a human deleted, empty lines and server info rows", () => {
+  it("leaves out what a human deleted, empty lines, the Må-runda and server info rows", () => {
     const n = liveNotes(
       [
         row("n1", "decision", "Borttaget", { deleted_by_human: true }),
         row("n2", "decision", "   "),
+        row("n3", "note", "Alla mår bra", { anchor: "ag-1" }),
         row("n4", "note", "Tid: 18.00", { anchor: "info.tid" }),
       ],
-      {},
+      { "ag-1": LEGACY_CHECKIN },
     );
     expect(isEmptyNotes(n)).toBe(true);
   });

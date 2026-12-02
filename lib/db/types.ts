@@ -10,9 +10,10 @@ export type MeetingStatus = "live" | "ending" | "done" | "abandoned";
 export type NoteSection = "decision" | "action" | "now" | "attendees" | "note";
 export type NoteKind = "decision" | "task" | "note" | "attendee" | "now";
 /**
- * The Må-runda (check-in round) was removed (2026-12): there is no "checkin" role any more. Old
- * meetings may still store "checkin" in `agenda_roles`; nothing special-cases it, so such an item
- * is read as a plain agenda item (an unknown role falls through like any other label).
+ * The Må-runda (check-in round) was removed (2026-12): nothing writes a "checkin" role any more.
+ * Old meetings started with Må-runda hiding on may still store "checkin" in `agenda_roles`: rows
+ * and labels under that item stay hidden everywhere (lib/meetings/legacy-checkin.ts). A saved
+ * format or agenda with a "Må-runda" item is a plain agenda item.
  */
 export type ItemRole = "procedural" | "followup" | "other" | "topic";
 
@@ -181,9 +182,12 @@ export interface MeetingRow {
   layout?: "v1" | "format";
   is_test?: boolean;
   agenda_roles?: Record<string, ItemRole>;
-  // `checkin_window` (0023) is left in the DB and no longer written or read by the app. Only the 0069
-  // `transcript_moment_lines` RPC still skips an old window, on purpose: lines that were masked as
-  // Må-runda in an old meeting stay hidden from its ▶ moments.
+  /**
+   * LEGACY (0023): no longer written. An old meeting's stored window is still skipped in what the
+   * notes engine and the summary read, and by the 0069 transcript_moment_lines RPC, so lines once
+   * hidden as Må-runda stay hidden (lib/meetings/legacy-checkin.ts).
+   */
+  checkin_window?: unknown;
   /** `ag-<n>` → the agenda item's label, safe labels only (migration 0028, org dashboard). */
   agenda_labels?: Record<string, string>;
   /** 0037: null = summary not handled yet; else why it is done. */

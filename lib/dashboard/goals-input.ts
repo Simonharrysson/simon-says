@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { isDecision } from "@/lib/meetings/summary";
 import { scrubNames } from "./names";
-import { countedMeetings, itemLabel, openTasks, recurringTopics, type DashInput } from "./overview";
+import { countedMeetings, itemLabel, openTasks, recurringTopics, underCheckin, type DashInput } from "./overview";
 
 // What "Föreslå mål" sends Claude (pure, so the privacy rules are tested without a call): the
 // structure Simon Says already stored about the förening's real meetings. No owners, no
-// attendance, no Doc text, no Testmöte; people's names in the texts become "en person".
+// attendance, no Doc text, no Testmöte, nothing under an old meeting's hidden Må-runda; people's
+// names in the texts become "en person".
 
 export const MIN_MEETINGS = 3;
 /** "Föreslå mål" at most 3 times per förening per 24 h (0028 claim_goal_proposal); the reply is api.goalsRateLimited. */
@@ -40,7 +41,7 @@ export function goalsInput(orgId: string, input: DashInput, now: Date): GoalsInp
   const byId = new Map(meetings.map((m) => [m.id, m]));
   const text = (s: string) => clip(scrubNames(s, names));
   const decisions = input.items
-    .filter((r) => byId.has(r.meeting_id) && isDecision(r))
+    .filter((r) => byId.has(r.meeting_id) && isDecision(r) && !underCheckin(byId.get(r.meeting_id)!, r))
     .map((r) => ({ r, m: byId.get(r.meeting_id)! }))
     .sort((a, b) => b.m.started_at.localeCompare(a.m.started_at) || a.r.position - b.r.position)
     .slice(0, MAX_DECISIONS)

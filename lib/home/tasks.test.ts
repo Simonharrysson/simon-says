@@ -18,6 +18,9 @@ import {
   type HomeSpace,
 } from "./tasks";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const ME = "user-me";
 const OTHER = "user-other";
 
@@ -103,8 +106,9 @@ describe("myForeningTasks", () => {
     // Done through its tasks copy.
     row("m2", "n3", { owner: "Simon", text: "Köpa bollar" }),
     row("m2", "n3-t", { owner: "Simon", text: "Köpa bollar", copy_of: "n3", anchor: "tasks", done: true }),
-    // Deleted by a human.
+    // Deleted by a human; Må-runda.
     row("m2", "n4", { owner: "Simon", deleted_by_human: true }),
+    row("m2", "n5", { owner: "Simon", anchor: "maruna" }),
     // A decision is not a task.
     row("m2", "d1", { section: "decision", kind: "decision", owner: "Simon" }),
     // My role in the other förening is not Kassör: Sara holds it there.
@@ -115,7 +119,8 @@ describe("myForeningTasks", () => {
     row("test", "n1", { owner: "Simon" }),
     row("x1", "n1", { owner_person_id: "p-simon" }),
   ];
-  const tasks = myForeningTasks({ userId: ME, spaces, meetings, rows, people });
+  const withRoles = meetings.map((m) => (m.id === "m2" ? { ...m, agenda_roles: { maruna: LEGACY_CHECKIN } } : m));
+  const tasks = myForeningTasks({ userId: ME, spaces, meetings: withRoles, rows, people });
 
   it("lists only my tasks, each once, open and done", () => {
     expect(tasks.map((t) => `${t.key} ${t.done ? "done" : "open"}`).sort()).toEqual(["n:a1:n2 open", "n:m2:c1 open", "n:m2:n3 done"]);
@@ -205,15 +210,16 @@ describe("sortTasks and overdue", () => {
 });
 
 describe("meetingCounts", () => {
-  it("decisions and tasks, without copies or deleted rows", () => {
+  it("decisions and tasks, without copies, deleted rows or Må-runda", () => {
     const rows = [
       row("m", "d1", { section: "decision", kind: "decision" }),
       row("m", "d2", { section: "decision", kind: "decision", deleted_by_human: true }),
       row("m", "n1"),
       row("m", "n1-t", { copy_of: "n1" }),
+      row("m", "n2", { anchor: "maruna" }),
       row("m", "note", { section: "note", kind: "note" }),
     ];
-    expect(meetingCounts(rows, {})).toEqual({ decisions: 1, tasks: 1 });
+    expect(meetingCounts(rows, { maruna: LEGACY_CHECKIN })).toEqual({ decisions: 1, tasks: 1 });
   });
 });
 

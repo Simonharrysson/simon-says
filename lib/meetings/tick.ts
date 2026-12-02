@@ -50,6 +50,7 @@ import { heldDriftSegments } from "@/lib/segments/drift-fix";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
 import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
 import { applyTaskAnswers, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
+import { inLegacyCheckinSpan, isLegacyCheckin, LEGACY_CHECKIN_PLACEHOLDER, legacyCheckinSpan } from "@/lib/meetings/legacy-checkin";
 
 // Server-driven notes ticks (Task 10). One tick, under a per-meeting lease:
 //   assign tick_no to new segments → read notes tab → diff human edits → Claude (updateNotes)
@@ -249,12 +250,18 @@ function labelVoiceMap(segments: SegmentRead[], r: ReturnType<typeof resolver>, 
  * Claude's transcript blocks (one per tick_no, oldest first; lines `[HH:MM:SS] S<n>-<raw>: text`)
  * and the speaker-name map `S<n>-<raw>` → display name for labels that resolve (through merges)
  * to a named speaker. Only segments with a tick_no count.
+ *
+ * `hidden` (LEGACY, lib/meetings/legacy-checkin.ts): an old meeting's stored Må-runda window. Each
+ * run of lines inside it becomes one `[HH:MM:SS] –: [Må-runda — utelämnad]` line, the bytes such a
+ * meeting already sent before the removal, so every tick keeps its block and nothing said there
+ * reaches the notes engine. Never a source.
  */
 export function buildTranscript(
   segments: SegmentRead[],
   sessions: SessionRead[],
   speakers: SpeakerRead[],
   voices: MeetingVoices = NO_VOICES,
+  hidden: { fromMs: number; toMs: number } | null = null,
 ): { blocks: string[]; speakerNames: Record<string, string>; sources: SegmentSource[][] } {
   const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
@@ -266,8 +273,18 @@ export function buildTranscript(
   const srcByTick = new Map<number, SegmentSource[]>();
   const speakerNames: Record<string, string> = {};
   const sorted = sortSegments(segments, r.numbers);
+  /** Ticks whose last line so far is a LEGACY Må-runda placeholder (one per run). */
+  const inHidden = new Set<number>();
   for (const s of sorted) {
     if (s.tick_no === null) continue;
+    if (inLegacyCheckinSpan(hidden, s.start_ms)) {
+      if (!inHidden.has(s.tick_no)) {
+        byTick.set(s.tick_no, [...(byTick.get(s.tick_no) ?? []), `[${formatTimestamp(s.start_ms)}] –: ${LEGACY_CHECKIN_PLACEHOLDER}`]);
+        inHidden.add(s.tick_no);
+      }
+      continue;
+    }
+    inHidden.delete(s.tick_no);
     const label = r.label(s.el_session_id, s.speaker);
     const lines = byTick.get(s.tick_no) ?? [];
     lines.push(`[${formatTimestamp(s.start_ms)}] ${label}: ${oneLine(s.text)}`);
@@ -441,9 +458,11 @@ export function agendaContext(
     const role: ItemRole = roles[key] ?? "topic";
     const span = itemSpan(tab, (ranges[key] as string | undefined) ?? itemRangeName(meeting.id, key));
     const item = span ? itemAt(scan, span.paraStart) : null;
+    // LEGACY: what was typed under an old meeting's hidden Må-runda never reaches the engine.
+    const humanText = item && !isLegacyCheckin(roles, key) ? item.humanText : "";
     placed.push(
       item
-        ? { key, label: item.label, role, humanText: item.humanText, at: span!.paraStart }
+        ? { key, label: item.label, role, humanText, at: span!.paraStart }
         : { key, label: "", role, humanText: "", gone: true, at: Infinity },
     );
   }
@@ -865,7 +884,7 @@ export async function runTick(
       fmt = { profile, people, tab, agenda, fresh, proxied: new Set() };
     }
 
-    const { blocks, speakerNames, sources } = buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices);
+    const { blocks, speakerNames, sources } = buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices, legacyCheckinSpan(meeting.checkin_window));
     const timeLeft = left();
     const claudeAllowed = timeLeft >= MIN_CLAUDE_MS && spendOk;
     const header = headerWithEvent(

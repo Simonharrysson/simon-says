@@ -231,6 +231,23 @@ describe("buildTranscript", () => {
     expect(later[0]).toBe(first[0]);
     expect(later[1]).toBe("[00:00:01] S1-speaker_0: sent");
   });
+  it("LEGACY: an old meeting's Må-runda window: one placeholder per run, every tick keeps its block, never a source", () => {
+    const segs = [
+      seg({ start_ms: 1000, text: "före" }),
+      seg({ start_ms: 2000, segment_index: 1, text: "jag mår bra" }),
+      seg({ start_ms: 3000, segment_index: 2, text: "lite trött" }),
+      seg({ tick_no: 2, start_ms: 3500, segment_index: 3, text: "fortfarande runda" }),
+      seg({ tick_no: 2, start_ms: 5000, segment_index: 4, text: "efter" }),
+    ];
+    const out = tick.buildTranscript(segs, sessions, [], undefined, { fromMs: 2000, toMs: 4000 });
+    expect(out.blocks).toEqual([
+      "[00:00:01] S1-speaker_0: före\n[00:00:02] –: [Må-runda — utelämnad]",
+      "[00:00:03] –: [Må-runda — utelämnad]\n[00:00:05] S1-speaker_0: efter",
+    ]);
+    expect(out.sources.map((b) => b.map((x) => x.startMs))).toEqual([[1000], [5000]]);
+    // No window: exactly the plain blocks.
+    expect(tick.buildTranscript(segs, sessions, [], undefined, null)).toEqual(tick.buildTranscript(segs, sessions, []));
+  });
   it("names come through merges; blocks keep the raw label", () => {
     const speakers = [
       { el_session_id: "sess-a", speaker_label: "speaker_1", display_name: "speaker_1", merged_into_label: "speaker_0" },
@@ -1467,12 +1484,12 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     envOverride.GLOBAL_DAILY_USD = 1_000_000;
   });
 
-  /** A Må-runda window as meetings started before the Må-runda removal stored it (0023, now unused). */
-  const LEGACY_WINDOW = { startMs: null, endMs: null, closed: false, failures: 0 };
+  /** A Må-runda window as meetings started before the Må-runda removal stored it (0023, LEGACY). */
+  type LegacyWindow = { startMs: number | null; endMs: number | null; closed: boolean; failures: number };
 
   /** A format meeting on the anchored fixture Doc, as startMeeting leaves it (info-tid row saved). */
   async function formatMeeting(
-    opts: { window?: typeof LEGACY_WINDOW | null; status?: "live" | "ending"; prerender?: NoteItemRow[]; isTest?: boolean; roles?: Record<string, import("@/lib/db/types").ItemRole> } = {},
+    opts: { window?: LegacyWindow | null; status?: "live" | "ending"; prerender?: NoteItemRow[]; isTest?: boolean; roles?: Record<string, import("@/lib/db/types").ItemRole> } = {},
   ) {
     const admin = adminClient();
     const id = randomUUID();
@@ -1666,23 +1683,22 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(rows.find((r) => r.id === "n2")).toMatchObject({ anchor: "ag-7", kind: "decision" });
   });
 
-  it("a meeting started before the Må-runda removal (checkin role, open window): a plain item, nothing masked", async () => {
-    // Old rows may still hold role "checkin" and a `checkin_window`: nothing reads either any more.
+  it("LEGACY: a meeting started before the Må-runda removal with hiding on stays hidden: its window masked, nothing under its item", async () => {
+    // Old rows may still hold role "checkin" and a `checkin_window` (a meeting live across the deploy).
     const roles = { ...ROLES, "ag-2": "checkin" } as unknown as Record<string, import("@/lib/db/types").ItemRole>;
-    const { id, sessionId, doc } = await formatMeeting({ roles, window: LEGACY_WINDOW });
+    const { id, sessionId, doc } = await formatMeeting({ roles, window: { startMs: 1000, endMs: 2500, closed: true, failures: 0 } });
     await say(id, sessionId, "Jag mår bra idag", 1000);
     await say(id, sessionId, "Lite trött men på plats", 2000);
-    const f = fakes(doc, {
-      answer: (input) => [...input.items, { id: "n1", section: "note", text: "Alla är på plats", anchor: "ag-2" }],
-    });
+    await say(id, sessionId, "Nu tar vi ekonomin", 3000);
+    const f = fakes(doc);
     expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
     const blocks = f.calls[0].transcriptBlocks.join("\n");
-    expect(blocks).toMatch(/mår bra/);
-    expect(blocks).toMatch(/trött/);
-    expect(f.calls[0].agenda?.anchors.find((a) => a.key === "ag-2")).toMatchObject({ label: "Må-runda", humanText: "" });
-    expect(linesOf(doc)).toContain("– Alla är på plats.");
-    expect((await read(id)) as unknown as { checkin_window: unknown }).toMatchObject({ checkin_window: LEGACY_WINDOW });
-    expect(await events(id, "checkin")).toEqual([]);
+    expect(blocks).not.toMatch(/mår bra|trött/);
+    expect(blocks).toContain("[00:00:01] –: [Må-runda — utelämnad]");
+    expect(blocks).toMatch(/Nu tar vi ekonomin/);
+    // Nothing typed under the item reaches the engine (which drops adds under it: engine.test.ts).
+    expect(f.calls[0].agenda?.anchors.find((a) => a.key === "ag-2")).toMatchObject({ label: "Må-runda", role: "checkin", humanText: "" });
+    expect((await read(id)) as unknown as { checkin_window: unknown }).toMatchObject({ checkin_window: { startMs: 1000, endMs: 2500 } });
   });
 
   it("kill switch: no notes call; carried rows and the Doc stay", async () => {

@@ -167,6 +167,19 @@ describe.skipIf(!hasLocalSupabase)("name round in the tick (Testmöte fixture)",
     expect(f.extractCalls).toHaveLength(1);
   });
 
+  it("format layout: segments inside an old meeting's Må-runda window (LEGACY) still reach the name round", async () => {
+    const { id, sessionId } = await testMeeting();
+    await adminClient()
+      .from("meetings")
+      .update({ layout: "format", checkin_window: { startMs: 0, endMs: null, closed: false, failures: 0 } })
+      .eq("id", id);
+    const f = fakes(async (segs) => readNames(segs));
+    await feed(id, sessionId, -1, 150_000);
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    expect(f.extractCalls).toHaveLength(1);
+    expect(f.extractCalls[0][0].text).toContain("Jag heter Karin Ek");
+  });
+
   it("a failed round never blocks the meeting: raw labels, a name_round event", async () => {
     const { id, sessionId } = await testMeeting();
     const f = fakes(async () => {

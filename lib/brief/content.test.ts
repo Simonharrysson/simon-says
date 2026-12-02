@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { HomeMeeting, HomeNoteRow, HomePerson } from "@/lib/home/tasks";
 import { agendaLabels, briefContent, chooseDecisions, OPEN_MAX, pickAgenda, type BriefInput } from "./content";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const ORG = "org1";
 const meeting = (id: string, at: string, extra: Partial<HomeMeeting> = {}): HomeMeeting => ({ id, org_id: ORG, started_at: at, status: "done", is_test: false, title: null, ...extra });
 const row = (meeting_id: string, id: string, section: "decision" | "action", text: string, extra: Partial<HomeNoteRow> = {}): HomeNoteRow => ({
@@ -99,15 +102,16 @@ describe("briefContent", () => {
     expect(c.decisions.map((d) => d.text)).toEqual(["Synligt beslut"]);
   });
 
-  it("the app's task rules: done (on the row or its copy), deleted and carried-on rows are left out; a locked row shows text only", () => {
+  it("the app's task rules: done (on the row or its copy), deleted, Må-runda and carried-on rows are left out; a locked row shows text only", () => {
     const c = briefContent(
       base({
-        meetings: [meeting("m2", "2026-11-26T17:00:00Z"), meeting("m1", "2026-11-20T17:00:00Z")],
+        meetings: [meeting("m2", "2026-11-26T17:00:00Z", { agenda_roles: { "ag-1": LEGACY_CHECKIN } }), meeting("m1", "2026-11-20T17:00:00Z")],
         rows: [
           row("m1", "a", "action", "Klar på raden", { done: true }),
           row("m1", "b", "action", "Klar på kopian"),
           row("m1", "b-t", "action", "Klar på kopian", { copy_of: "b", done: true }),
           row("m1", "c", "action", "Raderad", { deleted_by_human: true }),
+          row("m2", "d", "action", "Må-runda", { anchor: "ag-1" }),
           row("m1", "e", "action", "Bärs vidare", { owner: "Erik" }),
           row("m2", "e2", "action", "Bärs vidare", { owner: "Erik", carried_from_meeting: "m1", carried_from_id: "e" }),
           row("m1", "f", "action", "Ändrad i dokumentet", { owner: "Erik", due: "fredag", locked: true }),

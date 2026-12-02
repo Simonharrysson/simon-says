@@ -21,6 +21,7 @@ import {
   type NotesOp,
 } from "@/lib/notes/schema";
 import { resolveSources, type SourceIndex } from "@/lib/notes/sources";
+import { isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
 
 // The notes engine: transcript blocks + current notes → Claude → validated operations.
 // Settings are fixed by the plan's global constraints (model, adaptive thinking by default,
@@ -339,7 +340,7 @@ export function applyOps(
     if (op.op === "add" && opts.agenda && !agendaAddAllowed(op.item, opts.agenda.anchors)) {
       dropped++;
       const role = op.item.anchor ? opts.agenda.anchors.get(op.item.anchor) : undefined;
-      if (role === "followup") ruled++;
+      if (role === "followup" || isLegacyCheckinRole(role)) ruled++;
       continue;
     }
     if (op.op === "add") {
@@ -450,7 +451,11 @@ export function withoutAgentOwners(ops: NotesOp[], people: string[] = []): Notes
   });
 }
 
-/** An agenda-mode `add` is placed under a live agenda item or `notes`, never under followup. */
+/**
+ * An agenda-mode `add` is placed under a live agenda item or `notes`, never under followup, and
+ * never under an old meeting's hidden Må-runda (lib/meetings/legacy-checkin.ts: a meeting live
+ * across the removal may still store that role).
+ */
 function agendaAddAllowed(item: NotesItem, anchors: Map<string, ItemRole | "notes">): boolean {
   if (item.section === "now" || item.section === "attendees") return false;
   const anchor = item.anchor;
@@ -458,7 +463,7 @@ function agendaAddAllowed(item: NotesItem, anchors: Map<string, ItemRole | "note
   if (anchor === "notes") return true; // Ruling R-A7: every profile may carry a notes anchor.
   if (!anchor.startsWith("ag-")) return false;
   const role = anchors.get(anchor);
-  return role !== undefined && role !== "followup";
+  return role !== undefined && role !== "followup" && !isLegacyCheckinRole(role);
 }
 
 /**

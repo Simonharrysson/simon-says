@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { GoalTier } from "./audience";
 import { isDecision, isTask } from "@/lib/meetings/summary";
-import { countedMeetings, itemLabel, openTasks, type DashInput } from "@/lib/dashboard/overview";
+import { countedMeetings, itemLabel, openTasks, underCheckin, type DashInput } from "@/lib/dashboard/overview";
+import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 import {
   BRIEF_KINDS,
   type Brief,
@@ -67,7 +68,7 @@ const words = (s: string) => collapse(s).split(" ").filter(Boolean);
  * Simon Says' own ended meetings as history for the briefs: decisions, tasks written in the meeting
  * with their state NOW (a carried task is open until its chain is closed, as on Mina uppgifter),
  * the agenda labels, the meeting's title and its customer (`contexts`: context id → name). Names
- * kept. No Testmöte, no carried copies.
+ * kept. No Testmöte, nothing under an old meeting's hidden Må-runda, no carried copies.
  */
 export function ownBriefHistory(orgId: string, input: DashInput, contexts: Map<string, string> = new Map(), now = new Date()): HistoryMeeting[] {
   const meetings = countedMeetings(orgId, input.meetings);
@@ -82,7 +83,9 @@ export function ownBriefHistory(orgId: string, input: DashInput, contexts: Map<s
   const carries = (m: (typeof meetings)[number]) => m.status === "done" && m.layout === "format";
   const items = new Map<string, HistoryItem[]>();
   for (const m of meetings) {
-    const labels = Object.values(m.agenda_labels ?? {}).map((v) => collapse(v));
+    const labels = Object.entries(m.agenda_labels ?? {})
+      .filter(([k]) => !isLegacyCheckin(m.agenda_roles, k))
+      .map(([, v]) => collapse(v));
     items.set(
       m.id,
       labels.map((l) => ({ kind: "topic", text: l, topic: null, owner: null, done: null })),
@@ -90,7 +93,7 @@ export function ownBriefHistory(orgId: string, input: DashInput, contexts: Map<s
   }
   for (const r of [...input.items].sort((a, b) => a.position - b.position)) {
     const m = byId.get(r.meeting_id);
-    if (!m || r.copy_of) continue;
+    if (!m || underCheckin(m, r) || r.copy_of) continue;
     const label = itemLabel(m, r.anchor);
     const topic = label ? collapse(label) : null;
     const text = cut(collapse(r.text), 240);

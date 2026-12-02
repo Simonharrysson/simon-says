@@ -803,6 +803,14 @@ describe("agenda mode: applyOps", () => {
     }
   });
 
+  it("LEGACY: drops adds under an old meeting's hidden Må-runda (stored role checkin), counted as ruled", () => {
+    const legacy = new Map(anchors).set("ag-2", "checkin" as never);
+    const out = applyOps(agendaItems, [add({ anchor: "ag-2" })], { nextId: "n2", agenda: { anchors: legacy } });
+    expect(out.ops).toEqual([]);
+    expect(out.dropped).toBe(1);
+    expect(out.ruled).toBe(1);
+  });
+
   it("accepts adds under a topic item and under notes", () => {
     const out = run([add({ anchor: "ag-4", section: "action", owner: "Anna Berg" }), add({ id: "x2", anchor: "notes" })]);
     expect(out.dropped).toBe(0);

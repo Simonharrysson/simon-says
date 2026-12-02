@@ -3,6 +3,7 @@ import { normLabel } from "@/lib/agenda/scan";
 import { isCopy, isDecision, isTask, type ChainItem } from "@/lib/meetings/summary";
 import type { HistoryItem, HistoryMeeting } from "@/lib/history/types";
 import { synonymRole } from "@/lib/agenda/role-words";
+import { isCheckinLabel, isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // The org dashboard's pure helpers, over rows (decisions in
 // docs/superpowers/specs/2026-11-26-org-dashboard-proposal.md, "Builder decisions"). The Översikt
@@ -101,17 +102,27 @@ export function countedMeetings(orgId: string, meetings: DashMeeting[]): DashMee
     .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id));
 }
 
-/** The stored label of an item's anchor (null when unknown). */
+/** The stored label of an item's anchor, unless it is an old meeting's hidden Må-runda (or unknown). */
 export function itemLabel(meeting: DashMeeting, anchor: string | null | undefined): string | null {
   if (!anchor) return null;
+  if (isLegacyCheckin(meeting.agenda_roles, anchor)) return null;
   const label = meeting.agenda_labels?.[anchor];
   return typeof label === "string" && label.trim() ? label.trim() : null;
 }
 
+/**
+ * An item under an old meeting's hidden Må-runda (lib/meetings/legacy-checkin.ts): never shown,
+ * never sent anywhere. Every surface built on DashInput skips it.
+ */
+export const underCheckin = (meeting: DashMeeting, item: Pick<DashItem, "anchor">) => isLegacyCheckin(meeting.agenda_roles, item.anchor);
+
 function scoped(orgId: string, input: DashInput) {
   const meetings = countedMeetings(orgId, input.meetings);
   const byId = new Map(meetings.map((m) => [m.id, m]));
-  const items = input.items.filter((r) => byId.has(r.meeting_id));
+  const items = input.items.filter((r) => {
+    const m = byId.get(r.meeting_id);
+    return m !== undefined && !underCheckin(m, r);
+  });
   return { meetings, byId, items };
 }
 
@@ -186,11 +197,13 @@ export const importedAt = (date: string) => `${date.slice(0, 10)}T12:00:00Z`;
 const monthOf = (iso: string) => iso.slice(0, 7);
 const cleanLabel = (s: string | null | undefined) => (typeof s === "string" && s.trim() ? s.trim() : null);
 
-/** Imported protocols carry no roles: a label's words say whether it is a formality. */
+/** Imported protocols carry no roles: a label's words say whether it is a formality or a check-in. */
 const importedTopic = (label: string | null | undefined) => {
   const l = cleanLabel(label);
-  return l && !synonymRole(l) ? l : null;
+  return l && !synonymRole(l) && !isCheckinLabel(normLabel(l)) ? l : null;
 };
+/** An imported line under a Må-runda label: never shown, like an old meeting's (`underCheckin`). */
+const importedUnderCheckin = (i: Pick<HistoryItem, "topic">) => Boolean(i.topic && isCheckinLabel(normLabel(i.topic)));
 
 /**
  * Topic labels on the agenda of ≥ 2 meetings, own and imported (an imported protocol's topics: its
@@ -204,7 +217,7 @@ export function recurringTopics(orgId: string, input: DashInput, imported: Histo
   const decisionsOf = new Map<string, Source["decisions"]>();
   for (const m of meetings) {
     const labels = Object.entries(m.agenda_labels ?? {})
-      .filter(([anchor, raw]) => !NOT_TOPICS.has(m.agenda_roles?.[anchor] ?? "topic") && typeof raw === "string")
+      .filter(([anchor, raw]) => !NOT_TOPICS.has(m.agenda_roles?.[anchor] ?? "topic") && !isLegacyCheckin(m.agenda_roles, anchor) && typeof raw === "string")
       .map(([, raw]) => raw as string);
     const src: Source = { id: m.id, at: m.started_at, labels, decisions: [] };
     decisionsOf.set(m.id, src.decisions);
@@ -213,7 +226,7 @@ export function recurringTopics(orgId: string, input: DashInput, imported: Histo
   for (const r of items.filter(isDecision)) decisionsOf.get(r.meeting_id)!.push({ label: itemLabel(byId.get(r.meeting_id)!, r.anchor), text: r.text, order: r.position });
   imported.forEach((m, p) => {
     const labels = m.items.map((i) => importedTopic(i.kind === "topic" ? i.text : i.topic)).filter((l): l is string => l !== null);
-    const decisions = m.items.flatMap((i, k) => (i.kind === "decision" ? [{ label: importedTopic(i.topic), text: i.text, order: k }] : []));
+    const decisions = m.items.flatMap((i, k) => (i.kind === "decision" && !importedUnderCheckin(i) ? [{ label: importedTopic(i.topic), text: i.text, order: k }] : []));
     sources.push({ id: `import:${p}`, at: importedAt(m.date), labels, decisions });
   });
   sources.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));

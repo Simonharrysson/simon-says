@@ -2,12 +2,14 @@ import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { PLACEHOLDER, TASK_FIELDS, isOverdue, missingFields, stripPlaceholders, type TaskField } from "@/lib/notes/tasks";
 import { resolveOwner } from "@/lib/people/roles";
+import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // What a summary e-mail says, built from the meeting's stored note rows (no Claude call). Pure.
 // - Beslut: the meeting's decisions; Uppgifter: its open tasks (done ones are left out: a
 //   summary is about what is left to do), the recipient's own first (by owner_person_id, or the
 //   owner text naming them by name, first name or role); Övrigt: up to 3 other notes.
-// - No "info.*" cells (time, place), no copies, nothing a human deleted.
+// - No "info.*" cells (time, place), no copies, nothing a human deleted, nothing under an old
+//   meeting's hidden Må-runda (lib/meetings/legacy-checkin.ts).
 // - Each list is capped; the rest is "N till i protokollet".
 
 export const MAX_DECISIONS = 8;
@@ -54,7 +56,7 @@ const clean = (text: string) => {
 /** Rows the e-mail may show at all. */
 function visible(r: SummaryItem, roles: Record<string, ItemRole>): boolean {
   if (r.deleted_by_human) return false;
-  if (r.anchor?.startsWith("info.")) return false;
+  if (r.anchor?.startsWith("info.") || isLegacyCheckin(roles, r.anchor)) return false;
   return clean(r.text).length > 0;
 }
 
