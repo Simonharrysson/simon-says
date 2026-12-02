@@ -356,6 +356,7 @@ export default async function OrgPage({
   // People placed in the tree: the Funktioner off confirm says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   const tp = await getTranslations("foretag.picker.forening");
+  const topLabel = (await getTranslations("foretag.teams"))("top");
   // Who the viewer's meetings are (0050), for an org with the tree, on Möten.
   const tv = await getTranslations("foretag.visibility");
   const myGroup = groupNames ? ((people as { member_user_id?: string | null; group_id?: string | null }[]).find((p) => p.member_user_id === me && p.group_id)?.group_id ?? null) : null;
@@ -365,7 +366,11 @@ export default async function OrgPage({
       ? isAdmin ? tv("admin") : myGroup && groupNames.get(myGroup) ? tv("placed", { group: groupNames.get(myGroup)! }) : tv("unplaced")
       : isAdmin ? tv("adminForening") : myGroup && groupNames.get(myGroup) ? tv("placedForening", { group: groupNames.get(myGroup)! }) : tv("unplacedForening");
   const listed = groupNames
-    ? meetings.map((m) => ({ ...m, forGroup: m.group_id ? (groupNames.get(m.group_id) ?? null) : tp("whole") }))
+    ? meetings.map((m) => {
+        // Who a meeting is for, only when it narrows it down: never "the whole company" / "Högsta nivån".
+        const label = m.group_id ? (groupNames.get(m.group_id) ?? null) : null;
+        return { ...m, forGroup: label && label !== topLabel ? label : null };
+      })
     : meetings.map((m) => ({ ...m, private: false }));
   const docAccess = docAccessFor(
     meetings.map((m) => ({ ...m, app_created_doc: flags.get(m.id) ?? null })),
