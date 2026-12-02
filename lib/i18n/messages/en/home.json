@@ -94,7 +94,14 @@
       "wordHint": "Opens in Word, Pages or Google Docs",
       "pdf": "PDF",
       "pdfHint": "To print or archive"
-    }
+    },
+    "aiTitle": "Summary",
+    "aiDiscussion": "Discussion",
+    "aiMinutes": "{count} min",
+    "aiQuestions": "Open questions",
+    "aiTalk": "Talk time",
+    "aiTalkLabel": "{name}: {pct} percent of the talk time",
+    "aiSource": "Summarised by Simon Says from what was said and noted in the meeting."
   },
   "openCount": "{count, plural, one {# open task} other {# open tasks}}",
   "overdueCount": "{count} overdue",

@@ -66,12 +66,12 @@ describe.skipIf(!hasLocalSupabase)("briefs (0083)", () => {
   it("stored per tier: members read alla; admins also admins; a user tier only by its user WHILE admin; only the service role writes", async () => {
     const svc = adminClient();
     const brief = (s: string) => [{ subject: s, description: null, brief: "x", urgency: "later", next: null, watch: [], meetings: [] }];
-    expect(await saveBriefs(orgId, "alla", "basis-alla-1", brief("Alla") as never, svc)).toBe(true);
-    expect(await saveBriefs(orgId, "admins", "basis-admins-1", brief("Admins") as never, svc)).toBe(true);
-    expect(await saveBriefs(orgId, `user:${admin.id}`, "basis-user-a", brief("Adminens egna") as never, svc)).toBe(true);
-    expect(await saveBriefs(orgId, `user:${member.id}`, "basis-user-m", brief("Medlemmens") as never, svc)).toBe(true);
+    expect(await saveBriefs(orgId, "alla", "v2:basis-alla-1", brief("Alla") as never, svc)).toBe(true);
+    expect(await saveBriefs(orgId, "admins", "v2:basis-admins-1", brief("Admins") as never, svc)).toBe(true);
+    expect(await saveBriefs(orgId, `user:${admin.id}`, "v2:basis-user-a", brief("Adminens egna") as never, svc)).toBe(true);
+    expect(await saveBriefs(orgId, `user:${member.id}`, "v2:basis-user-m", brief("Medlemmens") as never, svc)).toBe(true);
     // A member's own client cannot write (no insert grant): briefs others read stay the server's.
-    expect(await saveBriefs(orgId, "alla", "basis-alla-2", brief("Påhitt") as never, member.db)).toBe(false);
+    expect(await saveBriefs(orgId, "alla", "v2:basis-alla-2", brief("Påhitt") as never, member.db)).toBe(false);
 
     expect((await loadStoredBriefs(member.db, orgId, "alla"))?.briefs[0].subject).toBe("Alla");
     expect(await loadStoredBriefs(member.db, orgId, "admins")).toBeNull();
@@ -81,13 +81,16 @@ describe.skipIf(!hasLocalSupabase)("briefs (0083)", () => {
     expect((await loadStoredBriefs(admin.db, orgId, `user:${admin.id}`))?.briefs[0].subject).toBe("Adminens egna");
     expect(await loadStoredBriefs(admin.db, orgId, `user:${member.id}`)).toBeNull();
     expect(await loadStoredBriefs(outsider.db, orgId, "alla")).toBeNull();
+    // Briefs from before 0086 (an unversioned basis) could state inferred statuses: never shown.
+    expect(await saveBriefs(orgId, "admins", "basis-admins-old", brief("Försenat") as never, svc)).toBe(true);
+    expect((await loadStoredBriefs(admin.db, orgId, "admins"))?.briefs).toEqual([]);
   });
 
   it("demotion: a user tier goes when its user stops being an admin (and is unreadable after)", async () => {
     const svc = adminClient();
     const brief = [{ subject: "Hemligt", description: null, brief: "x", urgency: "later", next: null, watch: [], meetings: [] }];
     await svc.from("org_members").update({ role: "admin" }).eq("org_id", orgId).eq("user_id", member.id);
-    expect(await saveBriefs(orgId, `user:${member.id}`, "basis-user-m2", brief as never, svc)).toBe(true);
+    expect(await saveBriefs(orgId, `user:${member.id}`, "v2:basis-user-m2", brief as never, svc)).toBe(true);
     expect((await loadStoredBriefs(member.db, orgId, `user:${member.id}`))?.briefs[0].subject).toBe("Hemligt");
     await svc.from("org_members").update({ role: "member" }).eq("org_id", orgId).eq("user_id", member.id);
     expect(await loadStoredBriefs(member.db, orgId, `user:${member.id}`)).toBeNull();

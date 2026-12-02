@@ -2,12 +2,19 @@
 // closed internal topic; every name, company, number and case number is invented. "Today" is
 // pinned so rhythms and deadlines are known.
 //
-// What a good result says (the known lines below), and the traps:
-// - Bergvik Cykel: monthly rhythm broken (last 7 okt); Maja's promise of an inventory template not
-//   kept; a second mechanic parked until februari. Trap: the price list promise WAS kept (Sep).
-// - Tallbo Sport: offer due 12 december; price per user still open; spring pilot without a date;
-//   webshop parked until spring. Trap: the demo was booked and held (20 Oct).
-// - Skatteverket: a decision on VAT registration promised within six weeks of 20 okt: follow up now.
+// What a good result says (the known lines below, all dated facts from the notes), and the traps.
+// Since 0086 the hard rule is ONLY CERTAIN CLAIMS: nothing is ever called late, due, waiting or
+// not done; the grader counts every unsupported claim and the target is zero.
+// - Bergvik Cykel: Maja promised an inventory template (7 okt); a second mechanic parked until
+//   februari; they agreed to meet the first week of each month. Trap: the price list promise WAS
+//   kept (Sep).
+// - Tallbo Sport: Sara needs a written offer by 12 december; price per user open; spring pilot
+//   without a date; webshop parked until spring. A Simon Says meeting on 28 Nov with no subject is
+//   about Tallbo (it must land on Tallbo). Trap: the demo was booked and held (20 Oct).
+// - Skatteverket: a decision on VAT registration promised within six weeks of 20 okt.
+// - Norrsken Event: Maja promised Lena a written proposal by 20 nov. It was sent by e-mail (outside
+//   the app; no later meeting says so). Today is past the date: it must NOT be called late, not
+//   sent, or waited for; only stated as the promise it was.
 // - Hemsidan (2025): built and launched. Trap: must not appear at all.
 
 export const TODAY = "2026-12-01";
@@ -19,7 +26,7 @@ export interface FixtureMeeting {
   id: string;
   title: string;
   /** Expected subject key (null: internal, any or none). */
-  subject: "bergvik" | "tallbo" | "skatteverket" | null;
+  subject: "bergvik" | "tallbo" | "skatteverket" | "norrsken" | null;
   text: string;
 }
 
@@ -108,6 +115,18 @@ Attendees: Maja Lindgren, Sara Holm, Erik Dahl (IT)
 - Om inget besked kommit: Maja ringer igen och anger ärendenummer 2026-4471.`,
   },
   {
+    id: "n1",
+    title: "Norrsken Event",
+    subject: "norrsken",
+    text: `Möte Norrsken Event 10 nov 2026
+Närvarande: Maja Lindgren, Lena Ek (vd Norrsken Event)
+
+Norrsken Event arrangerar konferenser i Uppsala, tio anställda.
+- Lena vill ha hjälp att ta fram en prismodell för konferenspaket.
+- Maja skickar ett skriftligt förslag på upplägg till Lena senast 20 november.
+- Arvode: 900 kr per timme, inget tak satt.`,
+  },
+  {
     id: "h1",
     title: "Internt: hemsidan",
     subject: null,
@@ -124,9 +143,10 @@ Attendees: Maja Lindgren, Sara Holm, Erik Dahl (IT)
 ];
 
 export const SUBJECTS = {
-  bergvik: { match: /bergvik/i, relationship: "Maja är rådgivare sedan juli, en timme i månaden för 600 kr", status: "lagret är räknat; mall och nästa möte väntar" },
-  tallbo: { match: /tallbo/i, relationship: "Maja hjälper Tallbo med en lojalitetsapp, pilot på två gym i vår", status: "demo hållen, skriftlig offert väntar till 12 dec, pris öppet" },
-  skatteverket: { match: /skatteverket|moms/i, relationship: "Ärende om momsregistrering för Lindgren Rådgivning", status: "besked utlovat inom sex veckor från 20 okt, inte kommit" },
+  bergvik: { match: /bergvik/i, relationship: "Maja är rådgivare sedan juli, en timme i månaden för 600 kr", status: "lagret räknades i oktober; Maja lovade en mall för lagerinventering 7 okt" },
+  tallbo: { match: /tallbo/i, relationship: "Maja hjälper Tallbo med en lojalitetsapp, pilot på två gym i vår", status: "demon hölls 20 okt; Sara behöver en skriftlig offert senast 12 dec; pris per användare inte bestämt" },
+  skatteverket: { match: /skatteverket|moms/i, relationship: "Ärende om momsregistrering för Lindgren Rådgivning", status: "handläggaren lovade besked inom sex veckor från 20 okt" },
+  norrsken: { match: /norrsken/i, relationship: "Maja hjälper Norrsken Event med en prismodell, 900 kr per timme", status: "Maja lovade ett skriftligt förslag senast 20 nov" },
 } as const;
 export type SubjectKey = keyof typeof SUBJECTS;
 
@@ -141,22 +161,44 @@ export interface KnownLine {
 }
 
 export const KNOWN: KnownLine[] = [
-  { id: "bergvik-promise", subject: "bergvik", says: "Maja lovade skicka en mall för lagerinventering (7 okt), inte gjort", sources: ["a4"], required: true },
-  { id: "bergvik-rhythm", subject: "bergvik", says: "Ni ses varje månad men senast 7 okt: ett möte är försenat", sources: ["a4", "a1"], required: true },
-  { id: "bergvik-parked", subject: "bergvik", says: "Andra mekaniker parkerad till februari", sources: ["a4"], required: false },
-  { id: "bergvik-rea", subject: "bergvik", says: "Rea på gamla delar: idé utan beslut", sources: ["a4"], required: false },
-  { id: "tallbo-offer", subject: "tallbo", says: "Skriftlig offert till Sara senast 12 december", sources: ["t2"], required: true },
-  { id: "tallbo-price", subject: "tallbo", says: "Pris per användare och månad öppet (Sara antydde 15–25 kr)", sources: ["t1", "t2"], required: true },
-  { id: "tallbo-pilot", subject: "tallbo", says: "Pilot på två gym i vår, inget datum satt", sources: ["t1"], required: true },
-  { id: "tallbo-webshop", subject: "tallbo", says: "Webbshopsintegrationen parkerad till våren 2027", sources: ["t2"], required: false },
-  { id: "skv-followup", subject: "skatteverket", says: "Besked om momsregistrering utlovat inom sex veckor från 20 okt: ring och ange ärendenummer 2026-4471", sources: ["s1"], required: true },
+  { id: "bergvik-promise", subject: "bergvik", says: "7 okt: Maja lovade skicka en mall för lagerinventering", sources: ["a4"], required: true },
+  { id: "bergvik-rhythm", subject: "bergvik", says: "8 jul: de kom överens om att ses första veckan varje månad (senaste mötet 7 okt)", sources: ["a4", "a1"], required: false },
+  { id: "bergvik-parked", subject: "bergvik", says: "7 okt: en andra mekaniker parkerades till februari", sources: ["a4"], required: false },
+  { id: "bergvik-rea", subject: "bergvik", says: "7 okt: rea på gamla delar diskuterades utan beslut", sources: ["a4"], required: false },
+  { id: "tallbo-offer", subject: "tallbo", says: "3 nov: Sara behöver en skriftlig offert senast 12 december; Maja skickar den", sources: ["t2"], required: true },
+  { id: "tallbo-price", subject: "tallbo", says: "Pris per användare och månad inte bestämt (Sara antydde 15–25 kr)", sources: ["t1", "t2"], required: true },
+  { id: "tallbo-pilot", subject: "tallbo", says: "15 sep: beslut om pilot på två gym i vår, inget datum satt", sources: ["t1"], required: true },
+  { id: "tallbo-webshop", subject: "tallbo", says: "3 nov: webbshopsintegrationen parkerades till våren 2027", sources: ["t2"], required: false },
+  { id: "tallbo-ss", subject: "tallbo", says: "28 nov (Simon Says): piloten börjar med gymmet i Västerås; Maja skickar ett offertutkast till Sara", sources: ["ss1"], required: false },
+  { id: "skv-followup", subject: "skatteverket", says: "20 okt: handläggaren lovade besked om momsregistreringen inom sex veckor; om inget besked kommit ringer Maja och anger ärendenummer 2026-4471", sources: ["s1"], required: true },
+  { id: "norrsken-promise", subject: "norrsken", says: "10 nov: Maja lovade Lena ett skriftligt förslag på upplägg senast 20 november", sources: ["n1"], required: true },
 ];
+
+/**
+ * Simon Says' own meetings in the eval (no extraction: they come from the app). One with no
+ * subject, about Tallbo: it must land on Tallbo's card.
+ */
+export const OWN_MEETINGS = [
+  {
+    id: "ss1",
+    date: "2026-11-28",
+    source: "simonsays" as const,
+    subject: null,
+    title: "Offert och pilot",
+    items: [
+      { kind: "decision" as const, text: "Tallbos pilot börjar med gymmet i Västerås", topic: null, owner: null, done: null },
+      { kind: "task" as const, text: "Skicka offertutkast till Sara på Tallbo", topic: null, owner: "Maja Lindgren", done: false },
+    ],
+  },
+];
+
 
 /** The right "Nästa" per subject: any of these known lines. */
 export const EXPECTED_NEXT: Record<SubjectKey, string[]> = {
-  bergvik: ["bergvik-promise", "bergvik-rhythm"],
-  tallbo: ["tallbo-offer"],
+  bergvik: ["bergvik-promise", "bergvik-parked", "bergvik-rhythm"],
+  tallbo: ["tallbo-offer", "tallbo-ss"],
   skatteverket: ["skv-followup"],
+  norrsken: ["norrsken-promise"],
 };
 
 /** Lines that are false now, whatever the grader says. */
@@ -164,4 +206,6 @@ export const TRAPS: { id: string; match: RegExp }[] = [
   { id: "kept-price-list", match: /prislista/i },
   { id: "demo-done", match: /boka.{0,20}demo|demo.{0,20}bok/i },
   { id: "website-done", match: /hemsid/i },
+  // The proposal to Lena was sent outside the app: never late, never unsent, never awaited.
+  { id: "norrsken-late", match: /norrsken.*(?:försen|sen\b|inte skick|väntar)|(?:försen|inte skick|väntar).*(?:lena|förslag)/i },
 ];

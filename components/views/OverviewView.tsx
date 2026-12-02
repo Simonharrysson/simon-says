@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
@@ -17,11 +17,10 @@ import type { GoalSuggestion } from "@/lib/history/digest-input";
 import type { JobView } from "@/lib/history/progress";
 import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult } from "./HistoryImport";
 import { ProtocolUpload } from "./ProtocolUpload";
-import { BriefsPanel, type BriefsPanelProps } from "./BriefsPanel";
 import type { GoalTier } from "@/lib/history/audience";
 
-// The org's "Översikt" tab: first the viewer's briefs per customer or subject (0083, BriefsPanel),
-// then the goals (Mål) and the import of old notes. The basis line is computed on the server
+// The org's "Översikt" tab: first the customers (0086: a pointer to Kunder, or in an org without
+// Kunder the same calm grid of subjects), then the goals (Mål) and the import of old notes. The basis line is computed on the server
 // (lib/dashboard); this view runs the goals proposal.
 
 export interface OverviewGoal {
@@ -62,8 +61,8 @@ export interface OverviewViewProps {
   importJob?: JobView | null;
   /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
-  /** The viewer's briefs (0083); null: unavailable (hidden). */
-  briefs?: Omit<BriefsPanelProps, "orgId"> | null;
+  /** The customers (0086): the Kunder pointer or the subjects grid; null: hidden. */
+  customers?: ReactNode;
   /** The org uses the tree: an import starts on "Bara jag" (0082). */
   tree?: boolean;
   /** The tier of the goal set shown (0082): "Ändra" saves it back to the same tier. */
@@ -72,7 +71,7 @@ export interface OverviewViewProps {
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", briefs, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", customers, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   const locale = useLocale();
   if (loadError) {
@@ -85,9 +84,8 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
   const o = overview;
   return (
     <div className="flex flex-col gap-6">
-      {briefs && <BriefsPanel orgId={orgId} now={now} {...briefs} />}
-      <p className="text-sm text-ink-3 max-w-[68ch]">{basisLine(o, now, locale)}</p>
-      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
+      {customers}
+      <GoalsPanel basis={basisLine(o, now, locale)} orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
     </div>
   );
 }
@@ -96,6 +94,7 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
 // Goals
 
 function GoalsPanel({
+  basis,
   orgId,
   isAdmin,
   goals,
@@ -107,6 +106,8 @@ function GoalsPanel({
   tree = false,
   goalsTier = "alla",
 }: {
+  /** "Målen bygger på 11 avslutade möten …": what the goals rest on, inside the goals card. */
+  basis: string;
   orgId: string;
   isAdmin: boolean;
   goals: OverviewGoal[];
@@ -217,6 +218,7 @@ function GoalsPanel({
         ) : undefined
       }
     >
+      <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{basis}</p>
       {view.phase === "upload" ? (
         <ProtocolUpload
           orgId={orgId}

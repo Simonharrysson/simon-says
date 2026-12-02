@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { summarizeMeeting } from "@/lib/summaries/ai";
 import type { docs_v1 } from "@googleapis/docs";
 import type { OAuth2Client } from "google-auth-library";
 import { INITIAL_LIVE_LINE } from "@/lib/agenda/anchor";
@@ -62,6 +63,7 @@ export function docsimDeps(
     updateNotes: (input) => updateNotes(input, { client }),
     detectCheckin: (input, o) => detectCheckin(input, { ...o, client }),
     extractNames: (segments, known, o) => extractNames(segments, known, { ...o, client }),
+    summarizeMeeting: summarizeMeeting(client),
     mailer: { send: async () => false },
     sleep: async () => undefined,
     random: () => 0,

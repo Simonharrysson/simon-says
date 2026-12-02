@@ -11,9 +11,18 @@ import { EASE_SPRING, reducedMotion } from "@/lib/motion";
  * animation can't fake a move). Transform only.
  */
 export function useFlip<T extends HTMLElement>(ref: RefObject<T | null>, keys: readonly string[]) {
+  useFlipXY(ref, keys, false);
+}
+
+/** The same for a grid (cards reflowing across columns): moves in both directions. */
+export function useFlipGrid<T extends HTMLElement>(ref: RefObject<T | null>, keys: readonly string[]) {
+  useFlipXY(ref, keys, true);
+}
+
+function useFlipXY<T extends HTMLElement>(ref: RefObject<T | null>, keys: readonly string[], xy: boolean) {
   const sig = keys.join("\n");
   const last = useRef(sig);
-  const before = useRef<Map<string, number> | null>(null);
+  const before = useRef<Map<string, { x: number; y: number }> | null>(null);
   if (sig !== last.current) {
     // Render-phase read (like getSnapshotBeforeUpdate): the DOM still shows the last commit.
     before.current = ref.current ? positions(ref.current) : null;
@@ -25,18 +34,24 @@ export function useFlip<T extends HTMLElement>(ref: RefObject<T | null>, keys: r
     const prev = before.current;
     before.current = null;
     if (!list || !prev || reducedMotion()) return;
-    for (const [key, top] of positions(list)) {
+    for (const [key, at] of positions(list)) {
       const was = prev.get(key);
-      if (was === undefined || Math.abs(was - top) < 1) continue;
+      if (!was) continue;
+      const dx = xy ? was.x - at.x : 0;
+      const dy = was.y - at.y;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
       const el = list.querySelector<HTMLElement>(`:scope > [data-flip="${CSS.escape(key)}"]`);
-      el?.animate([{ transform: `translateY(${was - top}px)` }, { transform: "translateY(0)" }], { duration: 550, easing: EASE_SPRING, id: "flip" });
+      el?.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], { duration: 550, easing: EASE_SPRING, id: "flip" });
     }
-  }, [sig, ref]);
+  }, [sig, ref, xy]);
 }
 
-function positions(list: HTMLElement): Map<string, number> {
-  const top = list.getBoundingClientRect().top;
-  const out = new Map<string, number>();
-  for (const el of list.querySelectorAll<HTMLElement>(":scope > [data-flip]")) out.set(el.dataset.flip!, el.getBoundingClientRect().top - top);
+function positions(list: HTMLElement): Map<string, { x: number; y: number }> {
+  const box = list.getBoundingClientRect();
+  const out = new Map<string, { x: number; y: number }>();
+  for (const el of list.querySelectorAll<HTMLElement>(":scope > [data-flip]")) {
+    const r = el.getBoundingClientRect();
+    out.set(el.dataset.flip!, { x: r.left - box.left, y: r.top - box.top });
+  }
   return out;
 }

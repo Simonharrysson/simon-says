@@ -17,6 +17,8 @@ export interface HistoryItem {
   owner: string | null;
   /** Task done? null when the protocol does not say. */
   done: boolean | null;
+  /** "Gjort ✓" in the app (0086): the day (YYYY-MM-DD) the user marked it done. Briefs only. */
+  marked?: string | null;
 }
 
 /** One meeting in the chronological history the digest reads. */
@@ -31,6 +33,8 @@ export interface HistoryMeeting {
   subject?: string | null;
   /** An own meeting's short title (0048). */
   title?: string | null;
+  /** 0086: the calendar invite it was (title and guests' names), for the brief only; never stored. */
+  calendar?: string | null;
 }
 
 export const GOAL_STATUSES = ["current", "achieved", "dropped", "stale"] as const;
@@ -54,13 +58,12 @@ export interface DigestGoal {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Briefs (0083): per customer or subject, what a well-informed colleague tells you before you meet.
+// Briefs (0083; only certain claims since 0086): per customer or subject, dated facts from the
+// notes, never an inferred status (no "late", "soon", "waiting", "not done").
 
-export const BRIEF_KINDS = ["promise", "rhythm", "plan", "money", "deadline", "parked", "decision"] as const;
+/** Old briefs (before 0086) also had "rhythm"; still parsed, never shown. */
+export const BRIEF_KINDS = ["promise", "plan", "money", "deadline", "parked", "decision"] as const;
 export type BriefKind = (typeof BRIEF_KINDS)[number];
-
-export const BRIEF_URGENCIES = ["overdue", "soon", "later", "quiet"] as const;
-export type BriefUrgency = (typeof BRIEF_URGENCIES)[number];
 
 /** Where a line comes from: an imported protocol or a Simon Says meeting, and its date. */
 export interface BriefSource {
@@ -71,22 +74,29 @@ export interface BriefSource {
 
 export interface BriefLine {
   kind: BriefKind;
-  /** One short sentence, ≤ 110 characters. */
+  /** One short sentence stating what the notes say, ≤ 110 characters; the app shows the source date before it. */
   text: string;
   source: BriefSource;
+  /** The history item it states (itemKey: a hash of its text), when known: "Gjort ✓" marks it. */
+  item?: string | null;
 }
 
 export interface Brief {
   subject: string;
-  /** 3–6 words on who they are or what it is; null when the notes do not say. */
+  /** 2–4 words on who they are or what it is; null when the notes do not say. */
   description: string | null;
-  /** 2–3 sentences, ≤ 60 words: the relationship, what matters, where it stands. */
+  /** 1–3 short sentences, one idea each: the relationship and what the notes say. */
   brief: string;
-  urgency: BriefUrgency;
-  /** ONE concrete next step that is true now. */
+  /** ONE line for the card: the most useful dated fact (an open promise first). */
   next: BriefLine | null;
-  /** "Att hålla koll på": up to 3 more lines, ranked. */
+  /** Up to 3 more lines, for the detail. */
   watch: BriefLine[];
-  /** Ids of the meetings about this subject (newest last): "Visa mer" lists them. */
+  /** Ids of the meetings about this subject (oldest first). */
   meetings: string[];
+  /** The customer's own website as the notes name it (a host name), else null. */
+  website?: string | null;
+  /** The customer record (a `contexts` row, 0086) this subject is, when the org has Kunder. */
+  customerId?: string | null;
+  /** Before 0086 only (never read). */
+  urgency?: string;
 }

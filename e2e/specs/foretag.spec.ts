@@ -257,7 +257,7 @@ test("Företag: Kunder is off until an admin turns it on; the customer page per 
     "acme meeting",
     await db
       .from("meetings")
-      .insert({ org_id: company.id, started_by: devId, doc_id: doc.id, notes_tab_id: "t.0", status: "done", group_id: company.groups.dev, context_id: acme, started_at: new Date(Date.now() - 86_400_000).toISOString() })
+      .insert({ org_id: company.id, started_by: devId, doc_id: doc.id, notes_tab_id: "t.0", status: "done", layout: "format", group_id: company.groups.dev, context_id: acme, started_at: new Date(Date.now() - 86_400_000).toISOString() })
       .select("id")
       .single(),
   ) as { id: string }).id;
@@ -265,8 +265,8 @@ test("Företag: Kunder is off until an admin turns it on; the customer page per 
   await ceo.goto(`${company.url}?flik=kunder`);
   await ceo.getByRole("link", { name: /Acme/ }).click();
   await expect(ceo.getByRole("heading", { name: "Acme", level: 1 })).toBeVisible();
-  await expect(ceo.getByText("Hittad från acme.se")).toBeVisible();
-  await expect(ceo.getByText("Skicka offert till Acme")).toBeVisible();
+  await expect(ceo.getByText("acme.se", { exact: true })).toBeVisible();
+  await expect(ceo.getByRole("list", { name: "Öppna uppgifter" }).getByText("Skicka offert till Acme")).toBeVisible();
   await expectAccessible(ceo);
   await snap(ceo, "kund");
   // The cousin sees no meeting with the customer, so not the customer either (its name tells).

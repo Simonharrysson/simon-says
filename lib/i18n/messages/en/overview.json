@@ -69,13 +69,6 @@
     "failed": "Couldn't update.",
     "emptyTitle": "Nothing to bring up right now",
     "empty": "Once there are meetings or imported notes, where things stand per customer or subject shows here.",
-    "nothing": "Nothing that needs doing right now.",
-    "outdated": "From {date}.",
-    "urgency": {
-      "overdue": "Overdue",
-      "soon": "Soon",
-      "later": "Open",
-      "quiet": "Quiet"
-    }
+    "outdated": "From {date}."
   }
 }

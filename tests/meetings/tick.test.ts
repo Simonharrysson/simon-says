@@ -859,6 +859,8 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     let conflicts = opts.conflicts ?? 0;
     let renders = 0;
     const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
+      // 0085: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
+      summarizeMeeting: async () => ({ ok: false, reason: "request", detail: "fake", usage: null }),
       getAuth: async (userId) => {
         if (opts.authLost?.()) throw new GoogleAuthLostError(userId, "invalid_grant");
         return {} as OAuth2Client;
@@ -1603,6 +1605,8 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     const detects: { lines: { atMs: number; text: string }[] }[] = [];
     const headers: (string | undefined)[] = [];
     const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
+      // 0085: no Claude call leaves the test; a failed summary sends the notes-only e-mail.
+      summarizeMeeting: async () => ({ ok: false, reason: "request", detail: "fake", usage: null }),
       getAuth: async () => ({}) as OAuth2Client,
       readNotes: async () => parseNotesTab(doc, TAB),
       render: async (_auth, m, rows, desired, rev, header, format): Promise<RenderResult> => {

@@ -85,8 +85,11 @@ export function summaryContent(
     today?: string;
     /** The förening requires Vem, När and Klart när: list what each task lacks. */
     requireFields?: boolean;
+    /** No caps (the summary prompt reads every note). */
+    uncapped?: boolean;
   } = {},
 ): SummaryContent {
+  const cap = (n: number) => (opts.uncapped ? Infinity : n);
   const roles = opts.agendaRoles ?? {};
   const rows = items.filter((r) => visible(r, roles)).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
   // A task is done on its row or on its tasks-section copy ("✓ klart").
@@ -113,13 +116,13 @@ export function summaryContent(
     .filter((r) => (r.kind === "note" || (r.kind == null && r.section === "note")) && !isCopy(r) && !(r.anchor && OTHER_SKIP.has(roles[r.anchor])))
     .map((r) => clean(r.text));
   return {
-    decisions: decisions.slice(0, MAX_DECISIONS),
-    tasks: tasks.slice(0, MAX_TASKS),
-    other: other.slice(0, MAX_OTHER),
+    decisions: decisions.slice(0, cap(MAX_DECISIONS)),
+    tasks: tasks.slice(0, cap(MAX_TASKS)),
+    other: other.slice(0, cap(MAX_OTHER)),
     more: {
-      decisions: Math.max(0, decisions.length - MAX_DECISIONS),
-      tasks: Math.max(0, tasks.length - MAX_TASKS),
-      other: Math.max(0, other.length - MAX_OTHER),
+      decisions: Math.max(0, decisions.length - cap(MAX_DECISIONS)),
+      tasks: Math.max(0, tasks.length - cap(MAX_TASKS)),
+      other: Math.max(0, other.length - cap(MAX_OTHER)),
     },
   };
 }
@@ -143,4 +146,17 @@ export function isEmptySummary(c: SummaryContent): boolean {
  */
 export function hasOwnNotes(items: SummaryItem[], agendaRoles?: Record<string, ItemRole> | null): boolean {
   return !isEmptySummary(summaryContent(items.filter((r) => !r.carried_from_id), { agendaRoles }));
+}
+
+/**
+ * The final notes as lines for the summary prompt (lib/summaries/rich.ts): the same rows the
+ * e-mail may show (nothing under the Må-runda, no info cells, nothing deleted), uncapped.
+ */
+export function promptNotes(items: SummaryItem[], agendaRoles?: Record<string, ItemRole> | null): string[] {
+  const c = summaryContent(items, { agendaRoles, uncapped: true });
+  const task = (t: SummaryTask) => {
+    const who = [t.owner, t.due].filter(Boolean).join(", ");
+    return `Task${who ? ` (${who})` : ""}: ${t.text}${t.doneWhen ? ` (done when: ${t.doneWhen})` : ""}`;
+  };
+  return [...c.decisions.map((d) => `Decision: ${d}`), ...c.tasks.map(task), ...c.other.map((o) => `Note: ${o}`)];
 }
