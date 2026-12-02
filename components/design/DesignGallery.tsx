@@ -771,13 +771,13 @@ const meetingCards: MeetingCards = {
       ],
       attendees: ["Anna Berg", "Erik Lund", "Sara Nyström", "Johan Ek", "Lina Holm"],
     },
-    m3: { title: null, takeaways: [{ kind: "task", text: "Erik: Ring hyresvärden om nycklarna" }], attendees: ["Anna Berg", "Erik Lund"] },
+    m3: { title: null, takeaways: [{ kind: "task", text: "Erik ringer hyresvärden om nycklarna" }], attendees: ["Anna Berg", "Erik Lund"] },
     m4: {
       title: "Lokalen och höstfesten",
       takeaways: [
         { kind: "decision", text: "Höstfesten hålls i Kårhuset" },
-        { kind: "task", text: "Erik Lund: Boka lokalen före fredag" },
-        { kind: "task", text: "Sara Nyström: Skicka inbjudan till medlemmarna" },
+        { kind: "task", text: "Erik bokar lokalen före fredag" },
+        { kind: "task", text: "Sara skickar inbjudan till medlemmarna" },
       ],
       attendees: ["Anna Berg", "Erik Lund", "Sara Nyström"],
     },
@@ -793,8 +793,8 @@ const meetingCards: MeetingCards = {
     m6: {
       title: "Medlemsvärvning inför våren",
       takeaways: [
-        { kind: "task", text: "Johan Ek: Ta fram en affisch till kåren" },
-        { kind: "task", text: "Lina Holm: Fråga sektionerna om ett gemensamt event" },
+        { kind: "task", text: "Johan tar fram en affisch till kåren" },
+        { kind: "task", text: "Lina frågar sektionerna om ett gemensamt event" },
       ],
       attendees: [],
     },
@@ -949,7 +949,7 @@ const render: Record<string, () => ReactNode> = {
             ]}
             people={people}
             meetings={meetings}
-            notice={orgNotice("mote-active", undefined, locale)}
+            notice={null}
             summarySettings={<SummarySettingsDemo />}
             formatCard={
               <FormatCard

@@ -64,6 +64,8 @@
   "cardsError": "Kunde inte läsa anteckningarna just nu. Ladda om sidan för att försöka igen.",
   "cardNothing": "Inga beslut eller uppgifter antecknade.",
   "cardImported": "Inläst protokoll",
+  "cardAbandoned": "Avbrutet möte",
+  "cardUntitled": "Möte",
   "cardPresent": "Närvarande: {names}",
   "cardMore": "+{count}",
   "takeaway": {

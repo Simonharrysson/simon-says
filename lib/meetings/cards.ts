@@ -86,7 +86,7 @@ async function storedSummaries(ids: string[], admin: SupabaseClient): Promise<Ma
   return out;
 }
 
-const aiPart = (s: StoredSummary): AiCardSource => ({ title: s.title, gist: s.gist, decisions: s.decisions, topics: s.topics, talk: s.talk });
+const aiPart = (s: StoredSummary): AiCardSource => ({ title: s.title, gist: s.gist, decisions: s.decisions, topics: s.topics, talk: s.talk, tasks: s.tasks });
 
 export interface MeetingCardsInput {
   orgId: string;
@@ -99,6 +99,8 @@ export interface MeetingCardsInput {
   meetings: { id: string; title: string | null }[];
   /** "och" / "and", for an import's title. */
   and: string;
+  /** The UI language (how a task is phrased). */
+  locale?: "sv" | "en";
 }
 
 /**
@@ -124,6 +126,7 @@ export async function loadMeetingCards(db: SupabaseClient, input: MeetingCardsIn
       const summary = allowed.has(m.id) ? summaries.get(m.id) : undefined;
       cards[m.id] = meetingCard({
         ai: summary ? aiPart(summary) : null,
+        locale: input.locale,
         notesTitle: m.title,
         decisions: own.filter((r) => isDecision(chain(r))).map((r) => r.text),
         // Tasks written in this meeting; one carried in from last week belongs to that meeting.
@@ -169,6 +172,7 @@ async function importedCards(db: SupabaseClient, input: MeetingCardsInput): Prom
         reports: of("report").map((i) => i.text),
         tasks: of("task").map((i) => ({ text: i.text, owner: i.owner })),
         attendees: [],
+        locale: input.locale,
       });
       return { ...card, id: m.id!, date: m.date };
     });

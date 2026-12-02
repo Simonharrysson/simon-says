@@ -4,21 +4,20 @@ import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { AppLink } from "@/components/ui/AppLink";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { CopyField } from "@/components/ui/CopyField";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconArrowRight, IconChevronDown, IconExternal, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconTrash, IconUsers } from "@/components/ui/icons";
+import { IconArrowRight, IconChevronDown, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconUsers } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { MeetingStatus } from "@/lib/db/types";
-import { formatDateTime, formatDuration, formatMeetingDate } from "@/lib/format";
 import { canEndFromOrgPage } from "@/lib/meetings/access";
-import { canResume, docUrl, meetingDeleteState } from "@/lib/ui/meetings";
+import { docUrl } from "@/lib/ui/meetings";
 import type { Notice } from "@/lib/ui/messages";
 import { DocAccessButton } from "./DocAccessButton";
 import { NoticeBanner } from "./NoticeBanner";
@@ -36,7 +35,6 @@ import type { MeetingCards } from "@/lib/meetings/takeaways";
 
 export { MEETINGS_SHOWN, splitMeetings } from "./MeetingCards";
 import type { MeetingListInfo } from "@/lib/meetings/list";
-import { meetingSeconds } from "@/lib/meetings/seconds";
 import type { OrgWording } from "@/lib/orgs/modules";
 
 export interface OrgDetailMeeting {
@@ -291,12 +289,6 @@ function peopleTotal(people: OrgDetailViewProps["people"], members: OrgDetailVie
   return people.length + (members ?? []).filter((m) => !people.some((p) => p.member_user_id === m.userId)).length;
 }
 
-const statusTone: Record<MeetingStatus, BadgeTone> = {
-  live: "live",
-  ending: "neutral",
-  done: "success",
-  abandoned: "neutral",
-};
 
 export function OrgDetailView(props: OrgDetailViewProps) {
   const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, komIgang, inviteByEmail } = props;
@@ -492,6 +484,22 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                     </p>
                   )
                 }
+                endAction={
+                  // Ending it from here (admins and its starter): the one place; the cards below never repeat it.
+                  active.status === "live" && actions.endMeeting && canEndFromOrgPage(isAdmin ? "admin" : "member", active.started_by === userId) ? (
+                    <ConfirmAction
+                      action={actions.endMeeting}
+                      hidden={{ orgId: org.id, meetingId: active.id }}
+                      trigger={t("endMeeting")}
+                      triggerIcon={<IconStop size={16} />}
+                      triggerVariant="ghost"
+                      title={t("endMeetingTitle")}
+                      description={t("endMeetingText")}
+                      confirmLabel={t("endMeeting")}
+                      pendingLabel={t("ending")}
+                    />
+                  ) : undefined
+                }
               />
             ) : (
               startMeeting
@@ -504,12 +512,9 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               isAdmin={isAdmin}
               userId={userId}
               viewerEmail={viewerEmail}
-              access={access}
-              starter={starter}
-              deleteMeeting={actions.deleteMeeting}
-              endMeeting={actions.endMeeting}
               liveMeetingHref={liveMeetingHref}
               docless={props.docless}
+              activeId={active?.id ?? null}
             />
           </div>
 

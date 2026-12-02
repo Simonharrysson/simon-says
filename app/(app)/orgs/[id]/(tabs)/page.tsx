@@ -308,6 +308,7 @@ export default async function OrgPage({
           org,
           meetings: meetings.map((m) => ({ id: m.id, title: meetingInfo[m.id]?.title ?? null })),
           and: t("titleAnd"),
+          locale: locale === "en" ? "en" : "sv",
         })
       : undefined;
   const inviteUrl = `${appOrigin()}/join/${org.invite_code}`;

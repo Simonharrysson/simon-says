@@ -64,6 +64,8 @@
   "cardsError": "Couldn't read the notes right now. Reload the page to try again.",
   "cardNothing": "No decisions or tasks noted.",
   "cardImported": "Imported notes",
+  "cardAbandoned": "Stopped meeting",
+  "cardUntitled": "Meeting",
   "cardPresent": "Present: {names}",
   "cardMore": "+{count}",
   "takeaway": {

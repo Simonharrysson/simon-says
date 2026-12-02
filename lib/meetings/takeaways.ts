@@ -6,9 +6,10 @@ import { MEETING_TITLE_MAX } from "./title";
 //
 // Order (one place, so every card agrees):
 // - with the AI summary (0085; only for a viewer who may read the transcript): its title, then its
-//   decisions, then its gist, then the first point of each discussed topic;
+//   decisions, then its gist, then the first point of each discussed topic, then (only to fill up
+//   to three) its tasks;
 // - without it: the notes' decisions, then a protocol's own summary line (imports), then its
-//   reports (imports), then the notes' tasks ("Anna: Boka lokalen").
+//   reports (imports), then (only to fill up) the notes' tasks, short ("Erik bokar lokalen").
 // Lines are one line each, cut at TAKEAWAY_MAX characters; the same line twice shows once.
 
 export const MAX_TAKEAWAYS = 3;
@@ -55,6 +56,8 @@ export interface AiCardSource {
   topics: { name: string; bullets: string[] }[];
   /** Taltid's speakers (named voices only). */
   talk: { name: string }[];
+  /** Its tasks, to fill up when there are fewer than three outcomes. */
+  tasks?: { text: string; owner: string | null }[];
 }
 
 export interface CardSource {
@@ -70,6 +73,8 @@ export interface CardSource {
   summaryLine?: string | null;
   /** An imported protocol's reports (one-line status notes). */
   reports?: string[];
+  /** The UI language: how a task is phrased ("Erik bokar …" / "Erik: Book …"). */
+  locale?: "sv" | "en";
 }
 
 /** One line: no control characters, collapsed spaces, cut at `max` with "…". "" → null. */
@@ -83,7 +88,28 @@ export function oneLine(raw: unknown, max = TAKEAWAY_MAX): string | null {
 
 const norm = (s: string) => s.toLocaleLowerCase("sv").replace(/[.!…\s]+$/g, "").trim();
 
-/** At most MAX_TAKEAWAYS lines in the order above. */
+/**
+ * A task as a short outcome line: "Erik bokar lokalen före fredag" (Swedish: the owner's first name
+ * and the imperative made present tense: boka → bokar, ring → ringer, ta → tar, kör → kör). English
+ * notes: "Erik: Book the venue". No owner: the task as written.
+ */
+export function shortTask(text: string, owner: string | null | undefined, locale: "sv" | "en" = "sv"): string {
+  const who = oneLine(owner, 40)?.split(" ")[0];
+  const what = text.trim();
+  if (!who) return what;
+  if (locale === "en") return `${who}: ${what}`;
+  const m = /^(\p{Lu}?\p{Ll}+)(\s.*)?$/u.exec(what);
+  // Not a plain word first (a name, "IT-frågor", a number): keep the owner apart.
+  if (!m || /\p{Lu}/u.test(m[1].slice(1))) return `${who}: ${what}`;
+  const verb = m[1].toLocaleLowerCase("sv");
+  const present = /r$/.test(verb) ? verb : /[aeiouyåäö]$/.test(verb) ? `${verb}r` : `${verb}er`;
+  return `${who} ${present}${m[2] ?? ""}`;
+}
+
+/**
+ * At most MAX_TAKEAWAYS lines, outcomes first: decisions (✓), then the gist or the discussion
+ * points; tasks only to fill up when there are fewer than three outcomes.
+ */
 export function pickTakeaways(src: CardSource): Takeaway[] {
   const out: Takeaway[] = [];
   const seen = new Set<string>();
@@ -94,21 +120,20 @@ export function pickTakeaways(src: CardSource): Takeaway[] {
     seen.add(norm(text));
     out.push({ kind, text });
   };
+  const locale = src.locale ?? "sv";
   const ai = src.ai;
   if (ai) {
     for (const d of ai.decisions) add("decision", d);
     add("gist", ai.gist);
     for (const t of ai.topics) add("point", t.bullets.find((b) => oneLine(b)) ?? t.name);
+    if (out.length) for (const t of ai.tasks ?? []) add("task", shortTask(t.text, t.owner, locale));
   }
   // An AI summary that said nothing at all (too short a transcript): the notes, as for everyone else.
   if (out.length === 0) {
     for (const d of src.decisions) add("decision", d);
     add("gist", src.summaryLine);
     for (const r of src.reports ?? []) add("report", r);
-    for (const t of src.tasks) {
-      const owner = oneLine(t.owner, 40);
-      add("task", owner ? `${owner}: ${t.text}` : t.text);
-    }
+    for (const t of src.tasks) add("task", shortTask(t.text, t.owner, locale));
   }
   return out;
 }

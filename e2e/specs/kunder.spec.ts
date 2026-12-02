@@ -48,7 +48,7 @@ test("Kunder: no tab, the imports are Möten cards; the customer page keeps its 
   const imported = page.getByRole("list", { name: "Möten" }).getByRole("article", { name: "Kvarnbacken Bageri" });
   await expect(imported).toHaveCount(2);
   await expect(imported.first()).toContainText("Fast pris per månad");
-  await expect(imported.last()).toContainText("Admin Adminsson: Skicka ett skriftligt förslag till Gunnel");
+  await expect(imported.last()).toContainText("Admin skickar ett skriftligt förslag till Gunnel");
   // Only certain claims: never a status.
   await expect(page.getByText(/Försenat|Snart|Väntar på dig/)).toHaveCount(0);
   await expectAccessible(page);

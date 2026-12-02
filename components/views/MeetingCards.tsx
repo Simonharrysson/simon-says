@@ -3,21 +3,16 @@ import { useLocale, useTranslations } from "next-intl";
 import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { AppLink } from "@/components/ui/AppLink";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { ButtonLink, buttonVariants } from "@/components/ui/button";
-import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconAlert, IconArrowRight, IconCheck, IconChevronDown, IconExternal, IconPlay, IconStop, IconTrash, IconUsers } from "@/components/ui/icons";
-import type { DocAccess } from "@/lib/docs/access-state";
+import { IconAlert, IconArrowRight, IconCheck, IconChevronDown, IconUsers } from "@/components/ui/icons";
 import type { MeetingStatus } from "@/lib/db/types";
-import { formatDateTime, formatDay, formatDuration, formatMeetingDate, formatMonth, monthKey } from "@/lib/format";
+import { formatDay, formatDuration, formatMeetingDate, formatMonth, monthKey } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/config";
-import { canEndFromOrgPage } from "@/lib/meetings/access";
 import type { MeetingListInfo } from "@/lib/meetings/list";
 import { meetingSeconds } from "@/lib/meetings/seconds";
 import { ATTENDEES_SHOWN, type ImportedCard, type MeetingCardContent, type MeetingCards, type Takeaway } from "@/lib/meetings/takeaways";
-import { canResume, docUrl, meetingDeleteState } from "@/lib/ui/meetings";
+import { canResume } from "@/lib/ui/meetings";
 import { cn } from "@/lib/utils";
-import { DocAccessButton } from "./DocAccessButton";
 import type { OrgDetailMeeting } from "./OrgDetailView";
 
 // The Möten tab's meetings as cards (lib/meetings/takeaways.ts): the title is the hero, then the
@@ -77,8 +72,6 @@ const statusTone: Record<MeetingStatus, BadgeTone> = {
 
 export type MeetingsPanelProps = {
   viewerEmail?: string | null;
-  access: (m: OrgDetailMeeting) => DocAccess;
-  starter: (m: OrgDetailMeeting) => string;
   meetings: OrgDetailMeeting[];
   info?: Record<string, MeetingListInfo>;
   /** Each meeting's card content and the imports (lib/meetings/cards.ts); absent: titles and dates only. */
@@ -86,15 +79,16 @@ export type MeetingsPanelProps = {
   orgId: string;
   isAdmin: boolean;
   userId: string | null;
-  deleteMeeting: FormAction;
-  endMeeting?: FormAction;
   liveMeetingHref?: (meetingId: string) => string;
   /** "Ladda upp" (0074): meetings get no Google Doc, so the empty state never promises one. */
   docless?: boolean;
+  /** The running meeting the Nästa möte card shows: not repeated here (and no "Inga möten än" beside it). */
+  activeId?: string | null;
 };
 
 export function MeetingsPanel(props: MeetingsPanelProps) {
-  const { meetings, info, viewerEmail, cards } = props;
+  const { info, viewerEmail, cards, activeId } = props;
+  const meetings = props.meetings.filter((m) => m.id !== activeId);
   const t = useTranslations("org");
   const imported = cards?.ok ? cards.imported : [];
   const { shown, more, tests } = splitEntries(meetings, imported, info);
@@ -116,7 +110,7 @@ export function MeetingsPanel(props: MeetingsPanelProps) {
           <span>{t("cardsError")}</span>
         </p>
       )}
-      {empty ? (
+      {empty && activeId ? null : empty ? (
         <EmptyState title={t("noMeetingsTitle")}>
           <p>{t(props.docless ? "noMeetingsTextUpload" : "noMeetingsText")}</p>
         </EmptyState>
@@ -193,114 +187,55 @@ const cardBase = "group/card relative flex h-full flex-col rounded-lg bg-surface
 // Opens a page: lift under a mouse, a press when the card's link is pressed (not its buttons).
 const cardOpens = "lift transition-[translate,box-shadow,scale] duration-200 ease-out has-[[data-card-link]:active]:scale-[0.99] motion-reduce:transition-none";
 
-/** A meeting's card: its controls (Dokument, Fortsätt, Avsluta, Radera) sit above the card's link. */
-function MeetingCard({
-  meeting,
-  content,
-  info,
-  orgId,
-  isAdmin,
-  userId,
-  deleteMeeting,
-  endMeeting,
-  liveMeetingHref,
-  access,
-  starter,
-  viewerEmail,
-}: MeetingsPanelProps & { meeting: OrgDetailMeeting; content?: MeetingCardContent }) {
+/**
+ * A meeting's card: one target. The whole card opens the meeting (its page; a running or resumable
+ * one, its live page). No buttons on it: the Doc, Ladda ner and Radera live on the meeting page,
+ * and ending a running meeting on the Nästa möte card above.
+ */
+function MeetingCard({ meeting, content, info, orgId, userId, liveMeetingHref }: MeetingsPanelProps & { meeting: OrgDetailMeeting; content?: MeetingCardContent }) {
   const t = useTranslations("org");
   const tg = useTranslations("foretag.picker");
-  const common = useTranslations("common");
   const locale = useLocale() as Locale;
-  const state = meetingDeleteState(meeting, { isAdmin, userId });
-  const mine = userId !== null && meeting.started_by === userId;
   const about = info?.[meeting.id];
   const date = formatMeetingDate(meeting.started_at, undefined, locale);
   const duration = meeting.ended_at && formatDuration(meetingSeconds(meeting.started_at, meeting.ended_at, about?.transcriptEndMs) ?? 0, locale);
-  const title = content?.title ?? about?.title ?? null;
-  const opens = meeting.status === "done";
+  const running = meeting.status === "live" || meeting.status === "ending" || (meeting.status === "abandoned" && canResume(meeting));
+  const href = running ? (userId !== null && liveMeetingHref ? liveMeetingHref(meeting.id) : null) : `/orgs/${orgId}/mote/${meeting.id}`;
+  const title = content?.title ?? about?.title ?? t(meeting.status === "abandoned" ? "cardAbandoned" : "cardUntitled");
   const titleId = `mote-${meeting.id}-titel`;
   const finished = meeting.status === "done" || meeting.status === "abandoned";
+  const names = content?.attendees ?? [];
   return (
-    <article aria-labelledby={titleId} data-slot="card" data-meeting-card className={cn(cardBase, opens && cardOpens)}>
+    <article aria-labelledby={titleId} data-slot="card" data-meeting-card className={cn(cardBase, href && cardOpens)}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
-        {(title || duration) && (
-          <time dateTime={meeting.started_at} className="tabular-nums">
-            {[title ? date : null, duration].filter(Boolean).join(" · ")}
-          </time>
-        )}
+        <time dateTime={meeting.started_at} className="tabular-nums">
+          {[date, duration].filter(Boolean).join(" · ")}
+        </time>
         {about?.isTest && <Badge tone="neutral">{t("testMeeting")}</Badge>}
-        {meeting.status !== "done" && <Badge tone={statusTone[meeting.status]}>{t(`status.${meeting.status}`)}</Badge>}
+        {(meeting.status === "live" || meeting.status === "ending") && <Badge tone={statusTone[meeting.status]}>{t(`status.${meeting.status}`)}</Badge>}
         {meeting.private && <Badge tone="neutral">{tg("private")}</Badge>}
         {meeting.forGroup && <span className="font-medium text-ink-2">{meeting.forGroup}</span>}
       </p>
       <h3 id={titleId} className="mt-1.5 flex items-start gap-2 text-[1.0625rem] leading-snug font-semibold tracking-[-0.01em] text-pretty text-ink">
-        {opens ? (
+        {href ? (
           <AppLink
-            href={`/orgs/${orgId}/mote/${meeting.id}`}
+            href={href}
             data-card-link
             className="min-w-0 flex-1 rounded-sm text-ink no-underline wrap-anywhere after:absolute after:inset-0 after:rounded-lg after:content-[''] hover:no-underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
           >
-            {title ?? date}
+            {title}
           </AppLink>
         ) : (
-          <span className="min-w-0 flex-1 wrap-anywhere">{title ?? date}</span>
+          <span className="min-w-0 flex-1 wrap-anywhere">{title}</span>
         )}
-        {opens && <IconArrowRight size={16} aria-hidden="true" className="mt-[0.3rem] flex-none text-ink-3 transition-transform duration-200 ease-out group-hover/card:translate-x-0.5" />}
+        {href && <IconArrowRight size={16} aria-hidden="true" className="mt-[0.3rem] flex-none text-ink-3 transition-transform duration-200 ease-out group-hover/card:translate-x-0.5" />}
       </h3>
       {finished && content && <Takeaways items={content.takeaways} empty={t("cardNothing")} />}
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-4">
-        <Attendees names={content?.attendees ?? []} />
-        <span className="relative z-10 ml-auto flex flex-none items-center gap-1">
-          {meeting.status === "live" && userId !== null && liveMeetingHref && (
-            <ButtonLink href={liveMeetingHref(meeting.id)} variant="primary" size="sm" icon={<IconArrowRight size={16} />}>
-              {t("toMeeting")}
-            </ButtonLink>
-          )}
-          {meeting.status === "live" && endMeeting && canEndFromOrgPage(isAdmin ? "admin" : "member", mine) && (
-            <ConfirmAction
-              action={endMeeting}
-              hidden={{ orgId, meetingId: meeting.id }}
-              trigger={t("endMeeting")}
-              triggerIcon={<IconStop size={16} />}
-              triggerVariant="ghost"
-              title={t("endMeetingTitle")}
-              description={t("endMeetingText")}
-              confirmLabel={t("endMeeting")}
-              pendingLabel={t("ending")}
-            />
-          )}
-          {meeting.status === "abandoned" && userId !== null && liveMeetingHref && canResume(meeting) && (
-            <ButtonLink href={liveMeetingHref(meeting.id)} size="sm" icon={<IconPlay size={16} />}>
-              {t("resume")}
-            </ButtonLink>
-          )}
-          {/* No Google Doc ("Ladda upp", 0074): nothing to open here; the meeting page holds the notes. */}
-          {!meeting.doc_id ? null : access(meeting) !== "open" && !mine ? (
-            <DocAccessButton meetingId={meeting.id} docHref={docUrl(meeting.doc_id)} starter={starter(meeting)} email={viewerEmail} askOnly={access(meeting) === "ask"} />
-          ) : (
-            <a className={buttonVariants({ size: "sm", variant: "ghost" })} href={docUrl(meeting.doc_id)} target="_blank" rel="noopener noreferrer">
-              {t("document")}
-              <IconExternal size={16} />
-              <span className="sr-only">{common("opensInNewTab")}</span>
-            </a>
-          )}
-          {state === "allowed" && (
-            <ConfirmAction
-              action={deleteMeeting}
-              hidden={{ orgId, meetingId: meeting.id }}
-              trigger={t("deleteMeeting", { date: formatDateTime(meeting.started_at, locale) })}
-              triggerIcon={<IconTrash size={18} />}
-              triggerIconOnly
-              triggerVariant="danger-ghost"
-              title={t("deleteMeetingTitle")}
-              description={t("deleteMeetingText")}
-              confirmLabel={t("deleteMeetingConfirm")}
-              pendingLabel={t("deleting")}
-            />
-          )}
-        </span>
-      </div>
+      {names.length > 0 && (
+        <div className="mt-auto pt-4">
+          <Attendees names={names} />
+        </div>
+      )}
     </article>
   );
 }
@@ -315,12 +250,11 @@ function ImportCard({ card }: { card: ImportedCard }) {
     <article aria-labelledby={titleId} data-slot="card" data-import-card className={cardBase}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
         <time dateTime={card.date} className="tabular-nums">
-          {card.title ? day : null}
+          {card.title ? `${day} · ${t("cardImported")}` : day}
         </time>
-        <span>{card.title ? "· " : ""}{t("cardImported")}</span>
       </p>
       <h3 id={titleId} className="mt-1.5 text-[1.0625rem] leading-snug font-semibold tracking-[-0.01em] text-pretty wrap-anywhere text-ink">
-        {card.title ?? day}
+        {card.title ?? t("cardImported")}
       </h3>
       <Takeaways items={card.takeaways} empty={t("cardNothing")} />
       {card.attendees.length > 0 && (

@@ -2,9 +2,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { CountUp } from "@/components/motion/CountUp";
 import { Enter } from "@/components/motion/Enter";
 import { ButtonLink } from "@/components/ui/button";
-import type { FormAction } from "@/components/ui/ConfirmAction";
+import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import { IconCheck, IconClock, IconExternal, IconUsers } from "@/components/ui/icons";
+import { IconCheck, IconClock, IconExternal, IconTrash, IconUsers } from "@/components/ui/icons";
+import { formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel, panelPadClass } from "@/components/ui/Panel";
 import type { OrgMeetingPage } from "@/lib/home/meeting";
@@ -33,6 +34,7 @@ export function OrgMeetingView({
   summary,
   justEnded = false,
   setGuestAccess,
+  deleteMeeting,
 }: {
   page: OrgMeetingPage;
   today: string;
@@ -44,8 +46,11 @@ export function OrgMeetingView({
   justEnded?: boolean;
   /** Admins: take a guest's access away or give it back (0067). */
   setGuestAccess?: FormAction;
+  /** "Radera mötet" (shown when `page.canDelete`): back to the org page with its notice. */
+  deleteMeeting?: FormAction;
 }) {
   const t = useTranslations("home");
+  const to = useTranslations("org");
   const locale = useLocale() === "en" ? "en" : "sv";
   const { org, meeting, decisions, tasks } = page;
   const decisionItems = page.decisionItems ?? decisions.map((text, i) => ({ itemId: `d${i}`, text, saidAtMs: null }));
@@ -83,6 +88,20 @@ export function OrgMeetingView({
             )}
             {/* "Ladda ner" (0074): any meeting, as Word or PDF; the only copy when there is no Doc. */}
             <DownloadMeeting orgId={org.id} meetingId={meeting.id} />
+            {deleteMeeting && page.canDelete && (
+              <ConfirmAction
+                action={deleteMeeting}
+                hidden={{ orgId: org.id, meetingId: meeting.id }}
+                trigger={to("deleteMeeting", { date: formatDateTime(meeting.startedAt, locale) })}
+                triggerIcon={<IconTrash size={18} />}
+                triggerIconOnly
+                triggerVariant="danger-ghost"
+                title={to("deleteMeetingTitle")}
+                description={to("deleteMeetingText")}
+                confirmLabel={to("deleteMeetingConfirm")}
+                pendingLabel={to("deleting")}
+              />
+            )}
           </div>
         }
       />

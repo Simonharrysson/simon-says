@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { setGuestAccessAction } from "@/app/(app)/orgs/guest-actions";
+import { deleteMeetingAction } from "@/app/(app)/orgs/actions";
 import { OrgMeetingView } from "@/components/home/OrgMeetingView";
 import { isUuid } from "@/lib/db/ids";
 import { loadOrgMeeting } from "@/lib/home/meeting";
@@ -42,6 +43,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
       summary={page.guest ? null : summary}
       justEnded={justEnded}
       setGuestAccess={page.isAdmin ? setGuestAccessAction : undefined}
+      deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
     />
   );
 }

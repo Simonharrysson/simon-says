@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importTitle, isSummaryTopic, MAX_TAKEAWAYS, meetingCard, oneLine, pickTakeaways, splitAttendees, type AiCardSource, type CardSource } from "./takeaways";
+import { importTitle, isSummaryTopic, MAX_TAKEAWAYS, meetingCard, oneLine, pickTakeaways, shortTask, splitAttendees, type AiCardSource, type CardSource } from "./takeaways";
 
 // Fictional data only.
 
@@ -14,7 +14,7 @@ const ai = (over: Partial<AiCardSource> = {}): AiCardSource => ({
 });
 
 describe("pickTakeaways", () => {
-  it("decisions first, then tasks with their owner; never more than three", () => {
+  it("decisions first, then (to fill up) tasks, short; never more than three", () => {
     const t = pickTakeaways(
       notes({
         decisions: ["Budgeten är 5 000 kr", "Hackathon i mars"],
@@ -25,7 +25,7 @@ describe("pickTakeaways", () => {
     expect(t).toEqual([
       { kind: "decision", text: "Budgeten är 5 000 kr" },
       { kind: "decision", text: "Hackathon i mars" },
-      { kind: "task", text: "Anna: Boka lokalen" },
+      { kind: "task", text: "Anna bokar lokalen" },
     ]);
   });
 
@@ -47,6 +47,15 @@ describe("pickTakeaways", () => {
       { kind: "decision", text: "Fast pris per månad" },
       { kind: "gist", text: "Mötet gick igenom budgeten och bestämde lokal." },
       { kind: "point", text: "SumUp kopplas in" },
+    ]);
+  });
+
+  it("with the AI summary, its tasks only fill up when there are fewer than three outcomes", () => {
+    const t = pickTakeaways(notes({ ai: ai({ decisions: ["Fast pris"], tasks: [{ text: "Skicka offerten", owner: "Erik Lund" }, { text: "Ring banken", owner: null }] }) }));
+    expect(t).toEqual([
+      { kind: "decision", text: "Fast pris" },
+      { kind: "gist", text: "Mötet gick igenom budgeten och bestämde lokal." },
+      { kind: "task", text: "Erik skickar offerten" },
     ]);
   });
 
@@ -92,6 +101,18 @@ describe("meetingCard", () => {
     expect(meetingCard(notes({ attendees: ["Anna Berg, Erik Lund och Sara Holm"], ai: ai({ talk: [{ name: "Nils" }] }) })).attendees).toEqual(["Anna Berg", "Erik Lund", "Sara Holm"]);
     expect(meetingCard(notes({ ai: ai({ talk: [{ name: "Nils Ek" }, { name: "S1-speaker_0" }] }) })).attendees).toEqual(["Nils Ek"]);
     expect(meetingCard(notes()).attendees).toEqual([]);
+  });
+});
+
+describe("shortTask", () => {
+  it("the owner's first name and the verb in the present tense; otherwise as written", () => {
+    expect(shortTask("Boka lokalen före fredag", "Erik Lund")).toBe("Erik bokar lokalen före fredag");
+    expect(shortTask("Ring hyresvärden", "Anna")).toBe("Anna ringer hyresvärden");
+    expect(shortTask("Ta fram en affisch", "Johan Ek")).toBe("Johan tar fram en affisch");
+    expect(shortTask("Kör bilen", "Lo")).toBe("Lo kör bilen");
+    expect(shortTask("Boka lokalen", null)).toBe("Boka lokalen");
+    expect(shortTask("SumUp-kontot", "Erik")).toBe("Erik: SumUp-kontot");
+    expect(shortTask("Book the venue", "Erik Lund", "en")).toBe("Erik: Book the venue");
   });
 });
 

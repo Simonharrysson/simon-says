@@ -56,9 +56,9 @@ test("meeting cards: the AI title and takeaways, who was there, the card opens t
   // Three names and "+2"; all five for a screen reader.
   await expect(card).toContainText("Anna Berg, Erik Lund, Sara Holm +2");
   await expect(card.getByText("Närvarande: Anna Berg, Erik Lund, Sara Holm, Nils Ek, Lo Dahl")).toBeAttached();
-  // Notes only: decisions first, then the task with its owner.
+  // Notes only: decisions first, then (fewer than three) the task, short.
   const older = list.getByRole("article", { name: "Lokalen och höstfesten" });
-  await expect(older.locator("[data-takeaway]")).toHaveText(["Beslut: Höstfesten hålls i Kårhuset", "Uppgift: Erik Lund: Boka lokalen"]);
+  await expect(older.locator("[data-takeaway]")).toHaveText(["Beslut: Höstfesten hålls i Kårhuset", "Uppgift: Erik bokar lokalen"]);
   // Quiet month headers, one per month (visual only).
   await expect(page.locator("[data-month]")).toHaveCount(2);
   // Only certain claims.
