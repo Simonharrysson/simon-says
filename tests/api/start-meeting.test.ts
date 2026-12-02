@@ -1452,7 +1452,10 @@ describe("POST /api/meetings in a Företag (0050)", () => {
   });
 
   it("an Enkel Doc in the starter's own folder, shared only with the meeting's viewers", async () => {
-    const res = await call({ orgId: ORG, consent: true, groupId: GROUP, private: false, formatKind: "veckomote" });
+    // No template sent: Enkel (never the förening-style org default).
+    m.profiles = [{ id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true }];
+    const res = await call({ orgId: ORG, consent: true, groupId: GROUP, private: false });
+    m.profiles = [];
     expect(res.status).toBe(200);
     expect(m.planForetag).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, groupId: GROUP, private: false, readCalendar: true }));
     expect(m.createFormatDoc).not.toHaveBeenCalled();
@@ -1462,6 +1465,26 @@ describe("POST /api/meetings in a Företag (0050)", () => {
     expect(input.title).toMatch(/Kundmöte Acme/);
     expect(insertedRow()).toMatchObject({ group_id: GROUP, private: false, context_id: "cust1" });
     expect(m.saveAttendees).toHaveBeenCalledWith((await res.json()).meetingId, [{ userId: "u1", source: "starter" }]);
+  });
+
+  it("the template picked on the Nästa möte card: a Doc in that format, same folder and same viewers; nothing else about a Doc is kept", async () => {
+    const res = await call({ orgId: ORG, consent: true, groupId: GROUP, private: false, formatKind: "veckomote", agendaDocId: "agendaDoc12345", transcriptInDoc: true });
+    expect(res.status).toBe(200);
+    expect(m.createMeetingDoc).not.toHaveBeenCalled();
+    expect(m.checkAgendaDoc).not.toHaveBeenCalled();
+    expect(m.addTranscriptTab).not.toHaveBeenCalled();
+    const input = m.createFormatDoc.mock.calls[0][1];
+    expect(input.profile).toEqual(VECKOMOTE);
+    expect(input.meetingFolderId).toBeNull();
+    expect(input.memberEmails).toEqual(["c@x.se"]);
+    expect(insertedRow()).toMatchObject({ group_id: GROUP, private: false, layout: "format", agenda_doc: false });
+  });
+
+  it("a template of another org: 400, nothing written", async () => {
+    const res = await call({ orgId: ORG, consent: true, groupId: GROUP, formatProfileId: "11111111-2222-4333-8444-555555555555" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bad_format");
+    expectNoWrites();
   });
 
   it("a Privat möte and Hela företaget are passed through", async () => {

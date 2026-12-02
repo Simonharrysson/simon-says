@@ -1,5 +1,5 @@
-import type { Page } from "@playwright/test";
-import { expect, expectAccessible, fake, test, type Fixtures, type SeededOrg } from "../fixtures";
+import type { Locator, Page } from "@playwright/test";
+import { ensureUser, expect, expectAccessible, fake, seedMeeting, test, type Fixtures, type SeededOrg } from "../fixtures";
 
 // The Nästa möte card shows the page "Starta mötet" will create, before it is created, for each
 // template (Standard, the förening's own format). The check that it can't lie: every line the
@@ -43,14 +43,14 @@ async function veckomoteOrg(seedOrg: Fixtures["seedOrg"], db: Fixtures["db"], ad
 }
 
 /** The preview's written lines (title, headings, agenda items), in order. */
-async function previewLines(page: Page): Promise<string[]> {
-  const lines = await page.locator('section[data-hero="unprepared"] figure [data-line]').allInnerTexts();
+async function previewLines(page: Page, state = "unprepared"): Promise<string[]> {
+  const lines = await page.locator(`section[data-hero="${state}"] figure [data-line]`).allInnerTexts();
   return lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
-/** Start from the card through the consent step; the new Doc's id. */
-async function startFromCard(page: Page, org: SeededOrg): Promise<string> {
-  await page.locator('section[data-hero="unprepared"]').getByRole("link", { name: "Starta mötet" }).click();
+/** Start from the card through the consent step; the new Doc's id (never one of `except`). */
+async function startFromCard(page: Page, org: SeededOrg, opts: { state?: string; except?: string[] } = {}): Promise<string> {
+  await page.locator(`section[data-hero="${opts.state ?? "unprepared"}"]`).getByRole("link", { name: "Starta mötet" }).click();
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   const consent = page.getByRole("checkbox", { name: CONSENT });
   await expect(async () => {
@@ -58,9 +58,18 @@ async function startFromCard(page: Page, org: SeededOrg): Promise<string> {
   }).toPass({ timeout: 30_000 });
   await page.getByRole("button", { name: "Starta mötet" }).click();
   await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  await expect.poll(async () => (await fake.files(`Mötesprotokoll – ${org.name}`)).length, { timeout: 30_000 }).toBeGreaterThan(0);
-  const [doc] = await fake.files(`Mötesprotokoll – ${org.name}`);
+  const fresh = async () => (await fake.files(`Mötesprotokoll – ${org.name}`)).filter((f) => !opts.except?.includes(f.id));
+  await expect.poll(async () => (await fresh()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  const [doc] = await fresh();
   return doc.id;
+}
+
+/** Press a picker button until it sticks (a click before hydration does nothing). */
+async function pick(button: Locator) {
+  await expect(async () => {
+    await button.click({ timeout: 2000 });
+    await expect(button).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 test("Nästa möte: the förening's format is preselected, its page is the Doc the start creates @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
@@ -158,4 +167,80 @@ test("Nästa möte: picking Tom starts a near-blank Doc in that format, and Tom 
   expect(endError).toBeNull();
   await page.goto(org.url);
   await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button", { name: "Tom" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom Doc @phone", async ({ signedIn, newEmail, db }) => {
+  const admin = newEmail("vd");
+  // A company (0050) as "Skapa en organisation" makes it (seeded as foretag.spec.ts's seedCompany does).
+  const name = `Testbolag ${Date.now().toString(36)}`;
+  const created = await db.rpc("create_foretag", { p_user: await ensureUser(db, admin), p_name: name, p_root_name: "Ledning", p_person_name: "Vera VD" });
+  if (created.error) throw new Error(`seed company: ${created.error.message}`);
+  const org: SeededOrg = { id: created.data as string, name, inviteCode: "", url: `/orgs/${created.data as string}` };
+  const { page } = await signedIn(admin, org.url);
+
+  // No förening/företag difference: the card shows the page and its templates (Standard preselected).
+  const card = page.locator('section[data-hero="unprepared"]');
+  const picker = card.getByRole("group", { name: "Mall" });
+  await expect(picker.getByRole("button", { name: "Standard" })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByRole("figure", { name: "Så blir dokumentet: Standard" })).toBeVisible();
+
+  await pick(picker.getByRole("button", { name: "Tom" }));
+  const preview = card.getByRole("figure", { name: "Så blir dokumentet: Tom" });
+  await expect(preview).toContainText("Övriga punkter");
+  await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-tom`);
+  await expectNoOverflow(page);
+  await expectAccessible(page);
+
+  // The start screen is still the company's ("Möte för"); the Doc it makes is the page shown.
+  const shown = await previewLines(page);
+  expect(shown).toEqual(["Möte", "Agenda", "Övriga punkter"]);
+  const docId = await startFromCard(page, org);
+  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Övriga punkter");
+  const text = await fake.docText(docId);
+  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+  expect(text).not.toContain("Diskuterat");
+
+  // The meeting runs in Tom, for the group "Möte för" preselected (the starter's own).
+  const { data: meeting } = await db.from("meetings").select("layout, format_profile_id, group_id, private").eq("org_id", org.id).single();
+  const { data: me } = await db.from("people").select("group_id").eq("org_id", org.id).eq("name", "Vera VD").single();
+  expect(meeting).toMatchObject({ layout: "format", group_id: me!.group_id, private: false });
+  const { data: row } = await db.from("format_profiles").select("kind").eq("id", meeting!.format_profile_id).single();
+  expect(row?.kind).toBe("tom");
+});
+
+test("Senaste mötet: Starta möte opens the same page under the recent meeting, and starts that Doc @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
+  const admin = newEmail("ordf");
+  const org = await veckomoteOrg(seedOrg, db, admin);
+  // A meeting that ended about an hour ago: it stays the card.
+  const recent = await seedMeeting(db, org, { startedBy: admin, daysAgo: 0.1 });
+  const { page } = await signedIn(admin, org.url);
+
+  const card = page.locator('section[data-hero="ended"]');
+  await expect(card).toContainText("Senaste mötet");
+  await expect(card.getByRole("link", { name: "Se beslut och uppgifter" })).toBeVisible();
+  // Closed on load: no page, nothing reserved, the recent meeting is the card.
+  await expect(card.getByRole("figure")).toHaveCount(0);
+  const open = card.getByRole("button", { name: "Starta möte" });
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await expect(async () => {
+    await open.click({ timeout: 2000 });
+    await expect(card.getByRole("region", { name: "Nytt möte" })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  // The toggle gives way to the page's own start; the recent meeting stays above it.
+  await expect(card.getByRole("button", { name: "Starta möte" })).toHaveCount(0);
+  await expect(card.getByRole("link", { name: "Se beslut och uppgifter" })).toBeVisible();
+
+  const panel = card.getByRole("region", { name: "Nytt möte" });
+  await pick(panel.getByRole("group", { name: "Mall" }).getByRole("button", { name: "Veckomöte" }));
+  await expect(panel.getByRole("figure", { name: "Så blir dokumentet: Veckomöte" })).toContainText("Godkänn dagordning");
+  await expect(panel.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", /\?mall=f-[0-9a-f-]{36}$/);
+  await expectNoOverflow(page);
+  await expectAccessible(page);
+
+  const shown = await previewLines(page, "ended");
+  const docId = await startFromCard(page, org, { state: "ended", except: [recent.docId] });
+  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Godkänn dagordning");
+  const text = await fake.docText(docId);
+  expect(shown.length).toBeGreaterThan(4);
+  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
 });

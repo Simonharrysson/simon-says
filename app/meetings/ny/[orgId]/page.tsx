@@ -127,15 +127,27 @@ export default async function NewMeetingPage({
     );
   }
 
-  // Företag (0050): "Möte för" (the starter's own group preselected) and Privat möte; always a new Enkel Doc.
+  // Företag (0050): "Möte för" (the starter's own group preselected) and Privat möte; always a new
+  // Doc, in the template picked on the Nästa möte card (`?mall=`), else Enkel.
   if (org.kind === "foretag") {
-    const [groups, mine, event, members, people] = await Promise.all([
+    const template = startsDocless(org) ? null : parseTemplateParam(mall);
+    const [groups, mine, event, members, people, rows] = await Promise.all([
       listTeams(db, orgId),
       db.from("people").select("group_id").eq("org_id", orgId).eq("member_user_id", user.id).not("group_id", "is", null).limit(1),
       foretagEventNow(user.id),
       orgMemberList(orgId),
       db.from("people").select("name, member_user_id").eq("org_id", orgId),
+      template && "formatProfileId" in template ? listOrgFormats(db, orgId) : Promise.resolve([]),
     ]);
+    // Only a format of this company (the start re-checks it, lib/meetings/start.ts).
+    const initialFormat =
+      template && "formatProfileId" in template
+        ? rows.some((r) => r.id === template.formatProfileId)
+          ? { formatProfileId: template.formatProfileId, formatKind: null }
+          : null
+        : template
+          ? { formatProfileId: null, formatKind: template.formatKind }
+          : null;
     // The event happening now in the starter's own calendar, offered, never attached by itself:
     // colleagues on its guest list (accepted ones pre-ticked) and, for the customer, its outside domain.
     const names = new Map(((people.data ?? []) as { name: string; member_user_id: string | null }[]).flatMap((p) => (p.member_user_id ? [[p.member_user_id, p.name] as const] : [])));
@@ -162,6 +174,7 @@ export default async function NewMeetingPage({
           orgHref={`/orgs/${org.id}`}
           shareTranscript={org.share_transcript}
           meeting={null}
+          initialFormat={initialFormat}
           foretag={{
             groups: treeRows(groups).map(({ group, depth }) => ({ id: group.id, name: group.name, depth })),
             initialGroupId: ((mine.data ?? [])[0] as { group_id: string } | undefined)?.group_id ?? null,

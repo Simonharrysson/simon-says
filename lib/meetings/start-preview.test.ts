@@ -9,10 +9,12 @@ import {
   NOTES_LAYOUT,
   TASK_MARK,
   TOM_KEY,
+  cardShowsTemplates,
   initialTemplate,
   lastTemplateMeeting,
   parseTemplateParam,
   previewBlocks,
+  startOffer,
   startTemplates,
   templateParam,
   type PreviewBlock,
@@ -225,5 +227,44 @@ describe("lastTemplateMeeting", () => {
       ["order", "started_at", { ascending: false }],
       ["limit", 1],
     ]);
+  });
+});
+
+describe("cardShowsTemplates: the page only when the start makes that Doc", () => {
+  it("a company admin gets the templates (no förening/företag difference)", () => {
+    expect(cardShowsTemplates({ isAdmin: true, company: true, docless: false })).toBe(true);
+  });
+  it("a förening admin gets them", () => {
+    expect(cardShowsTemplates({ isAdmin: true, company: false, docless: false })).toBe(true);
+  });
+  it("a company member gets them: every Företag start makes a Doc in the card's template", () => {
+    expect(cardShowsTemplates({ isAdmin: false, company: true, docless: false })).toBe(true);
+  });
+  it("a förening member doesn't: their start writes no Doc (Skriv inte i protokollet is on)", () => {
+    expect(cardShowsTemplates({ isAdmin: false, company: false, docless: false })).toBe(false);
+  });
+  it("a docless org never does, admin or not, förening or company", () => {
+    for (const isAdmin of [true, false]) for (const company of [true, false]) expect(cardShowsTemplates({ isAdmin, company, docless: true })).toBe(false);
+  });
+});
+
+describe("startOffer: how each card state offers a new start", () => {
+  it("not prepared: the page is the card", () => {
+    expect(startOffer("unprepared", true)).toBe("page");
+  });
+  it("just ended: the recent meeting stays the card, and Starta möte opens the page", () => {
+    expect(startOffer("ended", true)).toBe("expand");
+  });
+  it("without templates: a plain link, never a page", () => {
+    expect(startOffer("unprepared", false)).toBe("link");
+    expect(startOffer("ended", false)).toBe("link");
+  });
+  it("a prepared agenda and a docless Företag keep their own start", () => {
+    expect(startOffer("prepared", true)).toBe("link");
+    expect(startOffer("start", true)).toBe("link");
+  });
+  it("while a meeting runs: no new start", () => {
+    expect(startOffer("live", true)).toBe("none");
+    expect(startOffer("ending", true)).toBe("none");
   });
 });

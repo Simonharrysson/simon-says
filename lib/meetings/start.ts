@@ -87,7 +87,7 @@ export interface StartOptions {
   /**
    * The tree only (a Företag 0050, a förening with groups 0054): the group the meeting is for (null
    * = the whole org) and "Privat möte" (only attendees and admins see it). A new Doc is shared with
-   * exactly the viewers (a Företag: always Enkel; a förening keeps its format, and its own agenda
+   * exactly the viewers (a Företag: Enkel, or the card's template; a förening keeps its format, and its own agenda
    * Doc only for a meeting of the whole förening).
    */
   groupId?: string | null;
@@ -258,7 +258,9 @@ export async function startMeeting(
     });
     if (!planned.ok) return failed("bad_group", 400, "Gruppen finns inte längre. Ladda om sidan och välj igen.");
     foretag = planned.plan;
-    if (company) opts = { formatKind: "enkel", isTest: opts.isTest };
+    // A Företag: a new Doc, in the template picked on the Nästa möte card (`?mall=`, re-checked by
+    // resolveFormat), else Enkel. Nothing else about a Doc (agenda Doc, goals, transcript tab) is kept.
+    if (company) opts = { isTest: opts.isTest, ...(opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : { formatKind: opts.formatKind ?? "enkel" }) };
     else if ((foretag.groupId || foretag.private) && opts.agendaDocId) {
       return failed("agenda_restricted", 400, "Ett möte för en grupp eller ett privat möte får ett nytt dokument. Välj ”Skapa nytt dokument”, eller ”Hela föreningen”.");
     }
