@@ -212,6 +212,9 @@ export function diffHumanEdits(
       next = { ...row, deleted_by_human: true };
     } else if (row.section === "now") {
       // never locked: always reflects the current topic
+    } else if (row.edited_at && row.locked && cur === row.last_rendered_text && !suggested.has(row.id)) {
+      // A person's edit in the app (0091), still exactly as written into the Doc: the row is the
+      // truth (its owner, due and done stay); locked, so the engine never rewrites it.
     } else if (row.locked || cur !== row.last_rendered_text || suggested.has(row.id)) {
       // A person's line keeps their words, minus the " (41:52)" we appended (0069); the moment stays.
       next = { ...row, locked: true, text: stripSaidAt(cur, row.said_at_ms), owner: null, due: null, done_when: null, due_date: null };

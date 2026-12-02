@@ -107,7 +107,7 @@ test("Mina uppgifter: my tasks from two föreningar and Privat; tick one → ✓
 
   // The meeting page in the app: decisions and tasks, members only.
   await page.goto(`/orgs/${paddel.id}/mote/${pm.id}`);
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   await expect(page.getByText("Vi paddlar i maj")).toBeVisible();
   await expect(page.getByRole("list", { name: "Uppgifter" })).toContainText("Skicka inbjudan");
   await expect(page.getByRole("checkbox", { name: "Skicka inbjudan" })).toHaveCount(0);

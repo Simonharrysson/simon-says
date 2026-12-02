@@ -8,7 +8,7 @@ import { adoptedAgendaRanges, anchoredStarts, itemAt, newAgendaItems, normLabel,
 import { saveAgendaLabels } from "@/lib/dashboard/labels";
 import { recordClaudeUsage } from "@/lib/db/claude-usage";
 import { logEvent } from "@/lib/db/events";
-import type { CheckinWindow, ItemRole, MeetingRow, MeetingStatus, NoteItemRow, PersonRow } from "@/lib/db/types";
+import type { AgendaOutlineItem, CheckinWindow, ItemRole, MeetingRow, MeetingStatus, NoteItemRow, PersonRow } from "@/lib/db/types";
 import { closeElSession, dayUsd } from "@/lib/db/usage";
 import { expandCopies, planFormatRender, withoutOwnLines } from "@/lib/docs/format-render";
 import {
@@ -682,6 +682,27 @@ async function updateMeeting(id: string, values: Record<string, unknown>): Promi
   must("tick: update meeting", await db().from("meetings").update(values).eq("id", id));
 }
 
+/** The agenda items in Doc order with their labels (0091), for the app's document headings. */
+export function agendaOutline(agenda: Pick<AgendaContext, "anchors">): AgendaOutlineItem[] {
+  return agenda.anchors.filter((a) => !a.gone && a.label.trim()).map((a) => ({ key: a.key, label: a.label.trim().slice(0, 300), role: a.role }));
+}
+
+/**
+ * Store the outline when it changed (0091). Never fails the tick: the document then shows the last
+ * one (or numbered items). The labels are never logged.
+ */
+async function saveOutline(meeting: MeetingRow, agenda: AgendaContext): Promise<void> {
+  const outline = agendaOutline(agenda);
+  if (JSON.stringify(outline) === JSON.stringify(meeting.agenda_outline ?? null)) return;
+  try {
+    const { error } = await db().from("meetings").update({ agenda_outline: outline }).eq("id", meeting.id);
+    if (error) throw new Error(error.message);
+    meeting.agenda_outline = outline;
+  } catch (err) {
+    console.error(`tick ${meeting.id}: agenda outline not saved: ${(err as Error).message}`.slice(0, 200));
+  }
+}
+
 /**
  * The meeting's title (0048). Never fails the final pass: a failed write (e.g. the column not
  * migrated yet) only leaves the list showing the date. The title itself is never logged.
@@ -1054,6 +1075,7 @@ export async function runTick(
       const step = await checkinStep(meeting, leaseId, ctx, sentTick, agenda, detectOk, final, deps);
       if (step.lost) return "busy"; // a newer tick holds the lease: it does this tick's work
       fmt = { profile, people, tab, agenda, fresh, window: step.window, hold: step.hold, proxied: new Set(), text: hidden.text };
+      await saveOutline(meeting, agenda);
     }
 
     const { blocks, speakerNames, sources } = fmt

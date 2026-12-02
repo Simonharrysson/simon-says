@@ -203,6 +203,15 @@ export interface MeetingRow {
   title?: string | null;
   /** 0058: 'room' (the laptop's mic) or 'call' (a video call's tab audio + the mic). */
   capture_source?: "room" | "call";
+  /** 0091: the agenda items in Doc order with their full labels (the tick keeps it); the app's document headings. */
+  agenda_outline?: AgendaOutlineItem[] | null;
+}
+
+/** One agenda item of `meetings.agenda_outline` (0091). */
+export interface AgendaOutlineItem {
+  key: string;
+  label: string;
+  role: ItemRole;
 }
 
 /** Every ElevenLabs session the server minted. Usage: see `orgMonthSeconds`. */
@@ -258,6 +267,14 @@ export interface NoteItemRow {
   source_segment_ids?: string[] | null;
   /** 0069: the first source's meeting-relative start (ms); null = unknown. */
   said_at_ms?: number | null;
+  /**
+   * 0091: when a person last edited, added, ticked or deleted this line in the app (null: never).
+   * Such a row is locked and its stored fields are the truth (a Doc-edited locked row's truth is
+   * its paragraph); the notes engine and the tick's save never overwrite or drop it.
+   */
+  edited_at?: string | null;
+  /** 0091: who made that edit. */
+  edited_by?: string | null;
 }
 
 export interface UsageDailyRow {

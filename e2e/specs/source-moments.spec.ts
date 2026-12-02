@@ -46,13 +46,13 @@ test("▶ on a decision opens the transcript at that line, highlighted; hidden t
   must("n2", await db.from("note_items").update({ source_segment_ids: [`${session}:4:0`], said_at_ms: (42 * 60 + 52) * 1000 }).eq("meeting_id", m.id).eq("id", "n2"));
 
   await page.goto(`/orgs/${org.id}/mote/${m.id}`);
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   const decisionLink = page.getByRole("button", { name: "Visa var det sades i transkriptionen, 42:22" });
   await expect(decisionLink).toBeVisible();
   await expect(decisionLink).toHaveText("▶42:22");
   await expect(page.getByRole("button", { name: "Visa var det sades i transkriptionen, 42:52" })).toBeVisible();
   // An old decision without a source: no link, no error.
-  await expect(page.getByRole("listitem").filter({ hasText: "Ett beslut från förr" }).getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("listitem").filter({ hasText: "Ett beslut från förr" }).getByRole("button", { name: /Visa var det sades/ })).toHaveCount(0);
 
   await decisionLink.click();
   const sheet = page.getByRole("dialog", { name: "Sagt vid 42:22" });
@@ -90,7 +90,7 @@ test("▶ on a decision opens the transcript at that line, highlighted; hidden t
   // The förening stops sharing its transcript: no links at all.
   must("share off", await db.from("orgs").update({ share_transcript: false }).eq("id", org.id));
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   await expect(page.getByText("Höstfesten blir 14 november")).toBeVisible();
   await expect(page.getByRole("button", { name: /Visa var det sades/ })).toHaveCount(0);
 });

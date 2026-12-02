@@ -25,7 +25,9 @@ import { SpeakerList } from "./SpeakerList";
 import { TasksPanel } from "./TasksPanel";
 import { TipsPanel, type LiveTip } from "./TipsPanel";
 import { LiveNotes } from "./LiveNotes";
-import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
+import type { MeetingDocument } from "@/lib/document/model";
+import type { EditResult, LineOp } from "@/lib/document/ops";
+import type { DocumentPerson } from "@/components/document/MeetingDocument";
 import type { EndStats, TaskAnswer, TaskView } from "@/lib/notes/tasks";
 import type { EndAsk } from "./EndTasksDialog";
 import { speakerKeys, speakerKeyString, type AssignResult, type ConnectionState, type LivePhase, type PersonOption, type Speaker, type SpeakerChoice, type SpeakerKey } from "./types";
@@ -128,10 +130,11 @@ export interface LiveMeetingProps {
   /** This meeting's tasks ("Uppgifter"); undefined: not loaded yet (no panel). */
   tasks?: TaskView[];
   /**
-   * The running notes (every meeting, Privat too; with a Doc they link to it): the surface's main
-   * content. Absent: the Doc card (the meeting isn't known yet). `undefined` inside: not read yet.
+   * The meeting's document (every meeting, Privat too; with a Doc it links to it): the surface's
+   * main content. Absent: the Doc card (the meeting isn't known yet). `doc` undefined: not read yet.
+   * `onEdit`: the viewer may edit it line by line (members).
    */
-  liveNotes?: { notes: LiveNotesData | undefined };
+  liveNotes?: { doc: MeetingDocument | undefined; people?: DocumentPerson[]; onEdit?: (op: LineOp) => Promise<EditResult>; initialEditing?: string };
   /** "Skriv inte i protokollet": no Doc for this meeting, said on the notes. */
   protocolUntouched?: boolean;
   /** Avsluta asks about these first (the förening requires Vem, När, Klart när). */
@@ -375,7 +378,10 @@ export function LiveMeeting(p: LiveMeetingProps) {
                 {p.liveNotes ? (
                   <LiveNotes
                     bare
-                    notes={p.liveNotes.notes}
+                    doc={p.liveNotes.doc}
+                    people={p.liveNotes.people}
+                    onEdit={p.liveNotes.onEdit}
+                    initialEditing={p.liveNotes.initialEditing}
                     docUrl={p.docUrl}
                     untouched={p.protocolUntouched}
                     lastUpdatedAt={p.lastUpdatedAt}
@@ -423,7 +429,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
                 </aside>
               )}
             </div>
-            {/* Conclusions first: who said what is a slim strip at the bottom, the whole text a tap away. */}
+            {/* The document first: who said what is a slim strip at the bottom, the whole text a tap away. */}
             <LiveTranscript
               turns={turns}
               partial={p.partialText}

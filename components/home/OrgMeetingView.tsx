@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { CountUp } from "@/components/motion/CountUp";
 import { Enter } from "@/components/motion/Enter";
@@ -17,6 +18,8 @@ import { meetingDayLabel } from "@/lib/home/tasks";
 import { MeetingSummary } from "./MeetingSummary";
 import { MeetingTasks } from "./MeetingTasks";
 import { DecisionList } from "./DecisionList";
+import { DocumentPanel } from "@/components/document/DocumentPanel";
+import type { DocumentView } from "@/lib/document/load";
 import { DownloadMeeting } from "./DownloadMeeting";
 import { MomentsProvider } from "./Moments";
 import type { SaveTick, TickState } from "./MyTasks";
@@ -24,7 +27,7 @@ import type { SaveTick, TickState } from "./MyTasks";
 /**
  * A förening's (or Företag's) meeting in the app, and where a meeting ends (the live page comes here
  * once the notes are final): a recap (decisions, tasks, length, who was there, the summary e-mail),
- * the decisions, the tasks to tick off, and the Doc for everything else. Members who may see the
+ * the protocol (the document, editable line by line by members), the tasks to tick off. Members who may see the
  * meeting only (the loader reads as the viewer).
  */
 export function OrgMeetingView({
@@ -37,8 +40,14 @@ export function OrgMeetingView({
   setGuestAccess,
   deleteMeeting,
   docAccess,
+  document,
+  documentDemo,
 }: {
   page: OrgMeetingPage;
+  /** The meeting's protocol (PR A): replaces the decisions list; editable for members. */
+  document?: DocumentView | null;
+  /** /design: the document's edits stay in the page. */
+  documentDemo?: ComponentProps<typeof DocumentPanel>["demo"];
   today: string;
   save?: SaveTick;
   initialStates?: Record<string, TickState>;
@@ -210,15 +219,24 @@ export function OrgMeetingView({
 
           {page.aiSummary && <MeetingSummary summary={page.aiSummary} />}
 
-          <Panel flush title={t("meeting.decisionsTitle")} titleId="decisions-title">
-            <div className={panelPadClass}>
-              {decisions.length ? (
-                <DecisionList items={decisionItems} labelledBy="decisions-title" />
-              ) : (
-                <p className="text-sm text-ink-3">{t("meeting.noDecisions")}</p>
-              )}
-            </div>
-          </Panel>
+          {document ? (
+            <DocumentPanel
+              meetingId={meeting.id}
+              initial={document}
+              demo={documentDemo}
+              moments={Object.fromEntries(decisionItems.filter((d) => d.saidAtMs != null).map((d) => [d.itemId, d.saidAtMs as number]))}
+            />
+          ) : (
+            <Panel flush title={t("meeting.decisionsTitle")} titleId="decisions-title">
+              <div className={panelPadClass}>
+                {decisions.length ? (
+                  <DecisionList items={decisionItems} labelledBy="decisions-title" />
+                ) : (
+                  <p className="text-sm text-ink-3">{t("meeting.noDecisions")}</p>
+                )}
+              </div>
+            </Panel>
+          )}
 
           <Panel flush title={t("meeting.tasksTitle")} titleId="tasks-title">
             {anyTick && page.isAdmin && <p className="-mt-2 px-6 pb-2 text-sm text-ink-2">{t("meeting.adminTickHint")}</p>}

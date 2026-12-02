@@ -1,26 +1,27 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { DecisionList } from "@/components/home/DecisionList";
-import { Presence, PresenceLi } from "@/components/motion/Presence";
+import { MeetingDocument, type DocumentPerson } from "@/components/document/MeetingDocument";
 import { IconExternal } from "@/components/ui/icons";
+import type { MeetingDocument as MeetingDocumentModel } from "@/lib/document/model";
+import type { EditResult, LineOp } from "@/lib/document/ops";
 import { formatAgo, formatClock } from "@/lib/format";
-import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
-import { isEmptyNotes } from "@/lib/meetings/live-notes";
 import type { DocHealth } from "@/lib/ui/live-status";
 import { cn } from "@/lib/utils";
 
 /**
- * The running notes on the live page, the surface's main content in every kind of meeting (Privat
- * too): Hittills (the topics so far) → Just nu, then the points, Beslut (facts → decisions, as in the Doc), as the notes engine
- * writes them (re-read on each notes write; "Uppgifter" sits beside it).
- * The same decision list as the meeting page. A meeting with a Google Doc links to it from here;
- * one without ("Ladda upp", 0074) is written only here. The panel keeps its height from the start
- * (no jump when the first notes come), and every state is said: waiting for the first notes,
- * fresh, behind, paused.
+ * The live page's main content in every kind of meeting (Privat too): the meeting's protocol as one
+ * document (components/document), filling in while the notes engine writes, editable line by line
+ * for a member (spec 2026-12-02, PR A). Above it, where the notes are written and how fresh they
+ * are. A meeting with a Google Doc links to it from here; one without ("Ladda upp", 0074) is written
+ * only here. The panel keeps its height from the start (no jump when the first notes come), and
+ * every state is said: waiting for the first notes, fresh, behind, paused.
  */
 export function LiveNotes({
-  notes,
+  doc: document,
+  people,
+  onEdit,
+  initialEditing,
   docUrl,
   lastUpdatedAt,
   updatedMinutesAgo,
@@ -31,7 +32,13 @@ export function LiveNotes({
   bare,
 }: {
   /** Undefined: not read yet. */
-  notes: LiveNotesData | undefined;
+  doc: MeetingDocumentModel | undefined;
+  /** The org's people (who a task is for), when the viewer may edit. */
+  people?: DocumentPerson[];
+  /** The viewer may edit: one line change, resolved once the server has it. */
+  onEdit?: (op: LineOp) => Promise<EditResult>;
+  /** /design: a line open in the editor. */
+  initialEditing?: string;
   /** The meeting's Google Doc, or null for a meeting written only in Simon Says. */
   docUrl?: string | null;
   lastUpdatedAt?: string | null;
@@ -49,8 +56,6 @@ export function LiveNotes({
   const t = useTranslations("live.notes");
   const doc = useTranslations("live.doc");
   const locale = useLocale();
-  const empty = !notes || isEmptyNotes(notes);
-  const earlier = notes?.earlier ?? [];
   const meta =
     health === "paused"
       ? pausedForening
@@ -98,72 +103,7 @@ export function LiveNotes({
           {failure === "usage_limit" ? t("failureLimit") : t("failureOther")}
         </p>
       )}
-      {empty ? (
-        <p className="px-6 pb-6 text-sm text-ink-3">{t("empty")}</p>
-      ) : (
-        <div className="flex flex-col pb-2">
-          {(notes.now || earlier.length > 0) && (
-            // "Hittills" → "Just nu": the meeting's path so far, as the notes engine named each topic
-            // (its earlier "now" lines), ending where it is now. One tinted block, no frame.
-            <div className="mx-6 mb-4 rounded-md bg-blue-wash px-4 py-3">
-              {earlier.length > 0 && (
-                <>
-                  <p id="live-earlier" className="text-xs font-semibold tracking-wide text-ink-2 uppercase">
-                    {t("earlier")}
-                  </p>
-                  <ol aria-labelledby="live-earlier" className="mt-1 mb-3 flex flex-col text-sm text-ink-2">
-                    <Presence>
-                      {earlier.map((topic) => (
-                        <PresenceLi key={topic} className="relative pl-4 wrap-anywhere before:absolute before:top-[0.6em] before:left-0.5 before:size-1.5 before:rounded-full before:bg-[color-mix(in_srgb,var(--blue)_45%,transparent)]">
-                          <span className="block py-0.5">{topic}</span>
-                        </PresenceLi>
-                      ))}
-                    </Presence>
-                  </ol>
-                </>
-              )}
-              {notes.now && (
-                <>
-                  <p className="text-xs font-semibold tracking-wide text-blue uppercase">{t("now")}</p>
-                  <p className="mt-1 wrap-anywhere" aria-live="polite">
-                    {notes.now}
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-          {notes.points.length > 0 && (
-            <Block id="live-points" title={t("points")} count={notes.points.length}>
-              <ul aria-labelledby="live-points" className="list-dash flex flex-col gap-2">
-                <Presence>
-                  {notes.points.map((p) => (
-                    <PresenceLi key={p.id} className="wrap-anywhere">
-                      {p.text}
-                    </PresenceLi>
-                  ))}
-                </Presence>
-              </ul>
-            </Block>
-          )}
-          <Block id="live-decisions" title={t("decisions")} emptyText={t("noDecisions")} count={notes.decisions.length}>
-            <DecisionList items={notes.decisions.map((d) => ({ itemId: d.id, text: d.text }))} labelledBy="live-decisions" />
-          </Block>
-          {notes.attendees.length > 0 && (
-            <p className="border-t border-line px-6 py-3 text-sm text-ink-2 wrap-anywhere">{t("attended", { names: notes.attendees.join(", ") })}</p>
-          )}
-        </div>
-      )}
+      <MeetingDocument doc={document} people={people} onEdit={onEdit} initialEditing={initialEditing} live header showTitle={false} className="border-t border-line pb-2 [&>div:first-child]:pt-4" />
     </section>
-  );
-}
-
-function Block({ id, title, count, emptyText, children }: { id: string; title: string; count: number; emptyText?: string; children: React.ReactNode }) {
-  return (
-    <div className="border-t border-line px-6 py-4">
-      <h3 id={id} className="mb-2 text-sm font-semibold">
-        {title}
-      </h3>
-      {count > 0 ? children : <p className="text-sm text-ink-3">{emptyText}</p>}
-    </div>
   );
 }
