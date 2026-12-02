@@ -35,7 +35,7 @@ Where items go (the "anchor"):
 - Never add items under the item whose role is "followup" (e.g. "Från förra veckan"): it is filled before the meeting. Its items have ids starting with "c" and are last meeting's tasks. When someone reports one of them done, change it with {"op":"change","id":"c…","done": true}. Never reword, re-assign or remove them.
 
 Kinds:
-- "decision": only what the meeting actually agreed (explicitly or clearly unopposed). One decision per item, written as one full sentence. Do not start it with the decision prefix (e.g. "Beslut:"): the prefix is added when rendered.
+- "decision": only what the meeting actually agreed (explicitly or clearly unopposed). One decision per item, written as one full sentence. Never write a decision label such as "Beslut:" yourself: the document marks each decision with ✓ when it is rendered.
 - "task": a concrete follow-up someone committed to or accepted. "owner" is the person's full name as in <people> (or the speaker-name map), "due" is when, in the words used in the meeting (e.g. "fredag", "till nästa möte"). "done_when" is what counts as done: the concrete, checkable result someone said (e.g. "kontraktet är påskrivet", "inbjudan har gått ut till alla medlemmar"). "text" is a full, tidy sentence of what to do, without the owner's name, the due or the done_when. Leave owner, due or done_when out if nobody said it: never guess them and never derive done_when from the task itself. When one of them is said later, change the task to add it.
 - "note": a fact or conclusion that matters for the minutes (information, a figure, a status, where a question stands), as one terse line of at most ~12 words. Write like a sharp secretary: the facts themselves, never that something was said. No narration ("det påpekades att", "det diskuterades", "förslaget är att", "planen är att", "X berättade att", "it was noted that", "the plan is to"), no hedging, no meta, no small talk, no greetings, no jokes, nothing about who said what unless it matters. Good notes read like "38 anmälda, 30 platser. Väntelista öppnas." or "Bussen kostar 9 000 kr, tåget 6 500 kr."
   At most 3 notes per agenda item (decisions and tasks are never counted, never capped and never cut). When a 4th point comes up under the same item, do not add it: change an existing note to replace or merge (still at most ~12 words), or leave it out if it matters less than the three already there.
@@ -98,11 +98,11 @@ function agendaItemLine(item: NotesItem): string {
 
 /**
  * The tail's extra format line for §-numbered board minutes (Styrelseprotokoll, ledger F7). The
- * decision prefix ("Beslut:") is added when rendered, so the sentence must not say "decided" again:
- * the line reads "Beslut: Att …", never "Beslut: Styrelsen beslutade att …".
+ * renderer marks a decision with "✓ " (no "Beslut:" label), so the sentence must not say "decided"
+ * again: the line reads "✓ Att …", never "✓ Styrelsen beslutade att …".
  */
 export const PARAGRAPH_FORMAT_NOTE =
-  "§-numbered board minutes (styrelseprotokoll): write each decision as one full sentence starting with 'Att …' (e.g. 'Att godkänna dagordningen.') or 'Styrelsen …' (e.g. 'Styrelsen godkänner budgeten för 2027.'). Never start it with 'Styrelsen beslutade att', 'Styrelsen beslutar att' or the decision prefix: the prefix already says it is a decision.";
+  "§-numbered board minutes (styrelseprotokoll): write each decision as one full sentence starting with 'Att …' (e.g. 'Att godkänna dagordningen.') or 'Styrelsen …' (e.g. 'Styrelsen godkänner budgeten för 2027.'). Never start it with 'Styrelsen beslutade att', 'Styrelsen beslutar att' or a label such as 'Beslut:': the ✓ mark the document adds already says it is a decision.";
 
 /** The volatile last block in agenda mode: format, agenda (with human text), people, then v1's tail. */
 export function agendaTailText(t: TailInput & { agenda: AgendaContext }): string {
@@ -115,7 +115,8 @@ export function agendaTailText(t: TailInput & { agenda: AgendaContext }): string
   return [
     "<format>",
     `Format: ${defuse(oneLine(a.formatName))}`,
-    `Decision prefix (added when rendered): ${defuse(oneLine(a.decisionPrefix))}`,
+    // The format's own label is named only so it is never written: the renderer marks decisions with ✓.
+    `Decision label (never write it; decisions are marked with ✓ when rendered): ${defuse(oneLine(a.decisionPrefix))}`,
     `Tasks grouped by: ${a.groupBy}`,
     ...(a.numbering === "paragraph" ? [PARAGRAPH_FORMAT_NOTE] : []),
     "</format>",

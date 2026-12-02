@@ -321,6 +321,7 @@ const tabIdsOf = (r: docs_v1.Schema$Request): string[] => {
     r.createNamedRange?.range?.tabId,
     r.deleteContentRange?.range?.tabId,
     r.updateParagraphStyle?.range?.tabId,
+    r.updateTextStyle?.range?.tabId,
     ...(r.replaceNamedRangeContent?.tabsCriteria?.tabIds ?? []),
     ...(r.deleteNamedRange?.tabsCriteria?.tabIds ?? []),
   ];
@@ -348,6 +349,8 @@ describe("renderItems", () => {
     expect(body).toEqual({
       requests: [
         { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: "✓ Hackathon 15 feb", tabsCriteria: { tabIds: [TAB] } } },
+        // A rewritten decision stays bold.
+        expect.objectContaining({ updateTextStyle: expect.objectContaining({ textStyle: { bold: true }, fields: "bold" }) }),
       ],
       writeControl: { requiredRevisionId: "rev1" },
     });
@@ -481,7 +484,9 @@ describe("renderItems", () => {
     expect(requests).toEqual([
       { insertText: { text: "\n✓ A\n✓ B", location: { tabId: TAB, index: at } } },
       { createNamedRange: { name: "ss-m1-n5", range: { tabId: TAB, startIndex: at + 1, endIndex: at + 4 } } },
+      { updateTextStyle: { range: { tabId: TAB, startIndex: at + 1, endIndex: at + 4 }, textStyle: { bold: true }, fields: "bold" } },
       { createNamedRange: { name: "ss-m1-n6", range: { tabId: TAB, startIndex: at + 5, endIndex: at + 8 } } },
+      { updateTextStyle: { range: { tabId: TAB, startIndex: at + 5, endIndex: at + 8 }, textStyle: { bold: true }, fields: "bold" } },
     ]);
   });
 

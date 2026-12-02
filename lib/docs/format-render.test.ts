@@ -454,13 +454,19 @@ describe("the approved layout per agenda item: – facts, then ✓ decisions (bo
     expect(formatLine({ id: "c1", section: "action", text: "☐ Kassör: Boka lokal. Klart snart" }, ctx)).toBe("☐ Kassör: Boka lokal. Klart snart.");
     expect(formatLine({ id: "n1", section: "decision", text: "✓ Vi köper flaggor men inte mer" }, ctx)).toBe("✓ Vi köper flaggor men inte mer.");
     expect(formatLine({ id: "n2", section: "note", text: "– Kassan stämmer" }, ctx)).toBe("Kassan stämmer.");
+    // A minus sign is text, not a bullet.
+    expect(formatLine({ id: "n3", section: "note", text: "-20 000 kr underskott" }, ctx)).toBe("-20 000 kr underskott.");
+    expect(formatLine({ id: "n4", section: "decision", text: "-5 % på medlemsavgiften" }, ctx)).toBe("✓ -5 % på medlemsavgiften.");
   });
 
   it("an older '– Beslut: …' line of ours is rewritten whole as '✓ …' (its range covers the dash)", () => {
     const d = { id: "n1", section: "decision" as const, text: "Vi köper flaggor", anchor: "ag-5" };
     const doc = anchored((x) => insertAfter(x, "Ekonomi", "– Beslut: Vi köper flaggor."), [["ss-m1-n1", "– Beslut: Vi köper flaggor."]]);
+    const start = parseNotesTab(doc, TAB).paragraphs.find((x) => x.text === "– Beslut: Vi köper flaggor.\n")!.start;
     expect(plan(doc, [row(d, "– Beslut: Vi köper flaggor.")], [d]).requests).toEqual([
       { replaceNamedRangeContent: { namedRangeName: "ss-m1-n1", text: "✓ Vi köper flaggor.", tabsCriteria: { tabIds: [TAB] } } },
+      // Rewritten in place, and bold like a new decision line.
+      { updateTextStyle: { range: { tabId: TAB, startIndex: start, endIndex: start + "✓ Vi köper flaggor.".length }, textStyle: { bold: true }, fields: "bold" } },
     ]);
   });
 });

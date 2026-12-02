@@ -7,6 +7,7 @@ import { DONE_WHEN_LABEL, OVERDUE_MARK, isOverdue, stockholmDay } from "@/lib/no
 import {
   INSERT,
   REPLACE,
+  boldLine,
   clean,
   dedupeById,
   deleteRuns,
@@ -90,7 +91,8 @@ export function formatLine(
   const raw = clean(item.text);
   if (item.anchor?.startsWith("info.") || item.section === "attendees" || item.section === "now") return raw;
   // A leading dash, bullet or our own ✓/☐ (a person's edited line carried on) would double our mark: drop it.
-  const text = raw.replace(/^(?:[–•✓☐-]\s*)+/u, "");
+  // A minus sign is kept: "-20 000 kr underskott" is text, "- " is a typed bullet.
+  const text = raw.replace(/^(?:[–•-]\s+|[✓☐]\s*)+/u, "");
   switch (item.section) {
     case "decision":
       return `${DECISION_MARK}${sentence(text)}`;
@@ -271,7 +273,9 @@ export function planFormatRender(
     applied.add(item.id);
     lines.set(item.id, text);
     if (span.rangeText === text) continue;
-    groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text)] });
+    // A rewritten decision stays bold (also an older "– Beslut: …" line rewritten as "✓ …").
+    const bold = row.section === "decision" && text ? [boldLine(tabId, span.rangeStart, text)] : [];
+    groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text), ...bold] });
   }
 
   // Where each new item goes.
@@ -528,10 +532,7 @@ function insertGroup(tabId: string, meetingId: string, at: number, slots: Slot[]
   requests.push(plainText(at + 1, end + (mode === "c" ? shift : 0)));
   // Decisions stand out: the whole line bold ("✓ …").
   slots.forEach((s, i) => {
-    if (s.item.section !== "decision") return;
-    requests.push({
-      updateTextStyle: { range: range(finalStarts[i], finalStarts[i] + s.line.length), textStyle: { bold: true }, fields: "bold" },
-    });
+    if (s.item.section === "decision") requests.push(boldLine(tabId, finalStarts[i], s.line));
   });
   return { index: at, kind: INSERT, requests };
 }

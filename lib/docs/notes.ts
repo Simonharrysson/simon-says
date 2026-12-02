@@ -19,6 +19,11 @@ import { DONE_WHEN_LABEL } from "@/lib/notes/tasks";
 
 export const itemRangeName = (meetingId: string, itemId: string) => `ss-${meetingId}-${itemId}`;
 
+/** A decision line in bold ("✓ …"): the same request for an insert and an in-place rewrite. */
+export function boldLine(tabId: string, start: number, text: string): DocsRequest {
+  return { updateTextStyle: { range: { tabId, startIndex: start, endIndex: start + text.length }, textStyle: { bold: true }, fields: "bold" } };
+}
+
 export function clean(s: string): string {
   // Newlines, vertical tab (Docs' soft line break), other control and separator characters → space.
   // eslint-disable-next-line no-control-regex
@@ -445,7 +450,9 @@ export function planRender(
     const text = formatItem({ ...item, section: row.section });
     applied.add(item.id);
     if (span.rangeText === text) continue;
-    groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text)] });
+    // A rewritten decision stays bold (the replaced text may take the old style or none).
+    const bold = row.section === "decision" && text ? [boldLine(tabId, span.rangeStart, text)] : [];
+    groups.push({ index: span.rangeStart, kind: REPLACE, requests: [replaceRange(tabId, row.range_name, text), ...bold] });
   }
 
   /** End of the section's last item still in the Doc (any state but removed now), else of its anchor. */
@@ -483,6 +490,7 @@ export function planRender(
           range: { tabId, startIndex: offset, endIndex: offset + lines[i].length },
         },
       });
+      if (items[i].section === "decision") requests.push(boldLine(tabId, offset, lines[i]));
       applied.add(items[i].id);
       offset += lines[i].length + 1;
     }

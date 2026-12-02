@@ -9,6 +9,7 @@ import {
   churn,
   churnStrict,
   humanTabText,
+  machineKey,
   messageUsage,
   nextItemId,
   updateNotes,
@@ -501,6 +502,28 @@ describe("tail size", () => {
   });
 });
 
+describe("first tick after the terse-notes change (v1)", () => {
+  it("our older lines with a moment or placeholders are still ours, not a person's text", () => {
+    const items: NotesItem[] = [
+      { id: "n1", section: "decision", text: "Vi kör på fredag", saidAtMs: 2_512_000 },
+      { id: "n2", section: "action", text: "Boka lokal", owner: "Anna" },
+      { id: "n3", section: "action", text: "Köpa fika" },
+      { id: "n4", section: "action", text: "Ringa hyresvärden", owner: "Erik", due: "måndag" },
+    ];
+    const tab = [
+      "Beslut",
+      "✓ Vi kör på fredag (41:52)",
+      "☐ Anna: Boka lokal (deadline?) – (klart när?)",
+      "☐ (vem?): Köpa fika (deadline?) – (klart när?)",
+      "☐ Erik: Ringa hyresvärden (måndag) (1:02:03)",
+      "Mötet börjar 18:30 (18:30)",
+      "Egen rad",
+    ].join("\n");
+    expect(humanTabText(tab, items)).toBe("Beslut\nMötet börjar 18:30 (18:30)\nEgen rad");
+    expect(machineKey("☐ Anna: Boka lokal (fredag) (41:52) ✓ klart")).toBe("☐ Anna: Boka lokal (fredag) ✓ klart");
+  });
+});
+
 describe("nextItemId", () => {
   it("counts past every used id", () => {
     expect(nextItemId(["n1", "n12", "n3", "header"])).toBe("n13");
@@ -557,13 +580,13 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
     // The 0065 prompts, re-pinned for source moments (0069, "src"); the v1 one again for Diskuterat ("note");
     // all four again for terse notes (at most 3 notes per item, ~12 words, "discussion point" in the guard).
     expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("625bf70bd181768408cd18e9fc454bbbe8b2172a77514442f4e32f9ecabb9dee");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("485914e65e1e3604cacd911af8e6aefc7d67a18f386805b559935f882f0f31ad");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
     expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("a5c6d1e723088841f38bee8af64f5449f24fa57d54af351d7fc4b23aeea50394");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("85411afa09499481873f71b0c94d2088a5d7ecde03e609b165bb6f7d3d951760");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -718,7 +741,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("a5c6d1e723088841f38bee8af64f5449f24fa57d54af351d7fc4b23aeea50394");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("85411afa09499481873f71b0c94d2088a5d7ecde03e609b165bb6f7d3d951760");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 
