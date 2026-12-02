@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { labelsMatch, normLabel } from "@/lib/agenda/scan";
 import type { ItemRole, NoteItemRow } from "@/lib/db/types";
-import { formatLine, type LineCtx } from "@/lib/docs/format-render";
+import { TASK_MARK, formatLine, type LineCtx } from "@/lib/docs/format-render";
 import type { FormatKind, FormatProfile } from "@/lib/formats/schema";
 import { mergeRequiredItems } from "@/lib/formats/skeleton";
 import { goalItemId, goalLabel, type GoalSuggestion } from "./goals";
@@ -50,7 +50,8 @@ export function buildDraft(input: {
   const fixed = mergeRequiredItems(input.profile);
   const tasks = input.carried.map((r) => ({
     source: sourceKey(r.carried_from_meeting ?? "", r.carried_from_id ?? r.id),
-    line: formatLine({ section: "action", text: r.text, owner: r.owner ?? undefined, due: r.due ?? undefined, doneWhen: r.done_when ?? undefined }, input.ctx),
+    // The app shows its own checkbox: the line without the Doc's "☐ ".
+    line: formatLine({ section: "action", text: r.text, owner: r.owner ?? undefined, due: r.due ?? undefined, doneWhen: r.done_when ?? undefined }, input.ctx).replace(TASK_MARK, ""),
     on: true,
   }));
   const standing = (last: boolean): DraftItem[] =>

@@ -3,8 +3,8 @@ import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/
 import type { EnvOverride } from "@/test/suite-db";
 
 // Feature: concrete tasks (docs/superpowers/specs/2026-11-26-concrete-tasks-design.md). A scripted
-// Veckomöte in a förening that requires Vem, När and Klart när: missing fields show as visible
-// placeholders, a field said later replaces its placeholder in place, a person's edit in the Doc
+// Veckomöte in a förening that requires Vem, När and Klart när: missing fields are never written
+// in the Doc (no "(vem?)" placeholders), a field said later is added in place, a person's edit in the Doc
 // wins, the Avsluta dialog's answers are written by the final pass (Claude can't undo them), and
 // the summary and Från förra veckan carry deadline + klart när (overdue marked). Free scripted
 // Claude only; the paid fixture fixtures/notes/concrete-tasks checks that done_when is extracted.
@@ -41,7 +41,7 @@ const PEOPLE = [
   { name: "Maja Holm", role: "Ordförande" },
 ];
 
-/** A person types `text` over `placeholder` in the first line containing it (a human edit). */
+/** A person types `text` over `placeholder` (any text) in the first line containing it (a human edit). */
 function typeOver(sim: InstanceType<typeof FormatSim>, placeholder: string, text: string) {
   const para = parseNotesTab(sim.doc, TAB).paragraphs.find((p) => p.text.includes(placeholder))!;
   const at = para.start + para.text.indexOf(placeholder);
@@ -58,7 +58,7 @@ const tasksBlock = (lines: string[]) => {
 };
 
 describe("feature: concrete tasks (Vem, När, Klart när)", () => {
-  it("placeholders when missing, replaced in place when said later; a person's edit wins; Avsluta answers win over the final pass", async () => {
+  it("no placeholders when missing, added in place when said later; a person's edit wins; Avsluta answers win over the final pass", async () => {
     const sim = FormatSim.start({
       id: "m-tasks",
       doc: fixtureDoc(),
@@ -82,13 +82,14 @@ describe("feature: concrete tasks (Vem, När, Klart när)", () => {
     sim.taskMode = "require";
 
     await sim.tick(block([{ at: 1000, speaker: 0, text: "Anna bokar Kårallen. Erik mejlar sponsorerna. Någon köper fika." }]));
-    expect(linesOf(sim.doc)).toContain("Kassör: Boka Kårallen (deadline?) – (klart när?).");
+    expect(linesOf(sim.doc)).toContain("☐ Kassör: Boka Kårallen.");
     expect(tasksBlock(linesOf(sim.doc))).toEqual([
       "Ordförande: Boka lokal.",
-      "(vem?): Köpa fika (deadline?) – (klart när?).",
-      "Kassör: Boka Kårallen (deadline?) – (klart när?).",
-      "Erik Lund: Mejla sponsorerna (deadline?) – (klart när?).",
+      "☐ Köpa fika.",
+      "☐ Kassör: Boka Kårallen.",
+      "☐ Erik Lund: Mejla sponsorerna.",
     ]);
+    for (const p of ["(vem?)", "(deadline?)", "(klart när?)"]) expect(linesOf(sim.doc).some((l) => l.includes(p))).toBe(false);
     expect(incompleteTasks(sim.rows).map((t) => [t.id, t.missing])).toEqual([
       ["n1", ["due", "doneWhen"]],
       ["n2", ["due", "doneWhen"]],
@@ -98,28 +99,29 @@ describe("feature: concrete tasks (Vem, När, Klart när)", () => {
     await sim.tick(block([{ at: 30_000, speaker: 0, text: "Kårallen senast fredag, klart när kontraktet är påskrivet." }]));
     // In place: both the line under the agenda item and its tasks-section copy.
     expect(linesOf(sim.doc).filter((l) => l.includes("Boka Kårallen"))).toEqual([
-      "Kassör: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.",
-      "Kassör: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.",
+      "☐ Kassör: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.",
+      "☐ Kassör: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.",
     ]);
     expect(sim.rows.find((r) => r.id === "n1")).toMatchObject({ due: "fredag", done_when: "kontraktet är påskrivet", due_date: "2026-11-27" });
 
-    // Erik types the deadline over the placeholder under Ekonomi: his line now, never rewritten.
-    typeOver(sim, "(deadline?)", "måndag");
+    // Erik types a deadline into his line under Ekonomi: his line now, never rewritten, and the
+    // Avsluta dialog does not ask about a line it can't change.
+    typeOver(sim, "Mejla sponsorerna", "Mejla sponsorerna måndag");
     await sim.tick(block([{ at: 60_000, speaker: 1, text: "Fika fixar Maja." }]));
     const erik = meetingTasks(sim.rows).find((t) => t.id === "n2")!;
-    expect(erik).toMatchObject({ locked: true, missing: ["doneWhen"] });
+    expect(erik).toMatchObject({ locked: true, missing: [] });
 
     // Avsluta: Köpa fika completed in the dialog, Erik's left as it is.
     sim.taskAnswers = [{ id: "n3", owner: "Maja Holm", due: "tisdag", doneWhen: "fikat står på bordet" }];
     await sim.tick(null, { final: true });
-    expect(tasksBlock(linesOf(sim.doc))).toContain("Ordförande: Köpa fika (tisdag) – klart när: fikat står på bordet.");
+    expect(tasksBlock(linesOf(sim.doc))).toContain("☐ Ordförande: Köpa fika (tisdag) – klart när: fikat står på bordet.");
     expect(sim.rows.find((r) => r.id === "n3")).toMatchObject({ owner: "Maja Holm", due: "tisdag", done_when: "fikat står på bordet" });
 
     // The summary: deadline and klart när; what is still missing when required.
     const summary = summaryContent(sim.rows, { agendaRoles: sim.meeting.agenda_roles, today: "2026-11-26", requireFields: true });
     expect(summary.tasks.map((t) => [t.text, t.due, t.doneWhen ?? null, t.missing])).toEqual([
       ["Boka Kårallen", "fredag", "kontraktet är påskrivet", []],
-      [expect.stringContaining("Mejla sponsorerna måndag"), null, null, ["doneWhen"]],
+      [expect.stringContaining("Mejla sponsorerna måndag"), null, null, []],
       ["Köpa fika", "tisdag", "fikat står på bordet", []],
     ]);
   });
@@ -147,17 +149,17 @@ describe("feature: concrete tasks (Vem, När, Klart när)", () => {
     expect(carried[0]).toMatchObject({ due: "fredag", due_date: "2026-11-21", done_when: "kontraktet är påskrivet" });
     const sim = FormatSim.start({ id: "m-next", doc: fixtureDoc(), profile: VECKOMOTE, people: PEOPLE, script: { notes: notesTicks([]) }, carried });
     sim.taskMode = "require";
-    expect(linesOf(sim.doc)).toContain("– Kassör: Boka Kårallen (fredag, försenad) – klart när: kontraktet är påskrivet.");
+    expect(linesOf(sim.doc)).toContain("☐ Kassör: Boka Kårallen (fredag, försenad) – klart när: kontraktet är påskrivet.");
   });
 
-  it("v1 layout (Enkel): the same placeholders on the ☐ line", async () => {
+  it("v1 layout (Enkel): no placeholders on the ☐ line either", async () => {
     const sim = V1Sim.start({
       id: "m-enkel-tasks",
       script: { notes: notesTicks([[{ op: "add", id: "x1", section: "action", text: "Ringa hyresvärden", owner: "Anna Berg" }]]) },
     });
     sim.taskMode = "require";
     await sim.tick(block([{ at: 1000, speaker: 0, text: "Anna ringer hyresvärden." }]));
-    expect(linesOf(sim.doc)).toContain("☐ Anna Berg: Ringa hyresvärden (deadline?) – (klart när?)");
+    expect(linesOf(sim.doc)).toContain("☐ Anna Berg: Ringa hyresvärden");
   });
 
   it("suggest mode (setting off): no placeholders, exactly the lines before concrete tasks", async () => {
@@ -189,7 +191,7 @@ describe.skipIf(!hasLocalSupabase)("feature: concrete tasks (runTick on the loca
     envOverride.GLOBAL_DAILY_USD = 1_000_000;
   });
 
-  it("a new förening requires the fields (default on): placeholders in the Doc; the stored Avsluta answers are written by the final pass", async () => {
+  it("a new förening requires the fields (default on): still no placeholders in the Doc; the stored Avsluta answers are written by the final pass", async () => {
     const { data: org } = await adminClient().from("orgs").select("require_task_fields").eq("id", orgId).single();
     expect(org?.require_task_fields).toBe(true);
     const { id, sessionId, doc } = await db.insertFormatMeeting({ orgId, starterId: starter.id, profileId });
@@ -203,7 +205,7 @@ describe.skipIf(!hasLocalSupabase)("feature: concrete tasks (runTick on the loca
     });
     const f = db.docsimDeps(doc, client);
     expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
-    expect(linesOf(doc)).toContain("Erik: Boka Kårallen (deadline?) – (klart när?).");
+    expect(linesOf(doc)).toContain("☐ Erik: Boka Kårallen.");
 
     await adminClient()
       .from("meetings")
@@ -211,7 +213,7 @@ describe.skipIf(!hasLocalSupabase)("feature: concrete tasks (runTick on the loca
       .eq("id", id);
     await db.say(id, sessionId, "speaker_0", "Då avslutar vi.", 20_000);
     expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
-    expect(linesOf(doc)).toContain("Erik: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.");
+    expect(linesOf(doc)).toContain("☐ Erik: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.");
     const rows = await db.noteRows(id);
     expect(rows.find((r) => r.id === "n1")).toMatchObject({ due: "fredag", done_when: "kontraktet är påskrivet" });
     expect(rows.find((r) => r.id === "n1")?.due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);

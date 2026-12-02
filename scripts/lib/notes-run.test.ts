@@ -96,7 +96,7 @@ describe("agendaTabText", () => {
       { id: "n1", section: "action", text: "Boka banan", owner: "Fatima Rahimi", due: "fredag", anchor: "ag-4" },
       { id: "n2", section: "decision", text: "Köp bollar", anchor: "ag-5" },
     ]);
-    expect(ownLines).toEqual(["Eventansvarig: Boka banan (fredag).", "Beslut: Köp bollar."]);
+    expect(ownLines).toEqual(["☐ Eventansvarig: Boka banan (fredag).", "✓ Köp bollar."]);
     expect(text.split("\n").slice(0, 3)).toEqual(["Godkänn dagordning", "Må-runda", "Från förra veckan"]);
     expect(text).toContain("Prova-på-kväll för nybörjare");
   });
@@ -119,8 +119,8 @@ describe("styrelse-ekdala (C2): the replay runs as a Styrelseprotokoll", () => {
     expect(tail).toContain("Föregående protokoll · other");
   });
 
-  it("decisions render once as 'Beslut: <sentence>'", () => {
+  it("decisions render once as '✓ <sentence>' (no 'Beslut:' label, never doubled)", () => {
     const { ownLines } = agendaTabText(styrelse, [{ id: "n1", section: "decision", text: "Att anta den reviderade budgeten för 2027", anchor: "ag-8" }]);
-    expect(ownLines).toEqual(["Beslut: Att anta den reviderade budgeten för 2027."]);
+    expect(ownLines).toEqual(["✓ Att anta den reviderade budgeten för 2027."]);
   });
 });

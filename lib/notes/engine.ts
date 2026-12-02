@@ -4,6 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessage, BetaMessageStreamParams, BetaUsage } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ItemRole } from "@/lib/db/types";
 import { formatItem } from "@/lib/docs/notes";
+import { stripPlaceholders } from "@/lib/notes/tasks";
 import { getEnv } from "@/lib/env";
 import { cleanMeetingTitle } from "@/lib/meetings/title";
 import { AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS, agendaTailText, type AgendaContext } from "@/lib/notes/agenda-prompt";
@@ -211,11 +212,22 @@ export function messageUsage(usage: BetaUsage, model: string): NotesUsage {
  */
 export function humanTabText(notesTabText: string, items: NotesItem[], ownLines?: string[]): string {
   if (ownLines) return withoutOwnLines(notesTabText, ownLines);
-  const ours = new Set(items.map((i) => formatItem(i).trim()).filter(Boolean));
+  const ours = new Set(items.map((i) => machineKey(formatItem(i))).filter(Boolean));
   return notesTabText
     .split("\n")
-    .filter((line) => !ours.has(line.trim()))
+    .filter((line) => !ours.has(machineKey(line)))
     .join("\n");
+}
+
+/**
+ * How a v1 line is compared with ours: without what earlier renders added and this one no longer
+ * writes (a moment " (41:52)" and the "(vem?)" placeholders), so on the first tick after the
+ * change our older lines are still ours, not taken for a person's text.
+ */
+export function machineKey(line: string): string {
+  return stripPlaceholders(line.trim())
+    .replace(/ \((?:\d+:)?\d{2}:\d{2}\)(?=( ✓ klart)?$)/u, "")
+    .trim();
 }
 
 /** Spaces collapsed, NFC, and the (c)-style "– " placement prefix dropped: how own lines are compared. */

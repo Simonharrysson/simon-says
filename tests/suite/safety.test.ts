@@ -85,7 +85,7 @@ describe("feature: safety (safety rails)", () => {
       },
     });
     await sim.tick(block([{ at: 1000, speaker: 0, text: "Kassan räcker. Anna bokar Kårallen." }]));
-    expect(linesOf(sim.doc)).toContain("– Beslut: Kassan räcker till våren.");
+    expect(linesOf(sim.doc)).toContain("✓ Kassan räcker till våren.");
     // A human sub-point under Kommande event, an edit of our decision, our task's primary deleted.
     const sommar = parseNotesTab(sim.doc, TAB).paragraphs.find((p) => p.text === "Sommarfest på Kårallen\n")!;
     applyDoc(sim.doc, [{ insertText: { text: " (med grillning)", location: { tabId: TAB, index: sommar.end - 1 } } }]);
@@ -101,7 +101,7 @@ describe("feature: safety (safety rails)", () => {
     expect(sim.results[1].dropped).toBe(1);
     await sim.tick(null, { final: true });
     const lines = linesOf(sim.doc);
-    expect(lines).toContain("– Beslut: Kassan räcker till våren men inte mer.");
+    expect(lines).toContain("✓ Kassan räcker till våren men inte mer.");
     expect(lines.some((l) => l.includes("hela året"))).toBe(false);
     expect(lines).toContain("Sommarfest på Kårallen (med grillning)");
     expect(lines).toContain("– Revisorn är nöjd.");
@@ -200,7 +200,7 @@ describe.skipIf(!hasLocalSupabase)("feature: safety (runTick on the local stack)
     expect(f.renders()).toBe(2);
     expect(linesOf(doc)).toContain("Ekonomi och budget");
     // Skyddsklubben has no people rows: the owner is shown as said.
-    expect(linesOf(doc).filter((l) => l === "Anna Berg: Boka Kårallen.")).toHaveLength(2);
+    expect(linesOf(doc).filter((l) => l === "☐ Anna Berg: Boka Kårallen.")).toHaveLength(2);
     expect(await db.events(id, "tick_conflict")).toEqual([]);
   });
 

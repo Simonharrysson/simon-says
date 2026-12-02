@@ -2,7 +2,8 @@
  * Notes-quality eval (Task Q): replay every fixture in fixtures/notes/ through the notes engine
  * (real Claude API, same logic as scripts/notes-replay.ts) and print one row per fixture against
  * the bars: median churn ≤ 15 %, recall 100 %, no must_not item in the final notes nor live for
- * 2+ ticks in a row, ≤ $1.75 per meeting-hour.
+ * 2+ ticks in a row, ≤ $1.75 per meeting-hour, and terse notes (≤ 3 note lines per agenda item,
+ * final and live; median ≤ 14 words per note line).
  *
  *   npm run notes-eval -- [--only a,b] [--repeat N] [--label before] [--concurrency 7] [--budget 5] [--tick-sec 45] [--hide-checkin]
  *   npm run notes-eval -- --check            # $0: sanity-check every expected file
@@ -29,6 +30,8 @@ import {
   DEFAULT_LEDGER,
   ledgerAdd,
   ledgerTotal,
+  MAX_MEDIAN_WORDS,
+  MAX_NOTES_PER_ITEM,
   MAX_USD_PER_HOUR,
   loadExpected,
   loadLines,
@@ -108,7 +111,15 @@ function printTable(runs: Run[]) {
     const w = checked.reduce((a, r) => (r.score.points!.problems.length > a.score.points!.problems.length ? r : a));
     return `${w.score.points!.count}${w.score.points!.problems.length ? "!" : ""}`;
   };
-  const head = ["fixture", "min", "n", "churn", "strict", "recall", "must_not", "live2+", "(1 tick)", ...(points ? ["points"] : []), ...(agenda ? ["place", "roles", "followup", "leaks"] : []), "$", "$/h", "bars"];
+  const head = ["fixture", "min", "n", "churn", "strict", "recall", "must_not", "live2+", "(1 tick)", ...(points ? ["points"] : []), ...(agenda ? ["place", "roles", "followup", "leaks"] : []), "lines/item", "words/line", "$", "$/h", "bars"];
+  const perItem = (rs: Run[]) => {
+    const xs = rs.map((r) => r.score.terse?.maxPerItem).filter((x): x is number => typeof x === "number");
+    return xs.length ? String(max(xs)) : "–";
+  };
+  const wordsCell = (rs: Run[]) => {
+    const xs = rs.map((r) => r.score.terse?.medianWords ?? NaN).filter((x) => !Number.isNaN(x));
+    return xs.length ? String(max(xs)) : "–";
+  };
   const body = names.map((n) => {
     const rs = runs.filter((r) => r.name === n);
     const worst = rs.reduce((w, r) => (r.score.found - r.score.total < w.score.found - w.score.total ? r : w));
@@ -131,6 +142,8 @@ function printTable(runs: Run[]) {
             String(max(rs.map((r) => r.score.checkinLeaks.length))),
           ]
         : []),
+      perItem(rs),
+      wordsCell(rs),
       sum(rs.map((r) => r.usd)).toFixed(3),
       max(rs.map((r) => r.perHour)).toFixed(2),
       rs.every(runPasses) ? "PASS" : "FAIL",
@@ -157,6 +170,8 @@ function printTable(runs: Run[]) {
           String(sum(runs.map((r) => r.score.checkinLeaks.length))),
         ]
       : []),
+    perItem(runs),
+    wordsCell(runs),
     sum(runs.map((r) => r.usd)).toFixed(3),
     (sum(runs.map((r) => r.usd)) / hours).toFixed(2),
     runs.every(runPasses) ? "PASS" : "FAIL",
@@ -174,6 +189,7 @@ function printTable(runs: Run[]) {
     console.log("place = decisions/tasks under the expected agenda item (bar >= 90 %); roles = owner shown by role; followup = Från förra veckan done flags;");
     console.log("leaks = items under a Från förra veckan item; with --hide-checkin also Må-runda content in the final or live notes or items under the Må-runda (all but place must be exact).");
   }
+  console.log(`lines/item = most note lines under one agenda item, final or live (bar <= ${MAX_NOTES_PER_ITEM}); words/line = median words per final note line (bar <= ${MAX_MEDIAN_WORDS}); worst run.`);
   console.log("PASS needs every run of the fixture to meet every bar.");
 }
 
