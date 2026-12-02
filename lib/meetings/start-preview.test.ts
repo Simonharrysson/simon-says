@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { SECTIONS } from "@/lib/docs/create";
 import { formatItem } from "@/lib/docs/notes";
 import { skeletonBlocks } from "@/lib/formats/skeleton";
-import { ARSMOTE, ENKEL, STYRELSEPROTOKOLL, VECKOMOTE } from "@/lib/formats/standard";
+import { ARSMOTE, ENKEL, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "@/lib/formats/standard";
 import type { FormatProfile } from "@/lib/formats/schema";
 import {
   DECISION_MARK,
+  NOTES_LAYOUT,
   TASK_MARK,
+  TOM_KEY,
   initialTemplate,
   parseTemplateParam,
   previewBlocks,
@@ -46,7 +48,7 @@ describe("previewBlocks: Standard (the v1 Doc)", () => {
 });
 
 describe("previewBlocks: a format (the skeleton Doc)", () => {
-  for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, ARSMOTE]) {
+  for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, ARSMOTE, TOM]) {
     it(`${profile.kind}: the same title, headings, items and lines as skeletonBlocks`, () => {
       const skeleton = skeletonBlocks(profile);
       const blocks = previewBlocks({ profile, date: "2026-12-02", time: "18:00" });
@@ -60,7 +62,7 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
       expect(fields.map((f) => f.label)).toEqual(profile.infoTable);
       expect(fields.find((f) => f.label === "Datum")?.value).toBe("2026-12-02");
       expect(fields.find((f) => f.label === "Tid")?.value).toBe("18:00");
-      expect(fields.find((f) => f.label === "Närvarande")?.value).toBe("");
+      if (profile.infoTable?.includes("Närvarande")) expect(fields.find((f) => f.label === "Närvarande")?.value).toBe("");
     });
   }
 
@@ -77,6 +79,34 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
     expect(first).toEqual({ type: "item", text: "§1 Mötets öppnande", number: null });
   });
 
+  it("shows the notes layout once (fact, ✓, ☐) under the item loose topics land in", () => {
+    for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, TOM]) {
+      const blocks = previewBlocks({ profile, date: "2026-12-02" });
+      const at = blocks.findIndex((b) => b.type === "item" && b.text.endsWith("Övriga punkter"));
+      expect(at).toBeGreaterThan(-1);
+      expect(blocks.slice(at + 1, at + 4)).toEqual(NOTES_LAYOUT);
+      expect(blocks.filter((b) => b.type === "placeholder")).toHaveLength(3);
+    }
+    expect(NOTES_LAYOUT.map((b) => (b.type === "placeholder" ? b.mark : "?"))).toEqual([null, DECISION_MARK, TASK_MARK]);
+  });
+
+  it("a prepared agenda without Övriga punkter: under its first item", () => {
+    const blocks = previewBlocks({ profile: VECKOMOTE, items: [{ label: "Julfika" }, { label: "Budget" }], date: "2026-12-03" });
+    const first = blocks.findIndex((b) => b.type === "item");
+    expect(blocks.slice(first + 1, first + 4)).toEqual(NOTES_LAYOUT);
+  });
+
+  it("Tom: near-blank (title, Datum, Tid, one open item), no tasks section or signatures", () => {
+    const blocks = previewBlocks({ profile: TOM, date: "2026-12-02", time: "18:00:00" });
+    expect(texts(blocks, "title")).toEqual(["Möte"]);
+    expect(blocks.filter((b) => b.type === "field")).toEqual([
+      { type: "field", label: "Datum", value: "2026-12-02" },
+      { type: "field", label: "Tid", value: "18:00" },
+    ]);
+    expect(texts(blocks, "item")).toEqual(["Övriga punkter"]);
+    expect(texts(blocks, "para")).toEqual([]);
+  });
+
   it("no time known: Tid stays empty", () => {
     const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-02" });
     expect(blocks.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "" });
@@ -86,15 +116,18 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
 describe("startTemplates", () => {
   const learned: FormatProfile = { ...VECKOMOTE, kind: "learned", title: "Protokoll" };
 
-  it("Enkel default: Standard only", () => {
-    const list = startTemplates({ standardName: "Standard", def: { id: null, profile: ENKEL, name: "Enkel" } });
-    expect(list.map((t) => t.key)).toEqual(["standard"]);
+  it("Enkel default: Standard and Tom", () => {
+    const list = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: ENKEL, name: "Enkel" } });
+    expect(list.map((t) => t.key)).toEqual(["standard", TOM_KEY]);
     expect(list[0].start).toEqual({ formatKind: "enkel" });
+    expect(list[1]).toMatchObject({ name: "Tom", start: { formatKind: "tom" }, profile: TOM });
+    expect(list.some((t) => t.isDefault)).toBe(false);
   });
 
-  it("Standard, the förening's format, then a learned one; keys unique", () => {
+  it("Standard, Tom, the förening's format, then a learned one; keys unique", () => {
     const list = startTemplates({
       standardName: "Standard",
+      tomName: "Tom",
       def: { id: ID_A, profile: VECKOMOTE, name: "Veckomöte" },
       learned: [
         { id: ID_B, profile: learned, name: "Ert format" },
@@ -103,21 +136,29 @@ describe("startTemplates", () => {
     });
     expect(list.map((t) => [t.key, t.name])).toEqual([
       ["standard", "Standard"],
+      [TOM_KEY, "Tom"],
       [`f-${ID_A}`, "Veckomöte"],
       [`f-${ID_B}`, "Ert format"],
     ]);
-    expect(list[1].start).toEqual({ formatProfileId: ID_A });
+    expect(list[2]).toMatchObject({ start: { formatProfileId: ID_A }, isDefault: true });
   });
 
   it("a standard default without a row starts by kind", () => {
-    const list = startTemplates({ standardName: "Standard", def: { id: null, profile: STYRELSEPROTOKOLL, name: "Styrelseprotokoll" } });
-    expect(list[1]).toMatchObject({ key: "k-styrelseprotokoll", start: { formatKind: "styrelseprotokoll" } });
+    const list = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: STYRELSEPROTOKOLL, name: "Styrelseprotokoll" } });
+    expect(list[2]).toMatchObject({ key: "k-styrelseprotokoll", start: { formatKind: "styrelseprotokoll" }, isDefault: true });
+  });
+
+  it("Tom as the default is not listed twice", () => {
+    const list = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: TOM, name: "Tom" } });
+    expect(list.map((t) => t.key)).toEqual(["standard", TOM_KEY]);
+    expect(list[1].isDefault).toBe(true);
   });
 });
 
-describe("initialTemplate", () => {
+describe("initialTemplate (the picker's default)", () => {
   const list = startTemplates({
     standardName: "Standard",
+    tomName: "Tom",
     def: { id: ID_A, profile: VECKOMOTE, name: "Veckomöte" },
     learned: [{ id: ID_B, profile: { ...VECKOMOTE, kind: "learned" }, name: "Ert format" }],
   });
@@ -132,6 +173,18 @@ describe("initialTemplate", () => {
     expect(initialTemplate(list, { layout: "format", format_profile_id: "00000000-0000-4000-8000-0000000000ff" })).toBe(`f-${ID_A}`);
   });
 
+  it("a meeting started from a standard kind (its ensured row): matched by the row's kind", () => {
+    const ROW = "00000000-0000-4000-8000-0000000000cc";
+    expect(initialTemplate(list, { layout: "format", format_profile_id: ROW, kind: "tom" })).toBe(TOM_KEY);
+    // A kind nothing here starts by: the default, never a wrong match.
+    expect(initialTemplate(list, { layout: "format", format_profile_id: ROW, kind: "learned" })).toBe(`f-${ID_A}`);
+  });
+
+  it("never falls back to Tom just because it is second", () => {
+    const plain = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: ENKEL, name: "Enkel" } });
+    expect(initialTemplate(plain, null)).toBe("standard");
+  });
+
   it("only Standard: Standard", () => {
     expect(initialTemplate(list.slice(0, 1), null)).toBe("standard");
   });
@@ -140,6 +193,7 @@ describe("initialTemplate", () => {
 describe("the ?mall= round trip", () => {
   it("parses what templateParam writes", () => {
     expect(parseTemplateParam(templateParam({ start: { formatKind: "enkel" } }))).toEqual({ formatKind: "enkel" });
+    expect(parseTemplateParam(TOM_KEY)).toEqual({ formatKind: "tom" });
     expect(parseTemplateParam(templateParam({ start: { formatProfileId: ID_A } }))).toEqual({ formatProfileId: ID_A });
   });
 

@@ -293,6 +293,7 @@ async function loadCardTemplates(
     const defRow = rows.find((r) => r.id === def.id);
     const templates = startTemplates({
       standardName,
+      tomName: formatName("tom", locale),
       def: { id: def.id, profile: def.profile, name: defRow?.custom ? formatLabel(defRow, locale) : formatName(def.profile.kind, locale) },
       learned: learned.flatMap((r) => {
         const profile = profiles.get(r.id);
@@ -301,7 +302,13 @@ async function loadCardTemplates(
       }),
     });
     const lastRow = ((last.data ?? []) as { layout: string | null; format_profile_id: string | null }[])[0] ?? null;
-    return { templates, initial: initialTemplate(templates, lastRow), profiles };
+    // A start from a standard kind (Tom, Veckomöte…) stored the row it ensured: match it by kind.
+    let lastKind: string | null = null;
+    if (lastRow?.format_profile_id && !templates.some((t) => "formatProfileId" in t.start && t.start.formatProfileId === lastRow.format_profile_id)) {
+      const { data } = await db.from("format_profiles").select("kind").eq("org_id", orgId).eq("id", lastRow.format_profile_id).maybeSingle();
+      lastKind = (data?.kind as string | undefined) ?? null;
+    }
+    return { templates, initial: initialTemplate(templates, lastRow && { ...lastRow, kind: lastKind }), profiles };
   } catch (err) {
     console.error(`org page: card templates: ${(err as Error).message}`);
     return { templates: undefined, initial: undefined, profiles: new Map() };

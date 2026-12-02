@@ -38,7 +38,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * see it is offered to follow along ("Mötet spelas redan in av X – följ med").
  */
 /** Styrelseprotokoll is chosen in Mötesformat's "Byt format" (todo #15), so it is offered here only as the default or a saved version. */
-const STANDARD_KINDS = ["veckomote", "arsmote", "enkel"] as const;
+const STANDARD_KINDS = ["veckomote", "arsmote", "enkel", "tom"] as const;
 
 /**
  * The start screen's format choices: the förening's default first, the other standard formats,

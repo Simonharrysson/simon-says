@@ -899,9 +899,10 @@ function HeroOrgDemo({
   );
 }
 
-/** The start card's templates (fictional): Standard, the förening's Veckomöte, one learned format. */
+/** The start card's templates (fictional): Standard, Tom, the förening's Veckomöte, one learned format. */
 const demoTemplates = startTemplates({
   standardName: "Standard",
+  tomName: "Tom",
   def: { id: "00000000-0000-4000-8000-00000000f001", profile: VECKOMOTE, name: "Veckomöte" },
   learned: [
     {

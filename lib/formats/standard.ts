@@ -104,7 +104,26 @@ export const ARSMOTE: FormatProfile = {
   requiredItems: [],
 };
 
-export const STANDARD = { veckomote: VECKOMOTE, styrelseprotokoll: STYRELSEPROTOKOLL, enkel: ENKEL, arsmote: ARSMOTE } as const;
+// Tom (the start card's near-blank template): a titled page with the date and time, one open
+// item, and nothing else; the notes still write facts, ✓ decisions and ☐ tasks under it (format
+// layout). No tasks section, no signatures.
+export const TOM: FormatProfile = {
+  kind: "tom",
+  title: "Möte",
+  infoTable: ["Datum", "Tid"],
+  agendaHeading: null,
+  fixedAgendaItems: [],
+  numbering: "none",
+  tasksSection: null,
+  notesSection: null,
+  decisionPrefix: "Beslut:",
+  taskStyle: "role-first",
+  tone: "full-sentences",
+  signatures: null,
+  requiredItems: [],
+};
+
+export const STANDARD = { veckomote: VECKOMOTE, styrelseprotokoll: STYRELSEPROTOKOLL, enkel: ENKEL, arsmote: ARSMOTE, tom: TOM } as const;
 export type StandardKind = keyof typeof STANDARD;
 
 export const FORMAT_NAMES: Record<FormatKind, string> = {
@@ -113,6 +132,7 @@ export const FORMAT_NAMES: Record<FormatKind, string> = {
   enkel: "Enkel",
   learned: "Ert format",
   arsmote: "Årsmöte",
+  tom: "Tom",
 };
 
 /** A format's name in the UI language (FORMAT_NAMES above is the Swedish one, also used in Docs). */

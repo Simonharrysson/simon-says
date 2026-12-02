@@ -115,3 +115,47 @@ test("Nästa möte: picking Standard shows its sections, and the start makes tha
   for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
   expect(text).not.toContain("Godkänn dagordning");
 });
+
+test("Nästa möte: picking Tom starts a near-blank Doc in that format, and Tom is preselected next time", async ({ seedOrg, signedIn, newEmail, db }) => {
+  const admin = newEmail("ordf");
+  const org = await veckomoteOrg(seedOrg, db, admin);
+  const { page } = await signedIn(admin, org.url);
+
+  const card = page.locator('section[data-hero="unprepared"]');
+  const picker = card.getByRole("group", { name: "Mall" });
+  const tom = picker.getByRole("button", { name: "Tom" });
+  await expect(async () => {
+    await tom.click({ timeout: 2000 });
+    await expect(tom).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  const preview = card.getByRole("figure", { name: "Så blir dokumentet: Tom" });
+  await expect(preview).toContainText("Möte");
+  await expect(preview).toContainText("Övriga punkter");
+  await expect(preview).not.toContainText("Godkänn dagordning");
+  await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-tom`);
+  await expectNoOverflow(page);
+
+  const shown = await previewLines(page);
+  expect(shown).toEqual(["Möte", "Agenda", "Övriga punkter"]);
+  const docId = await startFromCard(page, org);
+  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Övriga punkter");
+  const text = await fake.docText(docId);
+  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+  expect(text).not.toContain("Godkänn dagordning");
+
+  // The meeting runs in Tom (the format row the start ensured for it).
+  const { data: meeting } = await db.from("meetings").select("id, layout, format_profile_id").eq("org_id", org.id).order("started_at", { ascending: false }).limit(1).single();
+  expect(meeting?.layout).toBe("format");
+  const { data: row } = await db.from("format_profiles").select("kind").eq("id", meeting!.format_profile_id).single();
+  expect(row?.kind).toBe("tom");
+
+  // The last template used here is preselected next time (read from that meeting, in the DB).
+  // Ended long enough ago that the card is back to the next meeting (not "just ended").
+  const { error: endError } = await db
+    .from("meetings")
+    .update({ status: "done", end_status: "done", ended_at: new Date(Date.now() - 3 * 86_400_000).toISOString() })
+    .eq("id", meeting!.id);
+  expect(endError).toBeNull();
+  await page.goto(org.url);
+  await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button", { name: "Tom" })).toHaveAttribute("aria-pressed", "true");
+});

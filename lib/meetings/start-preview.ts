@@ -1,8 +1,8 @@
 import { SECTIONS } from "@/lib/docs/sections";
 import type { NoteSection } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
-import { skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
-import { ENKEL, type StandardKind } from "@/lib/formats/standard";
+import { OTHER_TOPICS, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
+import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
 
 // The Nästa möte card's preview of the Doc "Starta mötet" will create, before it is created. Built
 // from the same sources the Doc writer uses, so it can't say something the Doc won't:
@@ -44,10 +44,14 @@ export interface StartTemplate {
   name: string;
   start: TemplateStart;
   profile: FormatProfile;
+  /** The förening's own default format (preselected when the viewer has no last meeting here). */
+  isDefault?: boolean;
 }
 
 /** Standard: the v1 Doc (Enkel), the built-in default. */
 export const STANDARD_KEY = "standard";
+/** Tom: the near-blank format (lib/formats/standard.ts TOM). */
+export const TOM_KEY = "k-tom";
 
 /** The `?mall=` value for the start screen. */
 export function templateParam(t: Pick<StartTemplate, "start">): string {
@@ -64,6 +68,13 @@ function sectionPlaceholder(section: NoteSection, i: number): PreviewBlock {
   if (section === "action") return { type: "placeholder", mark: TASK_MARK, width };
   return { type: "placeholder", mark: null, width };
 }
+
+/** One fact, one ✓ decision, one ☐ task: the notes layout under an item (lib/docs/notes.ts formatItem). */
+export const NOTES_LAYOUT: PreviewBlock[] = [
+  { type: "placeholder", mark: null, width: 62 },
+  { type: "placeholder", mark: DECISION_MARK, width: 48 },
+  { type: "placeholder", mark: TASK_MARK, width: 54 },
+];
 
 export interface PreviewInput {
   profile: FormatProfile;
@@ -84,6 +95,10 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
   // The start fills the empty Datum and Tid cells (anchorAgenda); Närvarande only from voices heard.
   const filled: Record<string, string> = { Datum: input.date, Tid: input.time?.slice(0, 5) ?? "" };
   const blocks = skeletonBlocks(profile, { items: input.items });
+  // The format layout writes under each item: short facts, ✓ decisions, ☐ tasks. Shown once, as
+  // quiet bars, under the item where loose topics land (else the first item).
+  const items = blocks.flatMap((b) => (b.type === "item" ? [b.text] : []));
+  const topicAt = Math.max(0, items.findIndex((t) => t.endsWith(OTHER_TOPICS)));
   const out: PreviewBlock[] = [];
   let n = 0;
   for (const b of blocks) {
@@ -100,6 +115,7 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
       case "item":
         n++;
         out.push({ type: "item", text: b.text, number: profile.numbering === "numbered" ? n : null });
+        if (n - 1 === topicAt) out.push(...NOTES_LAYOUT);
         break;
       case "subitem":
         out.push({ type: "subitem", text: b.text });
@@ -113,21 +129,29 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
 }
 
 /**
- * The card's templates: Standard first, then the förening's own format (its default, when that is
- * not Enkel), then its learned formats (newest first). Keys are unique.
+ * The card's templates: Standard, Tom, then the förening's own format (its default, when that is
+ * not Enkel), then its learned formats (newest first). Keys are unique. A list, so uploaded
+ * templates can slot in later as more `f-<id>` entries.
  */
 export function startTemplates(input: {
   standardName: string;
+  tomName: string;
   /** The förening's default format (`orgDefaultFormat`) and its display name. */
   def: { id: string | null; profile: FormatProfile; name: string };
   /** Learned (or other custom) formats with their profiles, newest first. */
   learned?: { id: string; profile: FormatProfile; name: string }[];
 }): StartTemplate[] {
-  const out: StartTemplate[] = [{ key: STANDARD_KEY, name: input.standardName, start: { formatKind: "enkel" }, profile: ENKEL }];
+  const out: StartTemplate[] = [
+    { key: STANDARD_KEY, name: input.standardName, start: { formatKind: "enkel" }, profile: ENKEL },
+    { key: TOM_KEY, name: input.tomName, start: { formatKind: "tom" }, profile: TOM },
+  ];
   const { def } = input;
   if (def.profile.kind !== ENKEL.kind) {
     const start: TemplateStart = def.id ? { formatProfileId: def.id } : { formatKind: def.profile.kind as StandardKind };
-    out.push({ key: templateParam({ start }), name: def.name, start, profile: def.profile });
+    const key = templateParam({ start });
+    const same = out.find((t) => t.key === key);
+    if (same) same.isDefault = true;
+    else out.push({ key, name: def.name, start, profile: def.profile, isDefault: true });
   }
   for (const l of input.learned ?? []) {
     const key = `f-${l.id}`;
@@ -137,14 +161,20 @@ export function startTemplates(input: {
 }
 
 /**
- * The template preselected: the one the viewer's last meeting here used (`layout` v1 → Standard,
- * else its format_profile_id), else the förening's default (its own format, or Standard).
+ * The template preselected, stored in the DB: the one the viewer's last meeting here used
+ * (`meetings.layout` v1 → Standard; else its `format_profile_id`, or the standard kind of that row
+ * when the start ensured one for a kind), else the förening's default (its own format, or Standard).
  */
-export function initialTemplate(templates: StartTemplate[], last: { layout?: string | null; format_profile_id?: string | null } | null): string {
+export function initialTemplate(
+  templates: StartTemplate[],
+  last: { layout?: string | null; format_profile_id?: string | null; kind?: string | null } | null,
+): string {
   if (last?.layout === "v1") return STANDARD_KEY;
   const byId = last?.format_profile_id ? templates.find((t) => "formatProfileId" in t.start && t.start.formatProfileId === last.format_profile_id) : undefined;
   if (byId) return byId.key;
-  return templates[1]?.key ?? STANDARD_KEY;
+  const byKind = last?.kind ? templates.find((t) => "formatKind" in t.start && t.start.formatKind === last.kind) : undefined;
+  if (byKind) return byKind.key;
+  return templates.find((t) => t.isDefault)?.key ?? STANDARD_KEY;
 }
 
 /** The start screen's `?mall=`: which format it preselects, only when it is one this förening offers. */
@@ -152,5 +182,5 @@ export function parseTemplateParam(raw: string | undefined | null): TemplateStar
   if (!raw) return null;
   if (raw.startsWith("f-") && /^[0-9a-f-]{36}$/i.test(raw.slice(2))) return { formatProfileId: raw.slice(2) };
   const kind = raw.startsWith("k-") ? raw.slice(2) : null;
-  return kind === "enkel" || kind === "veckomote" || kind === "styrelseprotokoll" || kind === "arsmote" ? { formatKind: kind } : null;
+  return kind === "enkel" || kind === "veckomote" || kind === "styrelseprotokoll" || kind === "arsmote" || kind === "tom" ? { formatKind: kind } : null;
 }
