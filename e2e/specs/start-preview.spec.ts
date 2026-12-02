@@ -200,10 +200,9 @@ test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom
   for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
   expect(text).not.toContain("Diskuterat");
 
-  // The meeting runs in Tom, for the group "Möte för" preselected (the starter's own).
-  const { data: meeting } = await db.from("meetings").select("layout, format_profile_id, group_id, private").eq("org_id", org.id).single();
-  const { data: me } = await db.from("people").select("group_id").eq("org_id", org.id).eq("name", "Vera VD").single();
-  expect(meeting).toMatchObject({ layout: "format", group_id: me!.group_id, private: false });
+  // The meeting runs in Tom (who it is for stays the start screen's "Möte för", foretag.spec.ts).
+  const { data: meeting } = await db.from("meetings").select("layout, format_profile_id, private").eq("org_id", org.id).single();
+  expect(meeting).toMatchObject({ layout: "format", private: false });
   const { data: row } = await db.from("format_profiles").select("kind").eq("id", meeting!.format_profile_id).single();
   expect(row?.kind).toBe("tom");
 });

@@ -259,8 +259,12 @@ export async function startMeeting(
     if (!planned.ok) return failed("bad_group", 400, "Gruppen finns inte längre. Ladda om sidan och välj igen.");
     foretag = planned.plan;
     // A Företag: a new Doc, in the template picked on the Nästa möte card (`?mall=`, re-checked by
-    // resolveFormat), else Enkel. Nothing else about a Doc (agenda Doc, goals, transcript tab) is kept.
-    if (company) opts = { isTest: opts.isTest, ...(opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : { formatKind: opts.formatKind ?? "enkel" }) };
+    // resolveFormat), else Enkel. Nothing else about a Doc (agenda Doc, goals, transcript tab) is
+    // kept. A Testmöte stays Enkel, as before.
+    if (company) {
+      const picked = eventKind === "started" ? (opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : opts.formatKind ? { formatKind: opts.formatKind } : null) : null;
+      opts = { isTest: opts.isTest, ...(picked ?? { formatKind: "enkel" as const }) };
+    }
     else if ((foretag.groupId || foretag.private) && opts.agendaDocId) {
       return failed("agenda_restricted", 400, "Ett möte för en grupp eller ett privat möte får ett nytt dokument. Välj ”Skapa nytt dokument”, eller ”Hela föreningen”.");
     }
