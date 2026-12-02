@@ -102,11 +102,13 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await expect(card).toContainText("Senaste mötet");
   await expect(card).toContainText("1 beslut · 1 uppgift");
   await expect(card.getByRole("link", { name: "Se beslut och uppgifter" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${meetingId}`);
-  // Below it the list. The final pass named the meeting (0048): the title is the row's main line, with the counts.
+  // Below it the meeting cards. The admin may read the transcript, so the card shows the AI
+  // summary (0085, the fake's own strings): its title, then its decision, gist and point.
   const meetings = page.getByRole("list", { name: "Möten" });
   await expect(meetings.getByRole("listitem")).toHaveCount(1);
-  await expect(meetings.getByRole("listitem").first()).toContainText(SCRIPTED.title);
-  await expect(meetings.getByRole("listitem").first()).toContainText("1 beslut · 1 uppgift");
+  const row = meetings.getByRole("listitem").first();
+  await expect(row.getByRole("link", { name: "Styrelsemöte – planering" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${meetingId}`);
+  await expect(row.locator("[data-takeaway]")).toHaveText(["Beslut: Planeringen godkändes.", "Sammanfattning: Mötet gick igenom planeringen.", "Diskussion: Planeringen togs upp."]);
 });
 
 test("auto-end like Meet: no tab heard from, the cron ends the meeting", async ({ seedOrg, signedIn, newEmail, db, request }) => {
