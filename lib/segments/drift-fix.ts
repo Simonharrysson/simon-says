@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { acceptFix, DEFAULT_LANGUAGES, dominantLanguage, driftReason, wordsInWindow, type HeardWord } from "./drift";
 import type { SegmentIn } from "./types";
 
-// Drift guard (0087), the server side. The segments route queues the lines of a batch that drifted
+// Drift guard (0088), the server side. The segments route queues the lines of a batch that drifted
 // into a language nobody spoke (queueDrift); once the meeting's saved audio covering a line is
 // uploaded, repairDrift re-hears those chunks with ElevenLabs' batch model, forced to the
 // meeting's dominant language, and replaces the line's text (the original stays in drift_fixes, so

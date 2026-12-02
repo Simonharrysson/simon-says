@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, anonClient, createTestUser, hasLocalSupabase, seedMeeting, type TestUser } from "@/test/local-supabase";
 import { createOrg } from "@/lib/db/orgs";
 
-// Drift guard (0087): lines heard in a language nobody spoke are queued, re-heard from the saved
+// Drift guard (0088): lines heard in a language nobody spoke are queued, re-heard from the saved
 // audio in the meeting's language and replaced, the original kept. ElevenLabs' batch model is
 // mocked: no paid call leaves a test. Every line, id and byte here is fictional.
 
@@ -32,7 +32,7 @@ const { GET: correctionsRoute } = await import("@/app/api/meetings/[id]/correcti
 const HINDI = "हम बजट पर बात करेंगे";
 const isPermissionDenied = (error: { message: string } | null) => Boolean(error && /permission denied/i.test(error.message));
 
-describe.skipIf(!hasLocalSupabase)("Drift guard (0087)", () => {
+describe.skipIf(!hasLocalSupabase)("Drift guard (0088)", () => {
   let simon: TestUser;
   let outsider: TestUser;
   let orgId: string;

@@ -38,7 +38,7 @@ const ENDING_POLL_MS = 5000;
 const SPEAKERS_POLL_NAME_ROUND_MS = 4000;
 const SPEAKERS_POLL_MS = 15_000;
 /** How often "Uppgifter" is re-read while the meeting runs (a tick is ~45 s). */
-/** Drift guard (0087): how often re-heard lines are read. */
+/** Drift guard (0088): how often re-heard lines are read. */
 const CORRECTIONS_POLL_MS = 20_000;
 const TASKS_POLL_MS = 20_000;
 /** "Tips från Claude": asked this often while live (the server spaces and caps the calls too). */
@@ -973,7 +973,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const t = setInterval(() => void fetchTasks(), TASKS_POLL_MS);
     return () => clearInterval(t);
   }, [tasksPolling, tasksUrl, fetchTasks]);
-  // Drift guard (0087): lines the server re-heard in the meeting's language replace what was heard
+  // Drift guard (0088): lines the server re-heard in the meeting's language replace what was heard
   // live, marked "rättad" in the whole text. A calm poll; nothing changes when nothing drifted.
   useEffect(() => {
     if (!tasksPolling || !meeting?.id) return;

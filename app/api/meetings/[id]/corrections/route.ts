@@ -13,7 +13,7 @@ const noStore = { "cache-control": "no-store" };
 const LIMIT = 50;
 
 /**
- * Drift guard (0087): the meeting's lines that were re-heard in its language, with their new text,
+ * Drift guard (0088): the meeting's lines that were re-heard in its language, with their new text,
  * so the live page can replace them and mark them "rättad". The meeting is read as the user (RLS
  * hides other orgs' meetings: 404) and only someone who may run it gets an answer; segments are
  * server-only (0019), so they are read with the service role after that check.

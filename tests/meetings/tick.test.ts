@@ -239,7 +239,7 @@ describe("buildTranscript", () => {
   });
 });
 
-describe("drift guard: the Doc transcript waits for a line being re-heard (0087)", () => {
+describe("drift guard: the Doc transcript waits for a line being re-heard (0088)", () => {
   const sessions = [{ id: "sess-a", started_at: "2026-12-01T10:00:00Z" }];
   const segs = [
     seg({ segment_index: 0, start_ms: 0, text: "Hej" }),
@@ -978,7 +978,7 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     expect(await events(id, "tick_ok")).toHaveLength(1);
   });
 
-  it("drift guard (0087): a queued line and the ones after it wait for the fix; the final write takes them all", async () => {
+  it("drift guard (0088): a queued line and the ones after it wait for the fix; the final write takes them all", async () => {
     const { id, sessionId } = await meeting();
     await say(id, sessionId, "Vi bestämmer budgeten", 1000);
     const drifted = segCounter;
@@ -1001,7 +1001,7 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     expect(await written()).toEqual([true, true, true]);
   });
 
-  it("drift guard (0087): a line still waiting after the hold, or at the final write, is written as it is", async () => {
+  it("drift guard (0088): a line still waiting after the hold, or at the final write, is written as it is", async () => {
     const { id, sessionId } = await meeting();
     const drifted = segCounter;
     await say(id, sessionId, "हम बजट पर बात करेंगे", 1000);

@@ -2,7 +2,7 @@ import "server-only";
 import { getEnv } from "@/lib/env";
 import type { HeardWord } from "@/lib/segments/drift";
 
-// ElevenLabs batch speech-to-text (Scribe), for the drift guard (0087): one saved audio chunk
+// ElevenLabs batch speech-to-text (Scribe), for the drift guard (0088): one saved audio chunk
 // (~30 s of WebM/Opus) re-heard with its language forced. Never logs the key or the audio.
 
 const STT_URL = "https://api.elevenlabs.io/v1/speech-to-text";

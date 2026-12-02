@@ -13,7 +13,7 @@ export const maxDuration = 300;
  * Vercel Cron, every 5 min (`Authorization: Bearer $CRON_SECRET`): close expired ElevenLabs
  * sessions, end meetings no tab is connected to (presence) and stuck ones, resume paused Docs, tick leftover segments; delete import read grants older than 24 h;
  * reconcile Företag companies changed outside the app's actions and revoke a deleted account's Doc access (0053);
- * drain the voice-recognition jobs (0081) and the drift guard's waiting lines (0087).
+ * drain the voice-recognition jobs (0081) and the drift guard's waiting lines (0088).
  */
 export async function GET(request: Request) {
   if (!verifyCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     (n) => (n.submitted || n.applied || n.failed) && console.log(`cron finalize: voices ${JSON.stringify(n)}`),
     (err) => console.error(`cron finalize: voices: ${(err as Error).message}`.slice(0, 200)),
   );
-  // Drift guard (0087): lines whose audio arrived after the routes' own pass. Never breaks the sweep.
+  // Drift guard (0088): lines whose audio arrived after the routes' own pass. Never breaks the sweep.
   await drainDrift().then(
     (n) => (n.fixed || n.kept || n.skipped || n.failed) && console.log(`cron finalize: drift ${JSON.stringify(n)}`),
     (err) => console.error(`cron finalize: drift: ${(err as Error).message}`.slice(0, 200)),

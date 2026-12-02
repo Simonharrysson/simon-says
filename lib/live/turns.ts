@@ -22,7 +22,7 @@ export interface HeardRun {
   speaker: string;
   text: string;
   order: number;
-  /** Drift guard (0087): re-heard in the meeting's language after it drifted ("rättad"). */
+  /** Drift guard (0088): re-heard in the meeting's language after it drifted ("rättad"). */
   corrected?: boolean;
 }
 
@@ -80,7 +80,7 @@ export function applyMerge(kept: HeardRun[], merge: MergeIn): HeardRun[] {
 }
 
 /**
- * Drift guard (0087): lines the server re-heard in the meeting's language replace what the stream
+ * Drift guard (0088): lines the server re-heard in the meeting's language replace what the stream
  * heard, marked `corrected`. Unknown keys (scrolled out of the kept runs) are ignored; the same
  * correction twice changes nothing (the same array comes back).
  */

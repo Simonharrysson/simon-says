@@ -313,7 +313,7 @@ export function buildTranscript(
 
 /**
  * The assigned segments not written to the Doc yet, in transcript order, that may be written now.
- * Drift guard (0087): `held` names segments (`${el_session_id}:${segment_index}`) waiting to be
+ * Drift guard (0088): `held` names segments (`${el_session_id}:${segment_index}`) waiting to be
  * re-heard in the meeting's language; the transcript stops before the first of them, so the Doc
  * gets the fixed text and keeps its order. A segment with runs on both sides of the cut waits whole.
  */
@@ -1229,7 +1229,7 @@ export async function runTick(
     // Transcript after the notes write (it bumps the Doc revision). Held back while a session's
     // name round is still to come, so its first lines are written with names, not labels.
     if (!docless && meeting.transcript_tab_id && !holdTranscript) {
-      // Drift guard (0087): lines being re-heard wait (at most ~2 min), unless this is the last write.
+      // Drift guard (0088): lines being re-heard wait (at most ~2 min), unless this is the last write.
       const held = final ? new Set<string>() : await heldDriftSegments(meetingId, deps.now());
       const lines = transcriptLines(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices, held);
       if (lines.length) {

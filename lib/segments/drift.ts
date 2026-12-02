@@ -1,4 +1,4 @@
-// Drift guard (0087): which transcript lines drifted into a language nobody spoke, the language to
+// Drift guard (0088): which transcript lines drifted into a language nobody spoke, the language to
 // re-hear them in, and which re-heard words belong to the line. Pure: unit-tested in drift.test.ts.
 //
 // Realtime transcription runs on "auto" (multilang), so a meeting may switch between Swedish and
