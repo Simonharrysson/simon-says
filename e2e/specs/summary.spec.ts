@@ -33,7 +33,8 @@ test("Avsluta mötet → the summary goes to who missed it, not to who was there
   const meetingId = await seedLiveMeeting(db, org, "Anna Berg, Erik Lund");
 
   await page.goto(org.url);
-  await page.getByRole("list", { name: "Möten" }).getByRole("button", { name: "Avsluta mötet" }).click();
+  // Ending it lives on the Nästa möte card (the cards below never repeat a running meeting).
+  await page.getByRole("region", { name: "Ett möte pågår" }).getByRole("button", { name: "Avsluta mötet" }).click();
   await page.getByRole("dialog", { name: "Avsluta mötet?" }).getByRole("button", { name: "Avsluta mötet" }).click();
   await expect(page.getByText("Mötet avslutas.")).toBeVisible();
 

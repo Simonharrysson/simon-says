@@ -7,8 +7,8 @@ async function expectNoOverflow(page: Page) {
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
 
-// The förening page's tabs (Möten, Översikt; admins also Inställningar) and the meeting list:
-// titles as the main line with the date and "n beslut · n uppgifter" under it, newest first, five
+// The förening page's tabs (Möten, Översikt; admins also Inställningar) and the meeting cards:
+// the title as the hero with the date above it and up to three takeaways, newest first, five
 // shown and the rest under "Visa fler", Testmöten folded away under "Visa testmöten".
 
 test("tabs: a member sees Möten and Översikt, an admin also Inställningar @phone", async ({ page, seedOrg, newEmail, signedIn }) => {
@@ -105,7 +105,7 @@ test("Inställningar's sections: a deep link opens one, the sub-nav switches at 
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
 });
 
-test("meeting list: titles, counts, five shown, Testmöten folded @phone", async ({ page, seedOrg, db }) => {
+test("meeting list: titles, takeaways, five shown, Testmöten folded @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   const ids: string[] = [];
   // Seven real meetings, a day apart (newest first: m0 … m6), and two Testmöten.
@@ -125,7 +125,8 @@ test("meeting list: titles, counts, five shown, Testmöten folded @phone", async
   await expect(list.getByRole("listitem")).toHaveCount(5);
   const first = list.getByRole("listitem").nth(0);
   await expect(first).toContainText("Budget och prova-på-kväll");
-  await expect(first).toContainText("1 beslut · 2 uppgifter");
+  // The card's takeaways: the decision first, then the tasks (the notes only: no AI summary here).
+  await expect(first.locator("[data-takeaway]")).toHaveText(["Beslut: Budgeten är 5 000 kr", "Uppgift: Boka lokalen", "Uppgift: Skicka inbjudan"]);
   // A finished meeting's title opens its page in the app.
   await expect(first.getByRole("link", { name: "Budget och prova-på-kväll" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${ids[0]}`);
   await expect(list.getByRole("listitem").nth(1)).toContainText("Styrelsemöte november");

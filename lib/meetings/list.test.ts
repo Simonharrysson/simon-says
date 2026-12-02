@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { splitMeetings, MEETINGS_SHOWN } from "@/components/views/OrgDetailView";
+import { splitEntries } from "@/components/views/MeetingCards";
 import { countItems } from "./list";
 import type { ChainItem } from "./summary";
 
@@ -56,5 +57,15 @@ describe("splitMeetings", () => {
 
   it("without the info everything is a real meeting", () => {
     expect(splitMeetings([m("a", 1)], undefined)).toEqual({ shown: [m("a", 1)], more: [], tests: [] });
+  });
+
+  it("imported protocols join the timeline by date; a running meeting stays on top", () => {
+    const meetings = [m("a", 1), m("b", 5), m("live", 2, "live")];
+    const card = (id: string, date: string) => ({ id, date, title: null, takeaways: [], attendees: [] });
+    const { shown, more, tests } = splitEntries(meetings, [card("p1", "2026-11-03"), card("p2", "2026-10-01"), card("p3", "2026-11-04"), card("p4", "2026-09-01")], undefined);
+    const key = (e: (typeof shown)[number]) => (e.kind === "meeting" ? e.meeting.id : e.card.id);
+    expect(shown.map(key)).toEqual(["live", "b", "p3", "p1", "a"]);
+    expect(more.map(key)).toEqual(["p2", "p4"]);
+    expect(tests).toEqual([]);
   });
 });

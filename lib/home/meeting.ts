@@ -7,7 +7,8 @@ import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { firstSourceMs, readMoments, type MomentLine } from "@/lib/meetings/moments";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
-import { docUrl } from "@/lib/ui/meetings";
+import { docUrl, meetingDeleteState } from "@/lib/ui/meetings";
+import type { MeetingStatus } from "@/lib/db/types";
 import type { StoredSummary } from "@/lib/summaries/ai";
 import { transcriptVisible } from "@/lib/summaries/visibility";
 import { canTick, countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
@@ -61,6 +62,8 @@ export interface OrgMeetingPage {
   guests?: MeetingGuest[];
   /** The structured summary (0085), the same one the e-mail was made from; null: none. */
   aiSummary?: StoredSummary | null;
+  /** "Radera mötet" (admins and its starter, never a guest, never while it runs): the org page's cards have no controls. */
+  canDelete?: boolean;
 }
 
 export interface MeetingGuest {
@@ -258,5 +261,6 @@ export function buildOrgMeeting(input: {
     tasks,
     isAdmin,
     docUrl: m.doc_id ? docUrl(m.doc_id) : null,
+    canDelete: role !== "guest" && meetingDeleteState({ status: m.status as MeetingStatus, started_by: m.started_by ?? null }, { isAdmin, userId }) === "allowed",
   };
 }

@@ -4,21 +4,20 @@ import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { AppLink } from "@/components/ui/AppLink";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ConfirmAction, type FormAction } from "@/components/ui/ConfirmAction";
 import { CopyField } from "@/components/ui/CopyField";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { IconArrowRight, IconChevronDown, IconExternal, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconTrash, IconUsers } from "@/components/ui/icons";
+import { IconArrowRight, IconChevronDown, IconMic, IconPlay, IconPlus, IconRefresh, IconStop, IconUsers } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import type { MeetingStatus } from "@/lib/db/types";
-import { formatDateTime, formatDuration, formatMeetingDate } from "@/lib/format";
 import { canEndFromOrgPage } from "@/lib/meetings/access";
-import { canResume, docUrl, meetingDeleteState } from "@/lib/ui/meetings";
+import { docUrl } from "@/lib/ui/meetings";
 import type { Notice } from "@/lib/ui/messages";
 import { DocAccessButton } from "./DocAccessButton";
 import { NoticeBanner } from "./NoticeBanner";
@@ -31,8 +30,11 @@ import { OrgIcon } from "@/components/onboarding/OrgIcon";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { OrgAbout } from "./OrgAbout";
 import { NextMeetingHero } from "./NextMeetingHero";
+import { MeetingsPanel } from "./MeetingCards";
+import type { MeetingCards } from "@/lib/meetings/takeaways";
+
+export { MEETINGS_SHOWN, splitMeetings } from "./MeetingCards";
 import type { MeetingListInfo } from "@/lib/meetings/list";
-import { meetingSeconds } from "@/lib/meetings/seconds";
 import type { OrgWording } from "@/lib/orgs/modules";
 
 export interface OrgDetailMeeting {
@@ -60,6 +62,8 @@ export interface OrgDetailViewProps {
   meetings: OrgDetailMeeting[];
   /** Per meeting id: title, Testmöte, decision and task counts (`loadMeetingList`). Missing: the date only. */
   meetingInfo?: Record<string, MeetingListInfo>;
+  /** Möten: each meeting's card (title, who was there, ≤ 3 takeaways) and the imports (lib/meetings/cards.ts). */
+  meetingCards?: MeetingCards;
   /**
    * Admins, Inställningar: the one board list (`OrgBoard`, also Kom igång's step 2), given each
    * member's account controls by user id and the invite link's "Skapa ny länk".
@@ -126,7 +130,7 @@ export interface OrgDetailViewProps {
    * "oversikt": `overview`; "installningar" (admins only): the board, invites, format, settings and
    * deleting the förening. `href` builds the links. Without tabs everything shows on one page.
    */
-  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode; customers?: ReactNode; people?: ReactNode };
+  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode; people?: ReactNode };
   actions: {
     rotateInvite: FormAction;
     addPerson: FormAction;
@@ -260,12 +264,12 @@ function MemberControls({
   return controls;
 }
 
-export type OrgTab = "moten" | "oversikt" | "kunder" | "personer" | "installningar";
-const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabCustomers" | "tabPeople" | "tabSettings"; adminOnly?: boolean; module?: "customers" | "people" }[] = [
+export type OrgTab = "moten" | "oversikt" | "personer" | "installningar";
+// The page is about meetings: no Kunder tab (its data and the customer page stay, lib/orgs/tabs.ts).
+const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabPeople" | "tabSettings"; adminOnly?: boolean; module?: "people" }[] = [
   { id: "moten", label: "tabMeetings" },
   { id: "oversikt", label: "tabOverview" },
-  // The Kunder and tree modules (0072): only when the page passes their panel.
-  { id: "kunder", label: "tabCustomers", module: "customers" },
+  // The tree module (0072): only when the page passes its panel.
   { id: "personer", label: "tabPeople", module: "people" },
   { id: "installningar", label: "tabSettings", adminOnly: true },
 ];
@@ -285,12 +289,6 @@ function peopleTotal(people: OrgDetailViewProps["people"], members: OrgDetailVie
   return people.length + (members ?? []).filter((m) => !people.some((p) => p.member_user_id === m.userId)).length;
 }
 
-const statusTone: Record<MeetingStatus, BadgeTone> = {
-  live: "live",
-  ending: "neutral",
-  done: "success",
-  abandoned: "neutral",
-};
 
 export function OrgDetailView(props: OrgDetailViewProps) {
   const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, komIgang, inviteByEmail } = props;
@@ -410,7 +408,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
             </>
           }
         >
-          {tab === "oversikt" ? tabs.overview : tab === "kunder" ? tabs.customers : tab === "personer" ? tabs.people : panel}
+          {tab === "oversikt" ? tabs.overview : tab === "personer" ? tabs.people : panel}
         </OrgTabsShell>
       ) : (
         <>
@@ -431,7 +429,10 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
   const access = (m: OrgDetailMeeting): DocAccess => props.docAccess?.[m.id] ?? "open";
   const starter = (m: OrgDetailMeeting) => members?.find((x) => x.userId === m.started_by)?.email || t("starterFallback");
   // A live meeting wins over one whose notes are still being finished.
-  const active = meetings.find((m) => m.status === "live") ?? meetings.find((m) => m.status === "ending");
+  // Every running meeting gets its own Nästa möte card with its own Avsluta: a company can run
+  // several at once (0050). Live ones first, then those whose notes are being finished. The cards
+  // below never repeat them.
+  const actives = [...meetings.filter((m) => m.status === "live"), ...meetings.filter((m) => m.status === "ending")];
   const settingsHere = isAdmin && (!tabs || tab === "installningar");
   const meetingsHere = !tabs || tab === "moten";
   return (
@@ -445,9 +446,11 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
       {meetingsHere && (
         <div className={isAdmin ? "flex flex-col gap-6" : "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-start gap-6 max-[56rem]:grid-cols-[minmax(0,1fr)]"}>
           <div className="flex flex-col gap-6">
-            {active ? (
+            {actives.length ? (
               // The Nästa möte card's running states: live ("Fortsätt mötet") or the notes being finished.
+              actives.map((active) => (
               <NextMeetingHero
+                key={active.id}
                 orgId={org.id}
                 state={active.status === "live" ? { kind: "live", meetingId: active.id } : { kind: "ending", meetingId: active.id }}
                 meeting={{ id: active.id, title: null, startedAt: active.started_at, endedAt: active.ended_at, decisions: 0, tasks: 0 }}
@@ -486,23 +489,38 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
                     </p>
                   )
                 }
+                endAction={
+                  // Ending it from here (admins and its starter): the one place; the cards below never repeat it.
+                  active.status === "live" && actions.endMeeting && canEndFromOrgPage(isAdmin ? "admin" : "member", active.started_by === userId) ? (
+                    <ConfirmAction
+                      action={actions.endMeeting}
+                      hidden={{ orgId: org.id, meetingId: active.id }}
+                      trigger={t("endMeeting")}
+                      triggerIcon={<IconStop size={16} />}
+                      triggerVariant="ghost"
+                      title={t("endMeetingTitle")}
+                      description={t("endMeetingText")}
+                      confirmLabel={t("endMeeting")}
+                      pendingLabel={t("ending")}
+                    />
+                  ) : undefined
+                }
               />
+              ))
             ) : (
               startMeeting
             )}
             <MeetingsPanel
               meetings={meetings}
               info={meetingInfo}
+              cards={props.meetingCards}
               orgId={org.id}
               isAdmin={isAdmin}
               userId={userId}
               viewerEmail={viewerEmail}
-              access={access}
-              starter={starter}
-              deleteMeeting={actions.deleteMeeting}
-              endMeeting={actions.endMeeting}
               liveMeetingHref={liveMeetingHref}
               docless={props.docless}
+              activeIds={actives.map((m) => m.id)}
             />
           </div>
 
@@ -553,200 +571,6 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
         />
       )}
     </>
-  );
-}
-
-/** The meeting list shows this many, newest first; the rest open under "Visa fler". */
-export const MEETINGS_SHOWN = 5;
-
-/**
- * Split for the list: running and resumable meetings always show (a Testmöte too: it has
- * controls); other Testmöten fold away under "Visa testmöten"; the rest newest first, 5 shown.
- */
-export function splitMeetings<M extends OrgDetailMeeting>(meetings: M[], info: Record<string, MeetingListInfo> | undefined): { shown: M[]; more: M[]; tests: M[] } {
-  const pinned = (m: M) => m.status === "live" || m.status === "ending" || (m.status === "abandoned" && canResume(m));
-  const sorted = [...meetings].sort((a, b) => b.started_at.localeCompare(a.started_at));
-  const tests = sorted.filter((m) => info?.[m.id]?.isTest && !pinned(m));
-  const main = sorted.filter((m) => !tests.includes(m));
-  return { shown: main.slice(0, MEETINGS_SHOWN), more: main.slice(MEETINGS_SHOWN), tests };
-}
-
-type MeetingsPanelProps = {
-  viewerEmail?: string | null;
-  access: (m: OrgDetailMeeting) => DocAccess;
-  starter: (m: OrgDetailMeeting) => string;
-  meetings: OrgDetailMeeting[];
-  info?: Record<string, MeetingListInfo>;
-  orgId: string;
-  isAdmin: boolean;
-  userId: string | null;
-  deleteMeeting: FormAction;
-  endMeeting?: FormAction;
-  liveMeetingHref?: (meetingId: string) => string;
-  /** "Ladda upp" (0074): meetings get no Google Doc, so the empty state never promises one. */
-  docless?: boolean;
-};
-
-function MeetingsPanel(props: MeetingsPanelProps) {
-  const { meetings, info, viewerEmail } = props;
-  const t = useTranslations("org");
-  const { shown, more, tests } = splitMeetings(meetings, info);
-  const rows = (list: OrgDetailMeeting[]) => <Presence>{list.map((m) => <MeetingRow key={m.id} meeting={m} {...props} />)}</Presence>;
-  const fold = "group border-t border-line [&[open]>summary_svg]:rotate-180";
-  const summary =
-    "flex min-h-11 cursor-pointer list-none items-center gap-2 px-6 py-2 text-sm font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden";
-  return (
-    <Panel flush title={t("meetingsTitle")} titleId="meetings-title">
-      {meetings.length === 0 ? (
-        <div className="px-6 pb-6">
-          <EmptyState title={t("noMeetingsTitle")}>
-            <p>{t(props.docless ? "noMeetingsTextUpload" : "noMeetingsText")}</p>
-          </EmptyState>
-        </div>
-      ) : (
-        <>
-          {shown.length > 0 && <ul aria-labelledby="meetings-title">{rows(shown)}</ul>}
-          {more.length > 0 && (
-            <details className={fold}>
-              <summary className={summary}>
-                <IconChevronDown size={16} className="transition-transform duration-120" />
-                {t("showMore", { count: more.length })}
-              </summary>
-              <ul aria-label={t("olderMeetings")} className="border-t border-line">
-                {rows(more)}
-              </ul>
-            </details>
-          )}
-          {tests.length > 0 && (
-            <details className={fold}>
-              <summary className={summary}>
-                <IconChevronDown size={16} className="transition-transform duration-120" />
-                {t("showTests", { count: tests.length })}
-              </summary>
-              <ul aria-label={t("testMeetings")} className="border-t border-line">
-                {rows(tests)}
-              </ul>
-            </details>
-          )}
-          {viewerEmail && <p className="text-sm text-ink-3 border-t border-line px-6 pt-3 pb-4">{t("meetingsFootEmail", { email: viewerEmail })}</p>}
-        </>
-      )}
-    </Panel>
-  );
-}
-
-function MeetingRow({
-  meeting,
-  info,
-  orgId,
-  isAdmin,
-  userId,
-  deleteMeeting,
-  endMeeting,
-  liveMeetingHref,
-  access,
-  starter,
-  viewerEmail,
-}: MeetingsPanelProps & { meeting: OrgDetailMeeting }) {
-  const t = useTranslations("org");
-  const tg = useTranslations("foretag.picker");
-  const common = useTranslations("common");
-  const locale = useLocale();
-  const state = meetingDeleteState(meeting, { isAdmin, userId });
-  const mine = userId !== null && meeting.started_by === userId;
-  const about = info?.[meeting.id];
-  const date = formatMeetingDate(meeting.started_at, undefined, locale);
-  const duration =
-    meeting.ended_at && formatDuration(meetingSeconds(meeting.started_at, meeting.ended_at, about?.transcriptEndMs) ?? 0, locale);
-  const counts =
-    about && (about.decisions > 0 || about.tasks > 0) ? t("itemCounts", { decisions: about.decisions, tasks: about.tasks }) : null;
-  return (
-    <PresenceLi id={`mote-${meeting.id}`} className="scroll-mt-6">
-      <div className="flex min-h-14 items-center gap-3 border-t border-line px-6 py-3 [li:first-child>&]:border-t-0 max-[30rem]:flex-wrap">
-        <span className="flex min-w-0 flex-1 flex-col gap-[0.1rem]">
-          {meeting.status === "done" ? (
-            <AppLink
-              href={`/orgs/${orgId}/mote/${meeting.id}`}
-              className="self-start rounded-sm font-medium text-ink no-underline wrap-anywhere decoration-ink-3 underline-offset-[0.2em] hover:underline active:text-ink-2"
-            >
-              {about?.title ?? date}
-            </AppLink>
-          ) : (
-            <span className="font-medium wrap-anywhere">{about?.title ?? date}</span>
-          )}
-          <span className="mt-[0.15rem] flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
-            {about?.isTest && <Badge tone="neutral">{t("testMeeting")}</Badge>}
-            {meeting.status !== "done" && <Badge tone={statusTone[meeting.status]}>{t(`status.${meeting.status}`)}</Badge>}
-            {meeting.private && <Badge tone="neutral">{tg("private")}</Badge>}
-            {meeting.forGroup && <span className="font-medium text-ink-2">{meeting.forGroup}</span>}
-            <span>
-              {[about?.title ? date : null, duration].filter(Boolean).join(" · ")}
-              {counts && (
-                <>
-                  {about?.title || duration ? " · " : ""}
-                  <CountUp text={counts} />
-                </>
-              )}
-            </span>
-          </span>
-        </span>
-        <span className="flex flex-none items-center gap-1 max-[30rem]:w-full">
-          {meeting.status === "live" && userId !== null && liveMeetingHref && (
-            <ButtonLink href={liveMeetingHref(meeting.id)} variant="primary" size="sm" icon={<IconArrowRight size={16} />}>
-              {t("toMeeting")}
-            </ButtonLink>
-          )}
-          {meeting.status === "live" && endMeeting && canEndFromOrgPage(isAdmin ? "admin" : "member", mine) && (
-            <ConfirmAction
-              action={endMeeting}
-              hidden={{ orgId, meetingId: meeting.id }}
-              trigger={t("endMeeting")}
-              triggerIcon={<IconStop size={16} />}
-              triggerVariant="ghost"
-              title={t("endMeetingTitle")}
-              description={t("endMeetingText")}
-              confirmLabel={t("endMeeting")}
-              pendingLabel={t("ending")}
-            />
-          )}
-          {meeting.status === "abandoned" && userId !== null && liveMeetingHref && canResume(meeting) && (
-            <ButtonLink href={liveMeetingHref(meeting.id)} size="sm" icon={<IconPlay size={16} />}>
-              {t("resume")}
-            </ButtonLink>
-          )}
-          {/* No Google Doc ("Ladda upp", 0074): nothing to open here; the meeting page holds the notes. */}
-          {!meeting.doc_id ? null : access(meeting) !== "open" && !mine ? (
-            <DocAccessButton
-              meetingId={meeting.id}
-              docHref={docUrl(meeting.doc_id)}
-              starter={starter(meeting)}
-              email={viewerEmail}
-              askOnly={access(meeting) === "ask"}
-            />
-          ) : (
-            <a className={buttonVariants({ size: "sm" })} href={docUrl(meeting.doc_id)} target="_blank" rel="noopener noreferrer">
-              {t("document")}
-              <IconExternal size={16} />
-              <span className="sr-only">{common("opensInNewTab")}</span>
-            </a>
-          )}
-          {state === "allowed" && (
-            <ConfirmAction
-              action={deleteMeeting}
-              hidden={{ orgId, meetingId: meeting.id }}
-              trigger={t("deleteMeeting", { date: formatDateTime(meeting.started_at, locale) })}
-              triggerIcon={<IconTrash size={18} />}
-              triggerIconOnly
-              triggerVariant="danger-ghost"
-              title={t("deleteMeetingTitle")}
-              description={t("deleteMeetingText")}
-              confirmLabel={t("deleteMeetingConfirm")}
-              pendingLabel={t("deleting")}
-            />
-          )}
-        </span>
-      </div>
-    </PresenceLi>
   );
 }
 

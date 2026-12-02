@@ -78,6 +78,8 @@ export interface NextMeetingHeroProps {
   continueHref?: string | null;
   /** Live: where the notes are written (the Doc link, or "ask for access"). */
   liveDoc?: ReactNode;
+  /** Live: "Avsluta mötet" (admins and its starter) beside Fortsätt; the cards below never repeat the meeting. */
+  endAction?: ReactNode;
   calendar?: HeroCalendar;
   /** The calendar's next events after the card's own (at most 3): "Senare i kalendern" with Förbered / Starta. */
   later?: CalendarEventLink[];
@@ -154,11 +156,17 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       );
       title = t("liveTitle");
       text = props.liveDoc;
-      actions = props.continueHref ? (
-        <ButtonLink href={props.continueHref} variant="primary" size="lg" icon={<IconPlay size={18} />} className="max-sm:w-full">
-          {t("continue")}
-        </ButtonLink>
-      ) : null;
+      actions =
+        props.continueHref || props.endAction ? (
+          <>
+            {props.continueHref && (
+              <ButtonLink href={props.continueHref} variant="primary" size="lg" icon={<IconPlay size={18} />} className="max-sm:w-full">
+                {t("continue")}
+              </ButtonLink>
+            )}
+            {props.endAction}
+          </>
+        ) : null;
       break;
     }
     case "ending": {

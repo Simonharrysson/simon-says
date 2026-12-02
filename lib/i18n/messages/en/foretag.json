@@ -35,7 +35,7 @@
   "customers": {
     "meetings": "{count, plural, =0 {No meetings you can see} one {# meeting} other {# meetings}}",
     "tasks": "{count, plural, =0 {no open tasks} one {# open task} other {# open tasks}}",
-    "back": "Customers",
+    "back": "Meetings",
     "domain": "Found from {domain}",
     "meetingsTitle": "Meetings",
     "noMeetings": "You can't see any meetings with this customer.",

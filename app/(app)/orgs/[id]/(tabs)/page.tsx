@@ -16,7 +16,6 @@ import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
 import { OverviewView } from "@/components/views/OverviewView";
 import { after } from "next/server";
 import { CustomerGrid, type CustomerGridProps } from "@/components/customers/CustomerGrid";
-import { CustomersPointer } from "@/components/customers/CustomersPointer";
 import { loadCustomerGrid, type CustomerGrid as CustomerGridData } from "@/lib/customers/load";
 import { refreshCustomerLogo } from "@/lib/customers/logos";
 import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
@@ -71,7 +70,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
 import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
-import { orgTab, orgTabHref, sectionForCode } from "@/lib/orgs/tabs";
+import { isRetiredTab, orgTab, orgTabHref, sectionForCode } from "@/lib/orgs/tabs";
+import { loadMeetingCards } from "@/lib/meetings/cards";
+import type { MeetingCards } from "@/lib/meetings/takeaways";
 import { orgModules, orgWording } from "@/lib/orgs/modules";
 import { OrgModules } from "@/components/settings/OrgModules";
 import { PeoplePanel } from "@/components/groups/PeoplePanel";
@@ -273,6 +274,8 @@ export default async function OrgPage({
   if (!org) notFound();
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
+  // The page is about meetings: the old Kunder tab (?flik=kunder) lands on Möten.
+  if (isRetiredTab(flik)) redirect(orgTabHref(id, "moten"));
   const role = await myRole(db, id);
   // Organisationer (0072): one page for every kind. The kind picks the words and the defaults;
   // what shows follows the org's modules (lib/orgs/modules.ts).
@@ -280,7 +283,7 @@ export default async function OrgPage({
   const wording = orgWording(org.kind);
   const company = org.kind === "foretag";
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
-  const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, customers: modules.customers, tree: modules.tree });
+  const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, tree: modules.tree });
   const [people, meetings, members, userResult, format, formats, dashboard, prepared, onboarding] = await Promise.all([
     listPeople(db, id),
     listMeetings(db, id),
@@ -294,6 +297,20 @@ export default async function OrgPage({
   ]);
   // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
   const meetingInfo: Record<string, MeetingListInfo> = tab === "moten" ? await loadMeetingList(db, id, t("titleAnd")) : {};
+  // The meeting cards (title, who was there, ≤ 3 takeaways) and the imports the viewer reads. The AI
+  // summary only for meetings whose transcript this viewer may read (lib/meetings/cards.ts).
+  const meetingCards: MeetingCards | undefined =
+    tab === "moten"
+      ? await loadMeetingCards(db, {
+          orgId: id,
+          userId: userResult.data.user?.id ?? null,
+          isAdmin: role === "admin",
+          org,
+          meetings: meetings.map((m) => ({ id: m.id, title: meetingInfo[m.id]?.title ?? null })),
+          and: t("titleAnd"),
+          locale: locale === "en" ? "en" : "sv",
+        })
+      : undefined;
   const inviteUrl = `${appOrigin()}/join/${org.invite_code}`;
   const isAdmin = role === "admin";
   // The protocol import (admins, Översikt): has this admin's grant drive.readonly (the
@@ -301,8 +318,9 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
-  // Kunder (0086) is THE customer view; Översikt points to it, or (no Kunder) shows the subjects grid.
-  const grid = tab === "oversikt" || (modules.customers && tab === "kunder") ? await safeCustomerGrid(db, id, userResult.data.user ?? null, role === "admin", modules.customers) : null;
+  // The page is about meetings: no Kunder tab and no Kunder pointer. An org without the Kunder
+  // module still sees the subjects grid on Översikt (0086), as before.
+  const grid = tab === "oversikt" && !modules.customers ? await safeCustomerGrid(db, id, userResult.data.user ?? null, role === "admin", false) : null;
   const gridProps = (g: CustomerGridData): Omit<CustomerGridProps, "orgId"> => ({ cards: g.cards, stale: g.stale, generatedAt: g.generatedAt });
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
@@ -409,6 +427,7 @@ export default async function OrgPage({
       people={people}
       meetings={listed}
       meetingInfo={meetingInfo}
+      meetingCards={meetingCards}
       logoUrl={logoUrl(org.id, org.logo_updated_at)}
       komIgang={
         <>
@@ -436,7 +455,6 @@ export default async function OrgPage({
       tabs={{
         active: tab,
         href: (t) => orgTabHref(org.id, t),
-        customers: modules.customers ? tab === "kunder" && grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null : undefined,
         // Personer (0050, 0072): the tree, read by everyone (RLS), edited by admins.
         people: modules.tree ? (tab === "personer" && tree && me ? <PeoplePanel orgId={org.id} isAdmin={isAdmin} userId={me} groups={tree.groups} people={tree.people} members={members ?? []} /> : null) : undefined,
         overview:
@@ -448,15 +466,7 @@ export default async function OrgPage({
               goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
               goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
               historyCount={dashboard?.historyCount ?? 0}
-              customers={
-                grid ? (
-                  modules.customers ? (
-                    <CustomersPointer orgId={org.id} stale={grid.stale} count={grid.cards.length} latest={grid.cards[0]?.lastMet ? { name: grid.cards[0].name, date: grid.cards[0].lastMet } : null} />
-                  ) : (
-                    <CustomerGrid orgId={org.id} {...gridProps(grid)} />
-                  )
-                ) : null
-              }
+              customers={grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null}
               loadError={!dashboard}
               importAccess={{
                 driveReadonly,

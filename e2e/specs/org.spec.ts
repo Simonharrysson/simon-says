@@ -144,20 +144,25 @@ test("delete a meeting, then the förening (confirm dialogs)", async ({ page, se
   await page.goto(org.url);
   const meetings = page.getByRole("list", { name: "Möten" });
   await expect(meetings.getByRole("listitem")).toHaveCount(1);
+  // The card is one target: it opens the meeting, where Radera lives.
+  await expect(meetings.getByRole("button")).toHaveCount(0);
+  await meetings.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meeting.id}$`));
 
   const dialog = page.getByRole("dialog", { name: "Radera mötet?" });
   // A click that lands before the page has hydrated opens nothing (the menu is client-only): again.
   await expect(async () => {
-    await meetings.getByRole("button", { name: /Radera mötet/ }).click({ timeout: 2000 });
+    await page.getByRole("button", { name: /Radera mötet/ }).click({ timeout: 2000 });
     await expect(dialog).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await expect(dialog).toContainText("Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar).");
   await expectAccessible(page);
   // Avbryt keeps it.
   await dialog.getByRole("button", { name: "Avbryt" }).click();
-  await expect(meetings.getByRole("listitem")).toHaveCount(1);
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/mote/${meeting.id}$`));
 
-  await meetings.getByRole("button", { name: /Radera mötet/ }).click();
+  await page.getByRole("button", { name: /Radera mötet/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Radera mötet" }).click();
   await expect(page.getByText("Mötet är raderat. Google-dokumentet ligger i papperskorgen i Drive")).toBeVisible();
   await expect(page.getByText("Inga möten än")).toBeVisible();
@@ -186,17 +191,22 @@ test("delete a meeting whose Doc cannot be trashed: the meeting still goes, the 
   const meeting = await seedMeeting(db, org, { daysAgo: 2 });
   // A Doc our grant cannot reach (gone, or not ours): Drive answers 404.
   await db.from("meetings").update({ doc_id: "e2e-missing-doc-0000000000" }).eq("id", meeting.id);
-  await page.goto(org.url);
-  const meetings = page.getByRole("list", { name: "Möten" });
-  await meetings.getByRole("button", { name: /Radera mötet/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Radera mötet" }).click();
+  // Radera lives on the meeting's page.
+  await page.goto(`/orgs/${org.id}/mote/${meeting.id}`);
+  // A click that lands before the page has hydrated opens nothing (as in the test above): again.
+  const dialog = page.getByRole("dialog", { name: "Radera mötet?" });
+  await expect(async () => {
+    await page.getByRole("button", { name: /Radera mötet/ }).click({ timeout: 2000 });
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await dialog.getByRole("button", { name: "Radera mötet" }).click();
   await expect(page.getByText("Mötet är raderat. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive.")).toBeVisible();
   await expect(page.getByText("Inga möten än")).toBeVisible();
   const { count } = await db.from("meetings").select("id", { count: "exact", head: true }).eq("id", meeting.id);
   expect(count).toBe(0);
 });
 
-test("Testmöte menu: Utan dagordning starts a replay, Avsluta mötet ends it from the row", async ({ seedOrg, signedIn, db }, testInfo) => {
+test("Testmöte menu: Utan dagordning starts a replay, Avsluta mötet ends it from the Nästa möte card", async ({ seedOrg, signedIn, db }, testInfo) => {
   const operator = OPERATORS[testInfo.retry % OPERATORS.length];
   const org = await seedOrg({ admin: operator });
   const { page } = await signedIn(operator, org.url);
@@ -211,13 +221,13 @@ test("Testmöte menu: Utan dagordning starts a replay, Avsluta mötet ends it fr
   await expect(live).toBeVisible({ timeout: 30_000 });
   await expect(live.getByText("Pågår", { exact: true })).toBeVisible();
   await expect(live.getByRole("button", { name: "Mer" })).toHaveCount(0);
-  const meetings = page.getByRole("list", { name: "Möten" });
-  await expect(meetings).toContainText("Pågår");
+  // The running meeting is the card above, never repeated among the meeting cards.
+  await expect(page.getByRole("list", { name: "Möten" })).toHaveCount(0);
   const { data: m } = await db.from("meetings").select("id, doc_id, is_test").eq("org_id", org.id).single();
   expect(m?.is_test).toBe(true);
   expect((await fake.doc(m!.doc_id))?.name).toContain("Testmöte");
 
-  await meetings.getByRole("button", { name: "Avsluta mötet" }).click();
+  await live.getByRole("button", { name: "Avsluta mötet" }).click();
   await page.getByRole("dialog", { name: "Avsluta mötet?" }).getByRole("button", { name: "Avsluta mötet" }).click();
   await expect(page.getByText("Mötet avslutas.")).toBeVisible();
   await expect.poll(async () => (await db.from("meetings").select("status").eq("id", m!.id).single()).data?.status, { timeout: 60_000 }).toBe("done");

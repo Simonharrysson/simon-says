@@ -37,7 +37,7 @@ export const loadSwitcherOrgs = cache(async (db: SupabaseClient, userId: string)
           kind: presetOfKind(o.kind),
           iconUrl: logoUrl(o.id, o.logo_updated_at),
           role,
-          tabs: switcherTabs({ customers: modules.customers, tree: modules.tree, isAdmin: role === "admin" }),
+          tabs: switcherTabs({ tree: modules.tree, isAdmin: role === "admin" }),
         };
       });
   } catch (err) {

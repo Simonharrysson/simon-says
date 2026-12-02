@@ -59,7 +59,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(rail.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
 });
 
-test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
+test("Funktioner: the Kunder switch saves (no Kunder tab either way); the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
   const email = newEmail("funktioner");
   const userId = await ensureUser(db, email);
   const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
@@ -84,18 +84,19 @@ test("Funktioner: Kunder shows and hides its tab; the tree asks first; a company
   await flip(panel.getByRole("switch", { name: "Kunder" }), true);
   await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(true);
   await page.reload();
-  await expect(tabs.getByRole("link", { name: "Kunder" })).toBeVisible();
-  await tabs.getByRole("link", { name: "Kunder" }).click();
-  await expect(page).toHaveURL(new RegExp(`/orgs/${id}\\?flik=kunder$`));
-  await expect(page.getByText("Inga kunder än")).toBeVisible();
+  // The page is about meetings: no Kunder tab even with the module on; an old link lands on Möten.
+  await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await page.goto(`/orgs/${id}?flik=kunder`);
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
+  await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
 
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
   await flip(panel.getByRole("switch", { name: "Kunder" }), false);
   await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(false);
   await page.reload();
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
-  // Its pages are gone with it.
   await page.goto(`/orgs/${id}?flik=kunder`);
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
 
   // The tree (on for a company): the same switch; turning it off asks first and says what opens.

@@ -2,10 +2,9 @@ import { ADMIN_EMAIL } from "../env";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
-// Kunder, one calm customer view (0086): a company's imported notes about a customer make it a
-// customer at once (no "0 kunder" while there are briefs), one card holds only the monogram, the
-// name, a short description, ONE dated fact and the last meeting's day. The card opens the
-// customer; "Gjort" on a promise hides it at once and for good. Översikt only points to Kunder.
+// Kunder (0086): the org page is about meetings now, so there is no Kunder tab and no pointer on
+// Översikt; imported meetings show as Möten cards. The customer page and its data stay: "Gjort" on
+// a promise hides it at once and for good.
 // Fictional data only (the fake Claude answers the briefs, e2e/fakes/claude.ts).
 
 const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
@@ -13,7 +12,7 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
   return r.data;
 };
 
-test("Kunder: imported notes make a customer card; it opens the customer; Gjort hides the promise @phone", async ({ db, signedIn }, info) => {
+test("Kunder: no tab, the imports are Möten cards; the customer page keeps its brief and Gjort hides the promise @phone", async ({ db, signedIn }, info) => {
   test.setTimeout(120_000);
   const admin = await ensureUser(db, ADMIN_EMAIL);
   const id = must("create", await db.rpc("create_foretag", { p_user: admin, p_name: `Rådgivning ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Admin Adminsson" })) as string;
@@ -40,30 +39,31 @@ test("Kunder: imported notes make a customer card; it opens the customer; Gjort 
     must("subject", await db.from("history_protocols").update({ subject: "Kvarnbacken Bageri" }).eq("id", pid));
   }
 
+  // The page is about meetings (no Kunder tab): the old link lands on Möten, where the admin's own
+  // ("Bara jag") imported meetings are cards, decisions first.
   const { page } = await signedIn(ADMIN_EMAIL, `/orgs/${id}?flik=kunder`);
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
-  // The briefs are built on open; the card arrives with its one dated line and the last meeting.
-  const card = page.getByRole("link", { name: /Kvarnbacken Bageri/ });
-  await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card).toContainText("Kund i testet");
-  await expect(card).toContainText(/1 okt(?: 2026)?: Du lovade: Skicka ett skriftligt förslag till Gunnel/);
-  await expect(card).toContainText(/Senast 5 nov/);
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
+  await expect(page.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  const imported = page.getByRole("list", { name: "Möten" }).getByRole("article", { name: "Kvarnbacken Bageri" });
+  await expect(imported).toHaveCount(2);
+  await expect(imported.first()).toContainText("Fast pris per månad");
+  await expect(imported.last()).toContainText("Admin skickar ett skriftligt förslag till Gunnel");
   // Only certain claims: never a status.
   await expect(page.getByText(/Försenat|Snart|Väntar på dig/)).toHaveCount(0);
   await expectAccessible(page);
-  expect(formatOffenders("kunder", await auditBorders(page))).toEqual([]);
-  // The customer record exists (one concept: the briefs' subject is a customer), private to the admin.
-  await expect.poll(async () => (await db.from("contexts").select("name, tier").eq("org_id", id)).data).toEqual([{ name: "Kvarnbacken Bageri", tier: `user:${admin}` }]);
+  expect(formatOffenders("moten-import", await auditBorders(page))).toEqual([]);
 
-  // Översikt points to Kunder: one customer, never "0".
+  // Översikt no longer points to Kunder.
   await page.goto(`/orgs/${id}?flik=oversikt`);
-  await expect(page.getByRole("link", { name: /Kunder.*1 kund/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Kunder.*kund/ })).toHaveCount(0);
 
-  // The card opens the customer: the brief, the dated fact with Gjort, both meetings.
-  await page.goto(`/orgs/${id}?flik=kunder`);
-  await page.getByRole("link", { name: /Kvarnbacken Bageri/ }).click();
+  // The customer page stays at its address (its data is kept). The admin's private customer, as the briefs make it.
+  const cid = (must("customer", await db.from("contexts").insert({ org_id: id, name: "Kvarnbacken Bageri", tier: `user:${admin}` }).select("id").single()) as { id: string }).id;
+  await page.goto(`/orgs/${id}/kund/${cid}`);
+  // The brief is built on open: the dated fact with Gjort, both meetings.
   await expect(page.getByRole("heading", { name: "Kvarnbacken Bageri", level: 1 })).toBeVisible();
-  await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible();
+  await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible({ timeout: 30_000 });
   // Möten: one line per meeting (date · title), nothing repeated.
   await expect(page.getByText("Beslut: Fast pris per månad")).toHaveCount(0);
   await expectAccessible(page);
@@ -78,9 +78,8 @@ test("Kunder: imported notes make a customer card; it opens the customer; Gjort 
   await expect(page.getByRole("button", { name: /Markera som gjort/ })).toHaveCount(0);
   // Gjort never blanks the rest: the brief is still shown, not held back for a rebuild.
   await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible();
-  await page.goto(`/orgs/${id}?flik=kunder`);
-  await expect(page.getByRole("link", { name: /Kvarnbacken Bageri/ })).toContainText(/Senast 5 nov/);
-  await expect(page.getByText("Uppdaterar …")).toHaveCount(0);
+  // Still one customer row: the briefs used the existing one.
+  expect((await db.from("contexts").select("id").eq("org_id", id)).data).toEqual([{ id: cid }]);
 });
 
 test("Kunder: the website is the customer's own; an admin sets it; a member never sees an admin's private customer", async ({ db, signedIn, newEmail }) => {

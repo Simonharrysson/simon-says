@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSettingsCode, orgTab, orgTabHref, settingsHref, settingsSection } from "./tabs";
+import { isRetiredTab, isSettingsCode, orgTab, orgTabHref, settingsHref, settingsSection } from "./tabs";
 
 describe("orgTab", () => {
   it("?flik= picks the tab; Inställningar only for admins", () => {
@@ -10,12 +10,15 @@ describe("orgTab", () => {
     expect(orgTab({ flik: "nagot", isAdmin: true })).toBe("moten");
   });
 
-  it("Kunder and Personer only with their module (0072); Personer without the tree opens Inställningar", () => {
+  it("Personer only with its module (0072); Personer without the tree opens Inställningar; Kunder is no tab any more", () => {
     expect(orgTab({ flik: "personer", isAdmin: false, tree: true })).toBe("personer");
     expect(orgTab({ flik: "personer", isAdmin: true, tree: true })).toBe("personer");
-    expect(orgTab({ flik: "kunder", isAdmin: false, customers: true })).toBe("kunder");
-    expect(orgTab({ flik: "kunder", isAdmin: true, customers: false })).toBe("moten");
+    // The page is about meetings: an old Kunder link is Möten for everyone (the page redirects it).
+    expect(orgTab({ flik: "kunder", isAdmin: false })).toBe("moten");
     expect(orgTab({ flik: "kunder", isAdmin: true })).toBe("moten");
+    expect(isRetiredTab("kunder")).toBe(true);
+    expect(isRetiredTab("moten")).toBe(false);
+    expect(isRetiredTab(undefined)).toBe(false);
     expect(orgTab({ flik: "personer", isAdmin: true })).toBe("installningar");
     expect(orgTab({ flik: "personer", isAdmin: false })).toBe("moten");
     expect(settingsSection({ noticeCode: "funktioner" })).toBe("funktioner");

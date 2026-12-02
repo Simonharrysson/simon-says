@@ -74,7 +74,7 @@ export function CustomerSettings({
       const res = await fetch(`/api/orgs/${orgId}/customers/${customerId}/unlink`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject }) });
       const json = (await res.json().catch(() => null)) as { message?: string } | null;
       if (!res.ok) return setMsg({ ok: false, text: json?.message ?? t("doneFailed") });
-      router.push(`/orgs/${orgId}?flik=kunder`);
+      router.push(`/orgs/${orgId}`);
     } finally {
       setBusy(null);
     }

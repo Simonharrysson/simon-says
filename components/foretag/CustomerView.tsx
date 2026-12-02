@@ -43,7 +43,7 @@ export function CustomerView({
   const started = new Map(meetings.map((m) => [m.id, m.date]));
   return (
     <div className="mx-auto flex w-full max-w-[48rem] flex-col gap-6 px-gutter">
-      <AppLink className="inline-flex items-center gap-1 self-start text-sm text-ink-3 no-underline hover:text-ink" href={`/orgs/${orgId}?flik=kunder`}>
+      <AppLink className="inline-flex items-center gap-1 self-start text-sm text-ink-3 no-underline hover:text-ink" href={`/orgs/${orgId}`}>
         <IconArrowLeft size={16} />
         {t("back")}
       </AppLink>

@@ -2,7 +2,7 @@
 //
 // Switching keeps the tab, and Inställningar's section, when the target org has them: from
 // `/orgs/A?flik=installningar&del=moten` to `/orgs/B?flik=installningar&del=moten` when the user is
-// admin in B. A tab the target lacks (Kunder, Personer: its modules; Inställningar: not admin there)
+// admin in B. A tab the target lacks (Personer: its module; Inställningar: not admin there)
 // falls back to the org's default tab (the bare page). Every other parameter (`?fel=`, `?klart=`,
 // `?kalender=`, `?valkommen=`) belongs to the page it came from and is dropped. A sub-page (a
 // meeting, a customer, Förbered, Protokoll) is about the org it is in, so it lands on the default tab.
@@ -22,10 +22,9 @@ export interface SwitcherOrg {
   tabs: OrgTabId[];
 }
 
-/** The tabs an org's page shows (OrgDetailView's TABS): Kunder and Personer by module, Inställningar for admins. */
-export function switcherTabs(input: { customers: boolean; tree: boolean; isAdmin: boolean }): OrgTabId[] {
+/** The tabs an org's page shows (OrgDetailView's TABS): Personer by module, Inställningar for admins. No Kunder tab. */
+export function switcherTabs(input: { tree: boolean; isAdmin: boolean }): OrgTabId[] {
   const tabs: OrgTabId[] = ["moten", "oversikt"];
-  if (input.customers) tabs.push("kunder");
   if (input.tree) tabs.push("personer");
   if (input.isAdmin) tabs.push("installningar");
   return tabs;

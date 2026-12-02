@@ -74,6 +74,8 @@ import { homeRender } from "./home-demo";
 import { adminRender } from "./admin-demo";
 import { treeCanvasRender } from "./tree-canvas-demo";
 import { ContextPicker } from "@/components/privat/ContextPicker";
+import type { MeetingCards } from "@/lib/meetings/takeaways";
+import { MeetingCardsSkeleton } from "@/components/views/MeetingCardsSkeleton";
 
 const WHOAMI_PEOPLE = [
   { id: "p1", name: "Erik Lund", role: "Ledamot" },
@@ -751,6 +753,71 @@ const meetingInfo: OrgDetailViewProps["meetingInfo"] = {
   t2: { title: null, isTest: true, decisions: 0, tasks: 0 },
 };
 
+/**
+ * The meeting cards (lib/meetings/takeaways.ts), fictional: m2 and m5 have the AI summary (a viewer
+ * with transcript access), m4 and m6 the notes only, m7 is an old meeting (the date as its title),
+ * and two imported protocols. Names and companies are made up.
+ */
+const day = (min: number) => ago(min).slice(0, 10);
+const meetingCards: MeetingCards = {
+  ok: true,
+  cards: {
+    m2: {
+      title: "Rådgivningsmöte med Kvarnbacken Bageri – budget, kassa och prova-på-kväll",
+      takeaways: [
+        { kind: "decision", text: "Budgeten för våren är 18 000 kr" },
+        { kind: "decision", text: "Prova-på-kvällen blir torsdag 14 februari" },
+        { kind: "gist", text: "Kvarnbacken byter kassasystem i januari; vi hjälper till med kortläsaren och skickar ett förslag på fast pris." },
+      ],
+      attendees: ["Anna Berg", "Erik Lund", "Sara Nyström", "Johan Ek", "Lina Holm"],
+    },
+    m3: { title: null, takeaways: [{ kind: "task", text: "Erik ringer hyresvärden om nycklarna" }], attendees: ["Anna Berg", "Erik Lund"] },
+    m4: {
+      title: "Lokalen och höstfesten",
+      takeaways: [
+        { kind: "decision", text: "Höstfesten hålls i Kårhuset" },
+        { kind: "task", text: "Erik bokar lokalen före fredag" },
+        { kind: "task", text: "Sara skickar inbjudan till medlemmarna" },
+      ],
+      attendees: ["Anna Berg", "Erik Lund", "Sara Nyström"],
+    },
+    m5: {
+      title: "Ekonomimöte – medlemsavgift, bidrag och spelkväll",
+      takeaways: [
+        { kind: "decision", text: "Medlemsavgiften är oförändrad, 150 kr" },
+        { kind: "gist", text: "Kassan är i balans; ansökan om kommunens bidrag skickas i december." },
+        { kind: "point", text: "Spelkvällen flyttas till lillsalen om fler än 30 anmäler sig" },
+      ],
+      attendees: ["Anna Berg", "Erik Lund", "Johan Ek", "Lina Holm"],
+    },
+    m6: {
+      title: "Medlemsvärvning inför våren",
+      takeaways: [
+        { kind: "task", text: "Johan tar fram en affisch till kåren" },
+        { kind: "task", text: "Lina frågar sektionerna om ett gemensamt event" },
+      ],
+      attendees: [],
+    },
+    m7: { title: null, takeaways: [{ kind: "decision", text: "Ny kassör från januari: Erik Lund" }], attendees: ["Anna Berg", "Erik Lund", "Sara Nyström"] },
+    t1: { title: "Testar mikrofonen", takeaways: [], attendees: [] },
+    t2: { title: null, takeaways: [], attendees: [] },
+  },
+  imported: [
+    {
+      id: "p1",
+      date: day(49 * 24 * 60),
+      title: "Styrelsemöte – årsplanering och hemsidan",
+      takeaways: [
+        { kind: "decision", text: "Årsmötet hålls 20 mars" },
+        { kind: "gist", text: "Året gick med ett litet överskott." },
+        { kind: "report", text: "Nya hemsidan är klar" },
+      ],
+      attendees: [],
+    },
+    { id: "p2", date: day(63 * 24 * 60), title: null, takeaways: [], attendees: [] },
+  ],
+};
+
 const orgTabsHref = (t: OrgTab) => (t === "oversikt" ? "/design?vy=org-overview" : t === "installningar" ? "/design?vy=org-settings" : "/design?vy=org-admin");
 
 const adminMembers: NonNullable<OrgDetailViewProps["members"]> = [
@@ -767,6 +834,29 @@ const demoBoard: BoardRow[] = [
   { personId: "p5", name: "Johan Ek", role: null, email: null, status: "name", member: null, voiceConsent: false },
   { personId: null, name: null, role: null, email: "sara@example.com", status: "account", member: adminMembers[2], voiceConsent: false },
 ];
+
+/** The Möten tab of an admin with a given list and cards (the empty and error states). */
+function CardsDemo({ list, cards }: { list: OrgDetailViewProps["meetings"]; cards: MeetingCards }) {
+  return (
+    <AppChrome>
+      <OrgDetailView
+        org={org}
+        isAdmin
+        userId={ME}
+        inviteUrl="https://simonsays.harrysson.co/join/Xk3fQ9pLm2"
+        members={adminMembers}
+        people={people}
+        meetings={list}
+        meetingInfo={meetingInfo}
+        meetingCards={cards}
+        notice={null}
+        liveMeetingHref={() => "/design?vy=live"}
+        tabs={{ active: "moten", href: orgTabsHref }}
+        actions={actions}
+      />
+    </AppChrome>
+  );
+}
 
 /**
  * The Möten tab with the Nästa möte card in a given state (the weekly loop). Without `state` the
@@ -859,7 +949,7 @@ const render: Record<string, () => ReactNode> = {
             ]}
             people={people}
             meetings={meetings}
-            notice={orgNotice("mote-active", undefined, locale)}
+            notice={null}
             summarySettings={<SummarySettingsDemo />}
             formatCard={
               <FormatCard
@@ -872,6 +962,7 @@ const render: Record<string, () => ReactNode> = {
             }
             liveMeetingHref={() => "/design?vy=live"}
             meetingInfo={meetingInfo}
+            meetingCards={meetingCards}
             tabs={{ active: "moten", href: orgTabsHref }}
             actions={actions}
           />
@@ -899,12 +990,22 @@ const render: Record<string, () => ReactNode> = {
         people={people}
         meetings={meetings}
         meetingInfo={meetingInfo}
+        meetingCards={meetingCards}
         notice={null}
         startMeetingHref="#"
         liveMeetingHref={() => "/design?vy=live"}
         tabs={{ active: "moten", href: (t) => (t === "oversikt" ? "/design?vy=org-overview" : "/design?vy=org-member") }}
         actions={actions}
       />
+    </AppChrome>
+  ),
+  "org-cards-empty": () => <CardsDemo list={[]} cards={{ ok: true, cards: {}, imported: [] }} />,
+  "org-cards-error": () => <CardsDemo list={meetings.slice(1, 5)} cards={{ ok: false }} />,
+  "org-cards-loading": () => (
+    <AppChrome>
+      <div className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter py-8">
+        <MeetingCardsSkeleton />
+      </div>
     </AppChrome>
   ),
   "org-member-about": () => (

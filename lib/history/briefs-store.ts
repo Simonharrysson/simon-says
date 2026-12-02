@@ -56,8 +56,8 @@ async function readerProtocols(db: SupabaseClient, orgId: string, reader: Reader
   return [];
 }
 
-/** Every imported protocol `reader` reads, as history meetings with their audience. */
-async function readerImports(db: SupabaseClient, orgId: string, reader: Reader, tree: boolean): Promise<{ meetings: HistoryMeeting[]; rows: ProtocolRow[] }> {
+/** Every imported protocol `reader` reads, as history meetings with their audience (also the Möten cards, lib/meetings/cards.ts). */
+export async function readerImports(db: SupabaseClient, orgId: string, reader: Reader, tree: boolean): Promise<{ meetings: HistoryMeeting[]; rows: ProtocolRow[] }> {
   const protocols = await readerProtocols(db, orgId, reader, tree);
   if (!protocols.length) return { meetings: [], rows: [] };
   const visible = new Set(protocols.map((p) => p.id));

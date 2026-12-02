@@ -1,7 +1,8 @@
 import { SkeletonHeader, SkeletonPage, SkeletonPanel } from "@/components/ui/PageSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { MeetingCardsSkeleton } from "@/components/views/MeetingCardsSkeleton";
 
-/** The förening page while it reads: header with logo, the tab bar, then Möten's panels. */
+/** The förening page while it reads: header with logo, the tab bar, then Möten: the Nästa möte card and the meeting cards. */
 export default function Loading() {
   return (
     <SkeletonPage width="max-w-page">
@@ -14,7 +15,7 @@ export default function Loading() {
         ))}
       </div>
       <SkeletonPanel height="h-28" titleWidth="w-28" />
-      <SkeletonPanel rows={5} titleWidth="w-20" />
+      <MeetingCardsSkeleton />
     </SkeletonPage>
   );
 }
