@@ -4,6 +4,13 @@ on:
   push:
     branches: [main, v1]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A newer push to the same PR cancels the older run: nobody waits for results nobody needs.
+# Pushes to v1/main are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -76,6 +83,8 @@ jobs:
   # aggregates the shards.
   e2e-shard:
     name: e2e shard ${{ matrix.shard }}/7
+    # Drafts run only `check`; the shards run once the PR is ready (and on every push to v1/main).
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -152,4 +161,7 @@ jobs:
     steps:
       - run: |
           echo "e2e shards: ${{ needs.e2e-shard.result }}"
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ "${{ github.event.pull_request.draft }}" = "true" ]; then
+            echo "Draft PR: e2e runs when the PR is marked ready."; exit 0
+          fi
           test "${{ needs.e2e-shard.result }}" = "success"
