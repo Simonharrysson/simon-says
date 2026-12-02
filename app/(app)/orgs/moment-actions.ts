@@ -9,8 +9,7 @@ export type MomentResult = { ok: true; lines: MomentLine[] } | { ok: false };
 
 /**
  * The transcript around one decision's or task's moment (0069), for the signed-in user only:
- * transcript_moment_lines() decides (sees the meeting as a member, the org shares its transcript,
- * not the Må-runda window). Read on click, never in the page's props.
+ * transcript_moment_lines() decides (sees the meeting as a member, the org shares its transcript). Read on click, never in the page's props.
  */
 export async function transcriptMomentAction(meetingId: string, itemId: string): Promise<MomentResult> {
   if (!isUuid(meetingId) || typeof itemId !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(itemId)) return { ok: false };

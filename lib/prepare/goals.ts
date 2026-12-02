@@ -1,4 +1,5 @@
 import { countedMeetings, importedAt, itemLabel, underCheckin, type DashInput } from "@/lib/dashboard/overview";
+import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 import { normLabel } from "@/lib/agenda/scan";
 import type { HistoryMeeting } from "@/lib/history/types";
 import { isDecision, isTask } from "@/lib/meetings/summary";
@@ -77,7 +78,7 @@ export function shortDay(iso: string): string {
 }
 
 /**
- * The counted meetings' words, oldest first; Må-runda items and Testmöten never count. `imported`:
+ * The counted meetings' words, oldest first; Testmöten and old hidden Må-runda items never count. `imported`:
  * old protocols (history_items), as their own meetings.
  */
 export function goalMeetings(orgId: string, input: Pick<DashInput, "meetings" | "items">, imported: HistoryMeeting[] = []): GoalMeeting[] {
@@ -85,7 +86,7 @@ export function goalMeetings(orgId: string, input: Pick<DashInput, "meetings" | 
   const byId = new Map(meetings.map((m) => [m.id, { at: m.started_at, texts: [] as string[], decisions: [] as GoalMeeting["decisions"] }]));
   for (const m of meetings) {
     for (const [anchor, label] of Object.entries(m.agenda_labels ?? {})) {
-      if (typeof label === "string" && m.agenda_roles?.[anchor] !== "checkin") byId.get(m.id)!.texts.push(label);
+      if (typeof label === "string" && !isLegacyCheckin(m.agenda_roles, anchor)) byId.get(m.id)!.texts.push(label);
     }
   }
   const meetingOf = new Map(meetings.map((m) => [m.id, m]));

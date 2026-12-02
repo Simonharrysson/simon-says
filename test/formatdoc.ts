@@ -18,10 +18,14 @@ import { apply, TAB } from "./docsim";
 type Doc = docs_v1.Schema$Document;
 type Req = docs_v1.Schema$Request;
 
-/** The A1 fixture's roles: ag-1 Godkänn dagordning · ag-2 Må-runda · ag-3 Från förra veckan · ag-4 Kommande event · ag-5 Ekonomi · ag-6 Övrigt. */
+/**
+ * The A1 fixture's roles: ag-1 Godkänn dagordning · ag-2 Må-runda · ag-3 Från förra veckan · ag-4
+ * Kommande event · ag-5 Ekonomi · ag-6 Övrigt. The Må-runda check-in round was removed from the
+ * product: the fixture keeps the label as a plain procedural item (as an old org's agenda may).
+ */
 export const ROLES = {
   "ag-1": "procedural",
-  "ag-2": "checkin",
+  "ag-2": "procedural",
   "ag-3": "followup",
   "ag-4": "topic",
   "ag-5": "topic",

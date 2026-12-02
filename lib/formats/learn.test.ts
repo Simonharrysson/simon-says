@@ -29,7 +29,6 @@ const PROPOSED = {
   agendaHeading: "Agenda",
   fixedAgendaItems: [
     { key: "approve", label: "Godkänn dagordning", role: "procedural", position: null },
-    { key: "checkin", label: "Må-runda", role: "checkin", position: null },
     { key: "followup", label: "Från förra veckan", role: "followup", position: null },
     { key: "other", label: "Övrigt", role: "other", position: "last" },
   ],
@@ -96,7 +95,7 @@ describe("proposeFormat", () => {
     expect(res.profile.tone).toBe(VECKOMOTE.tone);
     expect(res.profile.taskStyle).toBe(VECKOMOTE.taskStyle);
     expect(res.profile.fixedAgendaItems[0]).toEqual({ key: "approve", label: "Godkänn dagordning", role: "procedural" });
-    expect(res.profile.fixedAgendaItems[3].position).toBe("last");
+    expect(res.profile.fixedAgendaItems.at(-1)!.position).toBe("last");
     expect(res.explanation).toBe(ANSWER.explanation);
     expect(res.qualityNote).toBe(ANSWER.quality_note);
     expect(recorded).toHaveLength(1);
@@ -173,29 +172,24 @@ describe("proposeFormat", () => {
 });
 
 describe("forceLearned", () => {
-  it("Må-runda hiding is stored only when true", () => {
-    expect(forceLearned({ ...VECKOMOTE, hideCheckin: false })).not.toHaveProperty("hideCheckin");
-    expect(JSON.stringify(forceLearned({ ...VECKOMOTE }))).not.toContain("hideCheckin");
-    expect(forceLearned({ ...VECKOMOTE, hideCheckin: true })?.hideCheckin).toBe(true);
-  });
   it("forces kind and style on an edited profile", () => {
     const p = forceLearned({ ...VECKOMOTE, kind: "enkel", decisionPrefix: "X", tone: "short" });
     expect(p).toMatchObject({ kind: "learned", decisionPrefix: "Beslut:", tone: "full-sentences" });
   });
 
-  it("repairs a repeated key and a second check-in / follow-up item instead of refusing (final review R3)", () => {
+  it("repairs a repeated key and a second follow-up item instead of refusing (final review R3)", () => {
     const p = forceLearned({
       ...VECKOMOTE,
       fixedAgendaItems: [
-        { key: "a", label: "Må-runda", role: "checkin" },
-        { key: "a", label: "Hur mår vi", role: "checkin" },
+        { key: "a", label: "Mötets öppnande", role: "procedural" },
+        { key: "a", label: "Godkänn dagordning", role: "procedural" },
         { key: "f", label: "Från förra veckan", role: "followup" },
         { key: "f", label: "Uppföljning", role: "followup" },
       ],
     });
     expect(p?.fixedAgendaItems.map((i) => [i.key, i.role])).toEqual([
-      ["a", "checkin"],
-      ["a-2", "topic"],
+      ["a", "procedural"],
+      ["a-2", "procedural"],
       ["f", "followup"],
       ["f-2", "topic"],
     ]);

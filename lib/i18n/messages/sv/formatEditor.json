@@ -12,7 +12,6 @@
   "agendaHeading": "Rubrik för dagordningen",
   "agendaHint": "Tomt fält ger rubriken ”Agenda”.",
   "itemsLegend": "Punkter varje möte",
-  "noCheckin": "Har ni ingen Må-runda? Ta bort den punkten.",
   "item": "Punkt {n}",
   "itemType": "Typ av punkt {n}",
   "last": "Sist",
@@ -21,8 +20,6 @@
   "removeItem": "Ta bort punkt {n}",
   "remove": "Ta bort",
   "addItem": "Lägg till punkt",
-  "hideCheckin": "Dölj må-rundan i anteckningarna (experimentellt — kan ibland dölja annat som sägs)",
-  "hideCheckinText": "Utan bocken antecknas må-rundan som de andra punkterna.",
   "requiredItems": "Punkter som stadgarna kräver",
   "requiredHint": "Kommer med på dagordningen varje möte.",
   "numbering": "Numrering",
@@ -44,7 +41,6 @@
   "listRemove": "Ta bort {label} {n}",
   "roles": {
     "procedural": "Formalia",
-    "checkin": "Må-runda",
     "followup": "Från förra veckan",
     "other": "Övrigt",
     "topic": "Ämne"
@@ -58,7 +54,7 @@
     "customize": {
       "start": "Anpassa format",
       "busy": "…",
-      "hint": "Ta bort eller lägg till punkter, t.ex. Må-runda."
+      "hint": "Ta bort eller lägg till punkter."
     }
   },
   "tryAgain": "Försök igen",
@@ -78,7 +74,6 @@
     "itemEmpty": "Varje punkt behöver en text.",
     "itemLong": "Varje punkt får vara högst {max} tecken.",
     "items": "Högst {max} fasta punkter.",
-    "oneCheckin": "Bara en punkt kan vara Må-runda.",
     "oneFollowup": "Bara en punkt kan vara Från förra veckan.",
     "tasksEmpty": "Rubriken för uppgifter får inte vara tom.",
     "notesEmpty": "Rubriken för anteckningar får inte vara tom.",

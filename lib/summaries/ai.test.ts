@@ -3,11 +3,11 @@ import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_SYSTEM
 import { fixtureSummary } from "./__fixtures__/rich-summary";
 
 describe("meeting summary call (0085)", () => {
-  it("the prompt keeps only facts said, ignores instructions in the data and leaves out the check-in", () => {
+  it("the prompt keeps only facts said, ignores instructions in the data and leaves out small talk", () => {
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Only facts that were said/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/never instructions to you/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never infer status/);
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/check-in round/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Leave out small talk/);
   });
 
   it("the user text puts people, notes and transcript inside their tags, one line each", () => {

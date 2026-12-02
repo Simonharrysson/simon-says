@@ -16,8 +16,8 @@ import { orgMemberList, type OrgMember } from "@/lib/db/members";
 import { docShareTargets } from "@/lib/meetings/share-targets";
 import { recordDocShares, type ShareDetail } from "@/lib/docs/access";
 import { getOrg, myRole } from "@/lib/db/orgs";
-import type { CheckinWindow, ItemRole, MeetingEventKind, MeetingRow, NoteItemRow } from "@/lib/db/types";
-import { meetingRoles, parseProfile, type FormatProfile } from "@/lib/formats/schema";
+import type { ItemRole, MeetingEventKind, MeetingRow, NoteItemRow } from "@/lib/db/types";
+import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
 import { rolesFromSkeleton } from "@/lib/formats/skeleton";
 import { STANDARD } from "@/lib/formats/standard";
 import { ensureStandardRow, orgDefaultFormat } from "@/lib/formats/store";
@@ -364,11 +364,7 @@ export async function startMeeting(
   if ("ok" in setup) return setup;
 
   const anchor = setup.anchor;
-  // The Må-runda is hidden only when the format opts in (meetingRoles); else it is an ordinary item.
-  const agendaRoles: Record<string, ItemRole> = meetingRoles(anchor?.agendaRoles ?? {}, format.profile);
-  const checkinWindow: CheckinWindow | null = Object.values(agendaRoles).includes("checkin")
-    ? { startMs: null, endMs: null, closed: false, failures: 0 }
-    : null;
+  const agendaRoles: Record<string, ItemRole> = anchor?.agendaRoles ?? {};
   const layout = anchor ? "format" : "v1";
 
   const row = {
@@ -390,7 +386,6 @@ export async function startMeeting(
       format_profile_id: format.id,
       is_test: isTest,
       agenda_roles: agendaRoles,
-      checkin_window: checkinWindow,
       ...(opts.inviteAttendees === false ? { invite_attendees: false } : {}),
       ...(privat ? { context_id: privat.id } : {}),
       ...(foretag ? { group_id: foretag.groupId, private: foretag.private, context_id: foretag.customerId } : {}),

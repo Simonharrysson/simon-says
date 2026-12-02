@@ -302,7 +302,7 @@ function anchored(meetingId: string, tabId: string, roles: Record<string, string
 }
 const AGENDA_ROLES = {
   "ag-1": "procedural",
-  "ag-2": "checkin",
+  "ag-2": "procedural",
   "ag-3": "followup",
   "ag-4": "topic",
   "ag-5": "topic",
@@ -661,12 +661,12 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
       transcript_tab_id: null,
       header_range: `ss-${json.meetingId}-header`,
       header_rendered: "Simon Says antecknar live · uppdaterad –",
-      // Må-runda hiding is off by default: the matched Må-runda is an ordinary item, no window.
-      agenda_roles: { ...AGENDA_ROLES, "ag-2": "procedural" },
+      agenda_roles: AGENDA_ROLES,
       is_test: false,
       format_profile_id: null,
-      checkin_window: null,
     });
+    // 0023's checkin_window is no longer written (the Må-runda was removed).
+    expect(row).not.toHaveProperty("checkin_window");
     expect(Object.keys(row.section_ranges).sort()).toEqual(["ag-1", "ag-2", "ag-3", "ag-4", "ag-5", "ag-6", "notes", "tasks"]);
     // info-tid from anchoring is saved with its range, so the final pass can write "18:05–19:10".
     expect(m.noteInsert).toHaveBeenCalledTimes(1);
@@ -675,7 +675,7 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     ]);
     expect(m.renderItems).not.toHaveBeenCalled(); // nothing to render: no previous meeting
     // Counts and role names only: never Doc text.
-    expect(eventsOf("agenda_anchored")[0][2]).toEqual({ items: 6, appended: 1, roles: ["checkin", "followup", "other", "procedural", "topic"] });
+    expect(eventsOf("agenda_anchored")[0][2]).toEqual({ items: 6, appended: 1, roles: ["followup", "other", "procedural", "topic"] });
     expect(eventsOf("started")[0][2]).toMatchObject({ agenda: true, layout: "format" });
     expect(eventsOf("followup_prefilled")).toEqual([]);
   });
@@ -793,28 +793,19 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     expect(m.anchorAgenda).not.toHaveBeenCalled();
   });
 
-  it("an agenda without a Må-runda item gets no check-in window", async () => {
-    m.anchorAgenda.mockImplementation(async (_a: unknown, input: { meetingId: string }) =>
-      anchored(input.meetingId, "t.0", { "ag-1": "procedural", "ag-2": "topic" }),
-    );
+  it("a format saved before the Må-runda removal (checkin item, hiding on) still starts: a plain item, no window", async () => {
+    const legacy = {
+      ...VECKOMOTE,
+      kind: "learned",
+      hideCheckin: true,
+      fixedAgendaItems: [VECKOMOTE.fixedAgendaItems[0], { key: "checkin", label: "Må-runda", role: "checkin" }, ...VECKOMOTE.fixedAgendaItems.slice(1)],
+    };
+    m.profiles = [{ id: "pdef", org_id: ORG, kind: "learned", profile: legacy, is_default: true }];
     expect((await agendaCall()).status).toBe(200);
-    expect(insertedRow().checkin_window).toBeNull();
-  });
-
-  it("a format with Må-runda hiding on (opt-in) keeps the checkin role and opens the detector window", async () => {
-    m.profiles = [{ id: "pdef", org_id: ORG, kind: "learned", profile: { ...VECKOMOTE, kind: "learned", hideCheckin: true }, is_default: true }];
-    expect((await agendaCall()).status).toBe(200);
-    expect(insertedRow()).toMatchObject({
-      agenda_roles: AGENDA_ROLES,
-      checkin_window: { startMs: null, endMs: null, closed: false, failures: 0 },
-    });
-  });
-
-  it("the org default Veckomöte (stored without the flag): Må-runda hiding is off", async () => {
-    m.profiles = [{ id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true }];
-    expect((await agendaCall()).status).toBe(200);
+    // The legacy profile parsed (its checkin item read as procedural) and the meeting uses it.
+    expect(insertedRow()).toMatchObject({ layout: "format", format_profile_id: "pdef" });
     expect(Object.values(insertedRow().agenda_roles)).not.toContain("checkin");
-    expect(insertedRow().checkin_window).toBeNull();
+    expect(insertedRow()).not.toHaveProperty("checkin_window");
   });
 
   it("Mål att ta upp: a ticked goal (title re-read from org_goals) is a topic in the new Doc; agenda mode ignores it", async () => {
@@ -871,7 +862,8 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     expect(m.createMeetingDoc).toHaveBeenCalled();
     expect(m.createFormatDoc).not.toHaveBeenCalled();
     expect(m.anchorAgenda).not.toHaveBeenCalled();
-    expect(insertedRow()).toMatchObject({ layout: "v1", agenda_doc: false, format_profile_id: null, checkin_window: null });
+    expect(insertedRow()).toMatchObject({ layout: "v1", agenda_doc: false, format_profile_id: null });
+    expect(insertedRow()).not.toHaveProperty("checkin_window");
     expect(m.noteInsert).not.toHaveBeenCalled();
     expect(eventsOf("agenda_anchored")).toEqual([]);
   });

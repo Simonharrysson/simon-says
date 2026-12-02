@@ -93,7 +93,7 @@ function startCarry(meetingId: string, prev: { id: string; rows: NoteItemRow[] }
     sameDoc: { id: p.key, rows: p.rows },
     intact: (name) => Boolean(itemSpan(tab, name)),
     excluded: new Set(p.dropped.map((s) => s.replace(":", "\u0000"))),
-    followup: "ag-3",
+    followup: "ag-2",
     people,
     groupBy: "role",
   });
@@ -132,7 +132,6 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
     expect(agendaOf(p.doc)).toEqual([
       "Agenda",
       "Godkänn dagordning",
-      "Må-runda",
       "Från förra veckan",
       "☐ Erik Lund: Skicka kallelsen.",
       "☐ Kassör: Boka Kårallen (fredag).",
@@ -157,12 +156,12 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
         notes: notesTicks([
           [
             { op: "change", id: "c2", done: true },
-            { op: "add", id: "x1", kind: "decision", anchor: "ag-4", text: "Festen hålls fredag 12 december" },
+            { op: "add", id: "x1", kind: "decision", anchor: "ag-3", text: "Festen hålls fredag 12 december" },
           ],
         ]),
       },
     });
-    expect(m2.meeting.agenda_roles?.["ag-3"]).toBe("followup");
+    expect(m2.meeting.agenda_roles?.["ag-2"]).toBe("followup");
     // "fredag" was said at meeting 1: a week later it has passed (concrete tasks, 0049).
     expect(linesOf(m2.doc).filter((l) => l.includes("Boka Kårallen"))).toEqual(["☐ Kassör: Boka Kårallen (fredag, försenad)."]);
     await m2.tick(block([{ at: 1000, speaker: 0, text: "Kårallen är bokad. Festen blir fredag den tolfte." }]));
@@ -172,7 +171,6 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
     expect(agendaOf(m2.doc)).toEqual([
       "Agenda",
       "Godkänn dagordning",
-      "Må-runda",
       "Från förra veckan",
       "☐ Erik Lund: Skicka kallelsen.",
       "☐ Kassör: Boka Kårallen (fredag). ✓ klart",
@@ -202,7 +200,7 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
       sameDoc: { id: p.key, rows: p.rows },
       intact: (name) => Boolean(itemSpan(tab, name)),
       excluded: gone,
-      followup: "ag-3",
+      followup: "ag-2",
       people: PEOPLE,
       groupBy: "role",
     });
@@ -277,8 +275,8 @@ describe.skipIf(!hasLocalSupabase)("feature: formats (Förbered möte on the loc
     const carried = startCarry(randomUUID(), prev, p, people);
     expect(carried.every((r) => r.range_name?.startsWith(`ss-${p.key}-`))).toBe(true);
     const kar = carried.find((r) => r.text === "Boka Kårallen")!;
-    // The prepared Doc's five items (the start matches roles; here given as the prepare wrote them).
-    const roles = { "ag-1": "procedural", "ag-2": "procedural", "ag-3": "followup", "ag-4": "topic", "ag-5": "other" } as const;
+    // The prepared Doc's four items (the start matches roles; here given as the prepare wrote them).
+    const roles = { "ag-1": "procedural", "ag-2": "followup", "ag-3": "topic", "ag-4": "other" } as const;
     const w2 = await run({ at: at2, doc: p.doc, carried, roles, ops: [[{ op: "change", id: kar.id, done: true }]] });
     expect(linesOf(w2.doc).filter((l) => l.includes("Boka Kårallen"))).toEqual(["☐ Kassör: Boka Kårallen. ✓ klart"]);
     expect((await db.noteRows(w2.id)).find((r) => r.id === kar.id)).toMatchObject({ done: true, carried_from_meeting: w1.id });

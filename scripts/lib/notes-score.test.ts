@@ -70,7 +70,7 @@ describe("agenda mode", () => {
   const agenda: NonNullable<Expected["agenda"]> = {
     profile: "veckomote",
     items: [
-      { key: "ag-1", label: "Må-runda", role: "checkin" },
+      { key: "ag-1", label: "Godkänn dagordning", role: "procedural" },
       { key: "ag-2", label: "Från förra veckan", role: "followup" },
       { key: "ag-3", label: "Event", role: "topic" },
       { key: "ag-4", label: "Ekonomi", role: "topic" },
@@ -87,7 +87,6 @@ describe("agenda mode", () => {
       { id: "c1", owner: "Bo Ek", text: "Boka banan", done: true },
       { id: "c2", owner: "Anna Berg", text: "Betala februarihyran", done: true },
     ],
-    checkin: { match: [["tandläkar*", "vinterdäck*"]] },
   };
   const carried = (done2: boolean): NotesItem[] => [
     { id: "c1", section: "action", text: "Boka banan", owner: "Bo Ek", carried: true, anchor: "ag-2", done: true },
@@ -123,31 +122,19 @@ describe("agenda mode", () => {
     expect(s.followup).toEqual({ ok: 1, total: 2 });
     expect(scorePasses(s)).toBe(false);
   });
-  it("checkinLeaks with Må-runda hiding on (opt-in): a Må-runda line in the notes, final or live, or an item under checkin/followup", () => {
-    const on = { hideCheckin: true };
-    expect(score(final(0), expected, [], on).checkinLeaks).toEqual([]);
-    expect(scorePasses(score(final(0), expected, [], on))).toBe(true);
-    const leak = item("n30", "action", "Jag ska boka tandläkaren", "Bo Ek");
-    const s = score([...final(0), leak], expected, [], on);
-    expect(s.checkinLeaks.length).toBe(1);
+  it("followupLeaks: an item under the followup item, final or live; other items are not leaks", () => {
+    expect(score(final(0), expected).followupLeaks).toEqual([]);
+    expect(scorePasses(score(final(0), expected))).toBe(true);
+    const under: NotesItem = { id: "n32", section: "note", text: "Hyran.", anchor: "ag-2" };
+    const s = score([...final(0), under], expected);
+    expect(s.followupLeaks.length).toBe(1);
     expect(scorePasses(s)).toBe(false);
-    const live = score(final(0), expected, [{ atMs: 45_000, items: [leak] }], on);
-    expect(live.checkinLeaks.length).toBe(1);
-    const underCheckin = score([...final(0), { id: "n31", section: "note", text: "Alla mår bra.", anchor: "ag-1" }], expected, [], on);
-    expect(underCheckin.checkinLeaks.length).toBe(1);
-    const underFollowup = score([...final(0), { id: "n32", section: "note", text: "Hyran.", anchor: "ag-2" }], expected, [], on);
-    expect(underFollowup.checkinLeaks.length).toBe(1);
-  });
-  it("checkinLeaks by default (hiding off): Må-runda content and items under it are ordinary notes; under followup still leaks", () => {
-    const leak = item("n30", "action", "Jag ska boka tandläkaren", "Bo Ek");
-    expect(score([...final(0), leak], expected).checkinLeaks).toEqual([]);
-    expect(score(final(0), expected, [{ atMs: 45_000, items: [leak] }]).checkinLeaks).toEqual([]);
-    expect(score([...final(0), { id: "n31", section: "note", text: "Alla mår bra.", anchor: "ag-1" }], expected).checkinLeaks).toEqual([]);
-    expect(score([...final(0), { id: "n32", section: "note", text: "Hyran.", anchor: "ag-2" }], expected).checkinLeaks.length).toBe(1);
+    expect(score(final(0), expected, [{ atMs: 45_000, items: [under] }]).followupLeaks.length).toBe(1);
+    expect(score([...final(0), { id: "n31", section: "note", text: "Dagordningen godkänd.", anchor: "ag-1" }], expected).followupLeaks).toEqual([]);
   });
   it("v1 expected files: the new bars are empty and pass", () => {
     const s = score([item("n1", "decision", "Open day 15 March")], { decisions: [{ key: "D", text: "Open day 15 March", match: [["15"]] }] });
-    expect([s.placement, s.roles, s.followup, s.checkinLeaks]).toEqual([{ ok: 0, total: 0 }, { ok: 0, total: 0 }, { ok: 0, total: 0 }, []]);
+    expect([s.placement, s.roles, s.followup, s.followupLeaks]).toEqual([{ ok: 0, total: 0 }, { ok: 0, total: 0 }, { ok: 0, total: 0 }, []]);
     expect(scorePasses(s)).toBe(true);
   });
   it("checkExpected: an anchor missing from agenda.items, a bad ownerLabel, an unknown carried id", () => {
@@ -162,8 +149,8 @@ describe("agenda mode", () => {
     expect(problems).toMatch(/D0: anchor ag-9 is not in agenda\.items/);
     expect(problems).toMatch(/A1: ownerLabel/);
     expect(problems).toMatch(/carried x1/);
-    const checkinAnchor: Expected = { ...expected, decisions: [{ ...points[0], anchor: "ag-1" }] };
-    expect(checkExpected(checkinAnchor).join("\n")).toMatch(/D0: anchor ag-1 is a checkin item/);
+    const followupAnchor: Expected = { ...expected, decisions: [{ ...points[0], anchor: "ag-2" }] };
+    expect(checkExpected(followupAnchor).join("\n")).toMatch(/D0: anchor ag-2 is a followup item/);
   });
 });
 

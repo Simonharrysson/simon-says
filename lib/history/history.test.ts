@@ -20,6 +20,9 @@ const { extractProtocol } = await import("./extract");
 const { digestGoals } = await import("./digest");
 const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const empty = { date: null, topics: [], decisions: [], tasks: [], reports: [], names: [] };
 
 describe("cleanExtraction", () => {
@@ -104,7 +107,7 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic" },
+  agenda_roles: { "ag-1": LEGACY_CHECKIN, "ag-2": "topic" },
   agenda_labels: { "ag-1": "Må-runda", "ag-2": "Medlemsvärvning" },
   ...over,
 });

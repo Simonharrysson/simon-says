@@ -2,6 +2,7 @@ import { agentState, isAgentTask, statusKey, type AgentInfo, type AgentStatusRow
 import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { resolveOwner, type RolePerson } from "@/lib/people/roles";
+import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // "Mina uppgifter" (the home page, /hem): the signed-in user's open tasks across every förening
 // and Privat. Pure over rows the loader reads with the user's own client (RLS: only spaces the user
@@ -17,7 +18,8 @@ import { resolveOwner, type RolePerson } from "@/lib/people/roles";
 //   being written by its tick;
 // - a task carried on to a later meeting ("Från förra veckan") is shown once, as its latest copy;
 // - a task is done on its row or on its tasks-section copy (`<id>-t`, "✓ klart");
-// - never a Må-runda row (private to the meeting) or an info cell, never one a human deleted.
+// - never an info cell, never one a human deleted, never a row under an old meeting's hidden
+//   Må-runda (lib/meetings/legacy-checkin.ts).
 
 export type SpaceKind = "forening" | "privat" | "foretag";
 
@@ -127,10 +129,10 @@ export interface PendingHandoff {
 const key = (meetingId: string, id: string) => `${meetingId}\u0000${id}`;
 const trimmed = (s: string | null | undefined) => (s ?? "").normalize("NFC").replace(/\s+/g, " ").trim() || null;
 
-/** Rows a task list may show (and the app may tick) at all: no Må-runda, no info cells, nothing deleted, not empty. */
+/** Rows a task list may show (and the app may tick) at all: no info cells, nothing deleted, not empty. */
 export function visible(r: HomeNoteRow, roles: Record<string, ItemRole>): boolean {
   if (r.deleted_by_human) return false;
-  if (r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))) return false;
+  if (r.anchor?.startsWith("info.") || isLegacyCheckin(roles, r.anchor)) return false;
   return Boolean(trimmed(r.text));
 }
 
@@ -386,7 +388,7 @@ export interface RecentMeeting {
   href: string;
 }
 
-/** Decisions and tasks one förening meeting wrote (copies, deleted rows and Må-runda rows left out). */
+/** Decisions and tasks one förening meeting wrote (copies and deleted rows left out). */
 export function meetingCounts(rows: HomeNoteRow[], roles: Record<string, ItemRole> = {}): { decisions: number; tasks: number } {
   let decisions = 0;
   let tasks = 0;

@@ -12,7 +12,6 @@
   "agendaHeading": "Heading for the agenda",
   "agendaHint": "An empty field gives the heading “Agenda”.",
   "itemsLegend": "Items every meeting",
-  "noCheckin": "No check-in round? Remove that item.",
   "item": "Item {n}",
   "itemType": "Type of item {n}",
   "last": "Last",
@@ -21,8 +20,6 @@
   "removeItem": "Remove item {n}",
   "remove": "Remove",
   "addItem": "Add item",
-  "hideCheckin": "Hide the check-in round in the notes (experimental — may sometimes hide other things said)",
-  "hideCheckinText": "Without the tick, the check-in round is noted like the other items.",
   "requiredItems": "Items the statutes require",
   "requiredHint": "Included on the agenda every meeting.",
   "numbering": "Numbering",
@@ -44,7 +41,6 @@
   "listRemove": "Remove {label} {n}",
   "roles": {
     "procedural": "Formalities",
-    "checkin": "Check-in round",
     "followup": "From last week",
     "other": "Other business",
     "topic": "Topic"
@@ -58,7 +54,7 @@
     "customize": {
       "start": "Customise format",
       "busy": "…",
-      "hint": "Remove or add items, e.g. the check-in round."
+      "hint": "Remove or add items."
     }
   },
   "tryAgain": "Try again",
@@ -78,7 +74,6 @@
     "itemEmpty": "Each item needs a text.",
     "itemLong": "Each item can be at most {max} characters.",
     "items": "At most {max} fixed items.",
-    "oneCheckin": "Only one item can be the check-in round.",
     "oneFollowup": "Only one item can be From last week.",
     "tasksEmpty": "The tasks heading can't be empty.",
     "notesEmpty": "The notes heading can't be empty.",

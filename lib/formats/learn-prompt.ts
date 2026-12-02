@@ -25,7 +25,7 @@ export const LEARN_JSON_SCHEMA = {
             properties: {
               key: str,
               label: str,
-              role: { type: "string", enum: ["procedural", "checkin", "followup", "other", "topic"] },
+              role: { type: "string", enum: ["procedural", "followup", "other", "topic"] },
               position: nullable({ type: "string", enum: ["last"] }),
             },
             required: ["key", "label", "role", "position"],
@@ -82,7 +82,7 @@ Return a format profile:
 - title: the title line the Docs use (e.g. "Mötesprotokoll", "Protokoll styrelsemöte"), without dates or numbers.
 - infoTable: the header fields of the info table in order (e.g. ["Datum", "Tid", "Närvarande"]), or null when the Docs have no such table.
 - agendaHeading: the heading above the agenda items (e.g. "Agenda", "Dagordning"), or null.
-- fixedAgendaItems: only the agenda items that recur in (nearly) every Doc, in their usual order, with a short lowercase ASCII key ("approve", "checkin", "followup", "other", "open", "close", …) and a role: procedural (formalities: approve the agenda, open/close, elect chair/secretary/adjuster), checkin (the round where everyone says how they are, e.g. "Må-runda"), followup (going through last time's decisions or tasks, e.g. "Från förra veckan", "Föregående protokoll"), other (the catch-all at the end, e.g. "Övrigt", "Övriga frågor"), topic (a recurring subject). At most one checkin and one followup. position "last" for items that always come at the end (e.g. "Övrigt", "Mötets avslutande"), else null. One-off topics are NOT fixed items.
+- fixedAgendaItems: only the agenda items that recur in (nearly) every Doc, in their usual order, with a short lowercase ASCII key ("approve", "followup", "other", "open", "close", …) and a role: procedural (formalities: approve the agenda, open/close, elect chair/secretary/adjuster), followup (going through last time's decisions or tasks, e.g. "Från förra veckan", "Föregående protokoll"), other (the catch-all at the end, e.g. "Övrigt", "Övriga frågor"), topic (a recurring subject). At most one followup. position "last" for items that always come at the end (e.g. "Övrigt", "Mötets avslutande"), else null. One-off topics are NOT fixed items.
 - numbering: "numbered" (1. 2. …), "paragraph" (§1 §2 …) or "none".
 - tasksSection: the heading the tasks go under and whether they are grouped by role or by person, or null when the Docs have no task section.
 - notesSection: the heading for free notes, or null.

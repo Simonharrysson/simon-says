@@ -4,27 +4,25 @@ import type { BetaMessage, BetaMessageStreamParams } from "@anthropic-ai/sdk/res
 import { INITIAL_LIVE_LINE, planAnchoring } from "@/lib/agenda/anchor";
 import { fuzzyRoles } from "@/lib/agenda/roles";
 import { anchoredStarts, itemAt, newAgendaItems, scanAgenda, withoutEarlierLines } from "@/lib/agenda/scan";
-import type { CheckinWindow, ItemRole, MeetingRow, NoteItemRow, PersonRow } from "@/lib/db/types";
+import type { ItemRole, MeetingRow, NoteItemRow, PersonRow } from "@/lib/db/types";
 import { INITIAL_HEADER, SECTIONS } from "@/lib/docs/create";
 import { planFormatRender, withoutOwnLines } from "@/lib/docs/format-render";
 import { itemRangeName, planRender, renderedRows, toNotesItem } from "@/lib/docs/notes";
 import { skeletonRequests, skeletonTableFill } from "@/lib/docs/skeleton";
 import { parseNotesTab, type NotesTab } from "@/lib/docs/tab";
 import { LEARN_SYSTEM_PROMPT } from "@/lib/formats/learn-prompt";
-import { meetingRoles, type FormatProfile } from "@/lib/formats/schema";
+import type { FormatProfile } from "@/lib/formats/schema";
 import { rolesFromSkeleton, skeletonBlocks } from "@/lib/formats/skeleton";
 import { STADGAR_SYSTEM_PROMPT } from "@/lib/formats/stadgar";
 import { paragraphsWithRanges } from "@/lib/google/docs";
 import {
   agendaContext,
   blocksForCall,
-  checkinAnchor,
   claudeItems,
   copyProxies,
   desiredItems,
   endedHeader,
   formatDesired,
-  hideCheckinText,
   liveHeader,
   readState,
   rekeyNewItems,
@@ -35,7 +33,6 @@ import {
 } from "@/lib/meetings/tick";
 import { NAMES_SYSTEM_PROMPT } from "@/lib/names/extract";
 import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
-import { CHECKIN_SYSTEM_PROMPT } from "@/lib/notes/checkin";
 import { updateNotes, type NotesClient, type UpdateNotesInput, type UpdateNotesResult } from "@/lib/notes/engine";
 import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
 import type { RawAgendaOp, RawOp } from "@/lib/notes/schema";
@@ -44,7 +41,7 @@ import { apply, docOf, paraEl, TAB } from "./docsim";
 import { applyDoc, FMT_ENDED, FMT_STARTED } from "./formatdoc";
 
 // The feature suite's meeting simulator (tests/suite): scripted Claude answers through the REAL
-// engine code (a fake NotesClient behind updateNotes / extractNames / detectCheckin / the one-shot
+// engine code (a fake NotesClient behind updateNotes / extractNames / the one-shot
 // calls), rendered into docsim Docs by the real planners. `FormatSim` and `V1Sim` replay what
 // lib/meetings/tick.ts runTick does per tick, minus the database (rows live in memory), so they run
 // everywhere; the DB-gated suite tests call runTick itself with `scriptedClient`.
@@ -53,7 +50,7 @@ import { applyDoc, FMT_ENDED, FMT_STARTED } from "./formatdoc";
 
 type Doc = docs_v1.Schema$Document;
 
-export type CallKind = "notes" | "checkin" | "names" | "learn" | "stadgar";
+export type CallKind = "notes" | "names" | "learn" | "stadgar";
 
 export interface ScriptedCall {
   kind: CallKind;
@@ -68,7 +65,6 @@ export type Script = Partial<Record<CallKind, (call: ScriptedCall, n: number) =>
 const KINDS: [string, CallKind][] = [
   [AGENDA_SYSTEM_PROMPT, "notes"],
   [SYSTEM_PROMPT, "notes"],
-  [CHECKIN_SYSTEM_PROMPT, "checkin"],
   [NAMES_SYSTEM_PROMPT, "names"],
   [LEARN_SYSTEM_PROMPT, "learn"],
   [STADGAR_SYSTEM_PROMPT, "stadgar"],
@@ -143,8 +139,6 @@ interface TickOpts {
   now?: Date;
   /** Named speakers, as Närvarande shows them ("Anna Berg, Erik Lund"). */
   attendees?: string;
-  /** The Må-runda window after this tick's detector (default: none). */
-  window?: CheckinWindow | null;
   /** Let Claude ops be dropped by validation (default: a dropped op throws, so a bad script can't pass). */
   allowDropped?: boolean;
 }
@@ -198,7 +192,7 @@ abstract class Sim {
 
 /**
  * A format-layout meeting (agenda Doc or a skeleton Doc), ticked as runTick's format branch does:
- * read → scan / agenda context (Må-runda text hidden) → updateNotes → re-read → formatDesired with
+ * read → scan / agenda context → updateNotes → re-read → formatDesired with
  * the server rows → planFormatRender → apply → renderedRows + owner ids.
  */
 export class FormatSim extends Sim {
@@ -229,8 +223,7 @@ export class FormatSim extends Sim {
     const scan = scanAgenda(withoutEarlierLines(tab), opts.profile);
     const plan = planAnchoring(scan, tab, { meetingId: opts.id, profile: opts.profile, startedAt });
     applyDoc(opts.doc, plan.requests);
-    // As the start: the Må-runda keeps its checkin role only when the format opts in (meetingRoles).
-    const roles = meetingRoles(opts.roles ?? fuzzyRoles(scan.items, opts.profile.fixedAgendaItems), opts.profile);
+    const roles = opts.roles ?? fuzzyRoles(scan.items, opts.profile.fixedAgendaItems);
     const meeting = {
       id: opts.id,
       org_id: opts.orgId ?? "o",
@@ -284,8 +277,8 @@ export class FormatSim extends Sim {
     const tab = this.tab();
     const scan = scanAgenda(withoutOwnLines(tab, this.rows), this.profile, { anchors: anchoredStarts(tab, m.section_ranges ?? {}, m.id) });
     const fresh = newAgendaItems(scan, tab, m.section_ranges ?? {}, m.id).map((n) => ({ ...n, label: itemAt(scan, n.start)?.label ?? "" }));
-    const hidden = hideCheckinText(tab, scan, m, agendaContext(tab, scan, m, this.profile, this.people, fresh));
-    const first = { ...readState(tab, this.rows), text: hidden.text };
+    const agenda = agendaContext(tab, scan, m, this.profile, this.people, fresh);
+    const first = readState(tab, this.rows);
     const proxies = copyProxies(first.diff.rows);
     let items = [...claudeItems(first.items), ...proxies.items];
     const send = blocksForCall(this.blocks, this.sentTick);
@@ -302,7 +295,7 @@ export class FormatSim extends Sim {
           deletedIds: first.diff.deletedIds.filter((id) => !proxies.proxied.has(id)),
           final,
           nextId: this.nextId,
-          agenda: hidden.agenda,
+          agenda,
           ownLines: first.diff.rows.filter((r) => !r.locked && !r.deleted_by_human && r.last_rendered_text).map((r) => r.last_rendered_text!),
         },
         opts.allowDropped ?? false,
@@ -319,8 +312,6 @@ export class FormatSim extends Sim {
     const newAnchors = rekeyNewItems(newAgendaItems(scan2, tab2, ranges, m.id), scan2, fresh, agendaKeys);
     const server = serverItems({
       attendees: opts.attendees ?? "",
-      window: opts.window ?? null,
-      checkinKey: checkinAnchor(m),
       tidRow: this.rows.some((r) => r.id === TID_ROW),
       final,
       startedAt: new Date(m.started_at),
