@@ -240,9 +240,18 @@ describe("formatLine", () => {
     // Done or carried: never asks.
     expect(formatLine({ ...t, done: true, placeholders: true }, ctx)).toBe("Kassör: Boka lokal. ✓ klart");
     const carried: NotesItem = { ...t, carried: true, due: "fredag", dueDate: "2026-11-27", placeholders: true };
-    expect(formatLine(carried, { ...ctx, today: "2026-12-01" })).toBe("Kassör: Boka lokal (fredag, försenad).");
-    expect(formatLine(carried, { ...ctx, today: "2026-11-27" })).toBe("Kassör: Boka lokal (fredag).");
-    expect(formatLine(carried, ctx)).toBe("Kassör: Boka lokal (fredag).");
+    expect(formatLine(carried, { ...ctx, today: "2026-12-01" })).toBe("☐ Kassör: Boka lokal (fredag, försenad).");
+    expect(formatLine(carried, { ...ctx, today: "2026-11-27" })).toBe("☐ Kassör: Boka lokal (fredag).");
+    expect(formatLine(carried, ctx)).toBe("☐ Kassör: Boka lokal (fredag).");
+  });
+
+  it("Från förra veckan: an open carried task is a box to tick (☐); said done, it is \"✓ klart\" without the box", () => {
+    const c: NotesItem = { id: "c1", section: "action", text: "Boka lokal", owner: "Anna Berg", carried: true };
+    expect(formatLine(c, ctx)).toBe("☐ Kassör: Boka lokal.");
+    expect(formatLine({ ...c, owner: undefined }, ctx)).toBe("☐ Boka lokal.");
+    expect(formatLine({ ...c, done: true }, ctx)).toBe("Kassör: Boka lokal. ✓ klart");
+    // Only carried tasks get the box: this meeting's own tasks read as before.
+    expect(formatLine({ ...c, carried: undefined }, ctx)).toBe("Kassör: Boka lokal.");
   });
 
   it("writes info cells and attendees as is (F1: no final period)", () => {

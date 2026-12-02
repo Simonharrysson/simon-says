@@ -24,8 +24,8 @@ import { ownerLabel, resolveOwner, type RolePerson } from "@/lib/people/roles";
 import { hasTree } from "@/lib/foretag/tree";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { docUrl } from "@/lib/ui/meetings";
-import { followupSource, importedCarried, type ImportedItem } from "./carry-source";
-import { viewerFilter } from "@/lib/history/audience";
+import { followupSource, importedCarried } from "./carry-source";
+import { latestSharedProtocol, protocolTasks } from "./protocol-source";
 import { goalSuggestionsFor } from "./goals-load";
 import { followupKey, planCarried, planItemRanges, prepKey, prepMeeting, type DocLine, type Journal } from "./doc";
 import { runReprepare } from "./reprepare";
@@ -109,29 +109,6 @@ interface Sources {
   fresh: DraftItem[];
 }
 
-/**
- * The newest imported protocol of the org on or before `date` (0032); null when
- * there is none or it can't be read (a failed read never fails the draft).
- */
-async function latestProtocol(orgId: string, date: string, tree: boolean): Promise<{ id: string; date: string } | null> {
-  const { data, error } = await supabaseAdmin()
-    .from("history_protocols")
-    .select("id, meeting_date")
-    .eq("org_id", orgId)
-    // The agenda Doc and prepared_agendas are shared: only protocols every member reads (0082).
-    .or(viewerFilter(null, tree))
-    .lte("meeting_date", date)
-    .order("meeting_date", { ascending: false })
-    .order("imported_at", { ascending: false })
-    .limit(1);
-  if (error) {
-    console.error(`prepare: protocols unavailable: ${error.message}`);
-    return null;
-  }
-  const row = (data ?? [])[0] as { id: string; meeting_date: string } | undefined;
-  return row ? { id: row.id, date: row.meeting_date } : null;
-}
-
 /** Everything the draft is made from (service role, after the caller's membership check). `date`: the prepared date. */
 async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType, now: Date, date: string): Promise<Sources> {
   const db = supabaseAdmin();
@@ -145,7 +122,7 @@ async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType,
   const [prev, protocol, ppl] = await Promise.all([
     hasFollowup ? previousMeetingOfKinds(orgId, now, kindsOfType(type), db, scope) : Promise.resolve(null),
     // Imported old minutes (0032): only those every member reads (0082: the Doc is shared).
-    hasFollowup ? latestProtocol(orgId, date, hasTree(org)) : Promise.resolve(null),
+    hasFollowup ? latestSharedProtocol(db, orgId, date, hasTree(org)) : Promise.resolve(null),
     db.from("people").select("id, name, role").eq("org_id", orgId),
   ]);
   if (ppl.error) throw new Error(`prepare: people: ${ppl.error.message}`);
@@ -162,15 +139,8 @@ async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType,
     if (error) throw new Error(`prepare: previous rows: ${error.message}`);
     carried = carriedItems(prev.id, openTasks((data ?? []) as NoteItemRow[]), "followup", people, groupBy);
   } else if (pick.use === "import" && protocol) {
-    const { data, error } = await db
-      .from("history_items")
-      .select("position, kind, text, owner, done")
-      .eq("org_id", orgId)
-      .eq("protocol_id", protocol.id)
-      .eq("kind", "task")
-      .order("position");
-    if (error) console.error(`prepare: protocol items unavailable: ${error.message}`);
-    else carried = importedCarried(protocol.id, (data ?? []) as ImportedItem[], "followup", people, groupBy);
+    const items = await protocolTasks(db, orgId, protocol.id);
+    if (items) carried = importedCarried(protocol.id, items, "followup", people, groupBy);
   }
   // Recurring topics (Översikt) and "Mål att ta upp" (todo #12: the whole org's goal set, 0082:
   // the Doc is shared, whoever prepares it); neither ever fails the draft.

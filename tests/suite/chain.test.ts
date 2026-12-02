@@ -109,8 +109,8 @@ describe("feature: chain (information from n meetings)", () => {
         ]),
       },
     });
-    expect(linesOf(m2.doc)).toContain("– Erik Lund: Skicka kallelsen.");
-    expect(linesOf(m2.doc)).toContain("– Kassör: Boka Kårallen.");
+    expect(linesOf(m2.doc)).toContain("– ☐ Erik Lund: Skicka kallelsen.");
+    expect(linesOf(m2.doc)).toContain("– ☐ Kassör: Boka Kårallen.");
     await m2.tick(block([{ at: 1000, speaker: 0, text: "Kårallen är bokad. Ordföranden beställer tröjor." }]));
     await m2.tick(null, { final: true });
     expect(linesOf(m2.doc)).toContain("– Kassör: Boka Kårallen. ✓ klart");

@@ -147,7 +147,7 @@ describe("feature: concrete tasks (Vem, När, Klart när)", () => {
     expect(carried[0]).toMatchObject({ due: "fredag", due_date: "2026-11-21", done_when: "kontraktet är påskrivet" });
     const sim = FormatSim.start({ id: "m-next", doc: fixtureDoc(), profile: VECKOMOTE, people: PEOPLE, script: { notes: notesTicks([]) }, carried });
     sim.taskMode = "require";
-    expect(linesOf(sim.doc)).toContain("– Kassör: Boka Kårallen (fredag, försenad) – klart när: kontraktet är påskrivet.");
+    expect(linesOf(sim.doc)).toContain("– ☐ Kassör: Boka Kårallen (fredag, försenad) – klart när: kontraktet är påskrivet.");
   });
 
   it("v1 layout (Enkel): the same placeholders on the ☐ line", async () => {

@@ -49,15 +49,9 @@ export interface ImportedItem {
 /** The imported carried-row id for a history item: `h<position>` (note_items ids are n1, c1 …). */
 export const importedId = (position: number) => `h${position}`;
 
-/** Carried rows for the follow-up item from an imported protocol's open tasks (owner role → label as for meetings). */
-export function importedCarried(
-  protocolId: string,
-  items: ImportedItem[],
-  followupAnchor: string,
-  people: RolePerson[],
-  groupBy: "role" | "person" = "role",
-): NoteItemRow[] {
-  const open = items
+/** An imported protocol's open tasks as note rows (`h<position>` ids): the "previous meeting's rows" to carry from. */
+export function importedOpenRows(protocolId: string, items: ImportedItem[]): NoteItemRow[] {
+  return items
     .filter((i) => i.kind === "task" && i.done !== true && i.text.trim())
     .sort((a, b) => a.position - b.position)
     .map(
@@ -76,7 +70,17 @@ export function importedCarried(
           position: i.position,
         }) as NoteItemRow,
     );
-  return carriedItems(protocolId, open, followupAnchor, people, groupBy);
+}
+
+/** Carried rows for the follow-up item from an imported protocol's open tasks (owner role → label as for meetings). */
+export function importedCarried(
+  protocolId: string,
+  items: ImportedItem[],
+  followupAnchor: string,
+  people: RolePerson[],
+  groupBy: "role" | "person" = "role",
+): NoteItemRow[] {
+  return carriedItems(protocolId, importedOpenRows(protocolId, items), followupAnchor, people, groupBy);
 }
 
 /**
@@ -87,4 +91,25 @@ export function importedCarried(
 export function preparedSkipsMeetings(prepared: { items?: DraftItem[] | null }): boolean {
   const kind = (prepared.items ?? []).find((i) => i.role === "followup")?.origin?.kind;
   return kind === "import" || kind === "too_old";
+}
+
+/**
+ * Meeting start: the imported protocol "Från förra veckan" draws from, or null (the previous Simon
+ * Says meeting, as before). The start chooses as Förbered möte does (`followupSource`), so a
+ * förening that imported its old minutes gets their open tasks even when it never prepared the
+ * agenda, or prepared it before the import (a prepared agenda with no carried lines and no import
+ * origin). A prepared agenda that carries lines, or drew from an import (or found it too old),
+ * stays the follow-up as prepared. `protocol`: the newest one every member reads, on or before
+ * `startDate` (the caller applies the shared-reader filter: the Doc is shared).
+ */
+export function startImportSource(input: {
+  prepared: { items?: DraftItem[] | null; carried?: unknown[] | null } | null;
+  prev: { id: string; date: string } | null;
+  protocol: { id: string; date: string } | null;
+  startDate: string;
+}): { id: string; date: string } | null {
+  const { prepared, protocol } = input;
+  if (!protocol) return null;
+  if (prepared && ((prepared.carried?.length ?? 0) > 0 || preparedSkipsMeetings(prepared))) return null;
+  return followupSource({ prev: input.prev, protocol, preparedDate: input.startDate }).use === "import" ? protocol : null;
 }

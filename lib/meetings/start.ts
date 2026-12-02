@@ -5,9 +5,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkAgendaDoc } from "@/lib/agenda/access";
 import { AgendaShapeError, anchorAgenda, cleanupLosingAnchor, type AnchorResult } from "@/lib/agenda/anchor";
 import { carriedForMeeting, previousMeeting, previousMeetingOfKinds, previousOnDoc, type CarryScope } from "@/lib/agenda/followup";
-import { preparedSkipsMeetings } from "@/lib/prepare/carry-source";
+import { importedOpenRows, preparedSkipsMeetings, startImportSource } from "@/lib/prepare/carry-source";
+import { latestSharedProtocol, protocolTasks } from "@/lib/prepare/protocol-source";
 import { missingRequired } from "@/lib/agenda/scan";
-import { addTranscriptTab, createFormatDoc, createMeetingDoc, meetingTitle, trashDoc, type DocPlace } from "@/lib/docs/create";
+import { addTranscriptTab, createFormatDoc, createMeetingDoc, localDate, meetingTitle, trashDoc, type DocPlace } from "@/lib/docs/create";
 import { planFormatRender } from "@/lib/docs/format-render";
 import { itemSpan, readNotesTab, renderItems, toNotesItem } from "@/lib/docs/notes";
 import { logEvent } from "@/lib/db/events";
@@ -538,6 +539,7 @@ export async function startMeeting(
         prepared,
         // The tree: only the same group's (or the whole förening's) earlier meetings, never into or out of a Privat möte.
         scope: foretag ? (foretag.private ? "none" : { groupId: foretag.groupId }) : null,
+        tree: hasTree(org),
         log,
       });
     } catch (err) {
@@ -909,6 +911,8 @@ async function prefill(input: {
   prepared?: PreparedAgenda | null;
   /** The tree (0050, 0054): which earlier meetings may carry tasks in; "none" for a Privat möte. Null: every one (no tree). */
   scope?: CarryScope | "none";
+  /** The org uses the tree (0054): which imported protocols every member reads (0082). */
+  tree?: boolean;
   log: (kind: MeetingEventKind, detail: Record<string, unknown>) => Promise<unknown>;
 }): Promise<number> {
   const { auth, meeting, profile } = input;
@@ -919,6 +923,7 @@ async function prefill(input: {
 
   let carried: NoteItemRow[] = [];
   let people: RolePerson[] = [];
+  let from: "meeting" | "import" = "meeting";
   // An agenda Testmöte: the fixture's fictional people, no people rows read or referenced (Ruling 38).
   const fictional = usesTestPeople({ is_test: input.isTest, agenda_doc: input.agendaDoc });
   const scope = input.scope ?? null;
@@ -929,15 +934,36 @@ async function prefill(input: {
     const prepared = input.prepared ?? null;
     // A prepared agenda that drew from an imported protocol (or found it too old to draw from):
     // no older real meeting adds its tasks now; the prepared lines are the follow-up.
-    const prev = prepared
+    const prevMeeting = prepared
       ? preparedSkipsMeetings(prepared)
         ? null
         : await previousMeetingOfKinds(meeting.org_id, input.startedAt, kindsOfType(prepared.kind), db, scope)
       : await previousMeeting(meeting.org_id, input.isTest, input.startedAt, db, input.agendaDoc, scope);
+    // An imported protocol newer than that meeting (or no meeting at all): its open tasks, as
+    // Förbered möte carries them, also when the agenda was never prepared or was prepared before
+    // the import. Real meetings for the whole org only (the protocols are the whole org's), and
+    // only protocols every member reads: the Doc is shared (0082).
+    let imported: { id: string; rows: NoteItemRow[] } | null = null;
+    if (!input.isTest && (!scope || scope.groupId === null) && !(prepared && preparedSkipsMeetings(prepared))) {
+      const startDate = localDate(input.startedAt);
+      const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree ?? false);
+      const src = startImportSource({
+        prepared,
+        prev: prevMeeting ? { id: prevMeeting.id, date: prevMeeting.startedAt ? localDate(new Date(prevMeeting.startedAt)) : "0000-00-00" } : null,
+        protocol,
+        startDate,
+      });
+      const items = src ? await protocolTasks(db, meeting.org_id, src.id) : null;
+      if (src && items) {
+        imported = { id: src.id, rows: importedOpenRows(src.id, items) };
+        from = "import";
+      }
+    }
+    const prev = imported ? { id: imported.id } : prevMeeting;
     // A false start on this same Doc (done or abandoned, after `prev`): its carried lines are
     // already in the Doc, so they are taken over, never written twice (final review R1/R2).
     const onDoc = await previousOnDoc(meeting.org_id, input.isTest, meeting.doc_id, input.startedAt, db, scope);
-    const sameDoc = onDoc && (!prev || onDoc.id === prev.id || !prev.startedAt || onDoc.startedAt >= prev.startedAt) ? onDoc : null;
+    const sameDoc = onDoc && (!prevMeeting || imported || onDoc.id === prevMeeting.id || !prevMeeting.startedAt || onDoc.startedAt >= prevMeeting.startedAt) ? onDoc : null;
     // No meeting on the Doc yet: the prepared lines are the ones in it.
     const fromPrepared = !onDoc && prepared && prepared.carried.length > 0 ? prepared : null;
     if (prev || sameDoc || fromPrepared) {
@@ -947,7 +973,7 @@ async function prefill(input: {
         return (data ?? []) as NoteItemRow[];
       };
       const [prevRows, sameRows, ppl] = await Promise.all([
-        prev ? rowsOf(prev.id) : Promise.resolve([]),
+        imported ? Promise.resolve(imported.rows) : prev ? rowsOf(prev.id) : Promise.resolve([]),
         sameDoc && sameDoc.id !== prev?.id ? rowsOf(sameDoc.id) : Promise.resolve(null),
         fictional
           ? Promise.resolve({ data: testPeople(meeting.org_id), error: null })
@@ -984,7 +1010,7 @@ async function prefill(input: {
   // Taken-over rows are in the Doc already; only the fresh ones are rendered.
   const toRender = carried.filter((r) => !r.range_name);
   if (!toRender.length) {
-    await input.log("followup_prefilled", { count: carried.length, adopted: carried.length, rendered: true });
+    await input.log("followup_prefilled", { count: carried.length, adopted: carried.length, rendered: true, from });
     return carried.length;
   }
 
@@ -995,7 +1021,7 @@ async function prefill(input: {
     // Saved but unrendered (range_name null): the first tick renders them like any new item.
     console.error(`meetings ${meeting.id}: pre-fill render failed: ${(err as Error).message}`);
   }
-  await input.log("followup_prefilled", { count: carried.length, adopted: carried.length - toRender.length, rendered });
+  await input.log("followup_prefilled", { count: carried.length, adopted: carried.length - toRender.length, rendered, from });
   return carried.length;
 }
 

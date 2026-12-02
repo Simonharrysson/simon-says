@@ -71,7 +71,7 @@ const fresh = () => {
   const p = prepared();
   return { doc: p.doc, store: { ...p.store, journal: null, gen: 0 } as Store };
 };
-const EXPECTED = ["Agenda", "Godkänn dagordning", "Fest på universitetet", "Från förra veckan", "– Erik: Skicka kallelsen.", "– Kassör: Boka Kårallen.", "Övrigt"];
+const EXPECTED = ["Agenda", "Godkänn dagordning", "Fest på universitetet", "Från förra veckan", "– ☐ Erik: Skicka kallelsen.", "– ☐ Kassör: Boka Kårallen.", "Övrigt"];
 
 describe("runReprepare: a failure between a Doc batch and its save never strands the agenda", () => {
   const next = () => [draft[0], FEST, draft[2], draft[3]];
@@ -109,11 +109,11 @@ describe("runReprepare: a failure between a Doc batch and its save never strands
   it("a human edit inside an unsaved line of ours is kept, never deleted", async () => {
     const { doc, store } = fresh();
     await expect(run(doc, store, next(), { save: 6 })).rejects.toThrow("db down");
-    const kar = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("– Kassör"))!;
+    const kar = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text.startsWith("– ☐ Kassör"))!;
     applyDoc(doc, [{ insertText: { text: " Bokat!", location: { tabId: TAB, index: kar.end - 2 } } }]);
     await run(doc, store, next());
-    expect(agenda(doc)).toContain("– Erik: Skicka kallelsen.");
-    expect(agenda(doc).filter((l) => l.includes("Boka Kårallen"))).toEqual(["– Kassör: Boka Kårallen Bokat!."]);
+    expect(agenda(doc)).toContain("– ☐ Erik: Skicka kallelsen.");
+    expect(agenda(doc).filter((l) => l.includes("Boka Kårallen"))).toEqual(["– ☐ Kassör: Boka Kårallen Bokat!."]);
   });
 
   it("the settling batch lands but its save fails: the journal survives, still no duplicate", async () => {
@@ -154,7 +154,7 @@ describe("runReprepare: a failure between a Doc batch and its save never strands
     const res = await run(doc, store, items);
     expect(res.mode).toBe("merge");
     expect(agenda(doc).filter((l) => l === "Fest på universitetet")).toHaveLength(1);
-    expect(agenda(doc)).toContain("– Kassör: Boka Kårallen.");
+    expect(agenda(doc)).toContain("– ☐ Kassör: Boka Kårallen.");
   });
 });
 
@@ -195,6 +195,6 @@ describe("planReprepare: a region holding more than our lines is merged, never r
     applyDoc(doc, plan.requests);
     const ins = planInsert(parseNotesTab(doc, TAB), VECKOMOTE, KEY, plan.lines, items, "add:fest")!;
     applyDoc(doc, ins.requests);
-    expect(agenda(doc).slice(-3)).toEqual(["– Erik: Skicka kallelsen.", "– Kassör: Boka Kårallen.", "Fest på universitetet"]);
+    expect(agenda(doc).slice(-3)).toEqual(["– ☐ Erik: Skicka kallelsen.", "– ☐ Kassör: Boka Kårallen.", "Fest på universitetet"]);
   });
 });

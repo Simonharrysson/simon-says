@@ -134,8 +134,8 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
       "Godkänn dagordning",
       "Må-runda",
       "Från förra veckan",
-      "– Erik Lund: Skicka kallelsen.",
-      "– Kassör: Boka Kårallen (fredag).",
+      "– ☐ Erik Lund: Skicka kallelsen.",
+      "– ☐ Kassör: Boka Kårallen (fredag).",
       "Fest på universitetet",
       "Övrigt",
     ]);
@@ -164,7 +164,7 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
     });
     expect(m2.meeting.agenda_roles?.["ag-3"]).toBe("followup");
     // "fredag" was said at meeting 1: a week later it has passed (concrete tasks, 0049).
-    expect(linesOf(m2.doc).filter((l) => l.includes("Boka Kårallen"))).toEqual(["– Kassör: Boka Kårallen (fredag, försenad)."]);
+    expect(linesOf(m2.doc).filter((l) => l.includes("Boka Kårallen"))).toEqual(["– ☐ Kassör: Boka Kårallen (fredag, försenad)."]);
     await m2.tick(block([{ at: 1000, speaker: 0, text: "Kårallen är bokad. Festen blir fredag den tolfte." }]));
     await m2.tick(null, { final: true });
 
@@ -174,7 +174,7 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
       "Godkänn dagordning",
       "Må-runda",
       "Från förra veckan",
-      "– Erik Lund: Skicka kallelsen.",
+      "– ☐ Erik Lund: Skicka kallelsen.",
       "– Kassör: Boka Kårallen (fredag). ✓ klart",
       "Fest på universitetet",
       "– Beslut: Festen hålls fredag 12 december.",
@@ -192,7 +192,7 @@ describe("feature: formats (Förbered möte: Från förra veckan through a prepa
     const prev = { id: "w1", rows: rows1 };
     const p = prepare(prev, PEOPLE, []);
     // A human deletes the Erik line in the Doc before the meeting.
-    const erik = parseNotesTab(p.doc, TAB).paragraphs.find((x) => x.text.startsWith("– Erik"))!;
+    const erik = parseNotesTab(p.doc, TAB).paragraphs.find((x) => x.text.startsWith("– ☐ Erik"))!;
     applyDoc(p.doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: erik.start, endIndex: erik.end } } }]);
     const tab = parseNotesTab(p.doc, TAB);
     const gone = new Set(p.rows.filter((r) => !r.range_name || !itemSpan(tab, r.range_name)).map((r) => `${r.carried_from_meeting}\u0000${r.carried_from_id}`));
@@ -272,7 +272,7 @@ describe.skipIf(!hasLocalSupabase)("feature: formats (Förbered möte on the loc
     expect(prevMeeting?.id).toBe(w1.id);
     const prev = { id: w1.id, rows: await db.noteRows(w1.id) };
     const p = prepare(prev, people, [FEST]);
-    expect(agendaOf(p.doc)).toContain("– Kassör: Boka Kårallen.");
+    expect(agendaOf(p.doc)).toContain("– ☐ Kassör: Boka Kårallen.");
 
     const carried = startCarry(randomUUID(), prev, p, people);
     expect(carried.every((r) => r.range_name?.startsWith(`ss-${p.key}-`))).toBe(true);

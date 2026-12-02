@@ -59,6 +59,9 @@ const C_INDENT_FIRST = 36;
 const ATTENDEES_ROW = "info-narvarande";
 const ATTENDEES_ANCHOR = "info.narvarande";
 
+/** In front of an open carried task ("Från förra veckan"): still to be followed up. */
+export const OPEN_BOX = "☐";
+
 /** Cleaned text with a final "." unless it already ends in ".", "!" or "?". */
 export function sentence(s: string): string {
   const t = clean(s);
@@ -69,7 +72,7 @@ export function sentence(s: string): string {
  * The single line we render for an item (without a placement prefix). Never contains a newline.
  * - `info.*` anchors, attendees and "now": the text as is (F1: "18:05–19:10" gets no ".");
  * - decision: "<decisionPrefix> <sentence>";
- * - task: "<label>: <text without final period>[ (<due>)][ – klart när: <doneWhen>].[ ✓ klart]" (no
+ * - task: "[☐ ]<label>: <text without final period>[ (<due>)][ – klart när: <doneWhen>].[ ✓ klart]" (no
  *   owner: no label). With `placeholders` the missing ones read "(vem?)", "(deadline?)",
  *   "(klart när?)"; a carried task past its deadline (`dueDate` before `ctx.today`) gets
  *   "(<due>, försenad)";
@@ -94,7 +97,9 @@ export function formatLine(
       const overdue = item.carried && !item.done && ctx.today && isOverdue(item.dueDate, ctx.today);
       const due = item.due ? `(${clean(item.due)}${overdue ? `, ${OVERDUE_MARK}` : ""})` : ask ? PLACEHOLDER.due : "";
       const doneWhen = item.doneWhen ? `${DONE_WHEN_LABEL} ${clean(item.doneWhen).replace(/[.\s]+$/, "")}` : ask ? PLACEHOLDER.doneWhen : "";
-      let line = `${owner ? `${owner}: ` : ""}${body}`;
+      // "Från förra veckan": an open carried task reads as a box to tick; once it is said to be
+      // done it loses the box and gets "✓ klart" (only ever set from what was said).
+      let line = `${item.carried && !item.done ? `${OPEN_BOX} ` : ""}${owner ? `${owner}: ` : ""}${body}`;
       if (due) line += ` ${due}`;
       if (doneWhen) line += ` – ${doneWhen}`;
       if (due || doneWhen || !/[!?]$/.test(body)) line += ".";

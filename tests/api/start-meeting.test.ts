@@ -50,6 +50,9 @@ const m = vi.hoisted(() => ({
   queries: [] as Query[],
   /** prepared_agendas rows (0033), as the admin client sees them. */
   prepared: [] as Record<string, unknown>[],
+  /** Imported old protocols (0032) and their items, as the admin client sees them. */
+  protocols: [] as { id: string; org_id: string; meeting_date: string; audience: string | null }[],
+  historyItems: [] as { protocol_id: string; org_id: string; position: number; kind: string; text: string; owner: string | null; done: boolean | null }[],
   /** Företag (0050): the start plan (lib/foretag/start.ts). */
   planForetag: vi.fn(),
   saveAttendees: vi.fn(),
@@ -93,6 +96,21 @@ async function adminAnswer(q: Query): Promise<{ data: unknown; error: null }> {
   }
   if (q.table === "people") return ok(m.people.filter((p) => p.org_id === val(q, "org_id")));
   if (q.table === "org_drive_accounts") return ok(m.driveAccount ? [m.driveAccount] : []);
+  if (q.table === "history_protocols") {
+    // The shared-reader filter (viewerFilter(null, tree)): "audience.eq.org[,audience.is.null]".
+    const or = String(q.filters.find(([op]) => op === "or")?.[2] ?? "");
+    const readable = (a: string | null) => (a === null ? or.split(",").includes("audience.is.null") : or.split(",").includes(`audience.eq.${a}`));
+    const lte = q.filters.find(([op, col]) => op === "lte" && col === "meeting_date")?.[2] as string;
+    return ok(
+      m.protocols
+        .filter((r) => r.org_id === val(q, "org_id") && readable(r.audience) && r.meeting_date <= lte)
+        .sort((a, b) => b.meeting_date.localeCompare(a.meeting_date))
+        .map(({ id, meeting_date }) => ({ id, meeting_date })),
+    );
+  }
+  if (q.table === "history_items") {
+    return ok(m.historyItems.filter((r) => r.org_id === val(q, "org_id") && r.protocol_id === val(q, "protocol_id") && r.kind === val(q, "kind")));
+  }
   if (q.table === "prepared_agendas") return ok(m.prepared.filter((p) => p.org_id === val(q, "org_id") && p.doc_id === val(q, "doc_id")));
   if (q.table === "note_items") {
     if (q.op === "insert") return (m.noteInsert(q.payload), ok(null));
@@ -130,7 +148,8 @@ function builder(table: string) {
         .then((r) => (one && Array.isArray(r.data) ? { ...r, data: r.data[0] ?? null } : r))
         .then(resolve, reject),
   };
-  for (const op of ["eq", "in", "lt", "gte"]) b[op] = (col: string, v: unknown) => (q.filters.push([op, col, v]), b);
+  b.or = (v: string) => (q.filters.push(["or", "", v]), b);
+  for (const op of ["eq", "in", "lt", "gte", "lte"]) b[op] = (col: string, v: unknown) => (q.filters.push([op, col, v]), b);
   return b;
 }
 
@@ -241,7 +260,7 @@ beforeEach(() => {
   m.meetingUpdate.mockReset();
   m.noteUpdate.mockReset();
   m.profileInsert.mockReset().mockReturnValue("std1");
-  Object.assign(m, { docMeetings: [], prevMeetings: [], profiles: [], people: [], noteRows: [], queries: [], prepared: [] });
+  Object.assign(m, { docMeetings: [], prevMeetings: [], profiles: [], people: [], noteRows: [], queries: [], prepared: [], protocols: [], historyItems: [] });
 });
 
 /** What anchorAgenda returns for a fictional six-item Veckomöte agenda Doc. */
@@ -966,7 +985,7 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     expect(m.noteUpdate.mock.calls[0][0]).toEqual(
       expect.objectContaining({ range_name: expect.stringMatching(/^ss-/), last_rendered_text: expect.any(String), position: expect.any(Number) }),
     );
-    expect(eventsOf("followup_prefilled")[0][2]).toEqual({ count: 2, adopted: 0, rendered: true });
+    expect(eventsOf("followup_prefilled")[0][2]).toEqual({ count: 2, adopted: 0, rendered: true, from: "meeting" });
   });
 
   it("a render conflict is retried; a failing pre-fill never fails the start", async () => {
@@ -983,7 +1002,7 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     const res = await agendaCall();
     expect(res.status).toBe(200);
     expect(m.insert).toHaveBeenCalledTimes(1);
-    expect(eventsOf("followup_prefilled").at(-1)![2]).toEqual({ count: 1, adopted: 0, rendered: false });
+    expect(eventsOf("followup_prefilled").at(-1)![2]).toEqual({ count: 1, adopted: 0, rendered: false, from: "meeting" });
   });
 
   it("after a false start on the same Doc, its carried lines are taken over, never written twice (R1/R2)", async () => {
@@ -1018,7 +1037,7 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     const [, , , desired] = m.renderItems.mock.calls[0];
     expect(desired.map((d: { id: string }) => d.id).sort()).toEqual(["c1", "c2", "info-tid"]);
     expect(m.noteUpdate.mock.calls.map((c) => c[1])).toEqual(["c2"]);
-    expect(eventsOf("followup_prefilled")[0][2]).toEqual({ count: 2, adopted: 1, rendered: true });
+    expect(eventsOf("followup_prefilled")[0][2]).toEqual({ count: 2, adopted: 1, rendered: true, from: "meeting" });
   });
 
   it("a prepared agenda (Förbered möte): its format, ours to share, its carried lines adopted; dropped and deleted tasks stay off", async () => {
@@ -1083,6 +1102,85 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     expect(res.status).toBe(200);
     const inserted = m.noteInsert.mock.calls[0][0] as Record<string, unknown>[];
     expect(inserted.filter((r) => String(r.id).startsWith("c")).map((r) => r.carried_from_id)).toEqual(["n1"]);
+  });
+
+  describe("Från förra veckan from an imported protocol (regression: an empty item at a real förening's start)", () => {
+    // The shape seen in production (fictional data): the agenda was prepared before the import
+    // fallback existed (follow-up on, no carried lines, no origin), the only earlier meeting was
+    // abandoned with nothing saved, and the förening's latest minutes are an imported protocol.
+    const PROTO = "0b9e6a52-3f1c-4d7e-9a51-2f6c8d4e1a77";
+    const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString().slice(0, 10);
+    const setup = (audience: string | null) => {
+      m.profiles = [{ id: "pv", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: false }];
+      m.prevMeetings = [{ id: "gone", org_id: ORG, is_test: false, status: "abandoned", started_at: ago(7 * 86400) }];
+      m.prepared = [
+        {
+          id: "p1",
+          org_id: ORG,
+          doc_id: AGENDA_DOC,
+          kind: "veckomote",
+          format_profile_id: "pv",
+          items: [{ id: "std:followup", label: "Från förra veckan", role: "followup", source: "standing", on: true }],
+          carried: [],
+          dropped: [],
+          shared_with: [],
+        },
+      ];
+      m.protocols = [
+        { id: PROTO, org_id: ORG, meeting_date: daysAgo(19), audience },
+        { id: "older", org_id: ORG, meeting_date: daysAgo(40), audience },
+      ];
+      const item = (position: number, kind: string, text: string, owner: string | null, done: boolean | null) => ({ protocol_id: PROTO, org_id: ORG, position, kind, text, owner, done });
+      m.historyItems = [
+        item(1, "task", "Boka banan", "Kalle Fiktiv", null),
+        item(2, "task", "Skicka fakturan", "Lisa Påhittad", true),
+        item(4, "task", "Beställa bollar", null, false),
+      ];
+      m.people = [{ id: "pk", name: "Kalle Fiktiv", role: "Kassör", org_id: ORG }];
+    };
+
+    it("the start carries the protocol's open tasks, all open (never marked done), and renders them", async () => {
+      setup("org");
+      const res = await agendaCall();
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.carried).toBe(2);
+      const inserted = m.noteInsert.mock.calls[0][0] as Record<string, unknown>[];
+      const carried = inserted.filter((r) => String(r.id).startsWith("c"));
+      expect(carried.map((r) => [r.text, r.owner, r.carried_from_meeting, r.carried_from_id, r.anchor, r.done, r.meeting_id === json.meetingId])).toEqual([
+        ["Beställa bollar", null, PROTO, "h4", "ag-3", false, true],
+        ["Boka banan", "Kalle Fiktiv", PROTO, "h1", "ag-3", false, true],
+      ]);
+      expect(m.renderItems).toHaveBeenCalledTimes(1);
+      expect(m.logEvent).toHaveBeenCalledWith(json.meetingId, "followup_prefilled", expect.objectContaining({ count: 2, from: "import" }));
+    });
+
+    it("tree on: protocols every member can't read (no audience, Bara admins, Bara jag) never reach the shared Doc", async () => {
+      setup(null);
+      m.protocols.push({ id: "adm", org_id: ORG, meeting_date: daysAgo(10), audience: "admins" }, { id: "me", org_id: ORG, meeting_date: daysAgo(9), audience: "me" });
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Styrelsen", share_transcript: true, kind: "forening", groups_enabled: true });
+      m.planForetag.mockReset().mockResolvedValue({ ok: true, plan: { groupId: null, private: false, attendees: [], customerId: null, eventTitle: null, viewers: new Set(["u1"]), members: [] } });
+      const res = await agendaCall();
+      expect(res.status).toBe(200);
+      expect((await res.json()).carried).toBe(0);
+      const inserted = (m.noteInsert.mock.calls[0]?.[0] ?? []) as Record<string, unknown>[];
+      expect(inserted.filter((r) => String(r.id).startsWith("c"))).toEqual([]);
+    });
+
+    it("tree off: an old import (no audience) is every member's, so it is carried", async () => {
+      setup(null);
+      const res = await agendaCall();
+      expect((await res.json()).carried).toBe(2);
+    });
+
+    it("a Testmöte never draws from the förening's imported minutes", async () => {
+      setup("org");
+      const { startMeeting } = await import("@/lib/meetings/start");
+      const supabase = (await (await import("@/lib/supabase/server")).createSupabaseServerClient()) as never;
+      const r = await startMeeting(supabase, { id: "u1", email: "s@x.se" }, ORG, "test_started", { agendaDocId: AGENDA_DOC, isTest: true });
+      expect(r.ok).toBe(true);
+      expect(m.queries.some((q) => q.table === "history_protocols")).toBe(false);
+    });
   });
 
   it("a prepared Doc without carried lines is still ours to share", async () => {
