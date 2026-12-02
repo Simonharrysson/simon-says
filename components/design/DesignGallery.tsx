@@ -60,6 +60,7 @@ import { CustomerDetail } from "@/components/customers/CustomerDetail";
 import type { Overview } from "@/lib/dashboard/overview";
 import { StatusView } from "@/components/views/StatusView";
 import { STYRELSEPROTOKOLL, VECKOMOTE } from "@/lib/formats/standard";
+import { startTemplates } from "@/lib/meetings/start-preview";
 import { StadgarArsmote } from "@/components/views/StadgarArsmote";
 import { orgNotice, orgsNotice } from "@/lib/ui/messages";
 import { demoGoals, demoOverview, demoOverviewHistoryOnly, demoOverviewWithHistory, demoProposal, emptyOverview, OVERVIEW_NOW } from "./overview-demo";
@@ -885,7 +886,11 @@ function HeroOrgDemo({
         meetings={list}
         meetingInfo={meetingInfo}
         notice={null}
-        startMeeting={state && <NextMeetingHero orgId={ORG_ID} state={state} calendar={calendar} more={<MeetingMoreMenu orgId={ORG_ID} />} {...hero} />}
+        startMeeting={
+          state && (
+            <NextMeetingHero orgId={ORG_ID} state={state} calendar={calendar} more={<MeetingMoreMenu orgId={ORG_ID} />} templates={demoTemplates} initialTemplate="standard" today="2026-12-02" {...hero} />
+          )
+        }
         liveMeetingHref={() => "/design?vy=live"}
         tabs={{ active: "moten", href: orgTabsHref }}
         actions={actions}
@@ -893,6 +898,34 @@ function HeroOrgDemo({
     </AppChrome>
   );
 }
+
+/** The start card's templates (fictional): Standard, the förening's Veckomöte, one learned format. */
+const demoTemplates = startTemplates({
+  standardName: "Standard",
+  def: { id: "00000000-0000-4000-8000-00000000f001", profile: VECKOMOTE, name: "Veckomöte" },
+  learned: [
+    {
+      id: "00000000-0000-4000-8000-00000000f002",
+      name: "Ert format",
+      profile: {
+        ...VECKOMOTE,
+        kind: "learned",
+        title: "Protokoll styrelsemöte",
+        infoTable: ["Datum", "Tid", "Plats", "Närvarande"],
+        agendaHeading: "Dagordning",
+        fixedAgendaItems: [
+          { key: "open", label: "Mötets öppnande", role: "procedural" },
+          { key: "eko", label: "Ekonomi", role: "other" },
+          { key: "event", label: "Evenemang", role: "other" },
+          { key: "other", label: "Övrigt", role: "other", position: "last" },
+        ],
+        numbering: "paragraph",
+        tasksSection: { label: "Att göra", groupBy: "person" },
+        notesSection: null,
+      },
+    },
+  ],
+});
 
 const render: Record<string, () => ReactNode> = {
   tokens: () => <Tokens />,
@@ -1186,14 +1219,28 @@ const render: Record<string, () => ReactNode> = {
   ),
   "org-prepared": () => (
     <HeroOrgDemo
-      state={{ kind: "prepared", prepared: { date: "2026-12-01", time: "18:00", kind: "veckomote", docUrl: "https://docs.google.com/document/d/exempel/edit" }, event: null, day: { type: "weekday", weekday: 2 } }}
+      state={{
+        kind: "prepared",
+        prepared: {
+          date: "2026-12-03",
+          time: "18:00",
+          kind: "veckomote",
+          docUrl: "https://docs.google.com/document/d/exempel/edit",
+          profile: VECKOMOTE,
+          items: ["Godkänn dagordning", "Från förra veckan", "Julfika för medlemmar", "Ny hemsida", "Övriga punkter", "Övrigt"],
+        },
+        event: { id: "ev1", title: "Veckomöte", date: "2026-12-03", time: "18:00", now: false, expected: ["Anna Berg", "Erik Lund", "Sara Holm"] },
+        day: { type: "tomorrow" },
+      }}
     />
   ),
   "org-start": () => <HeroOrgDemo state={{ kind: "unprepared", event: null, day: null }} />,
+  "org-start-format": () => <HeroOrgDemo state={{ kind: "unprepared", event: null, day: null }} hero={{ initialTemplate: "f-00000000-0000-4000-8000-00000000f001" }} />,
+  "org-start-learned": () => <HeroOrgDemo state={{ kind: "unprepared", event: null, day: null }} hero={{ initialTemplate: "f-00000000-0000-4000-8000-00000000f002" }} />,
   "org-calendar": () => (
     <HeroOrgDemo
-      state={{ kind: "unprepared", event: { id: "ev1", title: "Styrelsemöte", date: "2026-12-01", time: "18:00", now: false }, day: { type: "weekday", weekday: 2 } }}
-      calendar={{ state: "ok", events: [{ id: "ev1", title: "Styrelsemöte", date: "2026-12-01", time: "18:00", now: false }] }}
+      state={{ kind: "unprepared", event: { id: "ev1", title: "Styrelsemöte", date: "2026-12-04", time: "18:00", now: false, expected: ["Anna Berg", "Erik Lund", "Sara Holm", "Omar Nilsson"] }, day: { type: "weekday", weekday: 5 } }}
+      calendar={{ state: "ok", events: [{ id: "ev1", title: "Styrelsemöte", date: "2026-12-04", time: "18:00", now: false }] }}
       hero={{
         later: [
           { id: "ev3", title: "Medlemsmöte", date: "2026-12-03", time: "18:30", now: false },

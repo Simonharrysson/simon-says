@@ -10,10 +10,6 @@
   "testAgenda": "With agenda",
   "hero": {
     "label": "Next meeting",
-    "notPreparedTitle": "No agenda yet",
-    "notPreparedText": "Prepare ahead, or start right away.",
-    "eventText": "No agenda yet.",
-    "eventNowText": "Happening now, says the calendar. No agenda yet.",
     "prepare": {
       "today": "Prepare today’s meeting",
       "tomorrow": "Prepare tomorrow’s meeting",
@@ -27,10 +23,8 @@
       "other": "Prepare the next meeting"
     },
     "prepareDate": "Prepare the meeting on {date}",
-    "startWithout": "Start without preparing",
     "start": "Start meeting",
     "startPrepared": "Start the meeting",
-    "preparedText": "The agenda is ready.",
     "agenda": "Agenda",
     "change": "Change",
     "calendarLoading": "Reading the calendar…",
@@ -54,6 +48,13 @@
     "calendarWhen": "{when} · from the calendar",
     "announceEnded": "The meeting has ended.",
     "doclessText": "The notes are written here, and download as Word or PDF.",
-    "doclessPrepare": "Prepare meeting needs Google Drive."
+    "doclessPrepare": "Prepare meeting needs Google Drive.",
+    "meetingOn": "Meeting · {when}",
+    "nowShort": "happening now",
+    "expected": "Expected: {names}",
+    "templateLabel": "Template",
+    "previewLabel": "The document it creates: {name}",
+    "standardTemplate": "Standard",
+    "preparedText": "The agenda is ready."
   }
 }

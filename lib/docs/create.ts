@@ -6,15 +6,9 @@ import { ALL_DRIVES, ALL_DRIVES_LIST, docsApi, driveApi, paragraphsWithRanges, t
 import { MEETING_DOC_TAG, TEST_DOC_SUFFIX } from "@/lib/agenda/candidates";
 import { skeletonRequests, skeletonTableFill } from "./skeleton";
 import { parseNotesTab } from "./tab";
+import { SECTIONS } from "./sections";
 
-/** Section headings of the notes tab, in order. */
-export const SECTIONS: { section: NoteSection; title: string }[] = [
-  { section: "attendees", title: "Närvarande" },
-  { section: "decision", title: "Beslut" },
-  { section: "action", title: "Att göra" },
-  { section: "note", title: "Diskuterat" },
-  { section: "now", title: "Pågår nu" },
-];
+export { SECTIONS };
 
 /** The header line a new Doc starts with; stored as meetings.header_rendered. */
 export const INITIAL_HEADER = "LIVE · uppdaterad –";

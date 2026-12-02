@@ -71,10 +71,15 @@ export function nextPrepared(orgId: string, today: string, db: SupabaseClient = 
 }
 
 /** Upcoming prepared agendas (the förening page lists them). Empty without 0033. */
-export async function upcomingPrepared(db: SupabaseClient, orgId: string, today: string): Promise<Pick<PreparedAgenda, "id" | "meeting_date" | "meeting_time" | "kind" | "doc_id" | "doc_name">[]> {
+export async function upcomingPrepared(
+  db: SupabaseClient,
+  orgId: string,
+  today: string,
+): Promise<Pick<PreparedAgenda, "id" | "meeting_date" | "meeting_time" | "kind" | "doc_id" | "doc_name" | "format_profile_id" | "items">[]> {
   const { data, error } = await db
     .from("prepared_agendas")
-    .select("id, meeting_date, meeting_time, kind, doc_id, doc_name")
+    // Its format and items: the Nästa möte card shows the page that was written (start-preview).
+    .select("id, meeting_date, meeting_time, kind, doc_id, doc_name, format_profile_id, items")
     .eq("org_id", orgId)
     .gte("meeting_date", today)
     .order("meeting_date", { ascending: true })
@@ -83,7 +88,7 @@ export async function upcomingPrepared(db: SupabaseClient, orgId: string, today:
     if (!missingTable(error.code)) console.error(`prepared_agendas: upcoming: ${error.message}`);
     return [];
   }
-  return (data ?? []) as Pick<PreparedAgenda, "id" | "meeting_date" | "meeting_time" | "kind" | "doc_id" | "doc_name">[];
+  return (data ?? []) as Pick<PreparedAgenda, "id" | "meeting_date" | "meeting_time" | "kind" | "doc_id" | "doc_name" | "format_profile_id" | "items">[];
 }
 
 /** How long one "Skapa dagordning" may hold a prepared agenda. */

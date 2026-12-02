@@ -1,3 +1,4 @@
+import type { FormatProfile } from "@/lib/formats/schema";
 import type { MeetingType } from "@/lib/prepare/types";
 
 // The Möten tab's "Nästa möte" card (the weekly loop): one card at the top that changes state as the
@@ -22,6 +23,9 @@ export interface HeroPrepared {
   time: string | null;
   kind: MeetingType;
   docUrl: string;
+  /** The format it was written in and its items (on), for the card's page; absent: no page shown. */
+  profile?: FormatProfile | null;
+  items?: string[];
 }
 
 /** An upcoming event of the förening's calendar (todo #14). */
@@ -33,6 +37,8 @@ export interface HeroEvent {
   time: string;
   /** From 30 minutes before its start until its end. */
   now: boolean;
+  /** Invited people of the förening (matched, not declined), by name: who is expected. */
+  expected?: string[];
 }
 
 /** Which day a meeting is, for "Förbered tisdagens möte". */
@@ -52,7 +58,7 @@ export type HeroState =
   | { kind: "ended"; meetingId: string }
   /** The next meeting has an agenda: "Starta mötet". */
   | { kind: "prepared"; prepared: HeroPrepared; event: HeroEvent | null; day: HeroDay }
-  /** Nothing prepared: "Förbered <dag>ens möte" / "Starta utan förberedelse". `event` from the calendar when there is one. */
+  /** Nothing prepared (a normal state): the page "Starta mötet" will create, and a quiet "Förbered". `event` from the calendar when there is one. */
   | { kind: "unprepared"; event: HeroEvent | null; day: HeroDay | null }
   /** A Företag (no Förbered, no calendar here): just "Starta möte". */
   | { kind: "start" };
