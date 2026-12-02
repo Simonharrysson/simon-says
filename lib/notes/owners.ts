@@ -7,7 +7,7 @@ import { inferOwners, type OwnerRow } from "./owner-speech";
 // A task's owner from its owner's own words (lib/notes/owner-speech.ts), once, at the meeting's
 // end: after the last notes pass wrote the rows (save_note_rows sets every column a tick sends, so
 // anything earlier would be overwritten) and before the summary reads them. The owner is written
-// with owner_inferred = the same name (0092): while the two agree the meeting page says it was
+// with owner_inferred = the same name (0090): while the two agree the meeting page says it was
 // inferred from what they said; a person who changes the owner ends that. Only rows that still
 // have no owner (also checked in the update itself). Logs counts only.
 

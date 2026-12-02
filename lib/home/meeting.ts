@@ -23,7 +23,7 @@ export interface MeetingTask extends MyTask {
   mine: boolean;
   /** 0069: where in the meeting it was said (meeting-relative ms), only when the viewer may read that transcript. */
   saidAtMs?: number | null;
-  /** 0092: the owner was set from what they said ("jag skickar den"), and nobody changed it since. */
+  /** 0090: the owner was set from what they said ("jag skickar den"), and nobody changed it since. */
   ownerFromSpeech?: boolean;
 }
 

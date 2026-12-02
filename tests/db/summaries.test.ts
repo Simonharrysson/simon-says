@@ -477,7 +477,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect((await db().from("meetings").select("summary_state").eq("id", id).single()).data!.summary_state).toBeNull();
   });
 
-  it("0092: a task without an owner gets the certain speaker of its own first-person line, marked inferred; the summary carries it", async () => {
+  it("0090: a task without an owner gets the certain speaker of its own first-person line, marked inferred; the summary carries it", async () => {
     await setMode("all");
     const id = await withTranscript();
     const session = ((await db().from("el_sessions").select("id").eq("meeting_id", id).single()).data as { id: string }).id;

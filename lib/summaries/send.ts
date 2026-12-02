@@ -200,7 +200,7 @@ export async function sendMeetingSummaries(
   // A Privat recording (0045): its own summary (one Claude call) to the recorder only.
   const space = must("summary: space", await db.from("orgs").select("*").eq("id", m.org_id).maybeSingle()) as { kind?: string } | null;
   if (space?.kind === "privat") return sendPrivatSummary(m.id, { mailer: deps.mailer, now: deps.now, summarize: deps.summarize }, opts);
-  // A task's owner from its owner's own words (0092): once, after the last notes pass and before
+  // A task's owner from its owner's own words (0090): once, after the last notes pass and before
   // anything below reads the tasks. Best effort: never stops the summary.
   if (m.summary_state === null) {
     await inferTaskOwners(m.id, m.org_id).catch((e: Error) => console.error(`summary ${m.id}: owners: ${e.message}`.slice(0, 300)));

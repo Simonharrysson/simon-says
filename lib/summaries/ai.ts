@@ -271,7 +271,7 @@ const taskKey = (s: string) => line(s).toLocaleLowerCase("sv").replace(/[.!]+$/,
 
 /**
  * The summary's tasks without an owner get the owner the notes give the very same task (a person
- * named it, or it was set from the owner's own words, 0092); nothing else changes.
+ * named it, or it was set from the owner's own words, 0090); nothing else changes.
  */
 export function withNoteOwners(a: MeetingSummaryAnswer, notes: { text: string; owner: string | null }[]): MeetingSummaryAnswer {
   const owners = new Map<string, string | null>();

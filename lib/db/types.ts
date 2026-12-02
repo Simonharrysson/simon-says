@@ -258,7 +258,7 @@ export interface NoteItemRow {
   source_segment_ids?: string[] | null;
   /** 0069: the first source's meeting-relative start (ms); null = unknown. */
   said_at_ms?: number | null;
-  /** 0092: the owner the server set from the owner's own words; inferred while owner equals it. */
+  /** 0090: the owner the server set from the owner's own words; inferred while owner equals it. */
   owner_inferred?: string | null;
 }
 
