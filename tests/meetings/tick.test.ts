@@ -262,6 +262,31 @@ describe("buildTranscript", () => {
   });
 });
 
+describe("drift guard: the Doc transcript waits for a line being re-heard (0088)", () => {
+  const sessions = [{ id: "sess-a", started_at: "2026-12-01T10:00:00Z" }];
+  const segs = [
+    seg({ segment_index: 0, start_ms: 0, text: "Hej" }),
+    seg({ segment_index: 1, start_ms: 1000, text: "हम बजट" }),
+    seg({ segment_index: 2, start_ms: 2000, text: "Bra" }),
+    seg({ segment_index: 3, start_ms: 3000, text: "Skrivet", transcript_written_at: "2026-12-01T10:01:00Z" }),
+  ];
+
+  it("nothing held: every unwritten line", () => {
+    expect(tick.transcriptWritable(segs, sessions).map((s) => s.text)).toEqual(["Hej", "हम बजट", "Bra"]);
+  });
+
+  it("stops before the first held line, so the Doc keeps its order", () => {
+    const held = new Set(["sess-a:1"]);
+    expect(tick.transcriptWritable(segs, sessions, held).map((s) => s.text)).toEqual(["Hej"]);
+    expect(tick.transcriptLines(segs, sessions, [], undefined, held).map((l) => l.text)).toEqual(["Hej"]);
+  });
+
+  it("a segment with runs on both sides of the cut waits whole", () => {
+    const split = [seg({ segment_index: 0, run_index: 0, start_ms: 0, text: "A0" }), seg({ segment_index: 1, start_ms: 500, text: "drift" }), seg({ segment_index: 0, run_index: 1, start_ms: 900, text: "A1" })];
+    expect(tick.transcriptWritable(split, sessions, new Set(["sess-a:1"]))).toEqual([]);
+  });
+});
+
 describe("blocksForCall", () => {
   it("never more than 20 new blocks after the last sent one", () => {
     const blocks = Array.from({ length: 30 }, (_, i) => `b${i + 1}`);
@@ -976,6 +1001,47 @@ describe.skipIf(!hasLocalSupabase)("ticks, end and finalize", () => {
     const sum = (rows: { claude_input_tokens: number }[] | null) => (rows ?? []).reduce((s, r) => s + Number(r.claude_input_tokens), 0);
     expect(sum(after) - sum(before)).toBe(1000);
     expect(await events(id, "tick_ok")).toHaveLength(1);
+  });
+
+  it("drift guard (0088): a queued line and the ones after it wait for the fix; the final write takes them all", async () => {
+    const { id, sessionId } = await meeting();
+    await say(id, sessionId, "Vi bestämmer budgeten", 1000);
+    const drifted = segCounter;
+    await say(id, sessionId, "हम बजट पर बात करेंगे", 2000);
+    await say(id, sessionId, "Bra", 3000);
+    await adminClient().from("drift_fixes").insert({ meeting_id: id, el_session_id: sessionId, segment_index: drifted, run_index: 0, reason: "script", original_text: "हम बजट पर बात करेंगे" });
+    const f = fakes();
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    expect(f.appended.flat().map((l) => l.text)).toEqual(["Vi bestämmer budgeten"]);
+    const written = async () =>
+      ((await adminClient().from("segments").select("segment_index, transcript_written_at").eq("meeting_id", id).order("segment_index")).data ?? []).map((r) => r.transcript_written_at !== null);
+    expect(await written()).toEqual([true, false, false]);
+
+    // The fix lands: the next write carries the fixed text, in order.
+    await adminClient().from("segments").update({ text: "Vi pratar om budgeten", corrected_at: new Date().toISOString() }).eq("el_session_id", sessionId).eq("segment_index", drifted);
+    await adminClient().from("drift_fixes").update({ status: "fixed" }).eq("el_session_id", sessionId).eq("segment_index", drifted);
+    await backdate(id);
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    expect(f.appended.flat().map((l) => l.text)).toEqual(["Vi bestämmer budgeten", "Vi pratar om budgeten", "Bra"]);
+    expect(await written()).toEqual([true, true, true]);
+  });
+
+  it("drift guard (0088): a line still waiting after the hold, or at the final write, is written as it is", async () => {
+    const { id, sessionId } = await meeting();
+    const drifted = segCounter;
+    await say(id, sessionId, "हम बजट पर बात करेंगे", 1000);
+    await adminClient().from("drift_fixes").insert({ meeting_id: id, el_session_id: sessionId, segment_index: drifted, run_index: 0, reason: "script", original_text: "हम बजट पर बात करेंगे" });
+    const f = fakes();
+    expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
+    expect(f.appended.flat().map((l) => l.text)).toEqual(["हम बजट पर बात करेंगे"]);
+
+    const b = await meeting();
+    const d2 = segCounter;
+    await say(b.id, b.sessionId, "हम बजट पर बात करेंगे", 1000);
+    await adminClient().from("drift_fixes").insert({ meeting_id: b.id, el_session_id: b.sessionId, segment_index: d2, run_index: 0, reason: "script", original_text: "हम बजट पर बात करेंगे", created_at: new Date(Date.now() - 3 * 60_000).toISOString() });
+    const g = fakes();
+    expect(await tick.runTick(b.id, { final: false }, g.deps)).toBe("ok");
+    expect(g.appended.flat().map((l) => l.text)).toEqual(["हम बजट पर बात करेंगे"]);
   });
 
   it("0069: a cited moment is stored, rendered and kept across a quiet tick (v1)", async () => {

@@ -12,7 +12,7 @@ import { CallCapture, type CallLevels, type ShareResult } from "@/lib/audio/call
 import { MeetingRecorder } from "@/lib/audio/recorder";
 import { LiveStream, STOP_FLUSH_MAX_MS, type HeartbeatInfo, type StreamHealth, type StreamStatus } from "@/lib/audio/stream";
 import { runEndFlow } from "@/lib/live/end-flow";
-import { addRuns, applyMerge, type HeardRun, type RecentRun } from "@/lib/live/turns";
+import { addRuns, applyCorrections, applyMerge, type HeardRun, type RecentRun } from "@/lib/live/turns";
 import { SIGNED_IN_CHANNEL, SIGNED_IN_PATH } from "@/lib/live/signed-in";
 import { stopParam } from "@/lib/ui/limit-copy";
 import { ContextPicker, type CreateContext, type PrivatChoice } from "@/components/privat/ContextPicker";
@@ -38,6 +38,8 @@ const ENDING_POLL_MS = 5000;
 const SPEAKERS_POLL_NAME_ROUND_MS = 4000;
 const SPEAKERS_POLL_MS = 15_000;
 /** How often "Uppgifter" is re-read while the meeting runs (a tick is ~45 s). */
+/** Drift guard (0088): how often re-heard lines are read. */
+const CORRECTIONS_POLL_MS = 20_000;
 const TASKS_POLL_MS = 20_000;
 /** "Tips från Claude": asked this often while live (the server spaces and caps the calls too). */
 const TIPS_EVERY_MS = 150_000;
@@ -971,6 +973,24 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const t = setInterval(() => void fetchTasks(), TASKS_POLL_MS);
     return () => clearInterval(t);
   }, [tasksPolling, tasksUrl, fetchTasks]);
+  // Drift guard (0088): lines the server re-heard in the meeting's language replace what was heard
+  // live, marked "rättad" in the whole text. A calm poll; nothing changes when nothing drifted.
+  useEffect(() => {
+    if (!tasksPolling || !meeting?.id) return;
+    const url = `/api/meetings/${meeting.id}/corrections`;
+    const read = async () => {
+      try {
+        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) return;
+        const v = (await res.json()) as { corrections?: Pick<HeardRun, "elSessionId" | "segmentIndex" | "runIndex" | "text">[] };
+        if (v.corrections?.length) setHeard((kept) => applyCorrections(kept, v.corrections!));
+      } catch {
+        // next poll
+      }
+    };
+    const t = setInterval(() => void read(), CORRECTIONS_POLL_MS);
+    return () => clearInterval(t);
+  }, [tasksPolling, meeting?.id]);
   // A notes write just landed (the heartbeat says so): read the notes and tasks now, so they show
   // on the live page as soon as they are written, not at the next calm poll.
   useEffect(() => {
