@@ -138,6 +138,8 @@ export interface LiveMeetingControllerProps {
   missedMeetingFolder?: boolean;
   /** New meeting: the formats the start screen offers (default first). */
   formats?: AgendaFormatOption[];
+  /** New meeting: the template picked on the Nästa möte card (`?mall=`), preselected; absent: the default. */
+  initialFormat?: Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null;
   /** The Google Picker is configured; off: only a new Doc (as before A11). */
   pickerEnabled?: boolean;
   /** New meeting: "Mål att ta upp" for a new Doc (todo #12). */
@@ -256,7 +258,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   /** The running meeting writes no Doc by the starter's choice (the notes say so). */
   const [protocolUntouched, setProtocolUntouched] = useState(props.meeting?.protocolUntouched ?? false);
   /** The format override kept across that remount. */
-  const [keptFormat, setKeptFormat] = useState<Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null>(null);
+  const [keptFormat, setKeptFormat] = useState<Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null>(props.initialFormat ?? null);
   const [connection, setConnection] = useState<ConnectionState>("ok");
   const [partial, setPartial] = useState("");
   /** The diarized runs heard so far (the stream's, seeded by the server's recent ones): the turns. */

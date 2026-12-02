@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import { SECTIONS } from "@/lib/docs/create";
+import { formatItem } from "@/lib/docs/notes";
+import { skeletonBlocks } from "@/lib/formats/skeleton";
+import { ARSMOTE, ENKEL, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "@/lib/formats/standard";
+import type { FormatProfile } from "@/lib/formats/schema";
+import {
+  DECISION_MARK,
+  NOTES_LAYOUT,
+  TASK_MARK,
+  TOM_KEY,
+  initialTemplate,
+  lastTemplateMeeting,
+  parseTemplateParam,
+  previewBlocks,
+  startTemplates,
+  templateParam,
+  type PreviewBlock,
+} from "./start-preview";
+
+const texts = (blocks: PreviewBlock[], type: PreviewBlock["type"]) =>
+  blocks.filter((b): b is Extract<PreviewBlock, { text: string }> => b.type === type && "text" in b).map((b) => b.text);
+
+const ID_A = "00000000-0000-4000-8000-00000000000a";
+const ID_B = "00000000-0000-4000-8000-00000000000b";
+
+describe("previewBlocks: Standard (the v1 Doc)", () => {
+  const blocks = previewBlocks({ profile: ENKEL, date: "2026-12-02" });
+
+  it("has exactly the headings createMeetingDoc writes, in order", () => {
+    expect(texts(blocks, "heading")).toEqual(SECTIONS.map((s) => s.title));
+  });
+
+  it("puts the notes writer's own marks on the decision and task placeholders", () => {
+    // The marks formatItem writes in front of a decision and a task (what the Doc will show).
+    const decision = formatItem({ section: "decision", text: "x" } as Parameters<typeof formatItem>[0]).split(" ")[0];
+    const task = formatItem({ section: "action", text: "x" } as Parameters<typeof formatItem>[0]).split(" ")[0];
+    expect(DECISION_MARK).toBe(decision);
+    expect(TASK_MARK).toBe(task);
+    const after = (title: string) => blocks[blocks.findIndex((b) => b.type === "heading" && b.text === title) + 1];
+    expect(after("Beslut")).toMatchObject({ type: "placeholder", mark: DECISION_MARK });
+    expect(after("Att göra")).toMatchObject({ type: "placeholder", mark: TASK_MARK });
+    expect(after("Diskuterat")).toMatchObject({ type: "placeholder", mark: null });
+  });
+
+  it("never shows a format's agenda", () => {
+    expect(blocks.some((b) => b.type === "item" || b.type === "title" || b.type === "field")).toBe(false);
+  });
+});
+
+describe("previewBlocks: a format (the skeleton Doc)", () => {
+  for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, ARSMOTE, TOM]) {
+    it(`${profile.kind}: the same title, headings, items and lines as skeletonBlocks`, () => {
+      const skeleton = skeletonBlocks(profile);
+      const blocks = previewBlocks({ profile, date: "2026-12-02" });
+      const sk = (type: string) => skeleton.filter((b) => b.type === type).map((b) => ("text" in b ? b.text : ""));
+      expect(texts(blocks, "title")).toEqual(sk("title"));
+      expect(texts(blocks, "heading")).toEqual(sk("heading"));
+      expect(texts(blocks, "item")).toEqual(sk("item"));
+      expect(texts(blocks, "para")).toEqual(sk("para"));
+      // The info table: its labels, Datum and Tid as the start fills them, the rest left empty.
+      const fields = blocks.filter((b) => b.type === "field");
+      expect(fields.map((f) => f.label)).toEqual(profile.infoTable);
+      expect(fields.find((f) => f.label === "Datum")?.value).toBe("2026-12-02");
+      expect(fields.find((f) => f.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "", atStart: true });
+      if (profile.infoTable?.includes("Närvarande")) expect(fields.find((f) => f.label === "Närvarande")?.value).toBe("");
+    });
+  }
+
+  it("a prepared agenda: its own items, numbered like the Doc's list", () => {
+    const items = [{ label: "Godkänn dagordning" }, { label: "Julfika" }, { label: "Övrigt" }];
+    const blocks = previewBlocks({ profile: VECKOMOTE, items, date: "2026-12-03" });
+    expect(texts(blocks, "item")).toEqual(skeletonBlocks(VECKOMOTE, { items }).filter((b) => b.type === "item").map((b) => ("text" in b ? b.text : "")));
+    expect(blocks.filter((b) => b.type === "item").map((b) => (b.type === "item" ? b.number : null))).toEqual([1, 2, 3]);
+  });
+
+  it("§-numbered formats carry § in the text, no list number", () => {
+    const blocks = previewBlocks({ profile: STYRELSEPROTOKOLL, date: "2026-12-02" });
+    const first = blocks.find((b) => b.type === "item");
+    expect(first).toEqual({ type: "item", text: "§1 Mötets öppnande", number: null });
+  });
+
+  it("shows the notes layout once (fact, ✓, ☐) under the item loose topics land in", () => {
+    for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, TOM]) {
+      const blocks = previewBlocks({ profile, date: "2026-12-02" });
+      const at = blocks.findIndex((b) => b.type === "item" && b.text.endsWith("Övriga punkter"));
+      expect(at).toBeGreaterThan(-1);
+      expect(blocks.slice(at + 1, at + 4)).toEqual(NOTES_LAYOUT);
+      expect(blocks.filter((b) => b.type === "placeholder")).toHaveLength(3);
+    }
+    expect(NOTES_LAYOUT.map((b) => (b.type === "placeholder" ? b.mark : "?"))).toEqual([null, DECISION_MARK, TASK_MARK]);
+  });
+
+  it("a prepared agenda without Övriga punkter: under its first item", () => {
+    const blocks = previewBlocks({ profile: VECKOMOTE, items: [{ label: "Julfika" }, { label: "Budget" }], date: "2026-12-03" });
+    const first = blocks.findIndex((b) => b.type === "item");
+    expect(blocks.slice(first + 1, first + 4)).toEqual(NOTES_LAYOUT);
+  });
+
+  it("Tom: near-blank (title, Datum, Tid, one open item), no tasks section or signatures", () => {
+    const blocks = previewBlocks({ profile: TOM, date: "2026-12-02" });
+    expect(texts(blocks, "title")).toEqual(["Möte"]);
+    expect(blocks.filter((b) => b.type === "field")).toEqual([
+      { type: "field", label: "Datum", value: "2026-12-02" },
+      { type: "field", label: "Tid", value: "", atStart: true },
+    ]);
+    expect(texts(blocks, "item")).toEqual(["Övriga punkter"]);
+    expect(texts(blocks, "para")).toEqual([]);
+  });
+
+  it("Datum is the day it is given (the start's day); Tid is the start time, never a calendar or agenda time", () => {
+    // The start writes today's date and the real start time (lib/agenda/anchor.ts), so the preview
+    // takes no event time at all: Tid says "when you start".
+    const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-02", ...({ time: "18:00" } as object) });
+    expect(blocks.find((b) => b.type === "field" && b.label === "Datum")).toEqual({ type: "field", label: "Datum", value: "2026-12-02" });
+    expect(blocks.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "", atStart: true });
+  });
+});
+
+describe("startTemplates", () => {
+  const learned: FormatProfile = { ...VECKOMOTE, kind: "learned", title: "Protokoll" };
+
+  it("Enkel default: Standard and Tom", () => {
+    const list = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: ENKEL, name: "Enkel" } });
+    expect(list.map((t) => t.key)).toEqual(["standard", TOM_KEY]);
+    expect(list[0].start).toEqual({ formatKind: "enkel" });
+    expect(list[1]).toMatchObject({ name: "Tom", start: { formatKind: "tom" }, profile: TOM });
+    expect(list.some((t) => t.isDefault)).toBe(false);
+  });
+
+  it("Standard, Tom, the förening's format, then a learned one; keys unique", () => {
+    const list = startTemplates({
+      standardName: "Standard",
+      tomName: "Tom",
+      def: { id: ID_A, profile: VECKOMOTE, name: "Veckomöte" },
+      learned: [
+        { id: ID_B, profile: learned, name: "Ert format" },
+        { id: ID_A, profile: VECKOMOTE, name: "dup" },
+      ],
+    });
+    expect(list.map((t) => [t.key, t.name])).toEqual([
+      ["standard", "Standard"],
+      [TOM_KEY, "Tom"],
+      [`f-${ID_A}`, "Veckomöte"],
+      [`f-${ID_B}`, "Ert format"],
+    ]);
+    expect(list[2]).toMatchObject({ start: { formatProfileId: ID_A }, isDefault: true });
+  });
+
+  it("a standard default without a row starts by kind", () => {
+    const list = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: STYRELSEPROTOKOLL, name: "Styrelseprotokoll" } });
+    expect(list[2]).toMatchObject({ key: "k-styrelseprotokoll", start: { formatKind: "styrelseprotokoll" }, isDefault: true });
+  });
+
+  it("Tom as the default is not listed twice", () => {
+    const list = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: TOM, name: "Tom" } });
+    expect(list.map((t) => t.key)).toEqual(["standard", TOM_KEY]);
+    expect(list[1].isDefault).toBe(true);
+  });
+});
+
+describe("initialTemplate (the picker's default)", () => {
+  const list = startTemplates({
+    standardName: "Standard",
+    tomName: "Tom",
+    def: { id: ID_A, profile: VECKOMOTE, name: "Veckomöte" },
+    learned: [{ id: ID_B, profile: { ...VECKOMOTE, kind: "learned" }, name: "Ert format" }],
+  });
+
+  it("the viewer's last meeting here decides", () => {
+    expect(initialTemplate(list, { layout: "v1", format_profile_id: ID_A })).toBe("standard");
+    expect(initialTemplate(list, { layout: "format", format_profile_id: ID_B })).toBe(`f-${ID_B}`);
+  });
+
+  it("no last meeting (or one in a format no longer offered): the förening's own format", () => {
+    expect(initialTemplate(list, null)).toBe(`f-${ID_A}`);
+    expect(initialTemplate(list, { layout: "format", format_profile_id: "00000000-0000-4000-8000-0000000000ff" })).toBe(`f-${ID_A}`);
+  });
+
+  it("a meeting started from a standard kind (its ensured row): matched by the row's kind", () => {
+    const ROW = "00000000-0000-4000-8000-0000000000cc";
+    expect(initialTemplate(list, { layout: "format", format_profile_id: ROW, kind: "tom" })).toBe(TOM_KEY);
+    // A kind nothing here starts by: the default, never a wrong match.
+    expect(initialTemplate(list, { layout: "format", format_profile_id: ROW, kind: "learned" })).toBe(`f-${ID_A}`);
+  });
+
+  it("never falls back to Tom just because it is second", () => {
+    const plain = startTemplates({ standardName: "Standard", tomName: "Tom", def: { id: null, profile: ENKEL, name: "Enkel" } });
+    expect(initialTemplate(plain, null)).toBe("standard");
+  });
+
+  it("only Standard: Standard", () => {
+    expect(initialTemplate(list.slice(0, 1), null)).toBe("standard");
+  });
+});
+
+describe("the ?mall= round trip", () => {
+  it("parses what templateParam writes", () => {
+    expect(parseTemplateParam(templateParam({ start: { formatKind: "enkel" } }))).toEqual({ formatKind: "enkel" });
+    expect(parseTemplateParam(TOM_KEY)).toEqual({ formatKind: "tom" });
+    expect(parseTemplateParam(templateParam({ start: { formatProfileId: ID_A } }))).toEqual({ formatProfileId: ID_A });
+  });
+
+  it("refuses anything else", () => {
+    for (const raw of [undefined, "", "k-learned", "k-x", "f-not-an-id", "standard", `f-${ID_A}x`]) expect(parseTemplateParam(raw)).toBeNull();
+  });
+});
+
+describe("lastTemplateMeeting", () => {
+  it("reads the viewer's newest meeting here, never a Testmöte", () => {
+    const calls: unknown[][] = [];
+    const chain = {
+      eq: (...a: unknown[]) => (calls.push(["eq", ...a]), chain),
+      order: (...a: unknown[]) => (calls.push(["order", ...a]), chain),
+      limit: (n: number) => (calls.push(["limit", n]), "result"),
+    };
+    const db = { from: (table: "meetings") => (calls.push(["from", table]), { select: (c: string) => (calls.push(["select", c]), chain) }) };
+    expect(lastTemplateMeeting(db as unknown as Parameters<typeof lastTemplateMeeting>[0], "org-1", "user-1")).toBe("result");
+    expect(calls).toEqual([
+      ["from", "meetings"],
+      ["select", "layout, format_profile_id"],
+      ["eq", "org_id", "org-1"],
+      ["eq", "started_by", "user-1"],
+      ["eq", "is_test", false],
+      ["order", "started_at", { ascending: false }],
+      ["limit", 1],
+    ]);
+  });
+});

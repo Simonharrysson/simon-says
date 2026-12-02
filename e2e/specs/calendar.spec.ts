@@ -64,10 +64,9 @@ test("Kalender: connect, choose the förening's calendar, see the next meetings,
   await adminPage.goto(org.url);
   const card = adminPage.locator('section[data-hero="unprepared"]');
   await expect(card.getByRole("heading", { name: "Medlemsmöte" })).toBeVisible();
-  await expect(card).toContainText("Pågår nu enligt kalendern. Ingen dagordning än.");
-  await expect(card).toContainText("från kalendern");
+  await expect(card).toContainText("från kalendern · pågår nu");
   await expect(adminPage.getByText("Lunch")).toHaveCount(0);
-  await expect(card.getByRole("link", { name: "Starta möte" })).toHaveAttribute("href", `/meetings/ny/${org.id}?event=${now.id}`);
+  await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?event=${now.id}&mall=k-enkel`);
   // The meetings after it can be prepared too ("Senare i kalendern"); Starta only for one happening now.
   const later = card.getByRole("list", { name: "Senare i kalendern" });
   await expect(later.getByRole("listitem")).toHaveCount(1);
@@ -92,7 +91,7 @@ test("Kalender: connect, choose the förening's calendar, see the next meetings,
   const { page: memberPage } = await signedIn(member, org.url);
   const memberCard = memberPage.locator('section[data-hero="unprepared"]');
   await expect(memberCard.getByText("Koppla din kalender så visas föreningens kommande möten här.")).toBeVisible();
-  await expect(memberCard.getByRole("heading", { name: "Ingen dagordning än" })).toBeVisible();
+  await expect(memberCard.getByRole("heading", { name: /^Möte · / })).toBeVisible();
 
   // Koppla från (Inställningar): our copy is deleted.
   await adminPage.goto("/installningar");

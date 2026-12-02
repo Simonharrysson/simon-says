@@ -4,7 +4,8 @@
     "styrelseprotokoll": "Board minutes",
     "enkel": "Simple",
     "learned": "Your format",
-    "arsmote": "Annual meeting"
+    "arsmote": "Annual meeting",
+    "tom": "Blank"
   },
   "labelLearned": "Your format (learned {date})",
   "labelStatutes": "{name} with the statutes' items ({date})",

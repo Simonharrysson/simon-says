@@ -161,8 +161,8 @@ async function sees(page: Page, company: Company, meetingId: string, yes: boolea
 async function devMeeting(dev: Page, db: SupabaseClient, company: Company, people: { dev: string; head: string; com: string }) {
   const headsTeam = `${ownerOf(company.names.head, "sv")} team`;
   await expect(dev.getByText(`Du ser möten för ${headsTeam}, alla team under det och hela företaget.`)).toBeVisible();
-  // One org page for every kind (0072): the Nästa möte card's "Starta utan förberedelse".
-  await dev.getByRole("link", { name: "Starta utan förberedelse", exact: true }).click();
+  // One org page for every kind (0072): the Nästa möte card's "Starta mötet".
+  await dev.getByRole("link", { name: "Starta mötet", exact: true }).click();
   await expect(dev.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   await expect(dev.getByLabel("Möte för")).toHaveValue(company.groups.dev);
   await expect(dev.getByText(`Ser mötet: ${headsTeam}, cheferna ovanför och admins.`)).toBeVisible();

@@ -10,10 +10,6 @@
   "testAgenda": "Med dagordning",
   "hero": {
     "label": "Nästa möte",
-    "notPreparedTitle": "Ingen dagordning än",
-    "notPreparedText": "Förbered i förväg, eller starta direkt.",
-    "eventText": "Ingen dagordning än.",
-    "eventNowText": "Pågår nu enligt kalendern. Ingen dagordning än.",
     "prepare": {
       "today": "Förbered dagens möte",
       "tomorrow": "Förbered morgondagens möte",
@@ -27,10 +23,8 @@
       "other": "Förbered nästa möte"
     },
     "prepareDate": "Förbered mötet {date}",
-    "startWithout": "Starta utan förberedelse",
     "start": "Starta möte",
     "startPrepared": "Starta mötet",
-    "preparedText": "Dagordningen är klar.",
     "agenda": "Dagordning",
     "change": "Ändra",
     "calendarLoading": "Läser kalendern…",
@@ -54,6 +48,14 @@
     "calendarWhen": "{when} · från kalendern",
     "announceEnded": "Mötet är avslutat.",
     "doclessText": "Anteckningarna skrivs här, och laddas ner som Word eller PDF.",
-    "doclessPrepare": "Förbered möte kräver Google Drive."
+    "doclessPrepare": "Förbered möte kräver Google Drive.",
+    "meetingOn": "Möte · {when}",
+    "nowShort": "pågår nu",
+    "atStart": "när ni startar",
+    "expected": "Väntas: {names}",
+    "templateLabel": "Mall",
+    "previewLabel": "Så blir dokumentet: {name}",
+    "standardTemplate": "Standard",
+    "preparedText": "Dagordningen är klar."
   }
 }

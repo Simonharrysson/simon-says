@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { ItemRole } from "@/lib/db/types";
 
-export type FormatKind = "veckomote" | "styrelseprotokoll" | "enkel" | "learned" | "arsmote";
+export type FormatKind = "veckomote" | "styrelseprotokoll" | "enkel" | "learned" | "arsmote" | "tom";
 
 export interface FixedItem {
   key: string;
@@ -45,7 +45,7 @@ const fixedItem = z.object({
 
 export const FormatProfileSchema = z
   .object({
-    kind: z.enum(["veckomote", "styrelseprotokoll", "enkel", "learned", "arsmote"]),
+    kind: z.enum(["veckomote", "styrelseprotokoll", "enkel", "learned", "arsmote", "tom"]),
     title: label,
     infoTable: z.array(label).max(8).nullable(),
     agendaHeading: label.nullable(),

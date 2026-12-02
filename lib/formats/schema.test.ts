@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FormatProfileSchema, parseProfile } from "./schema";
-import { ARSMOTE, ENKEL, FORMAT_NAMES, STANDARD, STYRELSEPROTOKOLL, VECKOMOTE } from "./standard";
+import { ARSMOTE, ENKEL, FORMAT_NAMES, STANDARD, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "./standard";
 import { skeletonBlocks } from "./skeleton";
 
 describe("standard formats", () => {
@@ -8,14 +8,16 @@ describe("standard formats", () => {
     ["VECKOMOTE", VECKOMOTE],
     ["STYRELSEPROTOKOLL", STYRELSEPROTOKOLL],
     ["ENKEL", ENKEL],
+    ["TOM", TOM],
   ])("%s passes the schema", (_n, p) => {
     expect(FormatProfileSchema.safeParse(p).success).toBe(true);
     expect(parseProfile(JSON.parse(JSON.stringify(p)))).toEqual(p);
   });
 
   it("STANDARD maps kinds to the constants, with names", () => {
-    expect(STANDARD).toEqual({ veckomote: VECKOMOTE, styrelseprotokoll: STYRELSEPROTOKOLL, enkel: ENKEL, arsmote: ARSMOTE });
+    expect(STANDARD).toEqual({ veckomote: VECKOMOTE, styrelseprotokoll: STYRELSEPROTOKOLL, enkel: ENKEL, arsmote: ARSMOTE, tom: TOM });
     expect(FORMAT_NAMES.learned).toBe("Ert format");
+    expect(FORMAT_NAMES.tom).toBe("Tom");
     expect(FORMAT_NAMES.arsmote).toBe("Årsmöte");
   });
 

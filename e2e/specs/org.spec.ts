@@ -211,7 +211,8 @@ test("Testmöte menu: Utan dagordning starts a replay, Avsluta mötet ends it fr
   const org = await seedOrg({ admin: operator });
   const { page } = await signedIn(operator, org.url);
   // Testmöte lives in the Nästa möte card's quiet "Mer" menu, out of the way of Förbered and Starta.
-  const card = page.getByRole("region", { name: "Ingen dagordning än" });
+  // No agenda is a normal state: the card is named after the meeting ("Möte · ons 2 dec").
+  const card = page.getByRole("region", { name: /^Möte · / });
   await card.getByRole("button", { name: "Mer" }).click();
   await expect(page.getByRole("menuitem", { name: /Med dagordning/ })).toBeVisible();
   await page.getByRole("menuitem", { name: /Utan dagordning/ }).click();

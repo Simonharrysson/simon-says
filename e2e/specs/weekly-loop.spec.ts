@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
-// The Möten tab's "Nästa möte" card, the weekly loop: not prepared ("Förbered nästa möte" /
-// "Starta utan förberedelse") → prepared (Dagordning, "Starta mötet") → live ("Fortsätt mötet")
+// The Möten tab's "Nästa möte" card, the weekly loop: not prepared (the page "Starta mötet" will
+// create, "Förbered nästa möte") → prepared (Dagordning, "Starta mötet") → live ("Fortsätt mötet")
 // → the notes being finished → just ended (recap, "Sammanfattning skickad", the meeting's page).
 // Each state is seeded the way the server leaves it. The live → meeting page redirect after
 // Avsluta is in live.spec.ts.
@@ -33,9 +33,11 @@ test("Nästa möte: not prepared → prepared, with Förbered and Starta @phone"
   await page.goto(org.url);
   const card = hero(page, "unprepared");
   await expect(card).toBeVisible();
-  await expect(card.getByRole("heading", { name: "Ingen dagordning än" })).toBeVisible();
+  // No agenda is a normal state: the card names the meeting and shows the Doc it will create.
+  await expect(card.getByRole("heading", { name: /^Möte · / })).toBeVisible();
+  await expect(card).not.toContainText("Ingen dagordning");
   await expect(card.getByRole("link", { name: "Förbered nästa möte" })).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
-  await expect(card.getByRole("link", { name: "Starta utan förberedelse" })).toHaveAttribute("href", `/meetings/ny/${org.id}`);
+  await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-enkel`);
   await expectNoOverflow(page);
   await expectAccessible(page);
 
@@ -51,7 +53,8 @@ test("Nästa möte: not prepared → prepared, with Förbered and Starta @phone"
   await expect(prepared.getByRole("link", { name: "Dagordning" })).toHaveAttribute("href", /fkprepared00000001/);
   await expect(prepared.getByRole("link", { name: "Ändra", exact: true })).toHaveAttribute("href", `/orgs/${org.id}/forbered?datum=${date}`);
   await expect(prepared.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}`);
-  await expect(prepared.getByRole("link", { name: "Starta utan förberedelse" })).toHaveCount(0);
+  // Only the one start: no second way past the prepared agenda.
+  await expect(prepared.getByRole("link", { name: /Starta/ })).toHaveCount(1);
   await expectNoOverflow(page);
 });
 
