@@ -9,7 +9,7 @@ import { MEETING_TITLE_MAX } from "./title";
 //   decisions, then its gist, then the first point of each discussed topic, then (only to fill up
 //   to three) its tasks;
 // - without it: the notes' decisions, then a protocol's own summary line (imports), then its
-//   reports (imports), then (only to fill up) the notes' tasks, short ("Erik bokar lokalen").
+//   reports (imports), then (only to fill up) the notes' tasks, short ("Erik: Boka lokalen").
 // Lines are one line each, cut at TAKEAWAY_MAX characters; the same line twice shows once.
 
 export const MAX_TAKEAWAYS = 3;
@@ -73,7 +73,7 @@ export interface CardSource {
   summaryLine?: string | null;
   /** An imported protocol's reports (one-line status notes). */
   reports?: string[];
-  /** The UI language: how a task is phrased ("Erik bokar …" / "Erik: Book …"). */
+  /** The UI language (kept for callers; a task reads "Erik: …" in both). */
   locale?: "sv" | "en";
 }
 
@@ -89,21 +89,17 @@ export function oneLine(raw: unknown, max = TAKEAWAY_MAX): string | null {
 const norm = (s: string) => s.toLocaleLowerCase("sv").replace(/[.!…\s]+$/g, "").trim();
 
 /**
- * A task as a short outcome line: "Erik bokar lokalen före fredag" (Swedish: the owner's first name
- * and the imperative made present tense: boka → bokar, ring → ringer, ta → tar, kör → kör). English
- * notes: "Erik: Book the venue". No owner: the task as written.
+ * A task as a short line: "Erik: Boka lokalen före fredag" (the owner's first name, capitalised,
+ * then the task as written). Never conjugated: a guessed present tense reads wrong ("görar",
+ * "skrivar") far too often. No owner: the task as written.
  */
 export function shortTask(text: string, owner: string | null | undefined, locale: "sv" | "en" = "sv"): string {
-  const who = oneLine(owner, 40)?.split(" ")[0];
+  void locale;
+  const first = oneLine(owner, 40)?.split(" ")[0];
   const what = text.trim();
-  if (!who) return what;
-  if (locale === "en") return `${who}: ${what}`;
-  const m = /^(\p{Lu}?\p{Ll}+)(\s.*)?$/u.exec(what);
-  // Not a plain word first (a name, "IT-frågor", a number): keep the owner apart.
-  if (!m || /\p{Lu}/u.test(m[1].slice(1))) return `${who}: ${what}`;
-  const verb = m[1].toLocaleLowerCase("sv");
-  const present = /r$/.test(verb) ? verb : /[aeiouyåäö]$/.test(verb) ? `${verb}r` : `${verb}er`;
-  return `${who} ${present}${m[2] ?? ""}`;
+  if (!first) return what;
+  const who = first.charAt(0).toLocaleUpperCase("sv") + first.slice(1);
+  return `${who}: ${what}`;
 }
 
 /**
