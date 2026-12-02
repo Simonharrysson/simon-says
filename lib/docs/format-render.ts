@@ -89,8 +89,8 @@ export function formatLine(
 ): string {
   const raw = clean(item.text);
   if (item.anchor?.startsWith("info.") || item.section === "attendees" || item.section === "now") return raw;
-  // A leading dash or bullet typed into the text would read as our (c) prefix: drop it.
-  const text = raw.replace(/^[–•-]\s+/, "");
+  // A leading dash, bullet or our own ✓/☐ (a person's edited line carried on) would double our mark: drop it.
+  const text = raw.replace(/^(?:[–•✓☐-]\s*)+/u, "");
   switch (item.section) {
     case "decision":
       return `${DECISION_MARK}${sentence(text)}`;

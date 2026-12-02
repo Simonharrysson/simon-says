@@ -450,6 +450,12 @@ describe("the approved layout per agenda item: – facts, then ✓ decisions (bo
     expect(inserts(plan(doc, rows, [d, t, t2]))[0]).toEqual([end("☐ Kassör: Beställa flaggorna."), "\n☐ Ordförande: Hämta flaggorna."]);
   });
 
+  it("a person's edited line carried on (it keeps our ✓/☐) never gets the mark twice", () => {
+    expect(formatLine({ id: "c1", section: "action", text: "☐ Kassör: Boka lokal. Klart snart" }, ctx)).toBe("☐ Kassör: Boka lokal. Klart snart.");
+    expect(formatLine({ id: "n1", section: "decision", text: "✓ Vi köper flaggor men inte mer" }, ctx)).toBe("✓ Vi köper flaggor men inte mer.");
+    expect(formatLine({ id: "n2", section: "note", text: "– Kassan stämmer" }, ctx)).toBe("Kassan stämmer.");
+  });
+
   it("an older '– Beslut: …' line of ours is rewritten whole as '✓ …' (its range covers the dash)", () => {
     const d = { id: "n1", section: "decision" as const, text: "Vi köper flaggor", anchor: "ag-5" };
     const doc = anchored((x) => insertAfter(x, "Ekonomi", "– Beslut: Vi köper flaggor."), [["ss-m1-n1", "– Beslut: Vi köper flaggor."]]);

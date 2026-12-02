@@ -13,7 +13,8 @@ export function DecisionList({ items, labelledBy }: { items: { itemId: string; t
           <span aria-hidden="true" className="absolute left-0 text-green">
             ✓
           </span>
-          {d.text}
+          {/* A person's edited Doc line keeps our "✓ ": never show it twice. */}
+          {d.text.replace(/^✓\s*/, "")}
           {d.saidAtMs != null && (
             <>
               {" "}
