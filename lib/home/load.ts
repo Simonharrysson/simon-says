@@ -3,6 +3,8 @@ import { hasTree } from "@/lib/foretag/tree";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemRole } from "@/lib/db/types";
 import { docUrl } from "@/lib/ui/meetings";
+import { aiTitlesFor } from "@/lib/meetings/cards";
+import { canonicalMeetingTitle, meetingTitle, type TitleSource } from "@/lib/meetings/title";
 import { readAgentStatuses } from "@/lib/agent/status";
 import {
   countsMeeting,
@@ -63,7 +65,14 @@ export interface HomeData {
   approvals: PendingHandoff[];
 }
 
-export async function loadHome(db: SupabaseClient, userId: string): Promise<HomeData> {
+export interface LoadHomeOptions {
+  /** "och" / "and", for a title made from the agenda (`meetingTitle`). */
+  and?: string;
+  /** The AI summary titles the user may read (lib/meetings/cards.ts aiTitlesFor); tests pass their own. */
+  aiTitles?: (userId: string, ids: string[]) => Promise<Map<string, string>>;
+}
+
+export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHomeOptions = {}): Promise<HomeData> {
   const { data: memberships, error: e1 } = await db.from("org_members").select("org_id, role").eq("user_id", userId);
   if (e1) fail("members", e1);
   const roleOf = new Map((memberships ?? []).map((m) => [m.org_id as string, m.role as string]));
@@ -173,17 +182,29 @@ export async function loadHome(db: SupabaseClient, userId: string): Promise<Home
   const approvals = pendingHandoffs({ spaces, handoffs, people });
 
   const spaceOf = new Map(spaces.map((s) => [s.id, s]));
-  const recent: RecentMeeting[] = [...foreningMeetings, ...privatMeetings]
+  const latest = [...foreningMeetings, ...privatMeetings]
     .filter(countsMeeting)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))
-    .slice(0, RECENT_MEETINGS)
+    .slice(0, RECENT_MEETINGS);
+  // Each meeting's one title (lib/meetings/title.ts), as its card and page say it: the AI summary's
+  // only for meetings whose transcript this user may read (checked in aiTitlesFor). A failed read: none.
+  const shared = latest.filter((m) => spaceOf.get(m.org_id)?.kind !== "privat").map((m) => m.id);
+  const aiTitles = shared.length
+    ? await (opts.aiTitles ?? ((u, ids) => aiTitlesFor(u, ids)))(userId, shared).catch((err: Error) => {
+        console.error(`loadHome: ai titles: ${err.message}`.slice(0, 200));
+        return new Map<string, string>();
+      })
+    : new Map<string, string>();
+  const recent: RecentMeeting[] = latest
     .map((m) => {
       const space = spaceOf.get(m.org_id)!;
       const isPrivat = space.kind === "privat";
       const counts = isPrivat
         ? (privatCounts.get(m.id) ?? { decisions: 0, tasks: 0 })
         : meetingCounts(rows.filter((r) => r.meeting_id === m.id), (m.agenda_roles ?? {}) as Record<string, ItemRole>);
-      const title = (typeof m.title === "string" && m.title.trim()) || (isPrivat && m.context_id ? (contextNames.get(m.context_id) ?? null) : null);
+      const title = isPrivat
+        ? (typeof m.title === "string" && m.title.trim()) || (m.context_id ? (contextNames.get(m.context_id) ?? null) : null)
+        : canonicalMeetingTitle(aiTitles.get(m.id), meetingTitle(m as HomeMeeting & TitleSource, opts.and ?? "och"));
       return {
         id: m.id,
         spaceId: space.id,

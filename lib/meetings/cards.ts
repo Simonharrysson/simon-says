@@ -86,6 +86,17 @@ async function storedSummaries(ids: string[], admin: SupabaseClient): Promise<Ma
   return out;
 }
 
+/**
+ * The AI summary titles (0085) of `ids` that `userId` may read (transcript_visible, 0069): only the
+ * title leaves this file. For Hem "Senaste mötena" (canonicalMeetingTitle). A failure: none.
+ */
+export async function aiTitlesFor(userId: string | null, ids: string[], admin: SupabaseClient = supabaseAdmin()): Promise<Map<string, string>> {
+  const allowed = await transcriptVisibleIds(userId, ids, admin);
+  if (!allowed.size) return new Map();
+  const summaries = await storedSummaries([...allowed], admin);
+  return new Map([...summaries].filter(([id]) => allowed.has(id)).map(([id, s]) => [id, s.title]));
+}
+
 const aiPart = (s: StoredSummary): AiCardSource => ({ title: s.title, gist: s.gist, decisions: s.decisions, topics: s.topics, talk: s.talk, tasks: s.tasks });
 
 export interface MeetingCardsInput {

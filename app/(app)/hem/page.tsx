@@ -39,7 +39,7 @@ async function HomeContent() {
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect("/login?next=/hem");
-  const data = await loadHome(db, user.id);
+  const data = await loadHome(db, user.id, { and: (await getTranslations("org"))("titleAnd") });
   if (data.brandNew) redirect("/orgs");
   return <HomeView bare tasks={data.tasks} recent={data.recent} unlinked={data.unlinked} docs={data.docs} today={stockholmDay(new Date())} approvals={data.approvals} />;
 }

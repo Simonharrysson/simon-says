@@ -69,3 +69,19 @@ export function meetingTitle(m: TitleSource, and: string): string | null {
   if (event) return event;
   return cleanMeetingTitle(m.title) ?? agendaTitle(m, and);
 }
+
+/**
+ * THE title of a meeting, the same everywhere a viewer sees it (the Möten cards, the Nästa möte
+ * card, the meeting page, Hem "Senaste mötena", the summary e-mail): the AI summary's title (0085)
+ * when there is one, else the app's own (`meetingTitle`: calendar event, notes title, agenda).
+ * One line, at most MEETING_TITLE_MAX characters. The AI title is drawn from the transcript: pass
+ * it ONLY for a viewer who may read it (transcript_visible, 0069); everyone else gets `appTitle`.
+ */
+export function canonicalMeetingTitle(aiTitle: string | null | undefined, appTitle: string | null): string | null {
+  if (typeof aiTitle === "string") {
+    // eslint-disable-next-line no-control-regex
+    const t = aiTitle.normalize("NFC").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
+    if (t) return t.length > MEETING_TITLE_MAX ? `${t.slice(0, MEETING_TITLE_MAX - 1).trimEnd()}…` : t;
+  }
+  return appTitle;
+}

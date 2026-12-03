@@ -13,6 +13,7 @@ import { transcriptVisible } from "@/lib/summaries/visibility";
 import { mayTickTask } from "@/lib/document/rules";
 import { countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
+import { canonicalMeetingTitle, meetingTitle, type TitleSource } from "@/lib/meetings/title";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
 // from the stored notes, read with the user's own client (members only: RLS), and which tasks the
@@ -78,14 +79,14 @@ export interface MeetingGuest {
 
 const text = (s: string | null | undefined) => (s ?? "").normalize("NFC").replace(/\s+/g, " ").trim() || null;
 
-export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: string, meetingId: string): Promise<OrgMeetingPage | null> {
+export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: string, meetingId: string, opts: { and?: string } = {}): Promise<OrgMeetingPage | null> {
   const [{ data: org, error: e1 }, { data: meeting, error: e2 }, { data: member, error: e3 }] = await Promise.all([
     db.from("orgs").select("id, name, kind").eq("id", orgId).maybeSingle(),
     db.from("meetings").select("*").eq("id", meetingId).eq("org_id", orgId).maybeSingle(),
     db.from("org_members").select("role").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
   ]);
   if (e1 || e2 || e3) throw new Error(`loadOrgMeeting: ${(e1 ?? e2 ?? e3)!.message}`);
-  if (!member) return meeting ? loadGuestMeeting(db, userId, orgId, meeting as HomeMeeting & { ended_at?: string | null }) : null;
+  if (!member) return meeting ? loadGuestMeeting(db, userId, orgId, meeting as HomeMeeting & { ended_at?: string | null }, opts.and) : null;
   if (!org || org.kind === "privat" || !meeting) return null;
   const m = meeting as HomeMeeting & { notes_tab_id?: string | null; ended_at?: string | null };
   const [{ data: rows, error: e4 }, { data: people, error: e5 }, statuses] = await Promise.all([
@@ -107,6 +108,7 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
     rows: (rows ?? []) as HomeNoteRow[],
     people: (people ?? []) as HomePerson[],
     statuses,
+    and: opts.and,
   });
   // Admins see the meeting's guest grants (0067) and can take them away.
   let guests: MeetingGuest[] | undefined;
@@ -121,7 +123,9 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
     }));
   }
   const aiSummary = await viewerSummary(userId, meetingId);
-  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
+  // The meeting's one title (lib/meetings/title.ts): the AI summary's only for who may read it.
+  const title = canonicalMeetingTitle(aiSummary?.title, page.meeting.title);
+  return { ...page, aiSummary, meeting: { ...page.meeting, title, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
 }
 
 /**
@@ -167,6 +171,7 @@ async function loadGuestMeeting(
   userId: string,
   orgId: string,
   meeting: HomeMeeting & { ended_at?: string | null },
+  and?: string,
 ): Promise<OrgMeetingPage | null> {
   const { data: grant, error } = await db.from("meeting_guests").select("revoked_at").eq("meeting_id", meeting.id).eq("user_id", userId).maybeSingle();
   if (error) throw new Error(`loadOrgMeeting: guest: ${error.message}`);
@@ -177,10 +182,11 @@ async function loadGuestMeeting(
   ]);
   if (e1 || e2) throw new Error(`loadOrgMeeting: guest: ${(e1 ?? e2)!.message}`);
   if (!org || org.kind === "privat") return null;
-  const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [] });
+  const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [], and });
   const durationSeconds = await readMeetingSeconds(meeting);
   const aiSummary = await viewerSummary(userId, meeting.id);
-  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
+  const title = canonicalMeetingTitle(aiSummary?.title, page.meeting.title);
+  return { ...page, aiSummary, meeting: { ...page.meeting, title, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
 }
 
 /**
@@ -198,6 +204,8 @@ export function buildOrgMeeting(input: {
   statuses?: AgentStatusRow[];
   /** 0069: the moments the viewer may follow (`meetingMoments`); none = no links. */
   moments?: Map<string, MomentLine[]>;
+  /** "och" / "and", for a title made from the agenda (`meetingTitle`). */
+  and?: string;
 }): OrgMeetingPage {
   const saidAt = (id: string) => firstSourceMs(input.moments?.get(id));
   const { userId, org, role } = input;
@@ -256,7 +264,9 @@ export function buildOrgMeeting(input: {
       id: m.id,
       startedAt: m.started_at,
       status: m.status,
-      title: (typeof m.title === "string" && m.title.trim()) || null,
+      // The title the Möten list shows (calendar event, notes title, agenda); the loader puts the
+      // AI summary's title over it for who may read it (canonicalMeetingTitle).
+      title: meetingTitle(m as HomeMeeting & TitleSource, input.and ?? "och"),
       isTest: Boolean(m.is_test),
       endedAt: m.ended_at ?? null,
     },

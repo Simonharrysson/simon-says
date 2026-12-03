@@ -1,4 +1,4 @@
-import { MEETING_TITLE_MAX } from "./title";
+import { canonicalMeetingTitle, MEETING_TITLE_MAX } from "./title";
 
 // A meeting card on the org page's Möten tab: the title, who was there and at most three
 // takeaways. Pure; the server-only loader (lib/meetings/cards.ts) decides what each viewer may
@@ -157,7 +157,7 @@ export function meetingCard(src: CardSource): MeetingCardContent {
   const present = splitAttendees(src.attendees);
   const speakers = src.ai ? splitAttendees(src.ai.talk.filter((t) => !t.others && !unnamed(t.name)).map((t) => t.name)) : [];
   return {
-    title: (src.ai ? oneLine(src.ai.title, MEETING_TITLE_MAX) : null) ?? src.notesTitle,
+    title: canonicalMeetingTitle(src.ai?.title, src.notesTitle),
     takeaways: pickTakeaways(src),
     attendees: present.length ? present : speakers,
   };

@@ -2,6 +2,7 @@ import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import { translator, type Translator } from "@/lib/i18n/translator";
 import { formatDuration } from "@/lib/format";
 import { resolveOwner, type RolePerson } from "@/lib/people/roles";
+import { canonicalMeetingTitle } from "@/lib/meetings/title";
 import type { StoredSummary } from "./ai";
 import { SANS, emailShell, escapeHtml, genitive, sectionTitle, summarySubject, weekdayDayMonth, type RenderedEmail } from "./email";
 
@@ -231,7 +232,9 @@ export function defangSummary(s: StoredSummary): StoredSummary {
 
 /** Subject, preview, HTML and text for one recipient. */
 export function renderRichSummaryEmail(input: RichEmailInput): RenderedEmail {
-  const i = { ...input, summary: defangSummary(input.summary) };
+  // The meeting's one title (lib/meetings/title.ts), as its cards and page show it.
+  const summary = defangSummary(input.summary);
+  const i = { ...input, summary: { ...summary, title: canonicalMeetingTitle(summary.title, null) ?? summary.title } };
   return {
     subject: summarySubject(i.orgName, i.startedAt, i.locale),
     preview: i.summary.gist || i.summary.title,
