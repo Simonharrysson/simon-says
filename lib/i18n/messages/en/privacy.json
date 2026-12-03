@@ -32,7 +32,7 @@
   "stored": {
     "signedInTitle": "For those who sign in",
     "nameEmail": "Name and e-mail address from Google.",
-    "key": "An encrypted key that lets us write in the documents Simon Says itself has created.",
+    "key": "Only if you give access to Drive: an encrypted key that lets us touch the files Simon Says itself created or that you picked.",
     "orgTitle": "For each association",
     "orgBasics": "Name, members, invite link and the people list (names only).",
     "invites": "E-mail addresses an admin types in to invite someone are only used to send the invitation. They are stored with when it was sent and whether the person has joined, until the association is deleted. The invitation shows the admin's name, and replies to the e-mail go to the admin's sign-in address (Reply-To), so the invited person sees that address.",

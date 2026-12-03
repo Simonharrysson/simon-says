@@ -41,7 +41,7 @@ async function endMeeting(page: Page, db: SupabaseClient, meetingId: string) {
 async function connectDrive(page: Page, db: SupabaseClient, org: SeededOrg): Promise<string> {
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   await expect(page.getByRole("switch", { name: "Spara i Google Docs" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();
+  await page.getByRole("button", { name: "Koppla Google-konto" }).click();
   await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);
   const folder = await fake.createDoc({ name: `Protokoll ${org.name}`, mimeType: "application/vnd.google-apps.folder", owner: ACCOUNT });
   await queuePick(page, [{ id: folder.id, name: folder.name, mimeType: "application/vnd.google-apps.folder" }]);
@@ -141,7 +141,7 @@ test("turning it on, cancelled at Google: the setting stays off with one quiet l
   await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("Inte påslaget. Google gav ingen åtkomst till Drive.")).toBeVisible();
   // No folder card, no error banner: only the quiet line.
-  await expect(page.getByRole("button", { name: "Använd ett annat Google-konto" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Koppla Google-konto" })).toHaveCount(0);
   expect((await db.from("orgs").select("google_export").eq("id", org.id).single()).data?.google_export).toBe(false);
   const { count } = await db.from("org_drive_accounts").select("org_id", { count: "exact", head: true }).eq("org_id", org.id);
   expect(count).toBe(0);

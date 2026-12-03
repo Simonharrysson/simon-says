@@ -204,6 +204,17 @@ describe("auth callback", () => {
       for (const value of last.values()) expect(decode(value)).not.toContain("google-refresh");
     });
 
+    it("storing the token fails: drivefil=fel, still signed in as themselves", async () => {
+      await signedIn();
+      grantedScope = DRIVE;
+      google.storeGoogleToken.mockRejectedValue(new Error("db down"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect((await call(BACK)).headers.get("location")).toBe(`${PAGE}&drivefil=fel`);
+      const session = sessionCookies().map(([, c]) => decode(c.value)).join("");
+      expect(session).toContain('"id":"u1"');
+      expect(session).not.toContain("provider_");
+    });
+
     it("Drive unticked: drivefil=nej, still signed in, nothing stored", async () => {
       await signedIn();
       grantedScope = "openid email profile";

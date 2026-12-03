@@ -1,9 +1,10 @@
-import { ViewTransition, type ReactNode } from "react";
+import { Suspense, ViewTransition, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { signOut } from "@/app/login/actions";
 import { AppNav } from "@/components/views/AppNav";
+import { DriveConsentNotice } from "@/components/google/DriveConsentNotice";
 import { RefreshOnBack } from "@/components/views/RefreshOnBack";
 import { ViewTransitionGuard } from "@/components/motion/ViewTransitionGuard";
 import { SiteFooter } from "@/components/ui/SiteFooter";
@@ -42,6 +43,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           animate. CSS: app/globals.css "View transitions". */}
       <ViewTransition default="none" update={{ nav: "page-nav", default: "none" }}>
         <main id="innehall" className="flex-1 pt-8 pb-16">
+          <Suspense fallback={null}>
+            <DriveConsentNotice />
+          </Suspense>
           {children}
         </main>
       </ViewTransition>

@@ -633,9 +633,11 @@ export default async function OrgPage({
             on={org.google_export === true}
             ready={Boolean(org.meeting_folder_id) && Boolean(driveView && driveView.folderPicked && !driveView.lost)}
             // Sign-in asks for no Drive: turning it on asks Google for the org's Drive account
-            // first, unless one is connected and working. Not for a Företag (no Drive account).
+            // first, unless one is connected and working. Not where the account can't be connected
+            // (a Företag, as connectDriveAccount refuses) nor where nothing is ever exported (the
+            // tree: exportable()), so no Drive is asked for in vain.
             accountUsable={Boolean(driveView && !driveView.lost)}
-            connectable={!company}
+            connectable={!company && !hasTree(org)}
             driveResult={driveResultOf(drivekonto)}
             drive={
               <MeetingFolderDetails

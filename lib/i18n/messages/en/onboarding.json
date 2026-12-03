@@ -267,6 +267,7 @@
     "pickIn": "Choose folder in {email}",
     "account": {
       "other": "Use another Google account",
+      "connect": "Connect a Google account",
       "otherHint": "Is the folder in the association's own Google account?",
       "line": "Documents live in {email}",
       "switch": "Switch account",

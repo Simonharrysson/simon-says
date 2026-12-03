@@ -729,7 +729,9 @@ export function FolderStep(p: FolderStepProps) {
   const account = p.drive?.view ?? null;
   // The Picker shows the förening's account only to the admin who connected it: someone else picking
   // in their own Drive would take the folder away from the account.
-  const canPick = p.pickerEnabled && (!account || (account.mine && !account.lost));
+  // Under the export only the org's account counts: no pick in the admin's own Drive.
+  const canPick = p.pickerEnabled && (account ? account.mine && !account.lost : !p.exportOnly);
+  const connectLabel = p.exportOnly ? t("account.connect") : t("account.other");
   const result = p.drive?.result ?? null;
   const locale = useLocale();
   const stuck = p.drive?.stuckShares ?? 0;
@@ -796,7 +798,7 @@ export function FolderStep(p: FolderStepProps) {
                     {account ? t("pickIn", { email: account.email }) : t("pick")}
                   </Button>
                 )}
-                {p.drive && !account && <DriveConnectForm drive={p.drive} label={t("account.other")} variant="ghost" />}
+                {p.drive && !account && <DriveConnectForm drive={p.drive} label={connectLabel} variant={p.exportOnly ? "secondary" : "ghost"} />}
               </div>
             </div>
           )}
@@ -830,8 +832,8 @@ export function FolderStep(p: FolderStepProps) {
       ) : (
         p.folderSet && (
           <div className="flex flex-col items-start gap-2 text-sm text-ink-3">
-            <p>{t("account.otherHint")}</p>
-            <DriveConnectForm drive={p.drive} label={t("account.other")} variant="secondary" />
+            {!p.exportOnly && <p>{t("account.otherHint")}</p>}
+            <DriveConnectForm drive={p.drive} label={connectLabel} variant="secondary" />
           </div>
         )
       ))}

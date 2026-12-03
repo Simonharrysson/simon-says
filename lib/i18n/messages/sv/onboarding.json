@@ -267,6 +267,7 @@
     "pickIn": "Välj mapp i {email}",
     "account": {
       "other": "Använd ett annat Google-konto",
+      "connect": "Koppla Google-konto",
       "otherHint": "Ligger mappen i föreningens eget Google-konto?",
       "line": "Dokumenten ligger i {email}",
       "switch": "Byt konto",

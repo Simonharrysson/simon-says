@@ -4,8 +4,8 @@ import { expect, expectAccessible, fake, queuePick, test } from "../fixtures";
 
 // The förening's own Drive account (0070), since PR D only under Inställningar › Möten › "Spara i
 // Google Docs" (0094, off by default). Turning it on asks Google for the account first
-// (google-export.spec.ts); here it is on already (an org that turned it on before), and "Använd ett
-// annat Google-konto" runs Google's consent (the fake answers for styrelsen@forening.e2e.test), the
+// (google-export.spec.ts); here it is on already (an org that turned it on before), and "Koppla
+// Google-konto" runs Google's consent (the fake answers for styrelsen@forening.e2e.test), the
 // Picker then opens THAT account's Drive with shared drives shown, and "Koppla från" removes it.
 // Google refusing the account later shows "Drive-kopplingen behöver förnyas" to admins.
 
@@ -20,7 +20,7 @@ test("Spara i Google Docs on: connect the förening's Google account, pick its f
   // Off by default: no folder, no account.
   const exportSwitch = page.getByRole("switch", { name: "Spara i Google Docs" });
   await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByRole("button", { name: "Använd ett annat Google-konto" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Koppla Google-konto" })).toHaveCount(0);
   // On already, without an account (turned on before sign-in stopped asking for Drive).
   await db.from("orgs").update({ google_export: true }).eq("id", org.id);
   await page.goto(`${org.url}?flik=installningar&del=moten`);
@@ -28,7 +28,7 @@ test("Spara i Google Docs on: connect the förening's Google account, pick its f
   await expect(page.getByText("Välj mötesmappen och koppla organisationens Google-konto nedan. Annars sparas inget.")).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();
+  await page.getByRole("button", { name: "Koppla Google-konto" }).click();
   await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);
   await expect(page.getByText("Kontot är kopplat. Välj mötesmappen i det kontot.")).toBeVisible();
   await expect(page.getByText(`Dokumenten ligger i ${ACCOUNT}`)).toBeVisible();
@@ -76,7 +76,7 @@ test("a refused förening account: admins see Drive-kopplingen behöver förnyas
   // The account lives under "Spara i Google Docs" (on here).
   await db.from("orgs").update({ google_export: true }).eq("id", org.id);
   await page.goto(`${org.url}?flik=installningar&del=moten`);
-  await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();
+  await page.getByRole("button", { name: "Koppla Google-konto" }).click();
   await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);
   await expect(page.getByText(`Dokumenten ligger i ${ACCOUNT}`)).toBeVisible();
 

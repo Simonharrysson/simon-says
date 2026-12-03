@@ -47,7 +47,12 @@
       "sharedDrives": "Shared drives",
       "folder": "The folder"
     },
-    "toGoogle": "Taking you to Google to allow access to the files you pick…"
+    "toGoogle": "Taking you to Google to allow access to the files you pick…",
+    "consent": {
+      "nej": "No access to Drive was given. Pick in Drive again to try once more.",
+      "konto": "You chose another Google account than the one you're signed in with. Pick the same account when Google asks.",
+      "fel": "Google didn't send a key this time. Try again."
+    }
   },
   "metaPrepare": "Prepare meeting",
   "metaNewMeeting": "New meeting",

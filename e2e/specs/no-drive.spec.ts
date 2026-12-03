@@ -55,7 +55,7 @@ test("Simon Says document: no Google in the settings or the start → live notes
   await expect(page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" })).toHaveCount(0);
   await expect(page.getByRole("switch", { name: "Spara i Google Docs" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Använd ett annat Google-konto" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Koppla Google-konto" })).toHaveCount(0);
   await expectAccessible(page);
   await shot(page, info, "settings", offenders);
 

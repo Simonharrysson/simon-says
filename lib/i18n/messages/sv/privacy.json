@@ -32,7 +32,7 @@
   "stored": {
     "signedInTitle": "För den som loggar in",
     "nameEmail": "Namn och e-postadress från Google.",
-    "key": "En krypterad nyckel som låter oss skriva i dokumenten Simon Says själv skapat.",
+    "key": "Bara om du ger åtkomst till Drive: en krypterad nyckel som låter oss röra filerna Simon Says själv skapat eller som du valt.",
     "orgTitle": "För varje förening",
     "orgBasics": "Namn, medlemmar, inbjudningslänk och personlistan (bara namn).",
     "invites": "E-postadresser som en admin skriver in för att bjuda in någon används bara för att skicka inbjudan. De sparas med när den skickades och om personen har gått med, tills föreningen raderas. Inbjudan visar adminens namn, och svar på mejlet går till adminens inloggningsadress (Reply-To), så den som bjuds in ser den adressen.",
