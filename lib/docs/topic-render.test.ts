@@ -16,13 +16,13 @@ const M = "m1";
 const HEADER = `ss-${M}-header`;
 const TASKS = `ss-${M}-sec-tasks`;
 
-/** A new topic Doc as createMeetingDoc({ topics: true }) writes it: the header line, then "Att göra". */
+/**
+ * A new topic Doc as createMeetingDoc({ topics: true }) writes it: the header line only ("Att göra"
+ * comes with the first task; its range name is reserved in section_ranges).
+ */
 function topicDoc(): { doc: Doc; meeting: MeetingRow } {
-  const doc = docOf([paraEl("LIVE · uppdaterad –"), paraEl("Att göra", { style: "HEADING_3" })]);
-  applyDoc(doc, [
-    { createNamedRange: { name: HEADER, range: { tabId: TAB, startIndex: 1, endIndex: 20 } } },
-    { createNamedRange: { name: TASKS, range: { tabId: TAB, startIndex: 21, endIndex: 29 } } },
-  ]);
+  const doc = docOf([paraEl("LIVE · uppdaterad –")]);
+  applyDoc(doc, [{ createNamedRange: { name: HEADER, range: { tabId: TAB, startIndex: 1, endIndex: 20 } } }]);
   const meeting = {
     id: M,
     org_id: "o",
@@ -144,7 +144,7 @@ describe("planTopicRender: a topic Doc as the meeting goes", () => {
     ];
     const { rows } = tick(doc, meeting, [], t1, [lokalen, fest]);
     tick(doc, meeting, rows, [t1[0]], [lokalen, fest]);
-    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Hyran 4 000 kr.", "Att göra"]);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Hyran 4 000 kr."]);
     expect(topicsFromDoc(parseNotesTab(doc, TAB), meeting.section_ranges ?? {})).toEqual([lokalen, { key: "ag-2", label: "", gone: true }]);
     // A person wrote under a topic: when our last line there goes, the heading stays with their line.
     const b = topicDoc();
@@ -155,16 +155,28 @@ describe("planTopicRender: a topic Doc as the meeting goes", () => {
     expect(linesOf(b.doc).slice(3, 5)).toEqual(["Sommarfesten", "Ta med filtar"]);
   });
 
-  it("a removed task takes its Att göra copy with it", () => {
+  it("a removed task takes its Att göra copy with it, and the empty Att göra heading too; the next task writes it again", () => {
     const { doc, meeting } = topicDoc();
     const task: NotesItem = { id: "n1", section: "action", text: "Boka parken", owner: "Bo", anchor: "ag-1" };
     const fact: NotesItem = { id: "n2", section: "note", text: "Fest 14 juni", anchor: "ag-1" };
     const { rows } = tick(doc, meeting, [], [fact, task], [lokalen]);
-    tick(doc, meeting, rows, [fact], [lokalen]);
-    // The copy was the tab's last paragraph: its text goes, the final newline stays (deleting the one
-    // before it would give "Att göra" our paragraph's style), as in an agenda Doc.
-    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Fest 14 juni.", "Att göra", ""]);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Fest 14 juni.", "☐ Bo: Boka parken.", "Att göra", "☐ Bo: Boka parken."]);
+    const r2 = tick(doc, meeting, rows, [fact], [lokalen]);
+    // No empty fixed section (review 2026-12-03): with its last task, "Att göra" goes too.
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Fest 14 juni."]);
+    expect(style(doc, "– Fest 14 juni.")).not.toBe("HEADING_3");
+    expect(meeting.section_ranges).toMatchObject({ tasks: TASKS });
+    // A later task: "Att göra" is written again, a heading, after the topics.
+    const again: NotesItem = { id: "n3", section: "action", text: "Köpa ved", owner: "Bo", anchor: "ag-1" };
+    tick(doc, meeting, r2.rows, [fact, again], [lokalen]);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Fest 14 juni.", "☐ Bo: Köpa ved.", "Att göra", "☐ Bo: Köpa ved."]);
     expect(style(doc, "Att göra")).toBe("HEADING_3");
+  });
+
+  it("no task, no Att göra: a meeting without tasks never shows the heading", () => {
+    const { doc, meeting } = topicDoc();
+    tick(doc, meeting, [], [{ id: "n1", section: "note", text: "Hyran 4 000 kr", anchor: "ag-1" }], [lokalen]);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Hyran 4 000 kr."]);
   });
 });
 

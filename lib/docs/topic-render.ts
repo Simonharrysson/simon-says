@@ -22,6 +22,7 @@ import {
   type Group,
   type RenderPlan,
 } from "./notes";
+import { TOPIC_TASKS_TITLE } from "./sections";
 import { paraBullet, paraInTable, paraLine, type NotesTab, type Paragraph } from "./tab";
 
 // Rendering a topic Doc (Standard, lib/notes/topics.ts; created by lib/docs/create.ts
@@ -34,7 +35,8 @@ import { paraBullet, paraInTable, paraLine, type NotesTab, type Paragraph } from
 //   ✓ Decision.                         bold
 //   ☐ Name: task (due).
 //   …                                   one heading per talking point, in the order reached
-//   Att göra                            HEADING_3, section_ranges.tasks
+//   Att göra                            HEADING_3, section_ranges.tasks: written with the first task,
+//                                       deleted with the last (never an empty fixed section)
 //   ☐ Name: task (due).                 the tasks copies (`<id>-t`), every task collected
 //
 // The v1 guarantees hold: we write only inside our own named ranges or insert NEW paragraphs, a
@@ -169,7 +171,9 @@ export function planTopicRender(
     const after = boundaries().filter((b) => b > start);
     return after.length ? Math.min(...after) : tabEnd(tab);
   };
-  for (const key of Object.keys(ranges).filter(isTopicKey)) {
+  // "Att göra" too (review 2026-12-03, no empty fixed sections): written with the first task, gone
+  // with the last; its range name stays in section_ranges, so the next task writes it again.
+  for (const key of [...Object.keys(ranges).filter(isTopicKey), ...(rangeOf("tasks") ? ["tasks"] : [])]) {
     if (lineAnchors.has(key)) continue;
     const name = rangeOf(key)!;
     const span = itemSpan(tab, name);
@@ -250,7 +254,22 @@ export function planTopicRender(
       return;
     }
     if (key === "tasks") {
-      if (!tasksSpan) return;
+      const tasksName = rangeOf("tasks");
+      if (!tasksName) return;
+      if (!tasksSpan) {
+        // The first task: "Att göra" is written with it, at the end, after every topic block.
+        let block = newBlocks.get("tasks");
+        if (!block) {
+          const after = usable(1, tabEnd(tab) + 1).at(-1);
+          if (!after) return;
+          block = { at: after.end - 1, after, order: 1e9, paras: [{ text: TOPIC_TASKS_TITLE, heading: true, name: tasksName, bold: false }], ids: [] };
+          newBlocks.set("tasks", block);
+          slots.push(block);
+        }
+        block.paras.push(para(item, line));
+        block.ids.push({ id: item.id, line });
+        return;
+      }
       const heading = tab.paragraphs.find((p) => p.start === tasksSpan.paraStart);
       const after = usable(tasksSpan.paraStart, tabEnd(tab) + 1).at(-1) ?? heading;
       if (!after) return;
@@ -286,8 +305,9 @@ export function planTopicRender(
     block.paras.push(para(item, line));
     block.ids.push({ id: item.id, line });
   });
-  // Lines of a new topic in its order: facts, decisions, tasks (the heading first).
-  for (const block of newBlocks.values()) {
+  // Lines of a new topic in its order: facts, decisions, tasks (the heading first). "Att göra" keeps its order.
+  for (const [key, block] of newBlocks) {
+    if (key === "tasks") continue;
     const [heading, ...rest] = block.paras;
     const rankOf = (p: Para) => topicRank(fresh.find((f) => itemRangeName(meeting.id, f.id) === p.name)?.section ?? "note");
     block.paras = [heading, ...rest.map((p, i) => ({ p, i })).sort((a, b) => rankOf(a.p) - rankOf(b.p) || a.i - b.i).map((x) => x.p)];

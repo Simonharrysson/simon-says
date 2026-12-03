@@ -63,16 +63,23 @@ describe("findTopic / nextTopicKey", () => {
     { key: "ag-3", label: "Gammalt", gone: true },
   ];
   it("finds a live key, or a live topic with the same label (case, spaces, punctuation aside)", () => {
-    expect(findTopic("ag-2", topics)?.key).toBe("ag-2");
-    expect(findTopic("lokalen.", topics)?.key).toBe("ag-1");
-    expect(findTopic(" budget  2027 ", topics)?.key).toBe("ag-2");
+    expect(findTopic("ag-2", topics)).toMatchObject({ key: "ag-2" });
+    expect(findTopic("lokalen.", topics)).toMatchObject({ key: "ag-1" });
+    expect(findTopic(" budget  2027 ", topics)).toMatchObject({ key: "ag-2" });
   });
-  it("never a gone topic, an unknown key or a new label", () => {
-    expect(findTopic("ag-3", topics)).toBeNull();
-    expect(findTopic("Gammalt", topics)).toBeNull();
-    expect(findTopic("ag-9", topics)).toBeNull();
+  it("never a gone topic or an unknown key: those go to the current topic; a new label is null", () => {
+    expect(findTopic("ag-3", topics)).toBe("current");
+    expect(findTopic("Gammalt", topics)).toBe("current");
+    expect(findTopic("gammalt.", topics)).toBe("current");
+    expect(findTopic("ag-9", topics)).toBe("current");
     expect(findTopic("Sommarfesten", topics)).toBeNull();
     expect(findTopic("", topics)).toBeNull();
+  });
+  it("a reference that starts with a key is the key, any case, even with the tail's label copied", () => {
+    expect(findTopic("AG-1", topics)).toMatchObject({ key: "ag-1" });
+    expect(findTopic("ag-2 · Budget 2027", topics)).toMatchObject({ key: "ag-2" });
+    expect(findTopic("ag-02", topics)).toMatchObject({ key: "ag-2" });
+    expect(findTopic("ag-3 · Gammalt", topics)).toBe("current");
   });
   it("numbers after every key in use, gone ones and rows' too", () => {
     expect(nextTopicKey(["ag-1", "ag-3", "tasks", "n9"])).toBe("ag-4");
@@ -184,9 +191,35 @@ describe("applyOps with topics (topic Docs)", () => {
     expect(none.items[0].anchor).toBe("ag-1");
   });
 
-  it("a gone topic's number is never reused, and it is never resolved", () => {
+  it("a gone topic's number is never reused, and its heading never comes back", () => {
     const r = applyOps([], [add("x1", "note", "Ny fakta.", "Borta")], { topics: [{ key: "ag-1", label: "Borta", gone: true }], nextId: "n1" });
     expect(r.items[0].anchor).toBe("ag-2");
+    // No live topic to go under: the fallback heading, never the deleted "Borta" again.
+    expect(r.topics).toEqual([{ key: "ag-1", label: "Borta", gone: true }, { key: "ag-2", label: FALLBACK_TOPIC }]);
+  });
+
+  it("review 2026-12-03: a heading a person deleted (label or key) sends its items to the current topic", () => {
+    const topics: Topic[] = [
+      { key: "ag-1", label: "Borta", gone: true },
+      { key: "ag-2", label: "Lokalen" },
+    ];
+    const r = applyOps([], [add("x1", "note", "Fakta ett.", "borta"), add("x2", "decision", "Beslut.", "ag-1")], { topics, nextId: "n1" });
+    expect(r.items.map((i) => i.anchor)).toEqual(["ag-2", "ag-2"]);
+    expect(r.topics).toEqual(topics);
+  });
+
+  it("review 2026-12-03: a copied tail line or an upper-case key is the key, never a new heading", () => {
+    const topics: Topic[] = [
+      { key: "ag-1", label: "Budget" },
+      { key: "ag-2", label: "Lokalen" },
+    ];
+    const r = applyOps(
+      [],
+      [add("x1", "note", "Fakta.", "ag-2 · Lokalen"), add("x2", "note", "Mer.", "AG-1"), add("x3", "note", "Okänd.", "ag-7 · Något")],
+      { topics, nextId: "n1" },
+    );
+    expect(r.items.map((i) => i.anchor)).toEqual(["ag-2", "ag-1", "ag-1"]);
+    expect(r.topics).toEqual(topics);
   });
 
   it('"now" and attendees never get a topic; a change never moves an item', () => {

@@ -17,7 +17,7 @@ import {
   tailText,
   transcriptBlockText,
 } from "@/lib/notes/prompt";
-import { FALLBACK_TOPIC, cleanTopicLabel, findTopic, isBadTopic, isTopicKey, nextTopicKey, type Topic } from "@/lib/notes/topics";
+import { FALLBACK_TOPIC, cleanTopicLabel, findTopic, isBadTopic, nextTopicKey, type Topic } from "@/lib/notes/topics";
 import {
   AGENDA_OPS_JSON_SCHEMA,
   AgendaOpsOutputSchema,
@@ -47,7 +47,8 @@ const MAX_TOKENS = 16_000;
 /**
  * Topic Docs: a hard per-tick output cap. A normal answer is under ~1 500 tokens (thinking
  * included); an answer that runs into this is a failed tick (stop:max_tokens), never retried, and
- * costs at most ~$0.08 instead of ~$0.32 (eval 2026-12-03).
+ * costs at most ~$0.08 instead of ~$0.32 (eval 2026-12-03). Live ticks only: the final pass
+ * rewrites the whole meeting (title, every topic tidied) and keeps v1's 16 000.
  */
 export const MAX_TOKENS_TOPICS = 4_000;
 
@@ -313,7 +314,7 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
     : tailText(tailInput);
   return {
     model: NOTES_MODEL,
-    max_tokens: topicMode(input) ? MAX_TOKENS_TOPICS : MAX_TOKENS,
+    max_tokens: topicMode(input) && !input.final ? MAX_TOKENS_TOPICS : MAX_TOKENS,
     betas: [FALLBACK_BETA],
     fallbacks: "default",
     output_config: {
@@ -414,8 +415,8 @@ export function applyOps(
   let current: Topic | null = topics ? ([...topics].reverse().find((t) => !t.gone) ?? null) : null;
   const topicFor = (ref: string | undefined): Topic => {
     const found = findTopic(ref, topics!);
-    if (found) return found;
-    const label = ref && !isTopicKey(ref.trim()) ? cleanTopicLabel(ref) : "";
+    if (found && found !== "current") return found;
+    const label = ref && !found ? cleanTopicLabel(ref) : "";
     if (!label && current) return current;
     const made: Topic = { key: nextTopicKey([...topics!.map((t) => t.key), ...work.map((i) => i.anchor ?? "")]), label: label || FALLBACK_TOPIC };
     topics!.push(made);

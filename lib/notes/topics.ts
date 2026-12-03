@@ -93,17 +93,26 @@ export function nextTopicKey(keys: Iterable<string>): string {
   return `ag-${max + 1}`;
 }
 
+/** A reference that starts with a topic key, any case ("ag-2", "AG-1", "ag-2 · Lokalen"). */
+const KEY_REF = /^ag-(\d+)\b/i;
+
 /**
- * Which topic Claude's `topic` reference names: a live key ("ag-2"), else a live topic with the
- * same label, else null (a new label, or nothing usable).
+ * Which topic Claude's `topic` reference names:
+ * - starts with a key ("ag-2", "AG-1", a copied "ag-2 · Lokalen"): that live topic, else
+ *   "current" (a gone or unknown key). Never a new heading that reads like a key.
+ * - a label: the live topic with the same label; a gone one's label gives "current" (a heading
+ *   a person deleted never comes back).
+ * - null: a new label, or nothing usable.
  */
-export function findTopic(ref: string | null | undefined, topics: Topic[]): Topic | null {
+export function findTopic(ref: string | null | undefined, topics: Topic[]): Topic | "current" | null {
   const r = (ref ?? "").trim();
   if (!r) return null;
-  const live = topics.filter((t) => !t.gone);
-  if (isTopicKey(r)) return live.find((t) => t.key === r) ?? null;
+  const key = KEY_REF.exec(r);
+  if (key) return topics.find((t) => !t.gone && t.key === `ag-${Number(key[1])}`) ?? "current";
   const k = topicMatchKey(cleanTopicLabel(r));
-  return k ? (live.find((t) => topicMatchKey(t.label) === k) ?? null) : null;
+  if (!k) return null;
+  const same = topics.filter((t) => topicMatchKey(t.label) === k);
+  return same.find((t) => !t.gone) ?? (same.length ? "current" : null);
 }
 
 /**

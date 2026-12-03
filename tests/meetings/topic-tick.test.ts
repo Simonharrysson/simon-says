@@ -57,16 +57,13 @@ describe.skipIf(!hasLocalSupabase)("ticks in a topic Doc (Standard)", () => {
     envOverride.GLOBAL_DAILY_USD = 1_000_000;
   });
 
-  /** A Standard meeting as startMeeting leaves it: the header line and "Att göra" (createMeetingDoc with topics). */
+  /** A Standard meeting as startMeeting leaves it: the header line only, "Att göra" reserved (createMeetingDoc with topics). */
   async function topicMeeting() {
     const id = randomUUID();
     const header = `ss-${id}-header`;
     const tasks = `ss-${id}-sec-tasks`;
-    const doc = docOf([paraEl("LIVE · uppdaterad –"), paraEl("Att göra", { style: "HEADING_3" })]);
-    applyDoc(doc, [
-      { createNamedRange: { name: header, range: { tabId: TAB, startIndex: 1, endIndex: 20 } } },
-      { createNamedRange: { name: tasks, range: { tabId: TAB, startIndex: 21, endIndex: 29 } } },
-    ]);
+    const doc = docOf([paraEl("LIVE · uppdaterad –")]);
+    applyDoc(doc, [{ createNamedRange: { name: header, range: { tabId: TAB, startIndex: 1, endIndex: 20 } } }]);
     const { error } = await adminClient()
       .from("meetings")
       .insert({
@@ -168,7 +165,6 @@ describe.skipIf(!hasLocalSupabase)("ticks in a topic Doc (Standard)", () => {
       "Lokalen",
       "– Hyran 4 000 kr i månaden.",
       "✓ Vi hyr lokalen från mars.",
-      "Att göra",
     ]);
     expect((await read(id)).section_ranges).toMatchObject({ "ag-1": `ss-${id}-ag-1` });
     let rows = await noteRows(id);
