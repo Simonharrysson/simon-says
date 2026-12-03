@@ -73,7 +73,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
     page.guest
       ? null
       : shareLinkState(db, user.id, meetingId).then(
-          (r) => (r.ok ? { url: r.url } : null),
+          (r) => (r.ok ? { shared: r.shared, url: r.url, canCreate: r.canCreate } : null),
           (err) => {
             console.error(`meeting page: share: ${(err as Error).message}`.slice(0, 200));
             return null;

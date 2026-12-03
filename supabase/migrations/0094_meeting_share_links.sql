@@ -13,7 +13,12 @@
 --   as the user so RLS decides who can see the meeting at all); the public page /p/<token> reads
 --   with the service role (lib/share/public.ts) and shows only the protocol.
 -- * Lookups by token are rate limited per IP through the existing fixed-window counter
---   (mcp_rate_take, 0060), keyed "share:<ip>".
+--   (mcp_rate_take, 0060), keyed "share:<ip>"; the proxy answers 429 past it.
+-- * A member who leaves or is removed (remove_member, leave_org, or any other delete of their
+--   org_members row) takes their links in that org's meetings with them: a trigger revokes them in
+--   the same transaction.
+-- * The encrypted copy uses its own HKDF-derived key, with the meeting id as associated data
+--   (lib/share/seal.ts).
 
 create table public.meeting_share_links (
   id uuid primary key default gen_random_uuid(),
@@ -35,3 +40,25 @@ create unique index meeting_share_links_one_live on public.meeting_share_links (
 alter table public.meeting_share_links enable row level security;
 revoke all on table public.meeting_share_links from public, anon, authenticated;
 grant select, insert, update, delete on table public.meeting_share_links to service_role;
+
+-- Leaving or being removed revokes the links you made in that org's meetings, in the same transaction.
+create function public.revoke_share_links_of_member()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.meeting_share_links l
+     set revoked_at = now(), revoked_by = null, token_enc = null
+    from public.meetings m
+   where m.id = l.meeting_id
+     and m.org_id = old.org_id
+     and l.created_by = old.user_id
+     and l.revoked_at is null;
+  return old;
+end;
+$$;
+revoke all on function public.revoke_share_links_of_member() from public, anon, authenticated;
+
+create trigger org_members_revoke_share_links
+  after delete on public.org_members
+  for each row execute function public.revoke_share_links_of_member();

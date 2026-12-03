@@ -14,10 +14,13 @@ import { cn } from "@/lib/utils";
  * again). The link shows in the popover as text too, so it can be copied by hand when the
  * clipboard is blocked. A floating surface with no border of its own: the link sits on a tint.
  */
-export function ShareMeeting({ meetingId, initialUrl }: { meetingId: string; initialUrl: string | null }) {
+type State = { shared: boolean; url: string | null; canCreate: boolean };
+
+export function ShareMeeting({ meetingId, initial }: { meetingId: string; initial: State }) {
   const t = useTranslations("document.share");
   const id = useId();
-  const [url, setUrl] = useState(initialUrl);
+  const [state, setState] = useState<State>(initial);
+  const { url, shared, canCreate } = state;
   const [busy, setBusy] = useState<"create" | "stop" | null>(null);
   const [note, setNote] = useState<"copied" | "copyFailed" | "stopped" | "error" | null>(null);
 
@@ -37,11 +40,11 @@ export function ShareMeeting({ meetingId, initialUrl }: { meetingId: string; ini
     }
   }
 
-  async function call(method: "POST" | "DELETE"): Promise<string | null | undefined> {
+  async function call(method: "POST" | "DELETE"): Promise<State | null> {
     const res = await fetch(`/api/meetings/${meetingId}/share-link`, { method }).catch(() => null);
-    if (!res?.ok) return undefined;
-    const body = (await res.json().catch(() => null)) as { url?: string | null } | null;
-    return body && "url" in body ? (body.url ?? null) : undefined;
+    if (!res?.ok) return null;
+    const body = (await res.json().catch(() => null)) as State | null;
+    return body && typeof body.shared === "boolean" ? body : null;
   }
 
   async function create() {
@@ -49,9 +52,9 @@ export function ShareMeeting({ meetingId, initialUrl }: { meetingId: string; ini
     setNote(null);
     const next = await call("POST");
     setBusy(null);
-    if (!next) return setNote("error");
-    setUrl(next);
-    await copy(next);
+    if (!next?.url) return setNote("error");
+    setState(next);
+    await copy(next.url);
   }
 
   async function stop() {
@@ -59,10 +62,18 @@ export function ShareMeeting({ meetingId, initialUrl }: { meetingId: string; ini
     setNote(null);
     const next = await call("DELETE");
     setBusy(null);
-    if (next !== null) return setNote("error");
-    setUrl(null);
+    if (!next || next.shared) return setNote("error");
+    setState(next);
     setNote("stopped");
   }
+
+  const stopButton = (
+    <div>
+      <Button variant="danger-quiet" size="sm" loading={busy === "stop"} disabled={busy !== null} onClick={stop}>
+        {busy === "stop" ? t("stopping") : t("stop")}
+      </Button>
+    </div>
+  );
 
   const fade = "animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ease-out motion-reduce:animate-none";
   return (
@@ -98,18 +109,31 @@ export function ShareMeeting({ meetingId, initialUrl }: { meetingId: string; ini
                   </span>
                 </Button>
               </div>
-              <div>
-                <Button variant="danger-quiet" size="sm" loading={busy === "stop"} disabled={busy !== null} onClick={stop}>
-                  {busy === "stop" ? t("stopping") : t("stop")}
-                </Button>
+              {stopButton}
+            </div>
+          ) : shared ? (
+            // A working link this page can't show: it is shared all the same.
+            <div key="hidden" className={cn("flex flex-col gap-3", fade)}>
+              <p className="rounded-md bg-sunk px-3 py-2 text-sm text-ink-2">{t(canCreate ? "hiddenLink" : "restrictedShared")}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {canCreate && (
+                  <Button variant="secondary" size="sm" icon={<IconLink />} loading={busy === "create"} disabled={busy !== null} onClick={create}>
+                    {busy === "create" ? t("creating") : t("newLink")}
+                  </Button>
+                )}
+                {stopButton}
               </div>
             </div>
-          ) : (
+          ) : canCreate ? (
             <div key="off" className={fade}>
               <Button variant="primary" icon={<IconLink />} loading={busy === "create"} disabled={busy !== null} onClick={create}>
                 {busy === "create" ? t("creating") : t("create")}
               </Button>
             </div>
+          ) : (
+            <p key="none" className={cn("text-sm text-ink-2", fade)}>
+              {t("restricted")}
+            </p>
           )}
           <p role="status" aria-live="polite" className={cn("text-sm", note === "error" || note === "copyFailed" ? "text-red" : "text-ink-2", !note && "sr-only")}>
             {note ? t(note === "copied" ? "copiedText" : note) : ""}

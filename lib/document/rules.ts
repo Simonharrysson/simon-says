@@ -49,3 +49,14 @@ export function mayTickRow(
 export function canShareDocument(input: { role: OrgRole | string | null; orgKind: string | null | undefined; isStarter: boolean }): boolean {
   return canEditDocument(input);
 }
+
+/**
+ * May this person make or copy the read-only link (0094)? Anyone who may share it, except on a
+ * meeting kept to fewer people (private, or one group's): there only who started it or an org
+ * admin, so a link never widens a smaller audience on someone else's say. Revoking stays with
+ * anyone who may share (canShareDocument): stopping a link is always safe.
+ */
+export function mayCreateShareLink(input: { mayShare: boolean; restricted: boolean; isStarter: boolean; isAdmin: boolean }): boolean {
+  if (!input.mayShare) return false;
+  return !input.restricted || input.isStarter || input.isAdmin;
+}

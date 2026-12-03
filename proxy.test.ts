@@ -9,6 +9,7 @@ const now = () => Math.floor(Date.now() / 1000);
 const user = { id: "u1", aud: "authenticated", email: "simon@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-11-24T00:00:00Z" };
 
 let refreshed = 0;
+const rateKeys: string[] = [];
 const KNOWN_ORG = "11111111-1111-4111-8111-111111111111";
 
 beforeAll(() => {
@@ -33,6 +34,12 @@ beforeAll(() => {
       return Response.json(sub === "boss" ? { ...user, id: "boss", email: "boss@example.com" } : user);
     }
     if (url.includes("/rest/v1/orgs")) return Response.json(url.includes(KNOWN_ORG) ? [{ id: KNOWN_ORG }] : []);
+    // Share-link lookups (0094): one IP is over its limit, every other one is not.
+    if (url.includes("/rest/v1/rpc/mcp_rate_take")) {
+      const body = JSON.parse(String(input instanceof Request ? await input.text() : init?.body ?? "{}")) as { p_key?: string };
+      rateKeys.push(body.p_key ?? "");
+      return Response.json(!String(body.p_key).includes("198.51.100.9"));
+    }
     throw new Error(`unexpected fetch ${url}`);
   });
 });
@@ -149,5 +156,24 @@ describe("a guest's meeting page (0067)", () => {
     expect(orgMeetingId(`/orgs/${org}`)).toBeNull();
     expect(orgMeetingId(`/orgs/${org}/protokoll`)).toBeNull();
     expect(orgMeetingId(`/orgs/${org}/mote/${meeting}/x`)).toBeNull();
+  });
+});
+
+describe("proxy: share-link lookups (0094)", () => {
+  const token = "A".repeat(43);
+  it("over the limit: a real 429 with the 'too many tries' page, counted per IP", async () => {
+    const res = await proxy(new NextRequest(`https://simonsays.example/p/${token}`, { headers: { "x-forwarded-for": "198.51.100.9, 10.0.0.1" } }));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("60");
+    expect(res.headers.get("x-middleware-rewrite")).toContain("/p/vanta");
+    expect(rateKeys.at(-1)).toBe("share:198.51.100.9");
+  });
+  it("under the limit: through; the slow page itself and other paths are not counted", async () => {
+    const before = rateKeys.length;
+    expect((await proxy(new NextRequest(`https://simonsays.example/p/${token}`, { headers: { "x-forwarded-for": "203.0.113.4" } }))).status).toBe(200);
+    expect(rateKeys.length).toBe(before + 1);
+    await proxy(new NextRequest("https://simonsays.example/p/vanta"));
+    await proxy(new NextRequest("https://simonsays.example/privat"));
+    expect(rateKeys.length).toBe(before + 1);
   });
 });

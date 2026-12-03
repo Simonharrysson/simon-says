@@ -52,6 +52,10 @@
     "publicGone": "This link no longer works",
     "publicGoneText": "It's no longer shared, or it's mistyped.",
     "publicSlow": "Too many tries right now",
-    "publicSlowText": "Wait a minute and reload the page."
+    "publicSlowText": "Wait a minute and reload the page.",
+    "hiddenLink": "The meeting is shared, but the link can't be shown here. A new link replaces the old one.",
+    "newLink": "New link",
+    "restrictedShared": "The meeting is shared. Only whoever started it or an admin can show the link.",
+    "restricted": "Only whoever started the meeting or an admin can share it."
   }
 }

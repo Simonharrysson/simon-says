@@ -52,6 +52,10 @@
     "publicGone": "Länken fungerar inte längre",
     "publicGoneText": "Den har slutat delas, eller så är den fel.",
     "publicSlow": "För många försök just nu",
-    "publicSlowText": "Vänta en minut och ladda om sidan."
+    "publicSlowText": "Vänta en minut och ladda om sidan.",
+    "hiddenLink": "Mötet delas, men länken kan inte visas här. En ny länk ersätter den gamla.",
+    "newLink": "Ny länk",
+    "restrictedShared": "Mötet delas. Bara den som startade mötet eller en admin kan visa länken.",
+    "restricted": "Bara den som startade mötet eller en admin kan dela det."
   }
 }

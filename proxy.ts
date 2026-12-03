@@ -5,6 +5,7 @@ import { isUuid } from "@/lib/db/ids";
 import { isAdminPath, mayOpenAdmin } from "@/lib/admin/gate";
 import { safeNextPath } from "@/lib/next-path";
 import { sessionCookieOptions } from "@/lib/supabase/cookie-options";
+import { clientIp, mayLookUp, sharePathToken, SLOW_PATH } from "@/lib/share/rate";
 
 /**
  * Refreshes the Supabase session on every page/API request, so Server Components (which
@@ -16,6 +17,17 @@ import { sessionCookieOptions } from "@/lib/supabase/cookie-options";
  */
 export async function proxy(request: NextRequest) {
   const env = getEnv();
+
+  // A meeting's read-only link (0094): lookups per IP are limited before anything is read, and a
+  // refusal is a real 429 (the "too many tries" page). A failed count lets the lookup through.
+  if (request.method === "GET" && sharePathToken(request.nextUrl.pathname) !== null) {
+    const allowed = await mayLookUp(clientIp(request.headers), { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY }).catch((err) => {
+      console.error(`proxy: share rate: ${(err as Error).message}`.slice(0, 200));
+      return true;
+    });
+    if (!allowed) return NextResponse.rewrite(new URL(SLOW_PATH, request.url), { status: 429, headers: { "retry-after": "60" } });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {

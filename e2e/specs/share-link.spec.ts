@@ -92,6 +92,7 @@ test("Dela läsbar länk: signed out, the link shows the protocol only; Sluta de
   expect(res?.status()).toBe(200);
   expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
   expect(res?.headers()["x-robots-tag"]).toContain("noindex");
+  expect(res?.headers()["cache-control"]).toContain("no-store");
   await expect(stranger.getByRole("heading", { level: 1, name: "Styrelsemöte april" })).toBeVisible();
   await expect(stranger.getByText("Närvarande: Anna Berg, Erik Lund")).toBeVisible();
   await expect(stranger.getByRole("listitem").filter({ hasText: "Vårfesten blir 12 april" })).toHaveCount(1);
@@ -118,6 +119,14 @@ test("Dela läsbar länk: signed out, the link shows the protocol only; Sluta de
 
   // 4. The same link no longer works: a quiet 404.
   await expectGone(stranger, path);
+
+  // A new link after that is a different one; the old stays dead.
+  await share.getByRole("button", { name: "Dela läsbar länk" }).click();
+  await expect(field).toHaveValue(/\/p\/[A-Za-z0-9_-]{43}$/);
+  const again = await field.inputValue();
+  expect(again).not.toBe(url);
+  expect((await stranger.goto(new URL(again).pathname))?.status()).toBe(200);
+  await expectGone(stranger, path);
   await expect(stranger.getByText("Vårfesten blir 12 april")).toHaveCount(0);
   await expectAccessible(stranger);
   await stranger.context().close();
@@ -129,6 +138,7 @@ async function expectGone(page: Page, path: string) {
   expect(res?.status()).toBe(404);
   expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
   expect(res?.headers()["x-robots-tag"]).toContain("noindex");
+  expect(res?.headers()["cache-control"]).toContain("no-store");
   await expect(page.getByRole("heading", { level: 1, name: "Länken fungerar inte längre" })).toBeVisible();
 }
 

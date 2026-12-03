@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
-import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { SharedMeetingView } from "@/components/share/SharedMeetingView";
 import { meetingDayLabel } from "@/lib/home/tasks";
-import { loadSharedMeeting, mayLookUp } from "@/lib/share/public";
+import { loadSharedMeeting } from "@/lib/share/public";
 import { isShareToken } from "@/lib/share/token";
 
 export const dynamic = "force-dynamic";
@@ -20,16 +19,13 @@ export async function generateMetadata(): Promise<Metadata> {
  * protocol only (lib/share/public.ts reads it server-side with the service role). Malformed,
  * unknown, revoked or gone: one quiet 404 ("Länken fungerar inte längre", ./not-found.tsx).
  * Headers (next.config.ts): no-store, no-referrer, noindex. No loading.tsx here, so the 404 is a
- * real status. The token is never logged.
+ * real status. Lookups per IP are limited in the proxy (429, lib/share/rate.ts). The token is never logged.
  */
 export default async function SharedMeetingPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (!isShareToken(token)) notFound();
-  const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
   let shared: Awaited<ReturnType<typeof loadSharedMeeting>>;
   try {
-    if (!(await mayLookUp(ip))) return <SharedMeetingView state="slow" />;
     shared = await loadSharedMeeting(token);
   } catch (err) {
     console.error(`shared meeting: ${(err as Error).message}`.slice(0, 200));

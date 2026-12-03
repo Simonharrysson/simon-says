@@ -62,7 +62,7 @@ const WARM = [
 ];
 
 /** GET routes that act on their link (an invite click, a sign-out of sorts): warmed signed out, never followed. */
-const WARM_SIGNED_OUT = ["/r/e2e-warmup-token", "/p/e2e-warmup-token", "/in/e2e-warmup-token/klar", "/api/mejl/avsluta", "/api/inbjudan/klick"];
+const WARM_SIGNED_OUT = ["/r/e2e-warmup-token", "/p/e2e-warmup-token", "/p/vanta", "/in/e2e-warmup-token/klar", "/api/mejl/avsluta", "/api/inbjudan/klick"];
 // Cron routes refuse without CRON_SECRET (a 401 still compiles them).
 const WARM_CRON = ["alarm", "audio", "brief", "finalize", "import"].map((c) => `/api/cron/${c}`);
 

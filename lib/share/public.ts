@@ -13,9 +13,6 @@ import { hashShareToken, isShareToken } from "./token";
 // title, its date, who was there and the lines (lib/share/sanitize.ts strips every id). Never the
 // transcript, the AI summary, speaking time, audio, source moments or anyone's address.
 
-/** Lookups per IP and minute: plenty for people opening a link, nothing for guessing tokens. */
-export const LOOKUPS_PER_MINUTE = 60;
-
 export interface SharedMeeting {
   /** meetings.title as written, or null (the page then names it by its day). */
   title: string | null;
@@ -32,13 +29,6 @@ const defaultDeps: PublicDeps = { admin: supabaseAdmin };
 
 /** The columns the protocol needs: no ids beyond the meeting's own (kept server-side), no Doc, no audio. */
 const MEETING_COLUMNS = "id, started_at, ended_at, title, agenda_outline, agenda_labels, agenda_roles, layout, format_profile_id, org_id";
-
-/** May this IP look up one more token now? Fixed one-minute windows (mcp_rate_take, 0060). */
-export async function mayLookUp(ip: string, deps: PublicDeps = defaultDeps): Promise<boolean> {
-  const { data, error } = await deps.admin().rpc("mcp_rate_take", { p_key: `share:${ip}`.slice(0, 200), p_limit: LOOKUPS_PER_MINUTE, p_seconds: 60 });
-  if (error) throw new Error(`share: rate: ${error.message}`);
-  return data === true;
-}
 
 export async function loadSharedMeeting(token: unknown, deps: PublicDeps = defaultDeps): Promise<SharedMeeting | null> {
   if (!isShareToken(token)) return null;
