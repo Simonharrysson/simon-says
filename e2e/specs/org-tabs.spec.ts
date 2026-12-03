@@ -116,9 +116,11 @@ test("meeting list: titles, takeaways, five shown, Testmöten folded @phone", as
   const tests = [await seedMeeting(db, org, { daysAgo: 0.5 }), await seedMeeting(db, org, { daysAgo: 9 })];
   await db.from("meetings").update({ is_test: true }).in("id", tests.map((m) => m.id));
   await db.from("meetings").update({ title: "Budget och prova-på-kväll" }).eq("id", ids[0]);
-  // The calendar event's title wins over a generated one; an agenda gives a fallback title.
-  await db.from("meetings").update({ title: "Något annat", calendar_event: { title: "Styrelsemöte november", expected: [], declined: [] } }).eq("id", ids[1]);
+  // The notes' title wins over the calendar event's (a recurring "Lunchmöte" would name every card the
+  // same); the calendar event's names a meeting without one; an agenda gives a fallback title.
+  await db.from("meetings").update({ title: "Lokal och hyra", calendar_event: { title: "Styrelsemöte november", expected: [], declined: [] } }).eq("id", ids[1]);
   await db.from("meetings").update({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Ekonomi", "ag-3": "Spelkväll" }, agenda_roles: { "ag-1": "procedural", "ag-2": "topic", "ag-3": "topic" } }).eq("id", ids[2]);
+  await db.from("meetings").update({ title: null, calendar_event: { title: "Styrelsemöte december", expected: [], declined: [] } }).eq("id", ids[3]);
 
   await page.goto(org.url);
   const list = page.getByRole("list", { name: "Möten" });
@@ -129,8 +131,10 @@ test("meeting list: titles, takeaways, five shown, Testmöten folded @phone", as
   await expect(first.locator("[data-takeaway]")).toHaveText(["Beslut: Budgeten är 5 000 kr", "Uppgift: Boka lokalen", "Uppgift: Skicka inbjudan"]);
   // A finished meeting's title opens its page in the app.
   await expect(first.getByRole("link", { name: "Budget och prova-på-kväll" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${ids[0]}`);
-  await expect(list.getByRole("listitem").nth(1)).toContainText("Styrelsemöte november");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("Lokal och hyra");
+  await expect(list.getByRole("listitem").nth(1)).not.toContainText("Styrelsemöte november");
   await expect(list.getByRole("listitem").nth(2)).toContainText("Ekonomi och spelkväll");
+  await expect(list.getByRole("listitem").nth(3)).toContainText("Styrelsemöte december");
   // No Testmöte among them.
   await expect(list.getByText("Testmöte")).toHaveCount(0);
 
