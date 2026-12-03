@@ -7,7 +7,7 @@ import { renderForRecipient } from "@/lib/summaries/send";
 import { meetingCard } from "./takeaways";
 import { meetingTitle } from "./title";
 
-// One meeting, one title (lib/meetings/title.ts): the meeting's own (calendar event → notes title →
+// One meeting, one title (lib/meetings/title.ts): the meeting's own (notes title → calendar event →
 // agenda), the same on its card, its page, its download and in both e-mails, for a member, a
 // transcript reader and a guest alike. The AI summary's title (stored on older rows) is never shown.
 // Fictional data only.
@@ -46,6 +46,16 @@ const mail = (canSeeTranscript: boolean, userId: string | null) =>
 describe("one meeting, one title, for every viewer", () => {
   it("the title is the meeting's own (meetingTitle)", () => {
     expect(meetingTitle(meeting, "och")).toBe(OWN);
+  });
+
+  it("a recurring calendar name does not hide the notes title, for any viewer", () => {
+    const recurring = { ...meeting, calendar_event: { title: "Lunchmöte" } };
+    expect(meetingTitle(recurring, "och")).toBe(OWN);
+    for (const role of ["admin", "member", "guest"]) {
+      const p = buildOrgMeeting({ userId: "u1", org: { id: "o1", name: "Exempelföreningen" }, meeting: recurring, role, rows: [], people: [], and: "och" });
+      expect(p.meeting.title).toBe(OWN);
+      expect(exportModel({ ...p, aiSummary: AI }).title).toBe(OWN);
+    }
   });
 
   it("the Möten card: the same for a transcript reader (with the AI summary) and a member without", () => {

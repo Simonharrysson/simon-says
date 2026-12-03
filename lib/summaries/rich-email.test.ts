@@ -172,9 +172,13 @@ describe("renderForRecipient: the fallback", () => {
       expect(mail.html).toContain(">Lokal och budget</h1>");
       expect(mail.text + mail.html).not.toContain(fixtureSummary.title!);
     }
-    // A calendar event's title goes first, as everywhere (lib/meetings/title.ts).
-    const cal = renderForRecipient({ ...common, meeting: { ...meeting, calendar_event: { id: "e1", title: "Styrelsemöte december" } }, rich: fixtureSummary });
-    expect(cal.text).toMatch(/^Styrelsemöte december\n/);
+    // The notes' title goes before the calendar event's, as everywhere (lib/meetings/title.ts).
+    const event = { id: "e1", title: "Styrelsemöte december" };
+    const cal = renderForRecipient({ ...common, meeting: { ...meeting, calendar_event: event }, rich: fixtureSummary });
+    expect(cal.text).toMatch(/^Lokal och budget\n/);
+    // Without a notes title the calendar event's name is the title.
+    const calOnly = renderForRecipient({ ...common, meeting: { ...meeting, title: null, calendar_event: event }, rich: fixtureSummary });
+    expect(calOnly.text).toMatch(/^Styrelsemöte december\n/);
   });
 
   it("an empty or blank title never gives an empty heading: the dated one", () => {
