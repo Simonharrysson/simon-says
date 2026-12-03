@@ -8,7 +8,7 @@ import { SANS, emailShell, escapeHtml, genitive, sectionTitle, summarySubject, w
 
 // The summary e-mail in the Pocket AI layout (0085), from the meeting's stored structured summary:
 // a specific title, one meta line (förening · day · length), the gist in bold, then Diskussion
-// (one block per topic, "<topic> · N min"), Beslut, Att göra (per person, "Du" first), Öppna frågor,
+// (one block per topic, its name alone: no "· N min"), Beslut, Att göra (per person, "Du" first), Öppna frågor,
 // Taltid (bars; only when the speakers are known) and the links. Terse and calm, in the design A
 // frame of email.ts (light/dark, phone padding). The labels are in the recipient's language; the
 // summary's own text stays in the language it was written in. Pure; every text is escaped.
@@ -80,7 +80,7 @@ export function renderRichText(i: RichEmailInput): string {
   if (s.topics.length) {
     out.push(upper(t("emails.summary.rich.discussion")), "");
     for (const topic of s.topics) {
-      out.push(topic.minutes ? `${topic.name} · ${t("emails.summary.rich.minutes", { count: topic.minutes })}` : topic.name, ...topic.bullets.map((b) => `- ${b}`), "");
+      out.push(topic.name, ...topic.bullets.map((b) => `- ${b}`), "");
     }
   }
   if (s.decisions.length) out.push(upper(t("emails.summary.rich.decisions")), ...s.decisions.map((d) => `- ${d}`), "");
@@ -146,12 +146,9 @@ export function renderRichHtml(i: RichEmailInput): string {
   if (s.topics.length) {
     const topics = s.topics
       .map((topic, n) => {
-        const mins = topic.minutes
-          ? ` <span class="ink-3" style="font-weight:400; color:#666666;">&middot; ${escapeHtml(t("emails.summary.rich.minutes", { count: topic.minutes }))}</span>`
-          : "";
         return (
           `<div style="padding:${n ? "14px" : "0"} 0 0 0;">` +
-          P("ink", "padding:0 0 6px 0; font-size:16px; line-height:24px; font-weight:600; color:#171717;", `${escapeHtml(topic.name)}${mins}`) +
+          P("ink", "padding:0 0 6px 0; font-size:16px; line-height:24px; font-weight:600; color:#171717;", escapeHtml(topic.name)) +
           bullets(topic.bullets) +
           `</div>`
         );

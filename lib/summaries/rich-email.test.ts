@@ -45,8 +45,9 @@ describe("structured summary e-mail (0085)", () => {
       ">Mötet i Simon Says<",
     ]);
     expect([...pos].sort((a, b) => a - b)).toEqual(pos);
-    // Topics with minutes say so; a topic without minutes says nothing.
-    expect(html).toMatch(/Budget 2027 <span[^>]*>&middot; 14 min</);
+    // A topic heading is its name alone: no "· N min", even when the summary has minutes (Simon, 2026-12).
+    expect(html).toMatch(/>Budget 2027<\/p>/);
+    expect(html).not.toMatch(/&middot; 1[14] min/);
     expect(html).not.toMatch(/Ny lokal <span/);
   });
 

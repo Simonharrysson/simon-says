@@ -18,7 +18,7 @@ export function DocumentPanel({
   moments,
 }: {
   meetingId: string;
-  /** "▶ 41:52" after the lines the viewer may follow to the transcript (the page's MomentsProvider). */
+  /** "Visa var det sades" after the lines the viewer may follow to the transcript (the page's MomentsProvider). */
   moments?: Record<string, number>;
   initial: { doc: MeetingDocumentModel; people: DocumentPerson[]; canEdit: boolean; untickable?: string[] };
   /** /design: edits stay in the page (no server), and nothing is read. */

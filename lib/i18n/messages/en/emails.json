@@ -43,7 +43,6 @@
     "starterFallback": "the person who started the meeting",
     "rich": {
       "discussion": "Discussion",
-      "minutes": "{count} min",
       "decisions": "Decisions",
       "todo": "To do",
       "you": "You",

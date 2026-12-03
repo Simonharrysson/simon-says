@@ -41,7 +41,7 @@ export interface MeetingDocumentProps {
   level?: 2 | 3;
   /** Task lines this editor may not tick (after the meeting: someone else's task); their box is read-only. */
   untickable?: string[];
-  /** "▶ 41:52" after a line (its id → said at, ms): only where the viewer may follow it (inside a MomentsProvider). */
+  /** "Visa var det sades" after a line (its id → said at, ms; no time on screen): only where the viewer may follow it (inside a MomentsProvider). */
   moments?: Record<string, number>;
   /** /design only: a line open in the editor from the start ("add:<group key>": the add form). */
   initialEditing?: string | null;
@@ -306,7 +306,7 @@ function Line({
         ) : (
           <span className={cn("min-w-0 flex-1 wrap-anywhere", line.done && "text-ink-3 line-through decoration-ink-3")}>{body}</span>
         )}
-        {saidAtMs != null && <MomentLink itemId={line.id} saidAtMs={saidAtMs} className="font-medium" />}
+        {saidAtMs != null && <MomentLink itemId={line.id} saidAtMs={saidAtMs} reveal />}
       </div>
       {error && (
         <p role="alert" className="pl-6 text-sm text-red">
