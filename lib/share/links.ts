@@ -51,20 +51,25 @@ function tokenOf(link: { token_enc: string | null } | null): string | null {
   }
 }
 
-/** The live link's row for a meeting (service role), or null. */
-async function liveLink(admin: SupabaseClient, meetingId: string, now: Date): Promise<{ id: string; token_enc: string | null; expires_at: string | null } | null> {
+type LiveRow = { id: string; token_enc: string | null; expires_at: string | null };
+
+/** The meeting's unrevoked row (service role), expired or not, or null. */
+async function liveRow(admin: SupabaseClient, meetingId: string): Promise<LiveRow | null> {
   const { data, error } = await admin.from("meeting_share_links").select("id, token_enc, expires_at").eq("meeting_id", meetingId).is("revoked_at", null).maybeSingle();
   if (error) throw new Error(`share: link: ${error.message}`);
-  if (!data) return null;
-  // Past its end date: as good as revoked (the next create replaces it).
-  if (data.expires_at && Date.parse(data.expires_at as string) <= now.getTime()) return null;
-  return data as { id: string; token_enc: string | null; expires_at: string | null };
+  return (data as LiveRow | null) ?? null;
 }
+
+/** Past its end date: as good as revoked (the next create replaces it). */
+const expired = (row: LiveRow, now: Date) => row.expires_at !== null && Date.parse(row.expires_at) <= now.getTime();
+
+/** The token of a row that still works, or null. */
+const workingToken = (row: LiveRow | null, now: Date) => (row && !expired(row, now) ? tokenOf(row) : null);
 
 /** The link there is now (for the page): its URL, or null when the meeting isn't shared. */
 export async function shareLinkState(db: SupabaseClient, userId: string, meetingId: string, deps: ShareDeps = defaultShareDeps): Promise<ShareResult> {
   if (!(await mayShareMeeting(db, userId, meetingId))) return { ok: false, error: "not_found" };
-  const token = tokenOf(await liveLink(deps.admin(), meetingId, deps.now?.() ?? new Date()));
+  const token = workingToken(await liveRow(deps.admin(), meetingId), deps.now?.() ?? new Date());
   return { ok: true, url: token ? urlOf(deps, token) : null };
 }
 
@@ -73,10 +78,11 @@ export async function createShareLink(db: SupabaseClient, userId: string, meetin
   if (!(await mayShareMeeting(db, userId, meetingId))) return { ok: false, error: "not_found" };
   const admin = deps.admin();
   const now = deps.now?.() ?? new Date();
-  const live = tokenOf(await liveLink(admin, meetingId, now));
+  const row = await liveRow(admin, meetingId);
+  const live = workingToken(row, now);
   if (live) return { ok: true, url: urlOf(deps, live) };
-  // An expired (or unreadable) live row is retired first, so the new one can be the live one.
-  await retire(admin, meetingId, userId, now);
+  // Only the row just read, when it is expired or unreadable: never a link someone else made since.
+  if (row) await retire(admin, meetingId, userId, now, row.id);
   const token = newShareToken();
   const { error } = await admin
     .from("meeting_share_links")
@@ -84,7 +90,7 @@ export async function createShareLink(db: SupabaseClient, userId: string, meetin
   if (error) {
     // Someone else made it in the meantime (one live link per meeting): theirs is the link.
     if (error.code === "23505") {
-      const other = tokenOf(await liveLink(admin, meetingId, now));
+      const other = workingToken(await liveRow(admin, meetingId), now);
       if (other) return { ok: true, url: urlOf(deps, other) };
     }
     throw new Error(`share: create: ${error.message}`);
@@ -92,12 +98,15 @@ export async function createShareLink(db: SupabaseClient, userId: string, meetin
   return { ok: true, url: urlOf(deps, token) };
 }
 
-async function retire(admin: SupabaseClient, meetingId: string, userId: string, now: Date): Promise<void> {
-  const { error } = await admin
+/** Revoke the meeting's live link (`rowId`: only that row). */
+async function retire(admin: SupabaseClient, meetingId: string, userId: string, now: Date, rowId?: string): Promise<void> {
+  let q = admin
     .from("meeting_share_links")
     .update({ revoked_at: now.toISOString(), revoked_by: userId, token_enc: null })
     .eq("meeting_id", meetingId)
     .is("revoked_at", null);
+  if (rowId) q = q.eq("id", rowId);
+  const { error } = await q;
   if (error) throw new Error(`share: revoke: ${error.message}`);
 }
 

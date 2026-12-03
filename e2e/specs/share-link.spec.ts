@@ -81,6 +81,10 @@ test("Dela läsbar länk: signed out, the link shows the protocol only; Sluta de
   const path = new URL(url).pathname;
   await expectAccessible(page);
   expect(formatOffenders("share popover", await auditBorders(page)), "double borders (box in a box, or lines that touch)").toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(field).toBeVisible();
+  await expectAccessible(page);
+  await page.emulateMedia({ colorScheme: "light" });
 
   // 2. Signed out: the protocol, and only the protocol.
   const stranger = await strangerPage(browser, blocked, page);
@@ -102,6 +106,10 @@ test("Dela läsbar länk: signed out, the link shows the protocol only; Sluta de
   }
   await expectAccessible(stranger);
   expect(formatOffenders("shared protocol", await auditBorders(stranger)), "double borders (box in a box, or lines that touch)").toEqual([]);
+  await stranger.emulateMedia({ colorScheme: "dark" });
+  await expect(stranger.getByRole("heading", { level: 1, name: "Styrelsemöte april" })).toBeVisible();
+  await expectAccessible(stranger);
+  await stranger.emulateMedia({ colorScheme: "light" });
 
   // 3. Sluta dela.
   await share.getByRole("button", { name: "Sluta dela" }).click();
@@ -109,18 +117,27 @@ test("Dela läsbar länk: signed out, the link shows the protocol only; Sluta de
   await expect(share.getByRole("button", { name: "Dela läsbar länk" })).toBeVisible();
 
   // 4. The same link no longer works: a quiet 404.
-  const gone = await stranger.goto(path);
-  expect(gone?.status()).toBe(404);
-  await expect(stranger.getByRole("heading", { level: 1, name: "Länken fungerar inte längre" })).toBeVisible();
+  await expectGone(stranger, path);
   await expect(stranger.getByText("Vårfesten blir 12 april")).toHaveCount(0);
   await expectAccessible(stranger);
   await stranger.context().close();
 });
 
-test("a malformed or unknown link is the same quiet 404", async ({ page }) => {
-  for (const path of ["/p/inte-en-lank", `/p/${"A".repeat(43)}`]) {
-    const res = await page.goto(path);
-    expect(res?.status()).toBe(404);
-    await expect(page.getByRole("heading", { level: 1, name: "Länken fungerar inte längre" })).toBeVisible();
-  }
+/** The quiet 404: a real status, the link's headers, one message. */
+async function expectGone(page: Page, path: string) {
+  const res = await page.goto(path);
+  expect(res?.status()).toBe(404);
+  expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(res?.headers()["x-robots-tag"]).toContain("noindex");
+  await expect(page.getByRole("heading", { level: 1, name: "Länken fungerar inte längre" })).toBeVisible();
+}
+
+// No database touched (the shape is checked first): runs with E2E_NO_DB=1 too.
+test("a malformed link is a quiet 404", async ({ page }) => {
+  await expectGone(page, "/p/inte-en-lank");
+  await expectAccessible(page);
+});
+
+test("an unknown link of the right shape is the same quiet 404", async ({ page }) => {
+  await expectGone(page, `/p/${"A".repeat(43)}`);
 });
