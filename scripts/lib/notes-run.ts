@@ -279,6 +279,11 @@ export async function runReplay(opts: {
   /** Tests: a fake client in place of the SDK. */
   client?: NotesClient;
   onTick?: (t: TickLog) => void;
+  /**
+   * Stop the replay after this many ticks without a usable answer (max_tokens, refusal, malformed):
+   * a runaway prompt must not keep spending. Default: never.
+   */
+  maxFailedTicks?: number;
 }): Promise<ReplayResult> {
   const { lines, expected, tickMs } = opts;
   const agenda = opts.agenda && expected.agenda ? agendaContextOf(expected) : null;
@@ -318,7 +323,9 @@ export async function runReplay(opts: {
   const zero: NotesUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 };
   const names = expected.speakerNames ?? {};
   let sourceIndex: SourceIndex = new Map();
+  let failedTicks = 0;
   for (const step of plan) {
+    if (failedTicks >= (opts.maxFailedTicks ?? Infinity)) break;
     if (opts.realtime && step.n > 1 && !step.final) await new Promise((r) => setTimeout(r, tickMs / (opts.speed ?? 1)));
     const upTo = Math.min(step.n, tickCount);
     const atMs = upTo * tickMs;
@@ -392,6 +399,7 @@ export async function runReplay(opts: {
     };
     log.push(t);
     opts.onTick?.(t);
+    if (out?.failure && out.failure !== "all_dropped") failedTicks++;
   }
 
   const meetingHours = (ranTicks * tickMs) / 3_600_000;

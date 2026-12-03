@@ -44,6 +44,12 @@ import { isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
 export const NOTES_MODEL = "claude-opus-5-5";
 export const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const MAX_TOKENS = 16_000;
+/**
+ * Topic Docs: a hard per-tick output cap. A normal answer is under ~1 500 tokens (thinking
+ * included); an answer that runs into this is a failed tick (stop:max_tokens), never retried, and
+ * costs at most ~$0.08 instead of ~$0.32 (eval 2026-12-03).
+ */
+export const MAX_TOKENS_TOPICS = 4_000;
 
 /** Per non-final tick: at most this many removals of our own items, and this many text rewrites (not "now"). */
 export const MAX_REMOVALS_PER_TICK = 2;
@@ -307,7 +313,7 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
     : tailText(tailInput);
   return {
     model: NOTES_MODEL,
-    max_tokens: MAX_TOKENS,
+    max_tokens: topicMode(input) ? MAX_TOKENS_TOPICS : MAX_TOKENS,
     betas: [FALLBACK_BETA],
     fallbacks: "default",
     output_config: {

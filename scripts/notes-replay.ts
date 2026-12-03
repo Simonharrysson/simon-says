@@ -48,6 +48,7 @@ async function main() {
     speed: Number(arg("speed") ?? 1),
     ...(expected.agenda ? { agenda: true as const } : {}),
     ...(expected.topics ? { topics: true as const } : {}),
+    maxFailedTicks: 2,
     onTick: (t) => {
       const u = t.usage;
       const spent = ledgerAdd(u.usd);
@@ -59,6 +60,8 @@ async function main() {
       );
       for (const op of t.ops) console.log(`   ${opLine(op)}`);
       if (!t.ops.length) console.log("   (no ops)");
+      // A dropped op or a non-answer: show what Claude actually wrote (cut, never a key).
+      if (t.dropped || (t.stop && t.stop !== "end_turn")) console.log(`   raw: ${(t.raw ?? "").slice(0, 2000)}`);
     },
   });
 

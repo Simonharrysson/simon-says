@@ -26,7 +26,7 @@
  *
  * Reads ANTHROPIC_API_KEY from the environment or ~/simon-says-private/.env. Never prints it.
  */
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   checkExpected,
@@ -294,7 +294,11 @@ async function main() {
         tickMs,
         ...(expectedOf(name).agenda ? { agenda: true as const } : {}),
         ...(expectedOf(name).topics ? { topics: true as const } : {}),
+        // A prompt that runs away (max_tokens, refusals) stops after two such ticks, not at the budget.
+        maxFailedTicks: 2,
         onTick: (t) => {
+          // Every tick (raw answer included) is on disk at once: an aborted run still shows what Claude wrote.
+          appendFileSync(join(outDir, `${tag}.ticks.jsonl`), `${JSON.stringify(t)}\n`);
           const spent = ledgerAdd(t.usage.usd, LEDGER);
           console.log(`[${tag}] tick ${t.tick}${t.final ? " FINAL" : ""} ops=${t.ops.length} $${t.usage.usd.toFixed(4)} stop=${t.stop}  ledger $${spent.toFixed(4)}`);
           if (spent > budget) throw new Error(`budget $${budget} exceeded (ledger $${spent.toFixed(4)})`);

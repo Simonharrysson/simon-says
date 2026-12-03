@@ -188,3 +188,30 @@ describe("regression: the topic deadlock (eval 2026-12-03)", () => {
     expect(TOPICS_SYSTEM_PROMPT).not.toContain("given by the server");
   });
 });
+
+// Re-run 2026-12-03 ($0.75): max_tokens at 16 000 output tokens (~$0.32 a tick) and a refusal. The
+// run stopped at the budget before any file was written, so no raw answer exists to replay; these
+// guard the cost instead, and every tick is now written as it happens (notes-eval: <tag>.ticks.jsonl).
+describe("runaway guards (eval 2026-12-03)", () => {
+  it("topic mode caps a tick's output at MAX_TOKENS_TOPICS; v1 keeps its cap", async () => {
+    const { buildRequest, MAX_TOKENS_TOPICS } = await import("@/lib/notes/engine");
+    const base = { orgName: "X", transcriptBlocks: ["[00:00] S1-speaker_0: Hej"], speakerNames: {}, notesTabText: "", items: [], locked: [], deletedIds: [], final: false };
+    expect(buildRequest({ ...base, topics: [] }).max_tokens).toBe(MAX_TOKENS_TOPICS);
+    expect(MAX_TOKENS_TOPICS).toBeLessThanOrEqual(4_000);
+    expect(buildRequest(base).max_tokens).toBe(16_000);
+  });
+
+  it("a replay stops after two ticks without a usable answer (max_tokens, refusal), and keeps their raw text", async () => {
+    const lines = loadLines(join(dir, "standard-klubb.jsonl"));
+    const expected = loadExpected(join(dir, "standard-klubb.expected.json"));
+    let calls = 0;
+    const cut = (stop: string): BetaMessage => ({ ...message('{"ops":[{"op":"add","id":"n1","section":"note","text":"a a a'), stop_reason: stop }) as BetaMessage;
+    const client: NotesClient = {
+      beta: { messages: { stream: () => ({ finalMessage: async () => (calls++ === 0 ? cut("max_tokens") : cut("refusal")) }) } },
+    };
+    const r = await runReplay({ lines, expected, tickMs: 45_000, topics: true, client, maxFailedTicks: 2 });
+    expect(calls).toBe(2);
+    expect(r.log.map((t) => t.stop)).toEqual(["max_tokens", "refusal"]);
+    expect(r.log[0].raw).toContain('"text":"a a a');
+  });
+});
