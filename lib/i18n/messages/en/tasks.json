@@ -53,6 +53,7 @@
   "summary": {
     "doneWhen": "done when: {text}",
     "overdue": "overdue",
+    "ownerSaid": "(said so themselves)",
     "fieldOwner": "who",
     "fieldDue": "when",
     "fieldDoneWhen": "done when",

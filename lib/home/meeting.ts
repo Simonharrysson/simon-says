@@ -23,6 +23,8 @@ export interface MeetingTask extends MyTask {
   mine: boolean;
   /** 0069: where in the meeting it was said (meeting-relative ms), only when the viewer may read that transcript. */
   saidAtMs?: number | null;
+  /** 0090: the owner was set from what they said ("jag skickar den"), and nobody changed it since. */
+  ownerFromSpeech?: boolean;
 }
 
 /** A decision with its moment (0069): `saidAtMs` only when the viewer may read that transcript. */
@@ -241,6 +243,7 @@ export function buildOrgMeeting(input: {
         mine,
         canTick: open && !done && canTick({ mine: mine || assigner, isAdmin }),
         saidAtMs: saidAt(r.id),
+        ...(!r.locked && r.owner_inferred && text(r.owner) === text(r.owner_inferred) ? { ownerFromSpeech: true } : {}),
         ...(agent ? { agent } : {}),
       };
     });

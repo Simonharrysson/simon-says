@@ -35,7 +35,7 @@ export interface TaskGroup {
   mine: boolean;
   /** Null: nobody named. */
   name: string | null;
-  tasks: { text: string; due: string | null }[];
+  tasks: { text: string; due: string | null; ownerSaid?: true }[];
 }
 
 /** Tasks per person: the recipient's own first ("Du"), then each person in order, nobody's last. */
@@ -48,7 +48,7 @@ export function groupTasks(summary: Pick<StoredSummary, "tasks">, recipientId: s
     const key = mine ? "\u0000me" : person ? `p:${person.id}` : owner ? `o:${owner.toLocaleLowerCase()}` : "\u0001none";
     const name = mine ? null : (person?.name ?? owner);
     const g = groups.get(key) ?? { mine, name, tasks: [] };
-    g.tasks.push({ text: t.text, due: t.due });
+    g.tasks.push({ text: t.text, due: t.due, ...(t.ownerSaid ? { ownerSaid: true as const } : {}) });
     groups.set(key, g);
   }
   const all = [...groups.values()];
@@ -64,7 +64,9 @@ function metaLine(i: RichEmailInput): string {
   return [i.orgName, weekdayDayMonth(i.startedAt, locale), d != null && d >= 60 ? formatDuration(d, locale) : null].filter(Boolean).join(" · ");
 }
 
-const taskText = (x: { text: string; due: string | null }) => `${x.text}${x.due ? ` (${x.due})` : ""}`;
+/** 0090: an owner from what they said is never shown as assigned: "(sa det själv)". */
+const taskText = (t: Translator) => (x: { text: string; due: string | null; ownerSaid?: true }) =>
+  `${x.text}${x.due ? ` (${x.due})` : ""}${x.ownerSaid ? ` ${t("tasks.summary.ownerSaid")}` : ""}`;
 
 // ---------------------------------------------------------------------------------------------
 // Plain text
@@ -84,7 +86,7 @@ export function renderRichText(i: RichEmailInput): string {
   const groups = groupTasks(s, i.recipient.id, i.people);
   if (groups.length) {
     out.push(upper(t("emails.summary.rich.todo")));
-    for (const g of groups) out.push(g.mine ? t("emails.summary.rich.you") : (g.name ?? t("emails.summary.rich.noOwner")), ...g.tasks.map((x) => `- ${taskText(x)}`));
+    for (const g of groups) out.push(g.mine ? t("emails.summary.rich.you") : (g.name ?? t("emails.summary.rich.noOwner")), ...g.tasks.map((x) => `- ${taskText(t)(x)}`));
     out.push("");
   }
   if (s.openQuestions.length) out.push(upper(t("emails.summary.rich.questions")), ...s.openQuestions.map((q) => `- ${q}`), "");
@@ -164,7 +166,7 @@ export function renderRichHtml(i: RichEmailInput): string {
         (g, n) =>
           `<div style="padding:${n ? "12px" : "0"} 0 0 0;">` +
           P("ink", "padding:0 0 6px 0; font-size:15px; line-height:23px; font-weight:600; color:#171717;", escapeHtml(g.mine ? t("emails.summary.rich.you") : (g.name ?? t("emails.summary.rich.noOwner")))) +
-          bullets(g.tasks.map(taskText), g.mine ? "ink" : "ink-2", g.mine ? "#171717" : "#4d4d4d") +
+          bullets(g.tasks.map(taskText(t)), g.mine ? "ink" : "ink-2", g.mine ? "#171717" : "#4d4d4d") +
           `</div>`,
       )
       .join("");
@@ -221,7 +223,7 @@ export function defangSummary(s: StoredSummary): StoredSummary {
     gist: defang(s.gist),
     topics: s.topics.map((t) => ({ ...t, name: defang(t.name), bullets: t.bullets.map(defang) })),
     decisions: s.decisions.map(defang),
-    tasks: s.tasks.map((t) => ({ owner: t.owner === null ? null : defang(t.owner), text: defang(t.text), due: t.due === null ? null : defang(t.due) })),
+    tasks: s.tasks.map((t) => ({ ...t, owner: t.owner === null ? null : defang(t.owner), text: defang(t.text), due: t.due === null ? null : defang(t.due) })),
     openQuestions: s.openQuestions.map(defang),
     talk: s.talk.map((x) => ({ ...x, name: defang(x.name) })),
   };

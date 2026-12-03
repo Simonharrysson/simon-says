@@ -359,7 +359,8 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
       speaker: `speaker_${i % 2}`,
       text,
       start_ms: 60_000 * (i + 1),
-      end_ms: 60_000 * (i + 1) + 5000,
+      // Taltid is by speaking time: 5, 6 and 7 seconds.
+      end_ms: 60_000 * (i + 1) + 5000 + 1000 * i,
       tick_no: 1,
     }));
     expect((await db().from("segments").insert(segs)).error).toBeNull();
@@ -395,7 +396,8 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(toAdmin.text).toMatch(/^Styrelsemöte – hackathon och lokal\n/);
     expect(toAdmin.text).toContain("ATT GÖRA\nErik Lund\n- Boka lokal (fredag)");
     expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon · 2 min\n- Hålls i mars.");
-    expect(toAdmin.text).toContain("TALTID\n- Anna Berg 56 %");
+    // By speaking time (Anna 7 s, Erik 6 s; the check-in line left out), no longer by letters.
+    expect(toAdmin.text).toContain("TALTID\n- Anna Berg 54 %\n- Erik Lund 46 %");
     expect(toAdmin.text).toContain(answer.gist);
     const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
     expect(toErik.text).toMatch(/^Mötet /);
@@ -407,7 +409,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(ev[0].detail).toMatchObject({ state: "sent", ai: "ok" });
     const row = (await db().from("meetings").select("summary_attempts, summary_lease_until").eq("id", id).single()).data!;
     const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
-    expect(stored.summary).toMatchObject({ v: 1, title: answer.title, talk: [{ name: "Anna Berg", pct: 56 }, { name: "Erik Lund", pct: 44 }] });
+    expect(stored.summary).toMatchObject({ v: 1, title: answer.title, talk: [{ name: "Anna Berg", pct: 54 }, { name: "Erik Lund", pct: 46 }] });
     expect(row.summary_attempts).toBe(1);
     expect(row.summary_lease_until).toBeNull();
     // The cron finds nothing to do and never calls again.
@@ -473,6 +475,38 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(await sendMeetingSummaries(id, f)).toBeNull();
     expect(f.sent).toEqual([]);
     expect((await db().from("meetings").select("summary_state").eq("id", id).single()).data!.summary_state).toBeNull();
+  });
+
+  it("0090: an owner set from the owner's own words reaches the summary marked, never as assigned", async () => {
+    await setMode("all");
+    const id = await withTranscript();
+    // Fictional: the final pass set Anna from "jag bokar lokalen" (owner_inferred); Erik's task a person named.
+    const task = (id2: string, text: string, over: Record<string, unknown>) => ({
+      meeting_id: id, id: id2, section: "action", kind: "task", text, position: 10, locked: false, owner_inferred: null, ...over,
+    });
+    expect((await db().from("note_items").insert([
+      task("n3", "Boka lokalen", { owner: "Anna Berg", owner_person_id: ids.anna, owner_inferred: "Anna Berg" }),
+      task("n4", "Planera hackathon", { owner: "Erik Lund", owner_person_id: ids.erik }),
+    ])).error).toBeNull();
+    const summarizeMeeting = async () => ({
+      ok: true as const,
+      value: { ...answer, tasks: [{ owner: null, text: "Boka lokalen", due: null }, { owner: "Erik Lund", text: "Planera hackathon", due: null }] },
+      usage,
+    });
+    const f = { ...fakeMailer(), summarizeMeeting };
+    expect(await sendMeetingSummaries(id, f)).toMatchObject({ state: "sent" });
+    await setMode("missed");
+    const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
+    expect((stored.summary as { tasks: unknown[] }).tasks).toEqual([
+      { owner: "Anna Berg", text: "Boka lokalen", due: null, ownerSaid: true },
+      { owner: "Erik Lund", text: "Planera hackathon", due: null },
+    ]);
+    // The summary e-mail (transcript access) and the notes-only one both say it.
+    const toAdmin = f.sent.find((m) => m.to === admin.email)!;
+    expect(toAdmin.text).toContain("- Boka lokalen (sa det själv)");
+    expect(toAdmin.text).not.toContain("Planera hackathon (sa det själv)");
+    const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
+    expect(toErik.text).toContain("Anna Berg (sa det själv): Boka lokalen");
   });
 
   it("meeting_events accepts 'summary' and keeps the older kinds", async () => {

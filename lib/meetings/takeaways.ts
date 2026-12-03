@@ -55,7 +55,7 @@ export interface AiCardSource {
   decisions: string[];
   topics: { name: string; bullets: string[] }[];
   /** Taltid's speakers (named voices only). */
-  talk: { name: string }[];
+  talk: { name: string; others?: true }[];
   /** Its tasks, to fill up when there are fewer than three outcomes. */
   tasks?: { text: string; owner: string | null }[];
 }
@@ -155,7 +155,7 @@ const unnamed = (name: string) => /^S\d+-/.test(name);
 /** The card: title, takeaways and attendees (Närvarande; the speakers only with transcript access). */
 export function meetingCard(src: CardSource): MeetingCardContent {
   const present = splitAttendees(src.attendees);
-  const speakers = src.ai ? splitAttendees(src.ai.talk.map((t) => t.name).filter((n) => !unnamed(n))) : [];
+  const speakers = src.ai ? splitAttendees(src.ai.talk.filter((t) => !t.others && !unnamed(t.name)).map((t) => t.name)) : [];
   return {
     title: (src.ai ? oneLine(src.ai.title, MEETING_TITLE_MAX) : null) ?? src.notesTitle,
     takeaways: pickTakeaways(src),

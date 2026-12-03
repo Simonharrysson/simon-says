@@ -50,6 +50,13 @@ describe("structured summary e-mail (0085)", () => {
     expect(html).not.toMatch(/Ny lokal <span/);
   });
 
+  it("0090: a task whose owner said it themselves says so", () => {
+    const summary = { ...fixtureSummary, tasks: [{ owner: "Erik Lund", text: "Boka lokalen", due: "fredag", ownerSaid: true as const }, { owner: "Sara Holm", text: "Fixa fika", due: null }] };
+    const { text, html } = renderRichSummaryEmail({ ...base, summary });
+    expect(text).toContain("Erik Lund\n- Boka lokalen (fredag) (sa det själv)\nSara Holm\n- Fixa fika\n");
+    expect(html).toContain("Boka lokalen (fredag) (sa det själv)");
+  });
+
   it("Att göra: 'Du' first (by name, first name or role), then each person, nobody last", () => {
     const groups = groupTasks(fixtureSummary, "p-anna", fixturePeople);
     expect(groups.map((g) => (g.mine ? "Du" : g.name))).toEqual(["Du", "Erik Lund", "Sara Holm", null]);

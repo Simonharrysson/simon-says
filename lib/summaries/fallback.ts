@@ -86,7 +86,7 @@ async function sendOne(meetingId: string, personId: string, missed: boolean, dep
   const [items, peopleRows, members, shares] = await Promise.all([
     db
       .from("note_items")
-      .select("meeting_id, id, section, kind, text, owner, due, position, done, deleted_by_human, copy_of, anchor, owner_person_id, carried_from_meeting, carried_from_id, done_when, due_date, locked")
+      .select("meeting_id, id, section, kind, text, owner, due, position, done, deleted_by_human, copy_of, anchor, owner_person_id, carried_from_meeting, carried_from_id, done_when, due_date, locked, owner_inferred")
       .eq("meeting_id", m.id),
     db.from("people").select("id, name, role, email, member_user_id, summary_selected, summary_removed_at").eq("org_id", m.org_id),
     orgMemberList(m.org_id),
