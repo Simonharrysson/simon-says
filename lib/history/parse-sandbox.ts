@@ -60,16 +60,70 @@ const req = createRequire(workerData.base);
 );
 `;
 
+/** Another parse holds the instance's one slot for longer than the caller waits: "försök igen". */
+export class SandboxBusyError extends Error {
+  constructor() {
+    super("parse sandbox: busy");
+    this.name = "SandboxBusyError";
+  }
+}
+
+// One parse worker per server instance at a time (Fluid compute shares an instance between
+// requests): the memory watchdog's baseline is the whole process, so two parses at once could
+// each see the other's memory. Others wait their turn, briefly; then they are told to retry.
+let running = false;
+const waiting: (() => void)[] = [];
+
+function acquire(waitMs: number): Promise<void> {
+  if (!running) {
+    running = true;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const turn = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      const i = waiting.indexOf(turn);
+      if (i >= 0) waiting.splice(i, 1);
+      reject(new SandboxBusyError());
+    }, waitMs);
+    waiting.push(turn);
+  });
+}
+
+function release(): void {
+  const next = waiting.shift();
+  if (next) next();
+  else running = false;
+}
+
 export interface SandboxLimits {
   timeoutMs?: number;
   /** The worker's V8 heap. */
   heapMb?: number;
   /** How far the process's resident memory may grow while the worker runs. */
   memoryMb?: number;
+  /** How long to wait for the instance's parse slot before SandboxBusyError. */
+  waitMs?: number;
 }
 
-/** Runs one parse in a fresh worker; resolves its text or rejects (a SandboxLimitError on a limit). */
-export function parseInSandbox(job: SandboxJob, bytes: Uint8Array, limits: SandboxLimits = {}): Promise<string> {
+/**
+ * Runs one parse in a fresh worker, one at a time per instance; resolves its text or rejects (a
+ * SandboxLimitError on a limit, a SandboxBusyError when the slot stayed taken past `waitMs`).
+ */
+export async function parseInSandbox(job: SandboxJob, bytes: Uint8Array, limits: SandboxLimits = {}): Promise<string> {
+  await acquire(limits.waitMs ?? 10_000);
+  try {
+    return await runWorker(job, bytes, limits);
+  } finally {
+    release();
+  }
+}
+
+function runWorker(job: SandboxJob, bytes: Uint8Array, limits: SandboxLimits): Promise<string> {
+  // The heap limits are the worker's own (V8 resourceLimits): they hold whatever the process does.
   const { timeoutMs = 20_000, heapMb = 256, memoryMb = 768 } = limits;
   return new Promise((resolve, reject) => {
     const baseline = process.memoryUsage.rss();

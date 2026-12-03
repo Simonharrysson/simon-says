@@ -176,5 +176,6 @@
   "templateNameTaken": "Det namnet finns redan.",
   "templateNameBad": "Skriv ett namn (högst 60 tecken, inte Standard eller Tom).",
   "templateNotFound": "Mallen finns inte längre. Ladda om sidan.",
-  "templateDocless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive."
+  "templateDocless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive.",
+  "parseBusy": "Många filer läses just nu. Försök igen om en stund."
 }

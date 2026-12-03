@@ -5,6 +5,7 @@ import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { importProtocolPart } from "@/lib/history/import-one";
 import { MAX_DOC_CHARS } from "@/lib/history/extract-prompt";
+import { SandboxBusyError } from "@/lib/history/parse-sandbox";
 import { importAudience } from "@/lib/history/store";
 import {
   claimedKind,
@@ -87,9 +88,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const limited = await claim(db, id, "parse", t);
   if (limited) return limited;
   const read = await readUpload(db, path, name, modified);
+  // The instance's parse slot is taken (lib/history/parse-sandbox.ts): the file stays, try again.
+  if (!read.ok && read.reason === "busy") return fail("busy", 503, t("api.parseBusy"));
   if (!read.ok) {
     await remove(db, path);
-    const message = { gone: t("api.uploadGone"), type: t("api.uploadBadType"), size: t("api.uploadTooLarge"), empty: t("api.uploadEmpty"), unreadable: t("api.uploadUnreadable"), many: t("api.manyMeetings") }[read.reason];
+    const message = { gone: t("api.uploadGone"), type: t("api.uploadBadType"), size: t("api.uploadTooLarge"), empty: t("api.uploadEmpty"), unreadable: t("api.uploadUnreadable"), many: t("api.manyMeetings"), busy: t("api.parseBusy") }[read.reason];
     return fail(`upload_${read.reason}`, read.reason === "gone" ? 404 : 422, message);
   }
 
@@ -168,7 +171,7 @@ async function adminGuard(request: NextRequest, id: string): Promise<{ db: Supab
 
 type ReadResult =
   | { ok: true; kind: ReturnType<typeof kindOfPath>; fileId: string; sections: Extract<ReturnType<typeof splitUpload>, { ok: true }>["sections"] }
-  | { ok: false; reason: "gone" | "type" | "size" | "empty" | "unreadable" | "many" };
+  | { ok: false; reason: "gone" | "type" | "size" | "empty" | "unreadable" | "many" | "busy" };
 
 /** The upload read back as the admin (RLS), checked, its text split into meetings. */
 async function readUpload(db: SupabaseClient, path: string, name: string, modified: string | undefined): Promise<ReadResult> {
@@ -183,6 +186,7 @@ async function readUpload(db: SupabaseClient, path: string, name: string, modifi
   try {
     text = await extractUploadText(bytes, kind);
   } catch (err) {
+    if (err instanceof SandboxBusyError) return { ok: false, reason: "busy" };
     console.error(`history/upload: extract ${kind}: ${(err as Error).name}`);
     return { ok: false, reason: "unreadable" };
   }

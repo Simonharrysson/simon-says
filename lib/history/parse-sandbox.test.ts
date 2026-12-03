@@ -1,7 +1,7 @@
-import { createDeflate } from "node:zlib";
+import { createDeflate, createDeflateRaw } from "node:zlib";
 import PDFDocument from "pdfkit";
 import { describe, expect, it } from "vitest";
-import { parseInSandbox, SandboxLimitError } from "./parse-sandbox";
+import { parseInSandbox, SandboxBusyError, SandboxLimitError } from "./parse-sandbox";
 import { pdfInflateOk } from "./pdf-guard";
 import { extractUploadText } from "./upload-file";
 
@@ -9,9 +9,9 @@ import { extractUploadText } from "./upload-file";
 // out-of-memory server. Fictional content only.
 
 /** `mb` megabytes of zeros, zlib-deflated in chunks (the test never holds the inflated bytes). */
-function deflatedZeros(mb: number): Promise<Buffer> {
+function deflatedZeros(mb: number, raw = false): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const z = createDeflate({ level: 9 });
+    const z = raw ? createDeflateRaw({ level: 9 }) : createDeflate({ level: 9 });
     const out: Buffer[] = [];
     z.on("data", (c: Buffer) => out.push(c));
     z.on("end", () => resolve(Buffer.concat(out)));
@@ -69,11 +69,48 @@ describe("PDF decompression bombs", () => {
   });
 });
 
+describe("PDF pre-measure: no dictionary trick hides a stream (security re-check of 277aa863)", () => {
+  const mk = (dict: string, data: Buffer) =>
+    new Uint8Array(Buffer.concat([Buffer.from(`%PDF-1.7\n1 0 obj\n${dict}\nstream\n`, "latin1"), data, Buffer.from("\nendstream\nendobj\n", "latin1")]));
+
+  it("a nested /DecodeParms after the /Filter", async () => {
+    expect(pdfInflateOk(mk("<< /Length 1 /Filter /FlateDecode /DecodeParms << /Columns 1 >> >>", await deflatedZeros(80)))).toEqual({ ok: false, reason: "inflate" });
+  });
+
+  it("an indirect /Filter (9 0 R), or no /Filter at all", async () => {
+    const bomb = await deflatedZeros(80);
+    expect(pdfInflateOk(mk("<< /Length 1 /Filter 9 0 R >>", bomb))).toEqual({ ok: false, reason: "inflate" });
+    expect(pdfInflateOk(mk("<< /Length 1 >>", bomb))).toEqual({ ok: false, reason: "inflate" });
+  });
+
+  it("a fake `endstream` inside a stored deflate block, the bomb after it", async () => {
+    const txt = Buffer.from("endstream");
+    const stored = Buffer.concat([Buffer.from([0x00, txt.length, 0, ~txt.length & 0xff, 0xff]), txt]);
+    const raw = await deflatedZeros(80, true);
+    expect(pdfInflateOk(mk("<< /Length 1 /Filter /FlateDecode >>", Buffer.concat([Buffer.from([0x78, 0x9c]), stored, raw])))).toEqual({ ok: false, reason: "inflate" });
+  });
+
+  it("a filter name disguised with hex escapes (/LZW#44ecode, /Fl#61teDecode) is refused", () => {
+    expect(pdfInflateOk(mk("<< /Filter /LZW#44ecode >>", Buffer.from("x")))).toEqual({ ok: false, reason: "filter" });
+    expect(pdfInflateOk(mk("<< /Filter /Fl#61teDecode >>", Buffer.from("x")))).toEqual({ ok: false, reason: "filter" });
+  });
+});
+
 describe("the parse sandbox", () => {
   it("is killed at its time limit (its work stops), and a crashing parse is an error, never a hang", async () => {
     const pdf = await pdfOf(["Protokoll"]);
     await expect(parseInSandbox({ kind: "pdf-text", maxPages: 10 }, pdf, { timeoutMs: 1 })).rejects.toBeInstanceOf(SandboxLimitError);
     await expect(parseInSandbox({ kind: "docx-text" }, new Uint8Array([1, 2, 3]))).rejects.toThrow();
+  });
+
+  it("runs one parse at a time per instance: the next waits its turn, or is told to retry", async () => {
+    const pdf = await pdfOf(["Protokoll", "§1 Mötets öppnande"]);
+    const first = parseInSandbox({ kind: "pdf-text", maxPages: 10 }, pdf);
+    const waits = parseInSandbox({ kind: "pdf-text", maxPages: 10 }, pdf, { waitMs: 10_000 });
+    const busy = parseInSandbox({ kind: "pdf-text", maxPages: 10 }, pdf, { waitMs: 1 });
+    await expect(busy).rejects.toBeInstanceOf(SandboxBusyError);
+    expect(await first).toContain("Mötets öppnande");
+    expect(await waits).toContain("Mötets öppnande");
   });
 
   it("is killed at its memory limit", async () => {
