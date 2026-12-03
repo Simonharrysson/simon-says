@@ -5,15 +5,17 @@ import { expect, expectAccessible, fake, test, type Fixtures, type SeededOrg } f
 
 // Starta möte → consent → name round → live with the fake ElevenLabs transcript (the fake mic
 // plays a tone; the fake server commits a scripted line per second of audio) → the scripted
-// Claude notes land in the Doc fake → Avsluta → the meeting is listed. And the Meet-like
-// auto-end: nobody connected any more, the cron ends the meeting.
+// Claude notes land in the meeting's Simon Says document (PR D: no Google Doc, no Google call) →
+// Avsluta → the meeting is listed. And the Meet-like auto-end: nobody connected any more, the
+// cron ends the meeting.
 
-async function startMeeting(page: Page, org: SeededOrg): Promise<{ meetingId: string; docId: string }> {
+async function startMeeting(page: Page, org: SeededOrg, db: Fixtures["db"]): Promise<{ meetingId: string }> {
   await page.goto(org.url);
-  await page.getByRole("link", { name: "Starta mötet" }).click();
+  await page.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
-  // No agenda in the folder: a new Doc in the förening's format, chosen without a click.
-  await expect(page.locator("p").filter({ hasText: /^Nytt dokument i / })).toBeVisible();
+  // No agenda step and no Doc: the notes are written in Simon Says.
+  await expect(page.getByRole("heading", { name: "Anteckningarna skrivs i Simon Says" })).toBeVisible();
+  await expect(page.locator("p").filter({ hasText: /^Nytt dokument i / })).toHaveCount(0);
   // The tick, retried until it sticks: a click before hydration does nothing.
   const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
@@ -30,16 +32,18 @@ async function startMeeting(page: Page, org: SeededOrg): Promise<{ meetingId: st
   await expect(page.getByRole("list", { name: "Namn vi hört" }).getByRole("listitem").filter({ hasText: /Talare/ }).first()).toBeVisible({
     timeout: 30_000,
   });
-  const [doc] = await fake.files(`Mötesprotokoll – ${org.name}`);
-  expect(doc, "the meeting Doc in Drive").toBeTruthy();
-  return { meetingId, docId: doc.id };
+  // No Google Doc anywhere (PR D).
+  const { data } = await db.from("meetings").select("doc_id").eq("id", meetingId).single();
+  expect(data?.doc_id).toBeNull();
+  expect(await fake.files(org.name)).toHaveLength(0);
+  return { meetingId };
 }
 
-/** The scripted notes reach the Doc (first tick, right after the first segments). */
-async function expectNotesInDoc(docId: string) {
-  await expect.poll(() => fake.docText(docId), { timeout: 60_000, message: "scripted decision in the Doc" }).toContain(SCRIPTED.decision);
-  const text = await fake.docText(docId);
-  expect(text).toContain(SCRIPTED.action);
+/** The scripted notes reach the meeting's document rows (first tick, right after the first segments). */
+async function expectNotesInDocument(db: Fixtures["db"], meetingId: string) {
+  const texts = async () => ((await db.from("note_items").select("text").eq("meeting_id", meetingId)).data ?? []).map((r) => r.text as string).join("\n");
+  await expect.poll(texts, { timeout: 60_000, message: "scripted decision in the document" }).toContain(SCRIPTED.decision);
+  expect(await texts()).toContain(SCRIPTED.action);
 }
 
 // A starter may have one live meeting at a time (and a few starts an hour): every meeting spec
@@ -56,21 +60,21 @@ async function freshStarter(
   return { org, page };
 }
 
-test("Starta möte → namnrunda → live notes in the Doc → Avsluta → listed @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("Starta möte → namnrunda → live notes in the document → Avsluta → listed @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
   // The whole loop, now also waiting for the decision in the live page's Anteckningar: more than
   // the default 90 s on a cold phone run.
   test.setTimeout(150_000);
   const { org, page } = await freshStarter(seedOrg, signedIn, newEmail, ["Anna Berg", "Erik Lund"]);
-  const { meetingId, docId } = await startMeeting(page, org);
+  const { meetingId } = await startMeeting(page, org, db);
 
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
-  await expectNotesInDoc(docId);
-  // One calm surface: the running notes (with the way to the Doc) beside the tasks.
+  await expectNotesInDocument(db, meetingId);
+  // One calm surface: the running notes (the document itself, no Doc to open) beside the tasks.
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   // The decision as a ✓ line of the document (its accessible "Beslut:" with it).
   await expect(notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first()).toContainText("Beslut:", { timeout: 60_000 });
-  await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toBeVisible();
+  await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toHaveCount(0);
   await expectAccessible(page);
 
   await page.getByRole("button", { name: "Avsluta", exact: true }).click();
@@ -85,13 +89,12 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await expect(recap).toBeVisible();
   await expect(recap.getByRole("definition").first()).toHaveText("1");
   await expect(page.getByRole("region", { name: "Protokoll", exact: true })).toContainText(SCRIPTED.decision);
-  await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toHaveCount(0);
   await expectAccessible(page);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toMatch(/Avslutat \d{2}:\d{2}/);
-  const { data } = await db.from("meetings").select("status").eq("id", meetingId).single();
-  expect(data?.status).toBe("done");
-  // The transcript tab got the fake's lines (held during the name round, written by the final pass).
-  expect((await fake.doc(docId))?.tabs.find((t) => t.title === "Transkript")?.text).toMatch(/S1-speaker_\d 00:00:\d\d: \S/);
+  const { data } = await db.from("meetings").select("status, doc_id, google_export_status").eq("id", meetingId).single();
+  expect(data).toMatchObject({ status: "done", doc_id: null, google_export_status: null });
+  // Still no Doc: "Spara i Google Docs" is off by default.
+  expect(await fake.files(org.name)).toHaveLength(0);
   // The live page's address of a finished meeting leads here too.
   await page.goto(`/meetings/${meetingId}`);
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meetingId}$`));
@@ -114,13 +117,13 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await expect(page.getByText("Styrelsemöte – planering")).toHaveCount(0);
 });
 
-test("the live page is the document: a member edits a line, it reaches the Doc and the notes engine leaves it alone", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("the live page is the document: a member edits a line, it is saved as theirs and the notes engine leaves it alone", async ({ seedOrg, signedIn, newEmail, db }) => {
   test.setTimeout(150_000);
   const { org, page } = await freshStarter(seedOrg, signedIn, newEmail, ["Anna Berg", "Erik Lund"]);
-  const { meetingId, docId } = await startMeeting(page, org);
+  const { meetingId } = await startMeeting(page, org, db);
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
-  await expectNotesInDoc(docId);
+  await expectNotesInDocument(db, meetingId);
 
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   const line = notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first();
@@ -139,9 +142,7 @@ test("the live page is the document: a member edits a line, it reaches the Doc a
   // Focus is back on the line.
   await expect(notes.getByRole("button", { name: new RegExp(`${words}, Ändra$`) })).toBeFocused();
 
-  // Into the Google Doc through the notes writer, as a ✓ line.
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain(`✓ ${words}`);
-  // A person's line: marked as edited, and the next notes writes never rewrite it.
+  // A person's line (no Doc to write, PR D): marked as edited, and the next notes writes never rewrite it.
   const { data } = await db.from("note_items").select("text, locked, edited_at").eq("meeting_id", meetingId).eq("text", words);
   expect(data).toHaveLength(1);
   expect(data![0]).toMatchObject({ locked: true });
@@ -149,15 +150,17 @@ test("the live page is the document: a member edits a line, it reaches the Doc a
   const ticks = async () => (await db.from("meeting_events").select("id", { count: "exact", head: true }).eq("meeting_id", meetingId).eq("kind", "tick_ok")).count ?? 0;
   const after = await ticks();
   await expect.poll(ticks, { timeout: 60_000, message: "another notes write" }).toBeGreaterThan(after);
-  expect(await fake.docText(docId)).toContain(`✓ ${words}`);
+  const { data: still } = await db.from("note_items").select("text, locked").eq("meeting_id", meetingId).eq("text", words);
+  expect(still).toEqual([{ text: words, locked: true }]);
+  expect(await fake.files(org.name)).toHaveLength(0);
   await expect(notes.getByRole("listitem").filter({ hasText: words })).toBeVisible();
 });
 
 test("auto-end like Meet: no tab heard from, the cron ends the meeting", async ({ seedOrg, signedIn, newEmail, db, request }) => {
   const { org, page } = await freshStarter(seedOrg, signedIn, newEmail);
-  const { meetingId, docId } = await startMeeting(page, org);
+  const { meetingId } = await startMeeting(page, org, db);
   await page.getByRole("button", { name: "Hoppa över" }).click();
-  await expectNotesInDoc(docId);
+  await expectNotesInDocument(db, meetingId);
 
   // The laptop goes away: no more heartbeats (the page closes without Avsluta).
   await page.close({ runBeforeUnload: false });
@@ -181,9 +184,8 @@ test("auto-end like Meet: no tab heard from, the cron ends the meeting", async (
   const summary = (await res.json()) as { autoEnded: number };
   expect(summary.autoEnded).toBeGreaterThanOrEqual(1);
 
-  const { data } = await db.from("meetings").select("status, ended_at").eq("id", meetingId).single();
-  expect(data?.status).toBe("done");
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toMatch(/Avslutat \d{2}:\d{2}/);
+  const { data } = await db.from("meetings").select("status, ended_at, doc_id").eq("id", meetingId).single();
+  expect(data).toMatchObject({ status: "done", doc_id: null });
 });
 
 test("a seeded meeting without speech is abandoned by the cron and can be continued", async ({ page, seedOrg, db, request }) => {

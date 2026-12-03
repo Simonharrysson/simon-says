@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { stockholmDateTime } from "@/lib/calendar/events";
 import { expect, expectAccessible, fake, test } from "../fixtures";
 
 // Kalender (todo #14): an admin connects their Google Calendar (read only, its own consent),
 // chooses the förening's calendar with a title filter, and its next meeting feeds the Möten tab's
-// Nästa möte card: one happening now is offered "Starta möte" (with the event), and "Förbered"
-// opens Förbered möte with the event's date, time and title. A member who hasn't connected gets
-// a quiet hint.
+// Nästa möte card: one happening now is offered "Starta möte" (with the event); PR D: no "Förbered"
+// (it wrote an agenda Doc). A member who hasn't connected gets a quiet hint.
 // "Koppla från" in Inställningar deletes our copy. The calendar is the fake Calendar API.
 
 const hourFromNow = (h: number) => {
@@ -15,7 +13,7 @@ const hourFromNow = (h: number) => {
   return d.toISOString();
 };
 
-test("Kalender: connect, choose the förening's calendar, see the next meetings, Förbered prefilled @phone", async ({ seedOrg, newEmail, signedIn, db }) => {
+test("Kalender: connect, choose the förening's calendar, see the next meetings, Starta with the event @phone", async ({ seedOrg, newEmail, signedIn, db }) => {
   const admin = newEmail("kal-admin");
   const member = newEmail("kal-medlem");
   const org = await seedOrg({ admin, members: [member], people: [{ name: "Erik Lund", email: "erik@e2e.test" }] });
@@ -67,21 +65,14 @@ test("Kalender: connect, choose the förening's calendar, see the next meetings,
   await expect(card).toContainText("från kalendern · pågår nu");
   await expect(adminPage.getByText("Lunch")).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?event=${now.id}&mall=k-enkel`);
-  // The meetings after it can be prepared too ("Senare i kalendern"); Starta only for one happening now.
+  // The meetings after it are listed ("Senare i kalendern"); Starta only for one happening now,
+  // and no Förbered anywhere (PR D).
   const later = card.getByRole("list", { name: "Senare i kalendern" });
   await expect(later.getByRole("listitem")).toHaveCount(1);
   await expect(later.getByRole("listitem").first()).toContainText("Styrelsemöte");
-  await expect(later.getByRole("link", { name: "Förbered Styrelsemöte" })).toHaveAttribute("href", new RegExp(`/orgs/${org.id}/forbered\\?datum=.*&event=${board.id}$`));
   await expect(later.getByRole("link", { name: "Starta Styrelsemöte" })).toHaveCount(0);
+  await expect(card.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   await expectAccessible(adminPage);
-
-  // Förbered: the event's date, time and title.
-  await card.getByRole("link", { name: /^Förbered (dagens|morgondagens) möte$/ }).click();
-  await expect(adminPage).toHaveURL(new RegExp(`/orgs/${org.id}/forbered\\?datum=.*&event=${now.id}`));
-  await expect(adminPage.getByText("Från kalendern: Medlemsmöte")).toBeVisible();
-  const when = stockholmDateTime(now.start);
-  await expect(adminPage.getByLabel("Datum")).toHaveValue(when.date);
-  await expect(adminPage.getByLabel("Tid")).toHaveValue(when.time);
 
   // "Starta" opens the consent step with the event's title.
   await adminPage.goto(`/meetings/ny/${org.id}?event=${now.id}`);

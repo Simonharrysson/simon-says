@@ -464,8 +464,9 @@ export default async function OrgPage({
       prepared: [],
       now,
       today: stockholmDay(now),
-      // "Ladda upp" (0074): no Förbered (it writes an agenda Doc); the card offers Starta only.
-      canPrepare: !startsDocless(org),
+      // The card keeps its states (the calendar's next meeting, the template page); PR D only drops
+      // Förbered itself (the hero hides its links: `docless`; no prepared agendas are passed).
+      canPrepare: true,
       // A company runs several meetings at once (0050): the card follows the viewer's own.
       ...(company && me ? { onlyStartedBy: me } : {}),
     };

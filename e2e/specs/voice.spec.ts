@@ -74,7 +74,7 @@ test("a live meeting names a speaker by their recognised voice", async ({ seedOr
   await enrol(page);
 
   await page.goto(org.url);
-  await page.getByRole("link", { name: "Starta mötet" }).click();
+  await page.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
   const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });

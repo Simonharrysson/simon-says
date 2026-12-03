@@ -89,7 +89,7 @@ test("the login no longer says only the starter needs an account", async ({ page
 
 test("public pages have a description, a canonical URL and share cards", async ({ page, baseURL }) => {
   await page.goto("/");
-  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /Google-dokument/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /Anteckningarna finns i Simon Says/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", new RegExp(`^${baseURL}/?$`));
   await expect(page.locator('meta[property="og:image"]').first()).toHaveAttribute("content", /opengraph-image/);
   await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");

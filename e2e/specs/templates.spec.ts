@@ -4,9 +4,9 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, fake, test, type SeededOrg } from "../fixtures";
 
 // Templates by upload (0093, spec 2026-12-02 §3): an admin uploads one old protocol, it becomes a
-// template, the start card offers it under its name, the preview is the Doc the start makes, and
-// the meeting runs in it. Claude is the fake (its learn step echoes the file's structure). The
-// protocol is fictional.
+// template, the start card offers it under its name, the preview is the page the start makes, and
+// the meeting runs in it: since PR D in the Simon Says document (no Google Doc, no Google call).
+// Claude is the fake (its learn step echoes the file's structure). The protocol is fictional.
 
 const CONSENT = "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus";
 
@@ -122,8 +122,9 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=f-${tpl!.format_profile_id}`);
   await expect(card.getByRole("link", { name: "Ladda upp mall" })).toBeVisible();
 
-  // Start: the Doc holds every line the preview showed, and the meeting runs in the template's format.
+  // Start: the meeting runs in the template's format, in the Simon Says document (no Doc).
   const shown = await previewLines(page);
+  expect(shown.length).toBeGreaterThan(4);
   await card.getByRole("link", { name: "Starta mötet" }).click();
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   const consent = page.getByRole("checkbox", { name: CONSENT });
@@ -132,16 +133,15 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
   }).toPass({ timeout: 30_000 });
   await page.getByRole("button", { name: "Starta mötet" }).click();
   await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  const { data: meeting } = await db.from("meetings").select("id, layout, format_profile_id, doc_id").eq("org_id", org.id).order("started_at", { ascending: false }).limit(1).single();
-  expect(meeting).toMatchObject({ layout: "format", format_profile_id: tpl!.format_profile_id });
-  await expect.poll(() => fake.docText(meeting!.doc_id as string), { timeout: 30_000 }).toContain("Mötets öppnande");
-  const text = await fake.docText(meeting!.doc_id as string);
-  expect(shown.length).toBeGreaterThan(4);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
-  // The org's own wording is in every meeting's Doc, as it wrote it.
-  expect(text).toContain("Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.");
-  expect(text).toContain("Protokollet justeras vid nästa möte.");
-  expect(text).toContain("Justerare: ");
+  const { data: meeting } = await db.from("meetings").select("id, layout, format_profile_id, doc_id, agenda_outline").eq("org_id", org.id).order("started_at", { ascending: false }).limit(1).single();
+  expect(meeting).toMatchObject({ layout: "format", format_profile_id: tpl!.format_profile_id, doc_id: null });
+  // The document's items are the template's (the keys and roles a Doc in it would have had).
+  const labels = ((meeting!.agenda_outline ?? []) as { label: string }[]).map((o) => o.label);
+  expect(labels).toContain("Mötets öppnande");
+  expect(await fake.files(org.name)).toHaveLength(0);
+  // The org's own wording is on the meeting's document, as it wrote it.
+  await expect(page.getByText("Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Mötets öppnande").first()).toBeVisible();
 
   // The last template used is preselected next time.
   await db.from("meetings").update({ status: "done", end_status: "done", ended_at: new Date(Date.now() - 3 * 86_400_000).toISOString() }).eq("id", meeting!.id);

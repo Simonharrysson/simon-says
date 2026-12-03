@@ -140,16 +140,24 @@ export interface SeededOrg {
 
 /**
  * A finished (or live) meeting written as the server would leave it, with its Doc in the fake and
- * the given note rows (e.g. an open task for "Från förra veckan").
+ * the given note rows (e.g. an open task for "Från förra veckan"). `noDoc`: as a meeting started
+ * since PR D leaves it (no Google Doc; Standard, topic-led in the Simon Says document); `docId` is "".
  */
 export async function seedMeeting(
   db: SupabaseClient,
   org: SeededOrg,
-  opts: { startedBy?: string; status?: "live" | "ending" | "done" | "abandoned"; daysAgo?: number; items?: { section: "decision" | "action"; text: string; owner?: string }[] } = {},
+  opts: {
+    startedBy?: string;
+    status?: "live" | "ending" | "done" | "abandoned";
+    daysAgo?: number;
+    items?: { section: "decision" | "action"; text: string; owner?: string }[];
+    noDoc?: boolean;
+    title?: string;
+  } = {},
 ): Promise<{ id: string; docId: string }> {
   const startedBy = await ensureUser(db, opts.startedBy ?? ADMIN_EMAIL);
   const started = new Date(Date.now() - (opts.daysAgo ?? 7) * 86_400_000);
-  const doc = await fake.createDoc({ name: `${started.toISOString().slice(0, 10)} Mötesprotokoll – ${org.name}`, owner: opts.startedBy ?? ADMIN_EMAIL });
+  const doc = opts.noDoc ? { id: "" } : await fake.createDoc({ name: `${started.toISOString().slice(0, 10)} Mötesprotokoll – ${org.name}`, owner: opts.startedBy ?? ADMIN_EMAIL });
   const status = opts.status ?? "done";
   const meeting = must(
     "seed meeting",
@@ -158,8 +166,8 @@ export async function seedMeeting(
       .insert({
         org_id: org.id,
         started_by: startedBy,
-        doc_id: doc.id,
-        notes_tab_id: "t.0",
+        ...(opts.noDoc ? { doc_id: null, notes_tab_id: null, layout: "v1", section_ranges: { app_topics: true } } : { doc_id: doc.id, notes_tab_id: "t.0" }),
+        ...(opts.title ? { title: opts.title } : {}),
         status,
         started_at: started.toISOString(),
         consent_confirmed_at: started.toISOString(),

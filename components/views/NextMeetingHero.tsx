@@ -332,7 +332,8 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             templates={templates}
             initialKey={initialKey}
             startHref={startHref}
-            prepare={{ href: prepareHref, label: prepareLabel }}
+            // PR D: Förbered möte writes an agenda Doc: not offered without Docs.
+            prepare={props.docless ? undefined : { href: prepareHref, label: prepareLabel }}
             links={
               props.templatesHref ? (
                 <AppLink href={props.templatesHref} className="text-ink-3">
@@ -347,9 +348,11 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
           <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
             {t("startPrepared")}
           </ButtonLink>
-          <AppLink href={prepareHref} className="text-sm text-ink-2">
-            {prepareLabel}
-          </AppLink>
+          {!props.docless && (
+            <AppLink href={prepareHref} className="text-sm text-ink-2">
+              {prepareLabel}
+            </AppLink>
+          )}
         </>
       );
       break;
@@ -452,9 +455,11 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
                             {tCal("start")}
                           </ButtonLink>
                         )}
-                        <ButtonLink href={`/orgs/${orgId}/forbered?datum=${e.date}&event=${encodeURIComponent(e.id)}`} variant="ghost" size="sm" aria-label={tCal("prepareLabel", { title: name })}>
-                          {tCal("prepare")}
-                        </ButtonLink>
+                        {!props.docless && (
+                          <ButtonLink href={`/orgs/${orgId}/forbered?datum=${e.date}&event=${encodeURIComponent(e.id)}`} variant="ghost" size="sm" aria-label={tCal("prepareLabel", { title: name })}>
+                            {tCal("prepare")}
+                          </ButtonLink>
+                        )}
                       </span>
                     </li>
                   );

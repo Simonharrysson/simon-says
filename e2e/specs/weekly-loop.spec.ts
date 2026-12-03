@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
-// The Möten tab's "Nästa möte" card, the weekly loop: not prepared (the page "Starta mötet" will
-// create, "Förbered nästa möte") → prepared (Dagordning, "Starta mötet") → live ("Fortsätt mötet")
-// → the notes being finished → just ended (recap, "Sammanfattning skickad", the meeting's page).
+// The Möten tab's "Nästa möte" card, the weekly loop: the next meeting (the page "Starta mötet"
+// will create; PR D: no Förbered, it wrote an agenda Doc) → live ("Fortsätt mötet") → the notes
+// being finished → just ended (recap, "Sammanfattning skickad", the meeting's page).
 // Each state is seeded the way the server leaves it. The live → meeting page redirect after
 // Avsluta is in live.spec.ts.
 
@@ -25,7 +25,7 @@ async function expectNoOverflow(page: Page) {
 const stockholmDay = (days: number) =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + days * 86_400_000));
 
-test("Nästa möte: not prepared → prepared, with Förbered and Starta @phone", async ({ page, seedOrg, db }) => {
+test("Nästa möte: the next meeting with Starta, no Förbered; an agenda prepared before PR D never takes the card @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   // An old meeting does not take the card.
   await seedMeeting(db, org, { daysAgo: 7 });
@@ -33,28 +33,20 @@ test("Nästa möte: not prepared → prepared, with Förbered and Starta @phone"
   await page.goto(org.url);
   const card = hero(page, "unprepared");
   await expect(card).toBeVisible();
-  // No agenda is a normal state: the card names the meeting and shows the Doc it will create.
+  // No agenda is a normal state: the card names the meeting and shows the page it will create.
   await expect(card.getByRole("heading", { name: /^Möte · / })).toBeVisible();
   await expect(card).not.toContainText("Ingen dagordning");
-  await expect(card.getByRole("link", { name: "Förbered nästa möte" })).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
+  await expect(card.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-enkel`);
   await expectNoOverflow(page);
   await expectAccessible(page);
 
-  // An agenda prepared for a day later this week: the card says so and offers Starta mötet.
+  // An agenda Doc prepared before PR D: the card stays on the next meeting (nothing starts in a Doc now).
   const date = stockholmDay(4);
   must("seed agenda", await db.from("prepared_agendas").insert({ org_id: org.id, meeting_date: date, meeting_time: "18:00", kind: "veckomote", doc_id: "fkprepared00000001", tab_id: "t.0", doc_name: `Dagordning – ${org.name}` }));
   await page.reload();
-  const prepared = hero(page, "prepared");
-  await expect(prepared).toBeVisible();
-  await expect(prepared.getByText("Nästa möte", { exact: true })).toBeVisible();
-  await expect(prepared.getByRole("heading")).toContainText("Veckomöte");
-  await expect(prepared).toContainText("Dagordningen är klar.");
-  await expect(prepared.getByRole("link", { name: "Dagordning" })).toHaveAttribute("href", /fkprepared00000001/);
-  await expect(prepared.getByRole("link", { name: "Ändra", exact: true })).toHaveAttribute("href", `/orgs/${org.id}/forbered?datum=${date}`);
-  await expect(prepared.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}`);
-  // Only the one start: no second way past the prepared agenda.
-  await expect(prepared.getByRole("link", { name: /Starta/ })).toHaveCount(1);
+  await expect(hero(page, "unprepared")).toBeVisible();
+  await expect(hero(page, "prepared")).toHaveCount(0);
   await expectNoOverflow(page);
 });
 
@@ -95,7 +87,7 @@ test("Nästa möte: live → notes being finished → just ended, recap and the 
   await expect(ended).toContainText("Senaste mötet");
   await expect(ended).toContainText("1 beslut · 1 uppgift");
   await expect(ended).toContainText("Sammanfattning skickad till 2 personer");
-  await expect(ended.getByRole("link", { name: "Förbered nästa möte" })).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
+  await expect(ended.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   // A new meeting can still start from here: through the page it will create, opened under the
   // recent meeting (which stays the card), with the same "Starta mötet" (start-preview.spec.ts).
   const startHere = ended.getByRole("button", { name: "Starta möte" });
