@@ -3,18 +3,15 @@
   "title": "Logga in",
   "titleRetry": "Försök en gång till",
   "introJoining": "Logga in för att gå med i föreningen. Du kommer tillbaka till inbjudan direkt efteråt.",
-  "intro": "Du loggar in med ditt Google-konto. Mötesanteckningarna sparas i föreningens mötesmapp eller i din egen Google Drive.",
+  "intro": "Du loggar in med ditt Google-konto. Vi får bara ditt namn och din e-postadress.",
   "google": "Logga in med Google",
   "googleRetry": "Försök igen med Google",
-  "onlyOwnDocs": "Vi får bara skapa och redigera <strong>de dokument Simon Says själv skapar</strong>. Resten av din Drive ser vi inte.",
+  "noDrive": "<strong>Ingen åtkomst till din Google Drive</strong> när du loggar in. Vi frågar först när något behöver den.",
   "onlyStarter": "Alla i rummet kan vara med utan konto. Med konto får du dina uppgifter och sammanfattningar.",
   "privacy": "Läs hur vi hanterar ljud, text och konton i <link>integritetsinformationen</link>.",
-  "scopeCaption": "När Google frågar, kryssa i den här rutan:",
-  "scopeRow": "Visa, redigera, skapa och radera <em>endast de specifika Google Drive-filer som du använder med den här appen</em>",
-  "scopeRowSr": "Rutan heter: Visa, redigera, skapa och radera endast de specifika Google Drive-filer som du använder med den här appen.",
   "signedInAgainMetaTitle": "Inloggad igen",
   "signedInAgainTitle": "Du är inloggad igen",
   "signedInAgainText": "Stäng den här fliken. Mötet fortsätter i den andra fliken, och det som väntade skickas nu.",
   "sendingToGoogle": "Skickar dig till Google…",
-  "metaDescription": "Logga in på Simon Says med ditt Google-konto. Vi får bara skapa och redigera de dokument Simon Says själv skapar."
+  "metaDescription": "Logga in på Simon Says med ditt Google-konto. Vi får bara ditt namn och din e-postadress."
 }

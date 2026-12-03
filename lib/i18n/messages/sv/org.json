@@ -188,7 +188,11 @@
     "googleExport": {
       "title": "Spara i Google Docs",
       "text": "När ett möte är slut sparas protokollet en gång som ett Google-dokument i mötesmappen.",
-      "needsDrive": "Välj mötesmappen och koppla organisationens Google-konto nedan. Annars sparas inget."
+      "needsDrive": "Välj mötesmappen och koppla organisationens Google-konto nedan. Annars sparas inget.",
+      "asks": "Google frågar om åtkomst till Drive när du slår på det.",
+      "toGoogle": "Skickar dig till Google…",
+      "cancelled": "Inte påslaget. Google gav ingen åtkomst till Drive.",
+      "failed": "Inte påslaget. Något gick fel hos Google. Försök igen."
     }
   },
   "websiteBoard": {

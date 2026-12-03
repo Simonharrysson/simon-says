@@ -52,7 +52,7 @@ import { acquireLease, missingTable, preparedForDate, releaseLease, type Prepare
 
 export type PrepareFailure = { ok: false; error: string; status: number; message: string };
 const failed = (error: string, status: number, message: string): PrepareFailure => ({ ok: false, error, status, message });
-const authLost = () => failed("google_auth_lost", 401, "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen.");
+const authLost = () => failed("google_auth_lost", 401, "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst.");
 const googleDown = () => failed("google_unavailable", 502, "Vi nådde inte Google just nu. Försök igen om en liten stund.");
 const driveAccountLost = () =>
   failed("drive_account_lost", 409, "Föreningens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten.");

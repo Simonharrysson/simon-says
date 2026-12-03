@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasGoogleToken, storeCalendarToken, storeGoogleToken, storeImportToken } from "@/lib/google/client";
+import { storeCalendarToken, storeGoogleToken, storeImportToken } from "@/lib/google/client";
 import { fetchGrantedScope, hasCalendarReadonly, hasDriveFile, hasDriveReadonly } from "@/lib/google/scopes";
 import { defaultLocale, isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from "@/lib/i18n/config";
 import { loadMyLocale, saveMyLocale } from "@/lib/i18n/user-locale";
@@ -10,8 +10,15 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 /**
- * OAuth return from Supabase (PKCE). Exchanges the code, asks Google which scopes were
- * really granted, and stores the encrypted refresh token. Logs only booleans and the scope.
+ * OAuth return from Supabase (PKCE). Exchanges the code and signs the person in. Sign-in asks for
+ * identity only (GOOGLE_SCOPES, since 2026-12-04): nobody is refused for granting no Drive, and the
+ * sign-in stores NO Google token (refresh tokens are kept only for a Drive or calendar connection).
+ * A token stored earlier (drive.file granted at sign-in before) is never touched here, so existing
+ * users keep working without a new consent. Logs only ids, booleans and the scope.
+ *
+ * `atkomst=drivefil`: the person's own Drive (drive.file), asked at the moment of use (the Google
+ * Picker, components/google/Picker.tsx → app/(app)/drive-consent-actions.ts). The same account
+ * check as below; the token goes to google_tokens; back with `?drivefil=ok|nej|fel|konto`.
  *
  * `atkomst=drive`: the protocol import's incremental consent for drive.readonly (an admin who is
  * already signed in, app/(app)/orgs/drive-access.ts). Its refresh token goes to the import's own
@@ -31,8 +38,9 @@ export async function GET(request: NextRequest) {
   const next = request.nextUrl.searchParams.get("next");
   const fail = (fel: string) => to(loginErrorPath(fel, next));
   const atkomst = request.nextUrl.searchParams.get("atkomst");
-  // An extra-access consent of a signed-in user: drive.readonly (the import) or calendar.readonly.
-  const access = (atkomst === "drive" || atkomst === "kalender") && safeNextPath(next) !== "/" ? atkomst : null;
+  // An extra-access consent of a signed-in user: drive.readonly (the import), drive.file (their own
+  // Drive, at the moment of use) or calendar.readonly.
+  const access = (atkomst === "drive" || atkomst === "drivefil" || atkomst === "kalender") && safeNextPath(next) !== "/" ? atkomst : null;
   const driveRequest = access !== null;
   const backToImport = (result: "ok" | "nej" | "fel" | "konto") => to(withParam(safeNextPath(next), access!, result));
   const supabase = await createSupabaseServerClient();
@@ -71,35 +79,25 @@ export async function GET(request: NextRequest) {
       grantedScope: scope,
       driveFile,
       ...(access === "drive" ? { driveReadonly: hasDriveReadonly(scope) } : {}),
+      ...(access === "drivefil" ? { driveFileConsent: driveFile } : {}),
       ...(access === "kalender" ? { calendarReadonly: hasCalendarReadonly(scope) } : {}),
     }),
   );
 
   if (driveRequest) return finishDriveRequest();
 
-  if (!driveFile) {
-    await supabase.auth.signOut();
-    return fail("drive");
-  }
-
+  // A plain sign-in: no Drive needed, no token stored (even if Google sent one, it would only replace
+  // a Drive token stored earlier with a narrower one). The exchanged session carries
+  // provider_token/provider_refresh_token and would be saved as-is in the session cookie: re-save it
+  // without them.
   try {
-    if (session.provider_refresh_token) {
-      await storeGoogleToken(session.user.id, session.provider_refresh_token, scope);
-    } else if (!(await hasGoogleToken(session.user.id))) {
-      // Never overwrite a stored token with nothing; without any token we can't write Docs.
-      await supabase.auth.signOut();
-      return fail("refresh");
-    }
-    // The exchanged session carries provider_token/provider_refresh_token and would be saved
-    // as-is in the session cookie. Re-save it without them: Google tokens live only in
-    // google_tokens, encrypted.
     const { error: resaveError } = await supabase.auth.setSession({
       access_token: session.access_token,
       refresh_token: session.refresh_token,
     });
     if (resaveError) throw resaveError;
   } catch (err) {
-    console.error("auth callback: storing Google token failed", (err as Error)?.message);
+    console.error("auth callback: saving the session failed", (err as Error)?.message);
     await supabase.auth.signOut();
     return fail("kod");
   }
@@ -133,10 +131,11 @@ export async function GET(request: NextRequest) {
     }
     let result: "ok" | "nej" | "fel" = "nej";
     try {
-      const granted = access === "kalender" ? hasCalendarReadonly(scope) : hasDriveReadonly(scope);
+      const granted = access === "kalender" ? hasCalendarReadonly(scope) : access === "drivefil" ? driveFile : hasDriveReadonly(scope);
       if (granted) {
         if (session.provider_refresh_token) {
           if (access === "kalender") await storeCalendarToken(session.user.id, session.provider_refresh_token, scope!);
+          else if (access === "drivefil") await storeGoogleToken(session.user.id, session.provider_refresh_token, scope!);
           else await storeImportToken(session.user.id, session.provider_refresh_token, scope!);
           result = "ok";
         } else result = "fel";

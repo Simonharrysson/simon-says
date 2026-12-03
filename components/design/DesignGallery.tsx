@@ -952,11 +952,6 @@ const render: Record<string, () => ReactNode> = {
       <LoginView next="/" signIn={noopAction} />
     </PublicChrome>
   ),
-  "login-drive": () => (
-    <PublicChrome noLoginLink>
-      <LoginView next="/" error="drive" signIn={noopAction} />
-    </PublicChrome>
-  ),
   "login-kod": () => (
     <PublicChrome noLoginLink>
       <LoginView next="/join/abc" error="kod" signIn={noopAction} joining />
@@ -1352,7 +1347,7 @@ const render: Record<string, () => ReactNode> = {
   "prepare-draft-empty": () => <PrepareDemo phase={{ step: "draft" }} type="arsmote" items={[...arsmoteDraft, ...arsmoteLast]} />,
   "prepare-saving": () => <PrepareDemo phase={{ step: "draft", saving: true }} items={prepareEdited} />,
   "prepare-save-error": () => (
-    <PrepareDemo phase={{ step: "draft", error: "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen." }} items={prepareEdited} />
+    <PrepareDemo phase={{ step: "draft", error: "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst." }} items={prepareEdited} />
   ),
   "prepare-again": () => (
     <PrepareDemo

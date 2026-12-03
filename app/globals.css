@@ -199,7 +199,6 @@
   --animate-caret: caret-blink 1.1s steps(2, jump-none) infinite;
   --animate-plate-in: plate-in 380ms var(--ease-out) both;
   --animate-notice-in: notice-in 200ms var(--ease-out);
-  --animate-scope-tick: scope-tick 1.6s var(--ease-out) 0.4s both;
   --animate-shimmer: shimmer 1.4s linear infinite;
   --animate-step-in: step-in 280ms var(--ease-out) both;
   --animate-step-back: step-back 280ms var(--ease-out) both;
@@ -284,14 +283,6 @@
     from {
       opacity: 0;
       transform: translateY(-4px);
-    }
-  }
-  @keyframes scope-tick {
-    0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 50%, transparent);
-    }
-    100% {
-      box-shadow: 0 0 0 10px transparent;
     }
   }
   /* Kom igång: the next step slides in from the right, a step back from the left. */

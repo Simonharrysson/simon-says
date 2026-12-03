@@ -299,7 +299,7 @@
     "sharedTitleTeam": "Har ni redan en delad mapp?",
     "sharedText": "Välj den, så hamnar dokumenten där.",
     "sharedTextTeam": "Välj den, så hamnar dokumenten där.",
-    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} i dokument som {email} äger kunde inte tas bort än. Vi försöker igen av oss själva, och oftast går det när {email} loggar in igen. Du kan också ta bort dem under Dela i Google Drive."
+    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} i dokument som {email} äger kunde inte tas bort än. Vi försöker igen av oss själva. Du kan också ta bort dem under Dela i Google Drive."
   },
   "format": {
     "preview": [

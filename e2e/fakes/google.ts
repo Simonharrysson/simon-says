@@ -201,6 +201,9 @@ export class GoogleFake {
   /** The account Google's consent screen "picks" next (`login_hint` wins); the e2e default otherwise. */
   oauthAccount = "styrelsen@forening.e2e.test";
 
+  /** Every consent screen asked for (the org's Drive account): what the app asked Google for. */
+  authorizations: { at: string; account: string; scope: string; loginHint: string | null; includeGrantedScopes: string | null; prompt: string | null; accessType: string | null }[] = [];
+
   /**
    * Google's consent screen for "Använd ett annat Google-konto" (0070): answers at once with a code
    * for the picked account (an address with "+deny" cancels, like "Avbryt").
@@ -209,6 +212,15 @@ export class GoogleFake {
     const back = new URL(url.searchParams.get("redirect_uri") ?? "");
     const state = url.searchParams.get("state") ?? "";
     const email = (url.searchParams.get("login_hint") || this.oauthAccount).toLowerCase();
+    this.authorizations.push({
+      at: new Date().toISOString(),
+      account: email,
+      scope: url.searchParams.get("scope") ?? "",
+      loginHint: url.searchParams.get("login_hint"),
+      includeGrantedScopes: url.searchParams.get("include_granted_scopes"),
+      prompt: url.searchParams.get("prompt"),
+      accessType: url.searchParams.get("access_type"),
+    });
     if (!url.searchParams.get("code_challenge") || url.searchParams.get("code_challenge_method") !== "S256") throw new HttpError(400, "PKCE required");
     if (email.includes("+deny")) back.searchParams.set("error", "access_denied");
     else back.searchParams.set("code", `e2e-code:${email}`);

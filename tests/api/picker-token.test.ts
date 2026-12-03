@@ -82,13 +82,16 @@ describe("POST /api/google/picker-token", () => {
     expect(m.getGoogleAuth).not.toHaveBeenCalled();
   });
 
-  it("a lost grant → 401 google_auth_lost with the v1 message", async () => {
-    m.getGoogleAuth.mockRejectedValue(new GoogleAuthLostError("u1", "invalid_grant"));
+  it.each([
+    ["no Drive grant yet (signed in with identity only)", "no stored refresh token"],
+    ["a revoked grant", "invalid_grant"],
+  ])("%s → 401 drive_consent (the Picker asks Google for drive.file now), no token", async (_what, reason) => {
+    m.getGoogleAuth.mockRejectedValue(new GoogleAuthLostError("u1", reason));
     const res = await call();
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({
-      error: "google_auth_lost",
-      message: "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen.",
+      error: "drive_consent",
+      message: "Simon Says behöver åtkomst till filerna du väljer i Google Drive.",
     });
   });
 

@@ -62,8 +62,8 @@
       "region": "Outside the EU."
     },
     "google": {
-      "purpose": "Sign-in, the document in Google Docs and Drive, and the calendar for whoever connects it.",
-      "data": "Name and e-mail at sign-in. The notes are written into your document.",
+      "purpose": "Sign-in (name and e-mail), Google Docs if the association saves its minutes there, and the calendar for whoever connects it.",
+      "data": "Name and e-mail at sign-in. With Save to Google Docs: the protocol, once per meeting.",
       "region": "Per Google's terms; may be outside the EU."
     },
     "supabase": {
@@ -81,7 +81,7 @@
       "data": "The recipient's address, and the decisions and tasks in the summary. Never the transcript.",
       "region": "USA, according to Resend's DPA."
     },
-    "scope": "The Google permission is <strong>drive.file</strong>: Simon Says can only reach files the app created itself or that you picked. Two exceptions are optional: an admin importing old meeting notes can give read access to their Drive for 24 hours, and whoever connects their calendar gives read access to it until they disconnect.",
+    "scope": "Signing in gives no access to Drive. We ask for Drive only when it is needed, and then only <strong>drive.file</strong>: files the app created itself or that you picked. Also optional: an admin importing old meeting notes can give read access to their Drive for 24 hours, and whoever connects their calendar gives read access to it until they disconnect.",
     "pyannote": {
       "purpose": "Recognises who is speaking, among those who added their own voice.",
       "data": "The recording when someone adds their voice (pyannoteAI deletes it within 48 hours), the voiceprints and the meeting audio in 30-second files, only in meetings where someone in the association added their voice. Results are deleted there after 24 hours.",

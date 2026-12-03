@@ -62,8 +62,8 @@
       "region": "Utanför EU."
     },
     "google": {
-      "purpose": "Inloggning, dokumentet i Google Docs och Drive, och kalendern för den som kopplar den.",
-      "data": "Namn och e-post vid inloggning. Anteckningarna skrivs i ert dokument.",
+      "purpose": "Inloggning (namn och e-post), Google Docs om föreningen sparar protokollen där, och kalendern för den som kopplar den.",
+      "data": "Namn och e-post vid inloggning. Med Spara i Google Docs: protokollet, en gång per möte.",
       "region": "Enligt Googles villkor; kan vara utanför EU."
     },
     "supabase": {
@@ -81,7 +81,7 @@
       "data": "Mottagarens adress, och beslut och uppgifter i sammanfattningen. Aldrig transkriptionen.",
       "region": "USA, enligt Resends biträdesavtal."
     },
-    "scope": "Google-behörigheten är <strong>drive.file</strong>: Simon Says kommer bara åt filer som appen själv har skapat eller som ni har valt. Två undantag är frivilliga: en admin som läser in gamla protokoll kan ge läsrätt till sin Drive i 24 timmar, och den som kopplar sin kalender ger läsrätt till den tills hen kopplar från.",
+    "scope": "Inloggningen ger ingen åtkomst till Drive. Drive frågar vi om först när den behövs, och då bara <strong>drive.file</strong>: filer som appen själv har skapat eller som ni har valt. Frivilligt också: en admin som läser in gamla protokoll kan ge läsrätt till sin Drive i 24 timmar, och den som kopplar sin kalender ger läsrätt till den tills hen kopplar från.",
     "pyannote": {
       "purpose": "Känner igen vem som pratar, bland dem som själva har lagt in sin röst.",
       "data": "Inspelningen när någon lägger in sin röst (pyannoteAI raderar den inom 48 timmar), röstavtrycken och mötesljudet i filer på 30 sekunder, bara i möten där någon i föreningen har lagt in sin röst. Resultaten raderas hos dem efter 24 timmar.",

@@ -46,7 +46,8 @@
       "sharedWithMe": "Shared with me",
       "sharedDrives": "Shared drives",
       "folder": "The folder"
-    }
+    },
+    "toGoogle": "Taking you to Google to allow access to the files you pick…"
   },
   "metaPrepare": "Prepare meeting",
   "metaNewMeeting": "New meeting",

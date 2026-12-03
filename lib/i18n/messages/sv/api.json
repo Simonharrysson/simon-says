@@ -12,7 +12,7 @@
     "sendFailed": "Inbjudningarna kunde inte skickas. Försök igen."
   },
   "pickerOff": "Google-väljaren är inte inställd än.",
-  "googleAuthLost": "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen.",
+  "googleAuthLost": "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst.",
   "googleUnavailable": "Vi nådde inte Google just nu. Försök igen om en liten stund.",
   "docShareFailed": "Vi kunde inte dela dokumentet med dig. Be den som startade mötet dela det.",
   "meetingNotFound": "Mötet finns inte.",
@@ -178,5 +178,6 @@
   "templateNotFound": "Mallen finns inte längre. Ladda om sidan.",
   "templateDocless": "Mallen kunde inte sparas. Försök igen.",
   "parseBusy": "Många filer läses just nu. Försök igen om en stund.",
-  "libPrepareGone": "Förbered möte finns inte längre. Välj mall när du startar mötet."
+  "libPrepareGone": "Förbered möte finns inte längre. Välj mall när du startar mötet.",
+  "driveConsent": "Simon Says behöver åtkomst till filerna du väljer i Google Drive."
 }

@@ -91,10 +91,13 @@ const decode = (v: string) => (v.startsWith("base64-") ? Buffer.from(v.slice(7),
 const sessionCookies = () => [...jar].filter(([name]) => /^sb-example-auth-token(\.\d+)?$/.test(name));
 
 describe("auth callback", () => {
-  it("stores the Google token and leaves a session cookie without provider tokens, httpOnly", async () => {
+  it("signs in with identity only: no Google token stored, a session cookie without provider tokens, httpOnly", async () => {
+    grantedScope = "openid email profile";
     const res = await call();
     expect(res.headers.get("location")).toBe("https://example.com/");
-    expect(google.storeGoogleToken).toHaveBeenCalledWith("u1", "1//google-refresh", DRIVE);
+    expect(google.storeGoogleToken).not.toHaveBeenCalled();
+    expect(google.storeImportToken).not.toHaveBeenCalled();
+    expect(google.storeCalendarToken).not.toHaveBeenCalled();
 
     const session = sessionCookies();
     expect(session.length).toBeGreaterThan(0);
@@ -110,6 +113,25 @@ describe("auth callback", () => {
       expect(decode(value)).not.toContain("provider_");
       expect(decode(value)).not.toContain("google-refresh");
     }
+  });
+
+  it("no refresh token from Google (the usual case now): still signed in", async () => {
+    grantedScope = "openid email profile";
+    providerRefresh = undefined;
+    const res = await call();
+    expect(res.headers.get("location")).toBe("https://example.com/");
+    expect(sessionCookies().length).toBeGreaterThan(0);
+    expect(google.storeGoogleToken).not.toHaveBeenCalled();
+  });
+
+  it("someone who granted drive.file before: signed in, and their stored Drive token is never replaced", async () => {
+    // Google may still report the earlier grant (and even send a refresh token): nothing is written.
+    grantedScope = DRIVE;
+    const res = await call();
+    expect(res.headers.get("location")).toBe("https://example.com/");
+    expect(sessionCookies().length).toBeGreaterThan(0);
+    expect(google.storeGoogleToken).not.toHaveBeenCalled();
+    expect(google.hasGoogleToken).not.toHaveBeenCalled();
   });
 
   it("copies the account's saved UI language into the lang cookie", async () => {
@@ -133,46 +155,14 @@ describe("auth callback", () => {
     expect(res.headers.get("location")).toBe("https://example.com/");
   });
 
-  it("redirects to /login?fel=kod and signs out when storing the token throws", async () => {
-    google.storeGoogleToken.mockRejectedValue(new Error("db down"));
-    const res = await call();
-    expect(res.headers.get("location")).toBe("https://example.com/login?fel=kod");
-    expect(sessionCookies()).toEqual([]);
-  });
-
-  it("redirects to /login?fel=kod when hasGoogleToken throws", async () => {
-    providerRefresh = undefined;
-    google.hasGoogleToken.mockRejectedValue(new Error("db down"));
-    const res = await call();
-    expect(res.headers.get("location")).toBe("https://example.com/login?fel=kod");
-    expect(sessionCookies()).toEqual([]);
-  });
-
-  it("signs out and asks for drive.file when it wasn't granted", async () => {
-    grantedScope = "openid email";
-    const res = await call();
-    expect(res.headers.get("location")).toBe("https://example.com/login?fel=drive");
-    expect(google.storeGoogleToken).not.toHaveBeenCalled();
-    expect(sessionCookies()).toEqual([]);
-  });
-
-  describe("keeps the invite through failures", () => {
+  describe("keeps the invite", () => {
     const INVITE = "&next=%2Fjoin%2FAbc-1_x";
     const LOGIN = (fel: string) => `https://example.com/login?fel=${fel}&next=%2Fjoin%2FAbc-1_x`;
 
-    it("missing drive.file", async () => {
+    it("no Drive granted: straight back to the invite, signed in", async () => {
       grantedScope = "openid email";
-      expect((await call(INVITE)).headers.get("location")).toBe(LOGIN("drive"));
-    });
-
-    it("failed token storage", async () => {
-      google.storeGoogleToken.mockRejectedValue(new Error("db down"));
-      expect((await call(INVITE)).headers.get("location")).toBe(LOGIN("kod"));
-    });
-
-    it("no refresh token", async () => {
-      providerRefresh = undefined;
-      expect((await call(INVITE)).headers.get("location")).toBe(LOGIN("refresh"));
+      expect((await call(INVITE)).headers.get("location")).toBe("https://example.com/join/Abc-1_x");
+      expect(sessionCookies().length).toBeGreaterThan(0);
     });
 
     it("cancelled or missing code", async () => {
@@ -182,12 +172,77 @@ describe("auth callback", () => {
     });
 
     it.each(["%2F%2Fevil.com", "https%3A%2F%2Fevil.com", "%2F%5Cevil.com", "%2Fa%3Fb%3D%5Cevil"])(
-      "drops an unsafe next (%s) from the error redirect",
+      "drops an unsafe next (%s) from the redirects",
       async (bad) => {
         grantedScope = "openid email";
-        expect((await call(`&next=${bad}`)).headers.get("location")).toBe("https://example.com/login?fel=drive");
+        expect((await call(`&next=${bad}`)).headers.get("location")).toBe("https://example.com/");
+        const cancelled = await GET(new NextRequest(`https://simonsays.example/auth/callback?error=access_denied&next=${bad}`));
+        expect(cancelled.headers.get("location")).toBe("https://example.com/login?fel=avbrutet");
       },
     );
+  });
+
+  describe("the person's own Drive at the moment of use (atkomst=drivefil)", () => {
+    const BACK = "&next=%2Forgs%2F00000000-0000-4000-8000-000000000001%3Fflik%3Dinstallningar&atkomst=drivefil";
+    const PAGE = "https://example.com/orgs/00000000-0000-4000-8000-000000000001?flik=installningar";
+    const signedIn = async () => {
+      grantedScope = "openid email profile";
+      await call();
+      google.storeGoogleToken.mockClear();
+      jar.set("sb-example-auth-token-code-verifier", { value: JSON.stringify("verifier") });
+    };
+
+    it("granted: the drive.file token is stored for this user; back with drivefil=ok; no token in a cookie", async () => {
+      await signedIn();
+      grantedScope = DRIVE;
+      const res = await call(BACK);
+      expect(res.headers.get("location")).toBe(`${PAGE}&drivefil=ok`);
+      expect(google.storeGoogleToken).toHaveBeenCalledWith("u1", "1//google-refresh", DRIVE);
+      expect(google.storeImportToken).not.toHaveBeenCalled();
+      expect(google.storeCalendarToken).not.toHaveBeenCalled();
+      const last = new Map(sets.map((x) => [x.name, x.value]));
+      for (const value of last.values()) expect(decode(value)).not.toContain("google-refresh");
+    });
+
+    it("Drive unticked: drivefil=nej, still signed in, nothing stored", async () => {
+      await signedIn();
+      grantedScope = "openid email profile";
+      expect((await call(BACK)).headers.get("location")).toBe(`${PAGE}&drivefil=nej`);
+      expect(sessionCookies().length).toBeGreaterThan(0);
+      expect(google.storeGoogleToken).not.toHaveBeenCalled();
+    });
+
+    it("granted without a refresh token: drivefil=fel, nothing stored", async () => {
+      await signedIn();
+      grantedScope = DRIVE;
+      providerRefresh = undefined;
+      expect((await call(BACK)).headers.get("location")).toBe(`${PAGE}&drivefil=fel`);
+      expect(google.storeGoogleToken).not.toHaveBeenCalled();
+    });
+
+    it("another Google account: drivefil=konto, the user's own session restored, nothing stored", async () => {
+      await signedIn();
+      grantedScope = DRIVE;
+      exchanged = { id: "u2", email: "other@example.com" };
+      expect((await call(BACK)).headers.get("location")).toBe(`${PAGE}&drivefil=konto`);
+      expect(google.storeGoogleToken).not.toHaveBeenCalled();
+      const session = sessionCookies().map(([, c]) => decode(c.value)).join("");
+      expect(session).toContain('"id":"u1"');
+      expect(session).not.toContain('"id":"u2"');
+    });
+
+    it("cancelled by a signed-in user: back with drivefil=nej", async () => {
+      await signedIn();
+      const res = await GET(new NextRequest(`https://simonsays.example/auth/callback?error=access_denied${BACK}`));
+      expect(res.headers.get("location")).toBe(`${PAGE}&drivefil=nej`);
+    });
+
+    it("an unsafe next ignores the flag: a plain sign-in, nothing stored", async () => {
+      grantedScope = DRIVE;
+      const res = await call("&next=%2F%2Fevil.com&atkomst=drivefil");
+      expect(res.headers.get("location")).toBe("https://example.com/");
+      expect(google.storeGoogleToken).not.toHaveBeenCalled();
+    });
   });
 
   describe("the protocol import's drive.readonly consent (atkomst=drive)", () => {

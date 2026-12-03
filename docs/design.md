@@ -146,8 +146,19 @@ it is deleted when they leave the org.
 
 ### The Google Doc
 
-- Permission: `drive.file` at sign-in, for everyone (non-sensitive scope; no heavy Google
-  review). It covers documents the app creates or the user picks via Google Picker.
+- **Sign-in asks for identity only** (`openid email profile`, Simon, 2026-12-04): no Drive, no
+  offline access, no refresh token stored. A user who granted `drive.file` at sign-in before keeps
+  their stored token (never replaced, never re-asked). Drive is asked for where it is used:
+  - **"Spara i Google Docs"** (the export, PR D): turning it on runs the org's Drive-account consent
+    below (the admin's own address as `login_hint`); the setting is saved only once Google said yes,
+    a cancel leaves it off with a quiet line (`?drivekonto=nej`).
+  - **The Google Picker** (a format, stadgar, a protocol to read) for someone with no Drive grant:
+    `picker-token` answers `drive_consent`, and the browser goes to Supabase's Google consent for
+    `openid email profile drive.file` (`app/(app)/drive-consent-actions.ts`, no
+    `include_granted_scopes`); `/auth/callback?atkomst=drivefil` makes the same-account check as the
+    import and stores the token in `google_tokens`.
+- `drive.file` is non-sensitive (no heavy Google review). It covers documents the app creates or
+  the user picks via Google Picker.
 - **One exception, `drive.readonly` (Simon, 2026-11-26, branch import-native):** only for an
   admin, only when they start "Läs in gamla protokoll", by **incremental authorization**
   (`include_granted_scopes=true`, `app/(app)/orgs/drive-access.ts`); never at sign-in and never

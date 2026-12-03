@@ -21,6 +21,8 @@ export interface LiveBannersProps {
   /** The token route's refusal code, if any (e.g. mint_cap). */
   refusal?: string | null;
   onReLogin?: () => void;
+  /** The paused Doc (an older meeting's Google Doc): the starter's own Drive consent again, in a new tab. */
+  onReconnectDrive?: () => void;
   onRetry?: () => void;
   /** 0070: the Doc paused because the förening's Drive account needs renewing (an admin renews it). */
   docPausedForening?: boolean;
@@ -40,6 +42,7 @@ export function LiveBanners({
   streamError,
   refusal,
   onReLogin,
+  onReconnectDrive,
   onRetry,
   docPausedForening,
 }: LiveBannersProps) {
@@ -89,9 +92,9 @@ export function LiveBanners({
             icon={<IconDoc />}
             title={docPausedForening ? t("docTitleForening") : t("docTitle")}
             action={
-              onReLogin && (
-                <Button variant="primary" onClick={onReLogin}>
-                  {t("reLogin")}
+              (onReconnectDrive ?? onReLogin) && (
+                <Button variant="primary" onClick={onReconnectDrive ?? onReLogin}>
+                  {onReconnectDrive ? t("reconnectDrive") : t("reLogin")}
                 </Button>
               )
             }

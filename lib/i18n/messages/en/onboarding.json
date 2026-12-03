@@ -299,7 +299,7 @@
     "sharedTitleTeam": "Do you already have a shared folder?",
     "sharedText": "Choose it, and the documents go there.",
     "sharedTextTeam": "Choose it, and the documents go there.",
-    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} in documents {email} owns couldn't be removed yet. We keep trying by ourselves, and it usually works once {email} signs in again. You can also remove them under Share in Google Drive."
+    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} in documents {email} owns couldn't be removed yet. We keep trying by ourselves. You can also remove them under Share in Google Drive."
   },
   "format": {
     "preview": [

@@ -686,6 +686,11 @@ export interface FolderStepProps {
   /** False until the page is hydrated: the pick buttons stay disabled (a press before then is lost). */
   pickReady?: boolean;
   drive?: FolderDriveAccount;
+  /**
+   * Under "Spara i Google Docs": only the org's folder counts (the export never writes into anyone's
+   * own Drive), so the automatic documents are not offered.
+   */
+  exportOnly?: boolean;
 }
 
 /** One form posting the förening and where to return (connect / renew / switch). */
@@ -778,7 +783,7 @@ export function FolderStep(p: FolderStepProps) {
         // No folder: the automatic default (a Doc in the starter's Drive, shared with whoever may
         // see the meeting), with a shared folder as the quiet second choice.
         <>
-          <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />
+          {!p.exportOnly && <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />}
           {p.pickerEnabled && (
             <div className="flex flex-col items-start gap-3">
               <div className="flex flex-col gap-1">

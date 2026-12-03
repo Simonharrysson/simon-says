@@ -34,14 +34,12 @@ export function LoginView({ error, next, signIn, joining }: LoginViewProps) {
           </Banner>
         )}
 
-        {error === "drive" && <DriveScopeHelp />}
-
         <GoogleSignIn action={signIn} next={next} label={message ? t("googleRetry") : t("google")} />
 
         <ul className="flex flex-col gap-3 border-t border-line pt-4 text-sm text-ink-2">
           <li className="grid grid-cols-[auto_1fr] gap-3">
             <IconCheck size={18} className="mt-[0.15rem] text-green" />
-            <span>{t.rich("onlyOwnDocs", { strong: (chunks) => <strong>{chunks}</strong> })}</span>
+            <span>{t.rich("noDrive", { strong: (chunks) => <strong>{chunks}</strong> })}</span>
           </li>
           <li className="grid grid-cols-[auto_1fr] gap-3">
             <IconCheck size={18} className="mt-[0.15rem] text-green" />
@@ -53,22 +51,5 @@ export function LoginView({ error, next, signIn, joining }: LoginViewProps) {
         </p>
       </div>
     </div>
-  );
-}
-
-/** A drawn copy of Google's consent row, so people know which box to tick. */
-function DriveScopeHelp() {
-  const t = useTranslations("login");
-  return (
-    <figure className="flex flex-col gap-2">
-      <figcaption className="text-sm text-ink-3">{t("scopeCaption")}</figcaption>
-      <div className="grid grid-cols-[auto_1fr] items-start gap-3 rounded-md bg-sunk px-4 py-3 font-system text-sm [&_em]:font-semibold [&_em]:not-italic" aria-hidden="true">
-        <span className="mt-[0.1rem] grid size-5 animate-scope-tick place-items-center rounded-[3px] bg-blue text-on-ink">
-          <IconCheck size={16} />
-        </span>
-        <span>{t.rich("scopeRow", { em: (chunks) => <em>{chunks}</em> })}</span>
-      </div>
-      <p className="sr-only">{t("scopeRowSr")}</p>
-    </figure>
   );
 }

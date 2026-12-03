@@ -39,14 +39,20 @@ async function adminOf(orgId: string) {
   return { user, role };
 }
 
-/** Starts Google's consent for the förening's Drive account (state cookie, then Google). */
+/**
+ * Starts Google's consent for the förening's Drive account (state cookie, then Google).
+ * `intent=export`: turning on "Spara i Google Docs" (GoogleExportSetting). The admin's own address
+ * is the login_hint (their account is the likely one; they can still choose the förening's), and
+ * the callback turns the setting on only once the consent succeeded.
+ */
 export async function connectDriveAccount(formData: FormData): Promise<void> {
   const orgId = formData.get("orgId")?.toString() ?? "";
   const from = fromOf(formData.get("from"));
   const { user, role } = await adminOf(orgId);
   if (role !== "admin") redirect(`/orgs/${orgId}`);
-  const hint = formData.get("hint")?.toString().trim() ?? "";
-  const { cookie, url } = startDriveAccountFlow({ userId: user.id, orgId, from, loginHint: EMAIL.test(hint) ? hint : null });
+  const intent = formData.get("intent")?.toString() === "export" ? "export" : null;
+  const hint = formData.get("hint")?.toString().trim() || (intent ? (user.email ?? "") : "");
+  const { cookie, url } = startDriveAccountFlow({ userId: user.id, orgId, from, intent, loginHint: EMAIL.test(hint) ? hint : null });
   (await cookies()).set(STATE_COOKIE, cookie, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

@@ -23,6 +23,10 @@ export const dynamic = "force-dynamic";
  * account and returns to where it was asked: `?drivekonto=ok` (now pick the folder in that
  * account), `nej` (cancelled, or Drive unticked), `fel`. The session is never touched.
  * Logs ids and reasons only.
+ *
+ * Intent `export` (sealed in the state: the admin turned on "Spara i Google Docs"): only once the
+ * account is stored is `orgs.google_export` set, with the admin's own client (RLS and the column
+ * grant decide again). A cancel or failure leaves the setting off.
  */
 export async function GET(request: NextRequest) {
   const origin = appOrigin();
@@ -77,6 +81,13 @@ export async function GET(request: NextRequest) {
       }
     }
     console.info(`drive account callback: ${check.orgId} connected by ${user!.id}`);
+    if (check.intent === "export") {
+      const { data, error } = await db.from("orgs").update({ google_export: true }).eq("id", check.orgId).select("id");
+      if (error || !(data ?? []).length) {
+        console.error(`drive account callback: ${check.orgId}: turning on the export: ${error?.code ?? "no row"}`);
+        return result("fel");
+      }
+    }
     return result("ok");
   } catch (err) {
     console.error(`drive account callback: ${check.orgId}: ${(err as Error).message}`.slice(0, 200));

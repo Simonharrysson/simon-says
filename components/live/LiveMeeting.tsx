@@ -140,6 +140,8 @@ export interface LiveMeetingProps {
   /** Avsluta asks about these first (the förening requires Vem, När, Klart när). */
   askTasks?: () => Promise<EndAsk>;
   onReLogin: () => void;
+  /** A paused Doc: Google's Drive consent again (sign-in no longer brings Drive back). */
+  onReconnectDrive?: () => void;
   onAssignSpeaker: (speaker: SpeakerKey, choice: SpeakerChoice) => void | Promise<AssignResult>;
   /** "Inte samma person": take one label back out of a merged speaker entry. */
   onSeparateSpeaker?: (part: SpeakerKey) => void;
@@ -324,6 +326,7 @@ export function LiveMeeting(p: LiveMeetingProps) {
               streamError={p.streamError}
               refusal={p.refusal}
               onReLogin={p.docPausedForening ? undefined : p.onReLogin}
+              onReconnectDrive={p.docPausedForening ? undefined : p.onReconnectDrive}
               onRetry={p.onRetry}
               docPausedForening={p.docPausedForening}
             />

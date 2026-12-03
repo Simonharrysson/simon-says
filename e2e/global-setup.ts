@@ -94,7 +94,9 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   }
   const started = Date.now();
   // Signed in, so the app pages compile their real code paths (not just the login redirect).
-  const login = await ctx.get(`/api/e2e/login?email=${encodeURIComponent(ADMIN_EMAIL)}&next=/orgs`, { maxRedirects: 0 });
+  // The shared admin stands for an existing user who granted Drive at sign-in before (`legacy=1`):
+  // their stored token keeps working. Fresh users (`signedIn`) sign in with identity only.
+  const login = await ctx.get(`/api/e2e/login?email=${encodeURIComponent(ADMIN_EMAIL)}&next=/orgs&legacy=1`, { maxRedirects: 0 });
   if (login.status() !== 307 && login.status() !== 302) throw new Error(`e2e: admin sign-in failed: ${login.status()} ${await login.text()}`);
   const out = await request.newContext({ baseURL: APP_URL });
   await Promise.all([
