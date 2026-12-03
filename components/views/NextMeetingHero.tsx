@@ -274,7 +274,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
         </>
       );
       extra = calendarLine();
-      const startHref = `/meetings/ny/${orgId}${state.event?.now ? `?event=${encodeURIComponent(state.event.id)}` : ""}`;
+      // 0096: the start uses this very agenda (re-read as the starter), also on another day than its own.
+      const startParams = [...(state.event?.now ? [`event=${encodeURIComponent(state.event.id)}`] : []), ...(p.id ? [`forberedd=${p.id}`] : [])];
+      const startHref = `/meetings/ny/${orgId}${startParams.length ? `?${startParams.join("&")}` : ""}`;
       const changeHref = `/orgs/${orgId}/forbered?datum=${p.date}${p.eventId ? `&event=${encodeURIComponent(p.eventId)}` : ""}`;
       const agendaLinks = (
         <>

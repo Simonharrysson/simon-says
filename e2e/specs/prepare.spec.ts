@@ -32,7 +32,7 @@ test("Förbered möte: prepare in the app → start → the document begins with
   await expect(page.getByRole("heading", { name: "Förbered möte" })).toBeVisible();
   const agenda = page.getByRole("list", { name: "Dagordning" });
   // Från förra veckan, read live: the open task (text and owner), never the decision, never a status.
-  await expect(agenda.getByText("Från förra veckan")).toBeVisible();
+  await expect(agenda.getByText("Från förra veckan", { exact: true })).toBeVisible();
   await expect(agenda.getByText("Boka lokal till hackathonet")).toBeVisible();
   await expect(page.getByText("Vi kör hackathon")).toHaveCount(0);
   await expect(page.getByText(/försenad/i)).toHaveCount(0);
@@ -114,10 +114,29 @@ test("Förbered möte: any member may prepare; the card shows the agenda to ever
   await expect(card.getByRole("link", { name: "Ändra" })).toHaveAttribute("href", `/orgs/${org.id}/forbered?datum=${date}`);
   await expectAccessible(adminPage);
 
+  // "Starta mötet" on the card starts from this very agenda, also before its day.
+  await card.getByRole("link", { name: "Starta mötet" }).click();
+  await expect(adminPage.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible({ timeout: 30_000 });
+  await expect(adminPage.getByRole("list", { name: "Förberedd dagordning" })).toContainText("Vårfesten");
+  await expect(adminPage.getByRole("switch", { name: "Starta med den" })).toBeChecked();
+
   // The saved row: the member's, the whole org's.
   const { data: rows } = await db.from("meeting_preps").select("slot, private, group_id, items").eq("org_id", org.id);
   expect(rows).toHaveLength(1);
   expect(rows![0]).toMatchObject({ slot: `date:${date}`, private: false, group_id: null });
+});
+
+// PR D's refusal stays: the old Doc route still writes nothing (no agenda Doc, no prepared_agendas row).
+test("Förbered möte: the old agenda-Doc API still refuses (409 needs_drive), nothing in Google", async ({ page, seedOrg, db }) => {
+  const org = await seedOrg({ people: ["Anna Berg"] });
+  const draft = await page.request.get(`/api/orgs/${org.id}/prepare?typ=veckomote`);
+  expect(draft.status()).toBe(409);
+  expect((await draft.json()).error).toBe("needs_drive");
+  const create = await page.request.post(`/api/orgs/${org.id}/prepare`, { data: { type: "veckomote", items: [{ label: "Rekrytering", on: true }] } });
+  expect(create.status()).toBe(409);
+  expect(await fake.files(`Dagordning – ${org.name}`)).toHaveLength(0);
+  const { data: rows } = await db.from("prepared_agendas").select("id").eq("org_id", org.id);
+  expect(rows ?? []).toHaveLength(0);
 });
 
 test("Förbered möte: the API refuses a past date and a stranger", async ({ page, seedOrg }) => {

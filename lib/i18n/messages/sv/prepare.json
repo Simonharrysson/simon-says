@@ -73,7 +73,6 @@
     "retrying": "Inte sparat än. Försöker igen …",
     "forbidden": "Bara den som kan starta möten här kan ändra dagordningen.",
     "used": "Mötet har startat med den här dagordningen.",
-    "toMeeting": "Till mötet",
     "agendaHint": "Sparas medan du skriver. Mötet startar med den här dagordningen.",
     "moveUp": "Flytta upp {label}",
     "moveDown": "Flytta ner {label}",

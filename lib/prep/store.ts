@@ -62,7 +62,7 @@ export async function prepById(db: SupabaseClient, orgId: string, id: string): P
   return data ? asPrep(data as Record<string, unknown>) : null;
 }
 
-/** The shared prep of a slot (the whole org's: no group, not a Privat möte), as the caller sees it. */
+/** The open shared prep of a slot (the whole org's: no group, not a Privat möte; not used yet), as the caller sees it. */
 export async function sharedPrep(db: SupabaseClient, orgId: string, slot: string): Promise<MeetingPrep | null> {
   const { data, error } = await db
     .from("meeting_preps")
@@ -71,6 +71,7 @@ export async function sharedPrep(db: SupabaseClient, orgId: string, slot: string
     .eq("slot", slot)
     .is("group_id", null)
     .eq("private", false)
+    .is("used_meeting_id", null)
     .maybeSingle();
   if (error) {
     if (!missingTable(error.code)) console.error(`meeting_preps: by slot: ${error.message}`);
@@ -108,8 +109,10 @@ export async function savePrep(
       const { data, error } = await db.from("meeting_preps").update(values).eq("id", existing.id).is("used_meeting_id", null).select(PREP_COLUMNS);
       if (error) return failure(error);
       const row = (data ?? [])[0] as Record<string, unknown> | undefined;
-      // Seen but not written: RLS (may not start here) or used in between.
-      return row ? { ok: true, prep: asPrep(row) } : { ok: false, error: "forbidden" };
+      if (row) return { ok: true, prep: asPrep(row) };
+      // Seen but not written: a meeting started from it just now, or RLS (may not start here).
+      const now = await prepById(db, orgId, existing.id);
+      return { ok: false, error: now?.used_meeting_id ? "used" : "forbidden" };
     }
     const at = await input.created();
     if (!at) return { ok: false, error: "gone" };

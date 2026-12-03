@@ -1,4 +1,4 @@
--- "Förbered möte", in the app (spec 2026-12-02 follow-up; PR D removed the Google-Doc version).
+-- "Förbered möte", in the app (Simon's decision after PR D #123, which removed the Google-Doc version).
 -- The next meeting's agenda is prepared inside Simon Says and saved per upcoming meeting: a
 -- calendar event (`event:<id>`) or a date (`date:YYYY-MM-DD`). "Starta mötet" preselects it and
 -- the meeting's in-app document starts from its items. Nothing is written to Google.
@@ -12,7 +12,10 @@
 -- * reads: members who can see the meeting it is for, by the meetings rule (foretag_can_see_parts
 --   with the preparer as the "starter"): a group's or a Privat möte's agenda follows the tree.
 -- The server (service role) marks a prep used when a meeting starts from it (`used_meeting_id`);
--- a used prep is no longer edited.
+-- a used prep is no longer edited, and its slot is free again (a second meeting that day).
+-- `group_id` and `private` are the server's for now (no insert grant): the editor prepares the
+-- whole org's agenda; the columns and the rule are here so a group's or a Privat möte's agenda
+-- follows the meetings rule the day the editor offers them.
 --
 -- items: the agenda, in order: [{ id, label, role, note?, goalId? }] (the app normalises it;
 -- bounded here). Never the carried tasks themselves: "Från förra veckan" is read when the meeting
@@ -38,14 +41,16 @@ create table public.meeting_preps (
   updated_at timestamptz not null default now()
 );
 
--- One shared agenda per meeting (and group); a Privat möte's agenda is its preparer's own, so two
--- people never collide on a row one of them can't see.
+-- One open agenda per meeting (and group); a Privat möte's agenda is its preparer's own (its id
+-- once the preparer's account is gone), so two people never collide on a row one of them can't
+-- see. A used prep leaves the slot.
 create unique index meeting_preps_slot_idx on public.meeting_preps (
   org_id,
   slot,
   coalesce(group_id, '00000000-0000-0000-0000-000000000000'::uuid),
-  (case when private then prepared_by end)
-) nulls not distinct;
+  (case when private then coalesce(prepared_by, id) end)
+) nulls not distinct
+where used_meeting_id is null;
 create index meeting_preps_org_date_idx on public.meeting_preps (org_id, meeting_date);
 
 -- May the caller start a meeting in this org (lib/meetings/start.ts: a member; never a Privat space)?
@@ -98,7 +103,7 @@ revoke all on table public.meeting_preps from anon, authenticated, service_role;
 grant select, insert, update, delete on table public.meeting_preps to service_role;
 grant select, delete on table public.meeting_preps to authenticated;
 -- Columns a person writes; used_meeting_id is the server's.
-grant insert (org_id, slot, meeting_date, meeting_time, title, group_id, private, items) on table public.meeting_preps to authenticated;
+grant insert (org_id, slot, meeting_date, meeting_time, title, items) on table public.meeting_preps to authenticated;
 grant update (meeting_date, meeting_time, title, items) on table public.meeting_preps to authenticated;
 
 create policy meeting_preps_select on public.meeting_preps for select to authenticated

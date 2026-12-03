@@ -13,6 +13,9 @@ import { carriedPreview, prepGoals, sharedPrep } from "@/lib/prep/store";
 import { validDate } from "@/lib/prepare/draft";
 import { proposedWhen } from "@/lib/prepare/when";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { localDate } from "@/lib/docs/create";
+
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,6 +41,8 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   const org = await getOrg(db, id);
   if (!org || (await myRole(db, id)) === null) notFound();
   if (org.kind === "privat") redirect("/privat");
+  // A Företag's start has no prepared agenda (its card offers none).
+  if (org.kind === "foretag") redirect(`/orgs/${id}`);
 
   // RLS: this förening's meetings only. The last real one sets the proposed weekday and time.
   const { data: last } = await db
@@ -49,7 +54,10 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
     .order("started_at", { ascending: false })
     .limit(1);
   const when = proposedWhen(new Date(), (last?.[0]?.started_at as string | undefined) ?? null);
-  let date = datum && validDate(datum) && datum >= when.today ? datum : when.date;
+  // Right after a meeting today ("Förbered nästa möte" on the just-ended card): next week's.
+  const lastDay = last?.[0]?.started_at ? localDate(new Date(last[0].started_at as string)) : null;
+  const proposed = lastDay === when.today && when.date === when.today ? addDays(when.today, 7) : when.date;
+  let date = datum && validDate(datum) && datum >= when.today ? datum : proposed;
   let time: string | null = datum ? null : when.time || null;
   let eventId: string | null = null;
   let eventTitle: string | null = null;
@@ -82,7 +90,6 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
       items={prep ? prep.items : initialItems(def.profile)}
       carried={carried}
       goals={goals}
-      usedMeetingId={prep?.used_meeting_id ?? null}
       startHref={date === when.today ? `/meetings/ny/${org.id}${eventId ? `?event=${encodeURIComponent(eventId)}` : ""}` : null}
     />
   );

@@ -465,6 +465,7 @@ export default async function OrgPage({
       prepared: company
         ? []
         : prepared.map((p) => ({
+            id: p.id,
             date: p.meeting_date,
             time: p.meeting_time,
             eventId: p.slot.startsWith("event:") ? p.slot.slice("event:".length) : null,

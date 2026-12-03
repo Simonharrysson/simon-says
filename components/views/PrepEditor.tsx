@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Presence, PresenceDiv, PresenceLi } from "@/components/motion/Presence";
 import { useFlip } from "@/components/motion/useFlip";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { hintClass } from "@/components/ui/Field";
 import { IconArrowDown, IconCheck, IconPencil, IconPlus, IconTrash } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -31,8 +31,6 @@ export interface PrepEditorProps {
   items: PrepItem[];
   carried: { origin: CarryOrigin; lines: CarriedLine[] };
   goals: { id: string; label: string; reason: string }[];
-  /** A meeting already started from it: shown, not edited. */
-  usedMeetingId: string | null;
   /** The meeting is today: "Starta mötet" beside Klart. */
   startHref: string | null;
 }
@@ -55,7 +53,7 @@ function shortDay(date: string, locale: Locale): string {
 const newId = () => `a:${Math.random().toString(36).slice(2, 10)}`;
 
 /** The autosave: serialized, newest state wins, retried quietly; flushed (keepalive) when the page goes. */
-function useAutosave(orgId: string, base: { date: string; eventId: string | null }, blocked: boolean) {
+function useAutosave(orgId: string, base: { date: string; eventId: string | null }) {
   const [state, setState] = useState<SaveState>({ kind: "idle" });
   const latest = useRef<{ items: PrepItem[]; time: string | null } | null>(null);
   const dirty = useRef(false);
@@ -63,7 +61,7 @@ function useAutosave(orgId: string, base: { date: string; eventId: string | null
   /** The request in flight: a flush waits for it, so an older state never lands after a newer one. */
   const inflight = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stopped = useRef(blocked);
+  const stopped = useRef(false);
 
   const body = useCallback(
     (v: { items: PrepItem[]; time: string | null }) => JSON.stringify({ date: base.date, ...(base.eventId ? { eventId: base.eventId } : { time: v.time }), items: v.items }),
@@ -118,7 +116,8 @@ function useAutosave(orgId: string, base: { date: string; eventId: string | null
         dirty.current = true;
       }
       if (timer.current) clearTimeout(timer.current);
-      if (!opts.now) await inflight.current;
+      // Klart, Starta: after every save in flight (one may start another with newer state).
+      if (!opts.now) while (running.current) await inflight.current;
       if (!dirty.current || !latest.current || stopped.current) return;
       dirty.current = false;
       const req = fetch(`/api/orgs/${orgId}/forbered`, { method: "PUT", headers: { "content-type": "application/json" }, body: body(latest.current), keepalive: true });
@@ -142,8 +141,9 @@ export function PrepEditor(props: PrepEditorProps) {
   const [time, setTime] = useState<string>(props.time ?? "");
   const [adding, setAdding] = useState("");
   const [openNotes, setOpenNotes] = useState<Set<string>>(() => new Set(props.items.filter((i) => i.note).map((i) => i.id)));
-  const autosave = useAutosave(props.orgId, { date: props.date, eventId: props.eventId }, Boolean(props.usedMeetingId));
-  const blocked = props.usedMeetingId ? ({ kind: "blocked", reason: "used" } as const) : autosave.state.kind === "blocked" ? autosave.state : null;
+  const autosave = useAutosave(props.orgId, { date: props.date, eventId: props.eventId });
+  // A meeting started from it while this page was open, or someone who may not start meetings here.
+  const blocked = autosave.state.kind === "blocked" ? autosave.state : null;
   const lock = blocked !== null;
   const listRef = useRef<HTMLOListElement>(null);
   const addRef = useRef<HTMLInputElement>(null);
@@ -370,22 +370,14 @@ export function PrepEditor(props: PrepEditorProps) {
       )}
 
       <div className="flex flex-col gap-3 border-t border-line pt-6 sm:flex-row sm:items-center">
-        {props.usedMeetingId ? (
-          <ButtonLink href={`/orgs/${props.orgId}/mote/${props.usedMeetingId}`} variant="primary" size="lg">
-            {ti("toMeeting")}
-          </ButtonLink>
-        ) : (
-          <>
-            {props.startHref && !lock && (
-              <Button variant="primary" size="lg" onClick={() => void finish(props.startHref!)}>
-                {ti("start")}
-              </Button>
-            )}
-            <Button variant={props.startHref && !lock ? "ghost" : "primary"} size="lg" onClick={() => void finish(orgHref)}>
-              {ti("done")}
-            </Button>
-          </>
+        {props.startHref && !lock && (
+          <Button variant="primary" size="lg" onClick={() => void finish(props.startHref!)}>
+            {ti("start")}
+          </Button>
         )}
+        <Button variant={props.startHref && !lock ? "ghost" : "primary"} size="lg" onClick={() => void finish(orgHref)}>
+          {ti("done")}
+        </Button>
       </div>
     </div>
   );

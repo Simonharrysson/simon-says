@@ -102,9 +102,13 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
 
   it("a Privat möte's agenda: its preparer and the admins read it, other members never; no collision with theirs", async () => {
     const date = day(5);
-    const { data: mine, error } = await member.db
+    // The editor prepares the whole org's agenda: a person can't make a private or a group's one yet.
+    const refused = await member.db.from("meeting_preps").insert({ org_id: orgId, slot: `date:${date}`, meeting_date: date, private: true, items: [] });
+    expect(refused.error).not.toBeNull();
+    // The server's (a later editor's) private agenda of the member's.
+    const { data: mine, error } = await adminClient()
       .from("meeting_preps")
-      .insert({ org_id: orgId, slot: `date:${date}`, meeting_date: date, private: true, items: [{ id: "a:x", label: "Hemlig punkt", role: "topic" }] })
+      .insert({ org_id: orgId, slot: `date:${date}`, meeting_date: date, private: true, prepared_by: member.id, items: [{ id: "a:x", label: "Hemlig punkt", role: "topic" }] })
       .select("id")
       .single();
     expect(error).toBeNull();
@@ -144,9 +148,13 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
     expect(prep!.used_meeting_id).toBe(res.meetingId);
     expect(g.calls).toEqual([]);
 
-    // Used: no longer offered, no longer edited, never started from again.
+    // Used: no longer offered, no longer edited (a stale editor's save reaches no row), never
+    // started from again; the day's slot is free for a second meeting.
     expect((await store.prepsOn(member.db, orgId, today)).map((p) => p.id)).not.toContain(saved.prep.id);
-    expect(await store.savePrep(member.db, orgId, `date:${today}`, { items: [] as never, created: created(today) })).toMatchObject({ ok: false, error: "used" });
+    const { data: stale } = await member.db.from("meeting_preps").update({ items: [] }).eq("id", saved.prep.id).select("id");
+    expect(stale ?? []).toHaveLength(0);
+    const second = await store.savePrep(member.db, orgId, `date:${today}`, { items: ITEMS.slice(0, 2) as never, created: created(today) });
+    expect(second.ok && second.prep.id).not.toBe(saved.prep.id);
     await adminClient().from("meetings").update({ status: "done", end_status: "done", ended_at: new Date().toISOString() }).eq("id", res.meetingId);
     expect(await startMeeting(admin.db, as(admin), orgId, "started", { prepId: saved.prep.id })).toMatchObject({ ok: false, error: "prep_gone" });
   });

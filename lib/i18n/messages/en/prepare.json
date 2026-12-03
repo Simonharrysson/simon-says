@@ -73,7 +73,6 @@
     "retrying": "Not saved yet. Trying again …",
     "forbidden": "Only someone who can start meetings here can change the agenda.",
     "used": "The meeting has started with this agenda.",
-    "toMeeting": "To the meeting",
     "agendaHint": "Saved as you type. The meeting starts with this agenda.",
     "moveUp": "Move {label} up",
     "moveDown": "Move {label} down",

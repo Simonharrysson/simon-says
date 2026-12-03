@@ -24,7 +24,8 @@ export interface HeroPrepared {
   /** Before 0096: an agenda Doc's meeting type and link (no prepared Doc is passed any more). */
   kind?: MeetingType;
   docUrl?: string;
-  /** 0096: the calendar event it was prepared for, and its title then. */
+  /** 0096: the prep's id ("Starta mötet" starts from it, whatever the day) and its calendar event and title. */
+  id?: string;
   eventId?: string | null;
   title?: string | null;
   /** The format it was written in and its items (on), for the card's page; absent: no page shown. */
