@@ -22,7 +22,31 @@ const one = await import("@/app/api/orgs/[id]/templates/[templateId]/route");
 
 const BUCKET = "format-templates";
 const LEARNED = { ...VECKOMOTE, kind: "learned" as const, title: "Protokoll bokcirkeln" };
-const FILE = ["# Protokoll bokcirkeln 2025-03-04", "", "Datum: 2025-03-04", "", "## Dagordning", "1. Mötets öppnande", "2. Månadens bok: Mio läste högt", "3. Övrigt"].join("\n");
+const FILE = [
+  "# Protokoll bokcirkeln 2025-03-04",
+  "",
+  "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.",
+  "",
+  "Datum: 2025-03-04",
+  "",
+  "## Dagordning",
+  "1. Mötets öppnande",
+  "2. Månadens bok: Mio läste högt",
+  "3. Övrigt",
+  "",
+  "Protokollet justeras vid nästa möte.",
+  "Justerare: ________",
+].join("\n");
+
+/** learn → the proposal (nothing saved), then save it as the admin. */
+async function learnAndSave(orgId: string, up: { templateId: string; kind: string }): Promise<{ id: string; profileId: string; name: string }> {
+  const learned = await post(orgId, { action: "learn", ...up });
+  expect(learned.status).toBe(200);
+  const { proposal } = (await learned.json()) as { proposal: { profile: unknown; size: number } };
+  const saved = await post(orgId, { action: "save", ...up, size: proposal.size, profile: proposal.profile });
+  expect(saved.status).toBe(200);
+  return ((await saved.json()) as { template: { id: string; profileId: string; name: string } }).template;
+}
 
 const json = (method: string, url: string, body?: unknown) =>
   new NextRequest(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }) });
@@ -90,33 +114,63 @@ describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
     expect(m.proposeFormat).not.toHaveBeenCalled();
   });
 
-  it("upload → learn: the structure only goes to Claude, the template is saved and listed, the file kept", async () => {
+  it("upload → learn → review → save: the structure only goes to Claude, the fixed wording is kept, nothing is saved before the admin says so", async () => {
     const { templateId, kind } = await startAndPut("Protokoll mars.md", FILE);
+    // Only the server writes to the bucket: the admin's signed URL came from it.
     const res = await post(orgId, { action: "learn", templateId, kind });
     expect(res.status).toBe(200);
-    const out = (await res.json()) as { template: { id: string; profileId: string; name: string } };
-    expect(out.template).toMatchObject({ id: templateId, name: "Protokoll bokcirkeln" });
+    const { proposal } = (await res.json()) as { proposal: { name: string; size: number; profile: Record<string, unknown>; blocks: { type: string; text?: string }[] } };
+    expect(proposal.name).toBe("Protokoll bokcirkeln");
+    // The org's own wording, found without Claude, and the page it makes.
+    expect(proposal.profile).toMatchObject({ intro: ["Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala."], outro: ["Protokollet justeras vid nästa möte."], signatures: ["Justerare"] });
+    const texts = proposal.blocks.map((b) => b.text ?? "");
+    expect(texts).toEqual(expect.arrayContaining(["Protokoll bokcirkeln", "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.", "Protokollet justeras vid nästa möte."]));
+    // Not saved yet: members see nothing.
+    expect((await member.db.from("format_templates").select("id").eq("id", templateId)).data ?? []).toHaveLength(0);
 
-    // What Claude saw: labels and counts, no names, dates or body text.
+    // What Claude saw: standing labels and counts; no names, dates, topics or fixed wording.
     const sent = m.proposeFormat.mock.calls[0][0] as { docs: { structure: DocStructure }[]; note: string };
     expect(sent.docs[0].structure).toMatchObject({ title: "Protokoll bokcirkeln", tableLabels: ["Datum"], topItems: ["Mötets öppnande", "Övrigt"] });
-    expect(JSON.stringify([sent.docs, sent.note])).not.toMatch(/Mio|2025|läste/);
+    expect(JSON.stringify([sent.docs, sent.note])).not.toMatch(/Mio|2025|läste|Månadens|justeras|Ekdala/);
     expect(sent.note).toContain("ONE old protocol");
 
+    const saved = await post(orgId, { action: "save", templateId, kind, size: proposal.size, profile: proposal.profile });
+    expect(saved.status).toBe(200);
+    const out = ((await saved.json()) as { template: { id: string; profileId: string; name: string } }).template;
+    expect(out).toMatchObject({ id: templateId, name: "Protokoll bokcirkeln" });
     const { data: row } = await member.db.from("format_templates").select("name, file_kind, format_profile_id").eq("id", templateId).single();
-    expect(row).toEqual({ name: "Protokoll bokcirkeln", file_kind: "md", format_profile_id: out.template.profileId });
+    expect(row).toEqual({ name: "Protokoll bokcirkeln", file_kind: "md", format_profile_id: out.profileId });
     expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).toBeNull();
 
-    // A repeated learn changes nothing and keeps the file.
+    // A repeated learn, save or discard changes nothing and keeps the file.
     expect((await post(orgId, { action: "learn", templateId, kind })).status).toBe(409);
+    expect((await post(orgId, { action: "discard", templateId, kind })).status).toBe(409);
+    expect((await post(orgId, { action: "save", templateId, kind, profile: proposal.profile })).status).toBe(409);
     expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).toBeNull();
 
-    // The kept file: a 60-second signed URL for an admin only.
+    // The kept file: a 60-second signed URL for an admin only; an uppercase org id is the same org.
     m.db = admin.db;
-    const file = await onTemplate("GET", orgId, templateId);
+    const file = await onTemplate("GET", orgId.toUpperCase(), templateId);
     expect(file.status).toBe(303);
     expect(file.headers.get("location")).toMatch(/\/object\/sign\/format-templates\//);
     expect(file.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("Avbryt (discard) removes the file and saves nothing; a saved profile is validated again", async () => {
+    const up = await startAndPut("mall.md", FILE);
+    const learned = (await (await post(orgId, { action: "learn", ...up })).json()) as { proposal: { profile: Record<string, unknown> } };
+    expect((await post(orgId, { action: "save", ...up, profile: { ...learned.proposal.profile, numbering: "roman" } })).status).toBe(400);
+    expect((await post(orgId, { action: "discard", ...up })).status).toBe(200);
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${up.templateId}.md`)).error).not.toBeNull();
+    expect((await post(orgId, { action: "save", ...up, profile: learned.proposal.profile })).status).toBe(404);
+    expect((await member.db.from("format_templates").select("id").eq("id", up.templateId)).data ?? []).toHaveLength(0);
+  });
+
+  it("an uppercase org id in the URL is the same org, never a 500", async () => {
+    m.db = admin.db;
+    const res = await post(orgId.toUpperCase(), { action: "start", name: "mall.md", size: 10 });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { uploadUrl: string }).uploadUrl).toContain(`${orgId}/`);
   });
 
   it("a file that is not what it claims is refused and deleted; Claude is never asked", async () => {
@@ -167,7 +221,7 @@ describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
 
   it("rename and delete: the name is checked; delete removes the file and the template from the list", async () => {
     const { templateId, kind } = await startAndPut("andra.md", FILE);
-    expect((await post(orgId, { action: "learn", templateId, kind })).status).toBe(200);
+    await learnAndSave(orgId, { templateId, kind });
     m.db = admin.db;
     expect((await onTemplate("PATCH", orgId, templateId, { name: "Standard" })).status).toBe(400);
     expect((await onTemplate("PATCH", orgId, templateId, { name: "" })).status).toBe(400);

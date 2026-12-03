@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/ConfirmAction";
 import { IconDoc, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
+import { DocPage } from "@/components/views/StartPreview";
+import type { PreviewBlock } from "@/lib/meetings/start-preview";
 import { cn } from "@/lib/utils";
 
 // Settings → Möten → Mallar (templates by upload, 0093): the org's templates, one uploaded protocol
@@ -24,7 +26,23 @@ export interface TemplateItem {
 
 const ACCEPT = ".docx,.pdf,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown";
 
-type Phase = { s: "idle" } | { s: "uploading" } | { s: "learning" } | { s: "error"; message: string } | { s: "added"; name: string };
+/** What the learn step proposes (nothing saved yet): the format, its page, and how to save it. */
+interface Proposal {
+  templateId: string;
+  kind: string;
+  size: number;
+  name: string;
+  profile: unknown;
+  blocks: PreviewBlock[];
+}
+
+type Phase =
+  | { s: "idle" }
+  | { s: "uploading" }
+  | { s: "learning" }
+  | { s: "review"; proposal: Proposal; saving?: boolean }
+  | { s: "error"; message: string }
+  | { s: "added"; name: string };
 
 export function TemplatesSettings({ orgId, templates, docless = false }: { orgId: string; templates: TemplateItem[]; docless?: boolean }) {
   const t = useTranslations("formats.templates");
@@ -35,7 +53,7 @@ export function TemplatesSettings({ orgId, templates, docless = false }: { orgId
   const [list, setList] = useState(templates);
   const [phase, setPhase] = useState<Phase>({ s: "idle" });
   const [over, setOver] = useState(false);
-  const busy = phase.s === "uploading" || phase.s === "learning";
+  const busy = phase.s === "uploading" || phase.s === "learning" || phase.s === "review";
   const base = `/api/orgs/${orgId}/templates`;
 
   const post = async (body: unknown) => {
@@ -54,14 +72,28 @@ export function TemplatesSettings({ orgId, templates, docless = false }: { orgId
       setPhase({ s: "learning" });
       const learn = await post({ action: "learn", templateId: start.json.templateId, kind: start.json.kind });
       if (!learn.ok) throw new Error(String(learn.json.message ?? t("failed")));
-      const tpl = learn.json.template as { id: string; name: string };
-      setList((l) => [{ id: tpl.id, name: tpl.name, fileKind: start.json.kind as TemplateItem["fileKind"], createdAt: new Date().toISOString() }, ...l]);
-      setPhase({ s: "added", name: tpl.name });
-      // The start card lists it now too.
-      router.refresh();
+      // Nothing is saved yet: the admin sees the page first.
+      const p = learn.json.proposal as Omit<Proposal, "templateId" | "kind">;
+      setPhase({ s: "review", proposal: { ...p, templateId: String(start.json.templateId), kind: String(start.json.kind) } });
     } catch (err) {
       setPhase({ s: "error", message: (err as Error).message || t("failed") });
     }
+  };
+
+  const save = async (p: Proposal) => {
+    setPhase({ s: "review", proposal: p, saving: true });
+    const res = await post({ action: "save", templateId: p.templateId, kind: p.kind, size: p.size, profile: p.profile });
+    if (!res.ok) return setPhase({ s: "error", message: String(res.json.message ?? t("failed")) });
+    const tpl = res.json.template as { id: string; name: string };
+    setList((l) => [{ id: tpl.id, name: tpl.name, fileKind: p.kind as TemplateItem["fileKind"], createdAt: new Date().toISOString() }, ...l]);
+    setPhase({ s: "added", name: tpl.name });
+    // The start card lists it now too.
+    router.refresh();
+  };
+
+  const discard = async (p: Proposal) => {
+    setPhase({ s: "idle" });
+    await post({ action: "discard", templateId: p.templateId, kind: p.kind }).catch(() => null);
   };
 
   const onDrop = (e: DragEvent) => {
@@ -115,6 +147,21 @@ export function TemplatesSettings({ orgId, templates, docless = false }: { orgId
             }}
           />
         </label>
+      )}
+      {phase.s === "review" && (
+        // One light step: the page the template makes, then save or not. Members see nothing until saved.
+        <div className="flex animate-panel-in flex-col gap-3" role="group" aria-label={t("reviewLabel", { name: phase.proposal.name })}>
+          <p className="text-sm font-medium">{t("reviewTitle", { name: phase.proposal.name })}</p>
+          <DocPage blocks={phase.proposal.blocks} animate={false} label={t("reviewLabel", { name: phase.proposal.name })} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" loading={phase.saving} onClick={() => void save(phase.proposal)}>
+              {t("saveTemplate")}
+            </Button>
+            <Button variant="ghost" disabled={phase.saving} onClick={() => void discard(phase.proposal)}>
+              {common("cancel")}
+            </Button>
+          </div>
+        </div>
       )}
       {phase.s === "error" && (
         <Banner tone="warning" live>

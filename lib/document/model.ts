@@ -61,6 +61,8 @@ export interface MeetingDocument {
   tasks: DocGroup | null;
   /** Nothing written yet (the agenda may still be there). */
   empty: boolean;
+  /** The template's own fixed wording (0093) and signature lines; absent when it has none. */
+  fixed?: { before: string[]; after: string[]; signatures: string[] };
 }
 
 export type DocMeeting = Pick<MeetingRow, "id" | "started_at"> &
@@ -176,7 +178,10 @@ export function buildDocument(input: DocInput): MeetingDocument {
     .filter(Boolean);
 
   const all = [...groups, notes, tasks];
+  const fixed = { before: profile.intro ?? [], after: profile.outro ?? [], signatures: profile.signatures ?? [] };
+  const hasFixed = fixed.before.length + fixed.after.length + fixed.signatures.length > 0;
   return {
+    ...(hasFixed ? { fixed } : {}),
     title: clean(meeting.title ?? "") || null,
     startedAt: meeting.started_at,
     endedAt: meeting.ended_at ?? null,

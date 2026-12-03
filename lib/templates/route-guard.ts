@@ -5,12 +5,13 @@ import { isUuid } from "@/lib/db/ids";
 import { myRole } from "@/lib/db/orgs";
 import { apiT } from "@/lib/i18n/api";
 import type { Translator } from "@/lib/i18n/translator";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { TEMPLATE_BUCKET } from "./file";
 
 // Shared by the template routes (app/api/orgs/[id]/templates): the admin check, the hourly limit
-// and removing a kept file. Every call runs as the signed-in admin (RLS and the 0093 functions check
-// again); the service role is never used here.
+// and removing a kept file. Database calls run as the signed-in admin (RLS and the 0093 functions
+// check again); only storage writes and deletes use the service role, after the admin check.
 
 export const noStore = { "cache-control": "no-store" };
 export const fail = (error: string, status: number, message: string) => NextResponse.json({ error, message }, { status, headers: noStore });
@@ -41,8 +42,8 @@ export async function claimTemplateStep(db: SupabaseClient, orgId: string, kind:
   return data === true ? null : fail("rate_limited", 429, t("api.uploadRateLimited"));
 }
 
-/** Removes a kept file as the admin (0093's delete policy); the cron sweeps any removal that failed. */
-export async function removeTemplateFile(db: SupabaseClient, key: string): Promise<void> {
-  const { error } = await db.storage.from(TEMPLATE_BUCKET).remove([key]);
+/** Removes a kept file (service role: nobody signed in may delete in the bucket); the cron sweeps any removal that failed. */
+export async function removeTemplateFile(key: string): Promise<void> {
+  const { error } = await supabaseAdmin().storage.from(TEMPLATE_BUCKET).remove([key]);
   if (error) console.error(`templates: remove: ${error.message}`.slice(0, 200));
 }

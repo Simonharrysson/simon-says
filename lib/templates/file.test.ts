@@ -134,16 +134,17 @@ describe("template files: the outline", () => {
     expect(s.title).toBe("Protokoll bokcirkeln");
     expect(s.tableLabels).toEqual(["Datum", "Närvarande"]);
     expect(s.headings.map((h) => h.text)).toEqual(["Dagordning"]);
-    expect(s.topItems).toEqual(["Mötets öppnande", "Månadens bok", "Övrigt"]);
+    // "Månadens bok" is that meeting's topic: it stays in the file.
+    expect(s.topItems).toEqual(["Mötets öppnande", "Övrigt"]);
     expect(s.numbering).toBe("paragraph");
-    expect(JSON.stringify(s)).not.toMatch(/Mio|Kai|öppnades|2025/);
+    expect(JSON.stringify(s)).not.toMatch(/Mio|Kai|öppnades|2025|Månadens/);
   });
 
   it("a PDF's text and a Markdown file are read the same way", async () => {
-    const fromPdf = outlineStructure(await templateOutline(await pdf(["Veckomöte", "1. Läget", "2. Nästa vecka", "3. Övrigt"]), "pdf"));
-    expect(fromPdf.topItems).toEqual(["Läget", "Nästa vecka", "Övrigt"]);
+    const fromPdf = outlineStructure(await templateOutline(await pdf(["Veckomöte", "1. Föregående protokoll", "2. Rapporter", "3. Övrigt"]), "pdf"));
+    expect(fromPdf.topItems).toEqual(["Föregående protokoll", "Rapporter", "Övrigt"]);
     expect(fromPdf.numbering).toBe("numbered");
-    const fromMd = outlineStructure(await templateOutline(enc("# Veckomöte\n\n1. Läget\n2. Övrigt\n"), "md"));
-    expect(fromMd).toMatchObject({ title: "Veckomöte", topItems: ["Läget", "Övrigt"], numbering: "numbered" });
+    const fromMd = outlineStructure(await templateOutline(enc("# Veckomöte\n\n1. Rapporter\n2. Övrigt\n"), "md"));
+    expect(fromMd).toMatchObject({ title: "Veckomöte", topItems: ["Rapporter", "Övrigt"], numbering: "numbered" });
   });
 });

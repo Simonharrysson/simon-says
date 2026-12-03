@@ -20,7 +20,9 @@ type Ctx = { params: Promise<{ id: string; templateId: string }> };
  */
 export async function GET(request: NextRequest, { params }: Ctx) {
   const t = apiT(request);
-  const { id, templateId } = await params;
+  const p = await params;
+  const id = p.id.toLowerCase();
+  const templateId = p.templateId.toLowerCase();
   const guard = await templateAdminGuard(request, id);
   if ("response" in guard) return guard.response;
   if (!isUuid(templateId)) return fail("not_found", 404, t("api.templateNotFound"));
@@ -46,7 +48,9 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 
 export async function PATCH(request: NextRequest, { params }: Ctx) {
   const t = apiT(request);
-  const { id, templateId } = await params;
+  const p = await params;
+  const id = p.id.toLowerCase();
+  const templateId = p.templateId.toLowerCase();
   const guard = await templateAdminGuard(request, id);
   if ("response" in guard) return guard.response;
   if (!isUuid(templateId)) return fail("not_found", 404, t("api.templateNotFound"));
@@ -67,7 +71,9 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 
 export async function DELETE(request: NextRequest, { params }: Ctx) {
   const t = apiT(request);
-  const { id, templateId } = await params;
+  const p = await params;
+  const id = p.id.toLowerCase();
+  const templateId = p.templateId.toLowerCase();
   const guard = await templateAdminGuard(request, id);
   if ("response" in guard) return guard.response;
   if (!isUuid(templateId)) return fail("not_found", 404, t("api.templateNotFound"));
@@ -81,6 +87,6 @@ export async function DELETE(request: NextRequest, { params }: Ctx) {
   // The name comes back from the database; it is checked again before it reaches storage.
   const kind = typeof data === "string" ? data.slice(data.lastIndexOf(".") + 1) : null;
   const key = kind ? templateKey(id, templateId, kind) : null;
-  if (key && key === data) await removeTemplateFile(guard.db, key);
+  if (key && key === data) await removeTemplateFile(key);
   return NextResponse.json({ ok: true }, { headers: noStore });
 }

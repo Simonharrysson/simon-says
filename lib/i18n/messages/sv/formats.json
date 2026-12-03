@@ -54,6 +54,9 @@
     "privacy": "Filen sparas privat. Bara administratörer kan öppna den.",
     "upload": "Ladda upp mall",
     "docless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive.",
-    "deleteFailed": "Mallen kunde inte tas bort. Försök igen."
+    "deleteFailed": "Mallen kunde inte tas bort. Försök igen.",
+    "reviewTitle": "Så blir {name}. Spara mallen?",
+    "reviewLabel": "Förhandsvisning av {name}",
+    "saveTemplate": "Spara mall"
   }
 }

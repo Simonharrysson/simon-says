@@ -54,6 +54,9 @@
     "privacy": "The file is stored privately. Only admins can open it.",
     "upload": "Upload a template",
     "docless": "Templates work when meeting documents live in Google Drive, for now.",
-    "deleteFailed": "The template couldn't be deleted. Try again."
+    "deleteFailed": "The template couldn't be deleted. Try again.",
+    "reviewTitle": "This is {name}. Save the template?",
+    "reviewLabel": "Preview of {name}",
+    "saveTemplate": "Save template"
   }
 }

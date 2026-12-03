@@ -196,6 +196,16 @@ function isSectionLine(line: string): boolean {
 // ---------------------------------------------------------------------------------------------
 // Structure
 
+/**
+ * Words of a protocol's standing structure (sv and en): formalities, follow-up, reports, the
+ * catch-all, sections. One uploaded protocol can't show what recurs, so only items and headings
+ * that name such a part leave the file (security review of #118); one-off topics ("Padelturneringen
+ * i april") never do. Matched on whole word starts.
+ */
+const STANDING =
+  /(?:^|[\s/(-])(öppna|öppnande|avsluta|avslutande|val\b|justera|justering|dagordning|föredragningslista|godkänn|föregående|förra|uppföljning|uppgifter|att göra|rapport|ekonomi|kassa|budget|information|meddelanden|skrivelser|inkomna|medlem|beslut|övrig|nästa möte|kommande möte|närvar|deltagare|protokoll|ordförande|sekreterare|kassör|styrelse|verksamhet|stadga|motion|revision|ansvarsfrihet|anteckningar|underskrift|signatur|åtgärd|opening|closing|close|approv|agenda|minutes|previous|follow|report|financ|treasur|other business|aob|next meeting|actions?\b|action items|decisions?\b|attend|chair|secretary|notes|to ?do|tasks|signature)/i;
+export const isStanding = (label: string) => STANDING.test(` ${collapse(label).toLowerCase()}`);
+
 const strip = (s: string) => collapse(s.replace(TYPED, "")).replace(/[\s:]+$/, "");
 const textOf = (n: OutlineNode) => (n.type === "row" ? n.cells.join(" ") : n.text);
 
@@ -233,7 +243,7 @@ export function outlineStructure(nodes: OutlineNode[], opts: { names?: Set<strin
 
   const headings = nodes
     .flatMap((n, i) => (n.type === "heading" && i !== titleAt ? [n] : []))
-    .filter((h) => !TYPED.test(h.text) && !hasName(h.text, names) && !/\d/.test(h.text))
+    .filter((h) => !TYPED.test(h.text) && !hasName(h.text, names) && !looksLikeName(h.text) && !/\d/.test(h.text) && isStanding(h.text))
     .slice(0, MAX_HEADINGS)
     .map((h) => ({ level: h.level, text: cut(h.text.replace(/[\s:]+$/, "")) }));
 
@@ -283,7 +293,7 @@ export function outlineStructure(nodes: OutlineNode[], opts: { names?: Set<strin
       if (nodes[at].type === "heading") break;
       lines++;
     }
-    if (!safeItemLabel(c.label, names) || words(c.label).length === 0) return;
+    if (!safeItemLabel(c.label, names) || words(c.label).length === 0 || !isStanding(c.label)) return;
     const same = items.find((x) => normLabel(x.label) === normLabel(c.label));
     if (same) same.lines += lines;
     else if (items.length < MAX_ITEMS) items.push({ label: cut(c.label), numbering: c.numbering, lines });
@@ -327,4 +337,83 @@ export function outlineStructure(nodes: OutlineNode[], opts: { names?: Set<strin
     linePrefixes,
     taskLines,
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fixed text (Simon, 2026-12-03: "the uploaded document IS the template")
+
+/** A line that reads as the org's standing wording, not a meeting's content. */
+const BOILERPLATE =
+  /protokoll|justera|underskrift|signatur|ordförande|sekreterare|ort och datum|mötet (?:öppnades|avslutades|förklarades)|stadg|ordinarie|föreningens|styrelsens|bilaga|minutes|signed|chair|secretary|approved by/i;
+/** A signature line: a role and a blank ("Justerare: ________", "Ordförande ..........."). */
+const SIGNATURE = /^([\p{L}][\p{L} &/-]{0,40}?)\s*:?\s*(?:_{3,}|\.{5,}|…{2,})\s*$/u;
+const MAX_FIXED = 6;
+const MAX_FIXED_LEN = 300;
+
+export interface FixedText {
+  /** Standing lines under the title, before the info fields and the agenda. */
+  intro: string[];
+  /** Standing lines at the end (after the last item), before the signatures. */
+  outro: string[];
+  /** Signature roles ("Justerare"), from lines that end in a blank or a member's name. */
+  signatures: string[];
+}
+
+/**
+ * The file's fixed text, kept as the org wrote it and written into every meeting: the standing
+ * lines under the title and at the end, and the signature lines. Found here, without Claude (the
+ * learn step never sees any of it), and shown to the admin before the template is saved. A line
+ * is kept only when it reads as standing wording (BOILERPLATE) and holds nothing that changes per
+ * meeting or names someone: no digit (dates, times, numbers), no name of the org's people, no
+ * "Label: Name Surname". Everything else in the file is the variable part.
+ */
+export function outlineFixedText(nodes: OutlineNode[], opts: { names?: Set<string> } = {}): FixedText {
+  const names = opts.names ?? new Set<string>();
+  const { at: titleAt } = titleOf(nodes, names);
+  const keep = (text: string) =>
+    text.length <= MAX_FIXED_LEN && !/\d/.test(text) && !hasName(text, names) && !TYPED.test(text) && BOILERPLATE.test(text) && !/:\s*$/.test(text) && !linePrefix(text) && !nameAfterColon(text);
+
+  // Intro: paragraphs right under the title, up to the first table, list, item or heading.
+  const intro: string[] = [];
+  for (let at = titleAt + 1; at < nodes.length; at++) {
+    const n = nodes[at];
+    if (n.type !== "para" || TYPED.test(n.text)) break;
+    const label = n.text.includes(":") ? infoLabel(n.text.slice(0, n.text.indexOf(":"))) : null;
+    if (!label && keep(n.text) && intro.length < MAX_FIXED) intro.push(n.text);
+  }
+
+  // Outro and signatures: the trailing paragraphs after the last item (or the last heading).
+  const lastItem = nodes.reduce((last, n, i) => (n.type === "item" || n.type === "heading" || (n.type !== "row" && TYPED.test(n.text)) ? i : last), -1);
+  const outro: string[] = [];
+  const signatures: string[] = [];
+  for (let at = Math.max(lastItem + 1, titleAt + 1); at < nodes.length; at++) {
+    const n = nodes[at];
+    if (n.type !== "para") continue;
+    const role = signatureRole(n.text, names);
+    if (role) {
+      if (!signatures.includes(role) && signatures.length < 8) signatures.push(role);
+    } else if (keep(n.text) && outro.length < MAX_FIXED) outro.push(n.text);
+  }
+  // A signatures section under its own heading ("Underskrifter" then "Justerare: ____").
+  for (const n of nodes) {
+    if (n.type !== "para") continue;
+    const role = signatureRole(n.text, names);
+    if (role && SIGNATURE.test(n.text) && !signatures.includes(role) && signatures.length < 8) signatures.push(role);
+  }
+  return { intro, outro, signatures };
+}
+
+/** "Vid protokollet: Elin Berglund": a label followed by a person's name. */
+function nameAfterColon(text: string): boolean {
+  const i = text.indexOf(":");
+  return i > 0 && looksLikeName(text.slice(i + 1).trim());
+}
+
+/** The role of a signature line ("Justerare: ____", "Vid protokollet: Elin Berglund"), or null. */
+function signatureRole(text: string, names: Set<string>): string | null {
+  const blank = text.match(SIGNATURE);
+  const named = !blank && nameAfterColon(text) ? text.slice(0, text.indexOf(":")) : null;
+  const role = collapse(blank?.[1] ?? named ?? "").replace(/[\s:]+$/, "");
+  if (!role || words(role).length > 4 || /\d/.test(role) || !LABELISH.test(role) || hasName(role, names) || looksLikeName(role) && words(role).length > 1 && !BOILERPLATE.test(role)) return null;
+  return cut(role);
 }

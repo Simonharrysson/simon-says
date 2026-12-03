@@ -1,6 +1,6 @@
 import "server-only";
-import mammoth from "mammoth";
-import { docxDirectoryOk, extractUploadText, sniff, withTimeout } from "@/lib/history/upload-file";
+import { parseInSandbox } from "@/lib/history/parse-sandbox";
+import { docxDirectoryOk, extractUploadText, sniff } from "@/lib/history/upload-file";
 import { htmlOutline, textOutline, type OutlineNode } from "./outline";
 
 // The file an admin uploads as a template (spec 2026-12-02 §3): one old protocol, .docx, .pdf,
@@ -10,7 +10,10 @@ import { htmlOutline, textOutline, type OutlineNode } from "./outline";
 // - a .docx is a zip whose directory is read and every entry inflated with a hard cap BEFORE
 //   mammoth reads it (zip bombs, zip64, encryption refused); a .docm (macros) is not accepted, and
 //   mammoth never runs anything: it maps the document's XML to plain HTML, images dropped unread;
-// - a PDF is read by pdf.js with eval, XFA and font loading off, a page cap and a time limit;
+// - a PDF's compressed streams are measured first (a decompression bomb is refused), then read by
+//   pdf.js with eval, XFA and font loading off and a page cap;
+// - both are parsed in a worker that is killed on its time, heap or memory limit
+//   (lib/history/parse-sandbox.ts);
 // - a text file must be text (no NUL or control bytes).
 // Parsing runs on the server only. The text is never logged or stored; only its outline goes on.
 
@@ -64,17 +67,10 @@ export function sniffTemplate(bytes: Uint8Array, claimed: TemplateKind): Templat
 /** The file's outline (sniffed first: call `sniffTemplate`). Throws on a file the library can't read. */
 export async function templateOutline(bytes: Uint8Array, kind: TemplateKind): Promise<OutlineNode[]> {
   if (kind === "docx") {
-    // Checked again here, so no caller can hand mammoth an unchecked zip.
+    // Checked again here, so no caller can hand mammoth an unchecked zip; read in the sandbox.
     if (!docxDirectoryOk(bytes)) throw new Error("docx rejected");
-    const res = await withTimeout(
-      mammoth.convertToHtml(
-        { buffer: Buffer.from(bytes) },
-        // Images are never read or inlined: an empty src, the bytes untouched.
-        { convertImage: mammoth.images.imgElement(async () => ({ src: "" })), ignoreEmptyParagraphs: true },
-      ),
-      DOCX_TIMEOUT_MS,
-    );
-    return htmlOutline(res.value.slice(0, MAX_TEXT * 4));
+    const html = await parseInSandbox({ kind: "docx-html" }, bytes, { timeoutMs: DOCX_TIMEOUT_MS });
+    return htmlOutline(html.slice(0, MAX_TEXT * 4));
   }
   const text = (await extractUploadText(bytes, kind === "md" ? "txt" : kind)).slice(0, MAX_TEXT);
   return textOutline(text, { md: kind === "md" });

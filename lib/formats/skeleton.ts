@@ -60,6 +60,8 @@ export function skeletonBlocks(
   opts: { items?: SkeletonItem[]; filled?: Record<string, string> } = {},
 ): SkeletonBlock[] {
   const blocks: SkeletonBlock[] = [{ type: "title", text: profile.title }];
+  // The org's own wording under the title and at the end (an uploaded template), as it wrote it.
+  for (const text of profile.intro ?? []) blocks.push({ type: "para", text });
   if (profile.infoTable?.length) {
     blocks.push({ type: "table", rows: profile.infoTable.map((f) => [f, opts.filled?.[f] ?? ""] as [string, string]) });
   }
@@ -73,6 +75,7 @@ export function skeletonBlocks(
   });
   if (profile.tasksSection) blocks.push({ type: "heading", text: profile.tasksSection.label });
   if (profile.notesSection) blocks.push({ type: "heading", text: profile.notesSection.label });
+  for (const text of profile.outro ?? []) blocks.push({ type: "para", text });
   for (const role of profile.signatures ?? []) blocks.push({ type: "para", text: `${role}: ${SIGNATURE_BLANK}` });
   return blocks;
 }

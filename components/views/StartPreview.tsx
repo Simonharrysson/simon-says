@@ -107,8 +107,8 @@ export function StartPreview({ templates, initialKey, startHref, fixed, prepare,
   );
 }
 
-/** The document, small and calm: a paper tint (no border inside the card), real text, quiet bars. */
-function DocPage({ blocks, animate, label }: { blocks: PreviewBlock[]; animate: boolean; label: string }) {
+/** The document, small and calm: a paper tint (no border inside the card), real text, quiet bars. Also Mallar's review (0093). */
+export function DocPage({ blocks, animate, label }: { blocks: PreviewBlock[]; animate: boolean; label: string }) {
   return (
     <figure aria-label={label} className={cn("relative w-full max-w-xl overflow-hidden rounded-md bg-sunk", PAGE_HEIGHT)}>
       <div className={cn("flex flex-col gap-1 px-5 pt-4 pb-10 text-[13px] leading-5 text-ink-2 sm:px-7 sm:pt-5", animate && "animate-panel-in")}>

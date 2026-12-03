@@ -13,6 +13,8 @@ const CONSENT = "Alla i rummet vet att mötet spelas in och transkriberas, att l
 const PROTOCOL = [
   "# Protokoll bokcirkeln 2025-03-04",
   "",
+  "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.",
+  "",
   "| Datum | 2025-03-04 |",
   "|---|---|",
   "| Plats | Biblioteket |",
@@ -24,6 +26,9 @@ const PROTOCOL = [
   "",
   "## Att göra",
   "- Sekreterare: skicka protokollet",
+  "",
+  "Protokollet justeras vid nästa möte.",
+  "Justerare: ________",
 ].join("\n");
 
 /** Press a picker button until it sticks (a click before hydration does nothing). */
@@ -79,6 +84,13 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
   expect(formatOffenders("Inställningar → Möten", await auditBorders(page)), "double borders").toEqual([]);
 
   await panel.locator('input[type="file"]').setInputFiles([{ name: "Protokoll mars.md", mimeType: "text/markdown", buffer: Buffer.from(PROTOCOL, "utf8") }]);
+  // One light review step: the page it makes, then Spara mall. Nothing is saved before that.
+  const review = panel.getByRole("group", { name: "Förhandsvisning av Protokoll bokcirkeln" });
+  await expect(review).toBeVisible({ timeout: 30_000 });
+  for (const line of ["Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.", "Mötets öppnande", "Protokollet justeras vid nästa möte.", "Justerare"]) await expect(review).toContainText(line);
+  expect((await db.from("format_templates").select("id").eq("org_id", org.id)).data ?? []).toHaveLength(0);
+  await expectAccessible(page);
+  await review.getByRole("button", { name: "Spara mall" }).click();
   await expect(panel.getByRole("status")).toHaveText("Protokoll bokcirkeln är tillagd.", { timeout: 30_000 });
   const list = panel.getByRole("list", { name: "Era mallar" });
   await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -91,6 +103,9 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
     expect(call.text).toContain("Mötets öppnande");
     expect(call.text).not.toContain("2025-03-04");
     expect(call.text).not.toContain("Biblioteket");
+    // Topics and the org's fixed wording never reach Claude.
+    expect(call.text).not.toContain("Månadens bok");
+    expect(call.text).not.toContain("justeras");
   }
 
   // The start card: the template under its name, its page, its ?mall=.
@@ -100,7 +115,8 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
   await expect(picker.getByRole("button")).toHaveText(["Standard", "Tom", "Protokoll bokcirkeln"]);
   await pick(picker.getByRole("button", { name: "Protokoll bokcirkeln" }));
   const preview = card.getByRole("figure", { name: "Så blir dokumentet: Protokoll bokcirkeln" });
-  for (const line of ["Protokoll bokcirkeln", "Datum", "Plats", "Dagordning", "Mötets öppnande", "Månadens bok", "Övrigt", "Att göra"]) await expect(preview).toContainText(line);
+  for (const line of ["Protokoll bokcirkeln", "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.", "Datum", "Plats", "Dagordning", "Mötets öppnande", "Övrigt", "Att göra", "Protokollet justeras vid nästa möte."]) await expect(preview).toContainText(line);
+  await expect(preview).not.toContainText("Månadens bok");
   await expect(preview).not.toContainText("Biblioteket");
   const { data: tpl } = await db.from("format_templates").select("format_profile_id").eq("org_id", org.id).single();
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=f-${tpl!.format_profile_id}`);
@@ -118,10 +134,14 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
   await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   const { data: meeting } = await db.from("meetings").select("id, layout, format_profile_id, doc_id").eq("org_id", org.id).order("started_at", { ascending: false }).limit(1).single();
   expect(meeting).toMatchObject({ layout: "format", format_profile_id: tpl!.format_profile_id });
-  await expect.poll(() => fake.docText(meeting!.doc_id as string), { timeout: 30_000 }).toContain("Månadens bok");
+  await expect.poll(() => fake.docText(meeting!.doc_id as string), { timeout: 30_000 }).toContain("Mötets öppnande");
   const text = await fake.docText(meeting!.doc_id as string);
   expect(shown.length).toBeGreaterThan(4);
   for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+  // The org's own wording is in every meeting's Doc, as it wrote it.
+  expect(text).toContain("Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.");
+  expect(text).toContain("Protokollet justeras vid nästa möte.");
+  expect(text).toContain("Justerare: ");
 
   // The last template used is preselected next time.
   await db.from("meetings").update({ status: "done", end_status: "done", ended_at: new Date(Date.now() - 3 * 86_400_000).toISOString() }).eq("id", meeting!.id);

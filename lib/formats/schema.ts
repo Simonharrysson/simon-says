@@ -25,6 +25,10 @@ export interface FormatProfile {
   tone: "full-sentences";
   signatures: string[] | null;
   requiredItems: string[];
+  /** The org's own standing lines under the title (an uploaded template, 0093), written into every meeting. */
+  intro?: string[];
+  /** The org's own standing lines at the end, before the signatures (an uploaded template). */
+  outro?: string[];
   /** Optional display name an admin gave the format (learned ones default to "Ert format (inlärt <datum>)"). */
   name?: string;
 }
@@ -59,6 +63,8 @@ export const FormatProfileSchema = z
     signatures: z.array(label).max(8).nullable(),
     requiredItems: z.array(label).max(15),
     name: z.string().trim().min(1).max(60).optional(),
+    intro: z.array(z.string().trim().min(1).max(300)).max(6).optional(),
+    outro: z.array(z.string().trim().min(1).max(300)).max(6).optional(),
   })
   .superRefine((p, ctx) => {
     const keys = new Set<string>();

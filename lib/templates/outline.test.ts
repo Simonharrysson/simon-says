@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlOutline, outlineStructure, textOutline } from "./outline";
+import { htmlOutline, outlineFixedText, outlineStructure, textOutline } from "./outline";
 
 // Fictional protocols only (a book club and a padel club that don't exist).
 
@@ -96,8 +96,9 @@ describe("outlineStructure (what the learn step sees)", () => {
     expect(s.headings.map((h) => h.text)).toEqual(["Dagordning", "Att göra", "Underskrifter"]);
     expect(s.numbering).toBe("paragraph");
     // A label holding one of the org's names never leaves ("Elins förslag om tröjor").
-    expect(s.topItems).toEqual(["Mötets öppnande", "Val av justerare", "Padelturneringen i april", "Övrigt"]);
-    expect(s.nestedCounts).toEqual([1, 1, 1, 1]);
+    // One-off topics never leave the file either ("Padelturneringen i april"): standing structure only.
+    expect(s.topItems).toEqual(["Mötets öppnande", "Val av justerare", "Övrigt"]);
+    expect(s.nestedCounts).toEqual([1, 1, 1]);
     expect(s.taskLines).toEqual({ total: 2, withDate: 1, withOwner: 2 });
     expect(s.linePrefixes.map((p) => p.prefix)).toEqual(expect.arrayContaining(["Beslut", "Kassör", "Sekreterare"]));
   });
@@ -105,7 +106,7 @@ describe("outlineStructure (what the learn step sees)", () => {
   it("never lets body text, names or values out", () => {
     const s = outlineStructure(textOutline(PROTOCOL, { md: false }), { names: new Set(["elin", "tove"]) });
     const sent = JSON.stringify(s);
-    for (const secret of ["Elin", "Tove", "välkomna", "bokar banorna", "2025", "18.00", "betala", "Inget"]) expect(sent).not.toContain(secret);
+    for (const secret of ["Elin", "Tove", "välkomna", "bokar banorna", "2025", "18.00", "betala", "Inget", "Padel", "tröjor"]) expect(sent).not.toContain(secret);
   });
 
   it("an agenda list and the same items as sections count once, their lines added up", () => {
@@ -113,15 +114,15 @@ describe("outlineStructure (what the learn step sees)", () => {
       "<h1>Protokoll bokcirkeln</h1>",
       "<table><tr><td>Datum</td><td>3 mars</td></tr><tr><td>Plats</td><td>Biblioteket</td></tr></table>",
       "<h2>Dagordning</h2>",
-      "<ol><li>Mötets öppnande</li><li>Månadens bok</li><li>Övrigt</li></ol>",
+      "<ol><li>Mötets öppnande</li><li>Ekonomi</li><li>Övrigt</li></ol>",
       "<h2>1. Mötets öppnande</h2><p>Öppnat.</p>",
-      "<h2>2. Månadens bok</h2><p>En rad.</p><p>En till.</p>",
+      "<h2>2. Ekonomi</h2><p>En rad.</p><p>En till.</p>",
       "<h2>3. Övrigt</h2>",
     ].join("");
     const s = outlineStructure(htmlOutline(html));
     expect(s.title).toBe("Protokoll bokcirkeln");
     expect(s.tableLabels).toEqual(["Datum", "Plats"]);
-    expect(s.topItems).toEqual(["Mötets öppnande", "Månadens bok", "Övrigt"]);
+    expect(s.topItems).toEqual(["Mötets öppnande", "Ekonomi", "Övrigt"]);
     expect(s.nestedCounts).toEqual([1, 2, 0]);
     expect(s.numbering).toBe("numbered");
     // Numbered section headings are items, not headings.
@@ -129,8 +130,8 @@ describe("outlineStructure (what the learn step sees)", () => {
   });
 
   it("bullets under an agenda heading are the items when nothing is numbered", () => {
-    const s = outlineStructure(textOutline(["# Veckomöte", "## Agenda", "- Läget", "- Nästa vecka", "## Anteckningar", "- inte en punkt"].join("\n"), { md: true }));
-    expect(s.topItems).toEqual(["Läget", "Nästa vecka"]);
+    const s = outlineStructure(textOutline(["# Veckomöte", "## Agenda", "- Rapporter", "- Nästa möte", "- Sommarfesten", "## Anteckningar", "- inte en punkt"].join("\n"), { md: true }));
+    expect(s.topItems).toEqual(["Rapporter", "Nästa möte"]);
     expect(s.numbering).toBe("none");
   });
 
@@ -158,5 +159,37 @@ describe("outlineStructure (what the learn step sees)", () => {
   it("a file with nothing structural gives an empty structure", () => {
     const s = outlineStructure(textOutline("Det här är bara en lång mening om ingenting som pågår, utan rubriker.", { md: false }));
     expect(s).toMatchObject({ title: null, headings: [], topItems: [], tableLabels: [] });
+  });
+});
+
+describe("outlineFixedText (the org's own wording, kept in every meeting)", () => {
+  const FILE = [
+    "Protokoll styrelsemöte",
+    "Protokoll fört vid ordinarie styrelsemöte i Padelklubben Norr.",
+    "Mötet hölls hos Elin den 4 mars.",
+    "Datum: 2025-03-04",
+    "§1 Mötets öppnande",
+    "Ordföranden Elin öppnade mötet.",
+    "§2 Övrigt",
+    "Inget.",
+    "Sekreterare: skicka protokollet till alla",
+    "Protokollet justeras vid nästa ordinarie möte.",
+    "Stockholm 2025-03-05",
+    "Ordförande: ____________",
+    "Justerare ..........",
+    "Vid protokollet: Tove Ek",
+  ].join("\n");
+
+  it("keeps standing lines and signature roles; drops content, dates, names and task lines", () => {
+    const f = outlineFixedText(textOutline(FILE, { md: false }), { names: new Set(["elin", "tove"]) });
+    expect(f.intro).toEqual(["Protokoll fört vid ordinarie styrelsemöte i Padelklubben Norr."]);
+    expect(f.outro).toEqual(["Protokollet justeras vid nästa ordinarie möte."]);
+    expect(f.signatures).toEqual(["Ordförande", "Justerare", "Vid protokollet"]);
+    const kept = JSON.stringify(f);
+    for (const gone of ["Elin", "Tove", "Inget", "2025", "Stockholm", "skicka"]) expect(kept).not.toContain(gone);
+  });
+
+  it("a protocol without standing wording has no fixed text", () => {
+    expect(outlineFixedText(textOutline("# Veckomöte\n1. Rapporter\nVi pratade om sommaren.", { md: true }))).toEqual({ intro: [], outro: [], signatures: [] });
   });
 });
