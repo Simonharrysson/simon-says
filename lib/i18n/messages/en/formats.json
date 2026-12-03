@@ -52,6 +52,8 @@
     "deleteText": "The template and its file are removed. Meetings that already used it don't change.",
     "deleting": "Deleting…",
     "privacy": "The file is stored privately. Only admins can open it.",
-    "upload": "Upload a template"
+    "upload": "Upload a template",
+    "docless": "Templates work when meeting documents live in Google Drive, for now.",
+    "deleteFailed": "The template couldn't be deleted. Try again."
   }
 }

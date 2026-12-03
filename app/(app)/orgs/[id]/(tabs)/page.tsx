@@ -626,7 +626,7 @@ export default async function OrgPage({
         ) : undefined
       }
       templatesSettings={
-        settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} /> : undefined
+        settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} docless={startsDocless(org)} /> : undefined
       }
       folderSettings={
         settings ? (

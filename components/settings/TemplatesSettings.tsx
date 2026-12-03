@@ -26,7 +26,7 @@ const ACCEPT = ".docx,.pdf,.txt,.md,application/pdf,application/vnd.openxmlforma
 
 type Phase = { s: "idle" } | { s: "uploading" } | { s: "learning" } | { s: "error"; message: string } | { s: "added"; name: string };
 
-export function TemplatesSettings({ orgId, templates }: { orgId: string; templates: TemplateItem[] }) {
+export function TemplatesSettings({ orgId, templates, docless = false }: { orgId: string; templates: TemplateItem[]; docless?: boolean }) {
   const t = useTranslations("formats.templates");
   const common = useTranslations("common");
   const locale = useLocale();
@@ -79,69 +79,72 @@ export function TemplatesSettings({ orgId, templates }: { orgId: string; templat
         <p>{t("intro")}</p>
         <p className="text-ink-3">{t("builtIns")}</p>
       </div>
-      <label
-        htmlFor={inputId}
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (!busy) setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
-        className={cn(
-          "flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg bg-sunk px-6 py-5 text-center transition-colors duration-150 ease-out hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--surface))] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ring)] active:scale-[0.995] motion-reduce:active:scale-100",
-          over && "bg-blue-wash",
-          busy && "pointer-events-none opacity-60",
-        )}
-      >
-        <IconUpload size={20} className="text-ink-2" />
-        <span className="font-medium">{t("pick")}</span>
-        <span className="text-sm text-ink-3">{t("kinds")}</span>
-        <input
-          id={inputId}
-          type="file"
-          accept={ACCEPT}
-          className="sr-only"
-          disabled={busy}
-          onChange={(e) => {
-            void upload(e.target.files?.[0]);
-            e.target.value = "";
+      {docless ? (
+        // "Ladda upp" orgs start in Enkel until the native document: no upload (and no paid learn step).
+        <p className="text-sm text-ink-3">{t("docless")}</p>
+      ) : (
+        <label
+          htmlFor={inputId}
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!busy) setOver(true);
           }}
-        />
-      </label>
-      <p className="min-h-5 text-sm text-ink-3" role="status" aria-live="polite">
-        {phase.s === "uploading" ? t("uploading") : phase.s === "learning" ? t("learning") : phase.s === "added" ? t("added", { name: phase.name }) : ""}
-      </p>
+          onDragLeave={() => setOver(false)}
+          onDrop={onDrop}
+          className={cn(
+            "flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg bg-sunk px-6 py-5 text-center transition-colors duration-150 ease-out hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--surface))] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ring)] active:scale-[0.995] motion-reduce:active:scale-100",
+            over && "bg-blue-wash",
+            busy && "pointer-events-none opacity-60",
+          )}
+        >
+          <IconUpload size={20} className="text-ink-2" />
+          <span className="font-medium">{t("pick")}</span>
+          {/* The progress takes the hint's place: nothing below moves. */}
+          <span className="text-sm text-ink-3" role="status" aria-live="polite">
+            {phase.s === "uploading" ? t("uploading") : phase.s === "learning" ? t("learning") : phase.s === "added" ? t("added", { name: phase.name }) : t("kinds")}
+          </span>
+          <input
+            id={inputId}
+            type="file"
+            accept={ACCEPT}
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              void upload(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
       {phase.s === "error" && (
         <Banner tone="warning" live>
           {phase.message}
         </Banner>
       )}
-      {list.length === 0 ? (
-        <p className="text-sm text-ink-3">{t("empty")}</p>
-      ) : (
-        <ul aria-label={t("listLabel")} className="flex flex-col divide-y divide-line">
-          <Presence>
-            {list.map((tpl) => (
-              <PresenceLi key={tpl.id}>
-                <TemplateRow
-                  tpl={tpl}
-                  base={base}
-                  meta={tpl.fileKind ? t("meta", { kind: t(`kinds_${tpl.fileKind}`), date: date(tpl.createdAt) }) : t("metaNoFile", { date: date(tpl.createdAt) })}
-                  onRenamed={(name) => {
-                    setList((l) => l.map((x) => (x.id === tpl.id ? { ...x, name } : x)));
-                    router.refresh();
-                  }}
-                  onDeleted={() => {
-                    setList((l) => l.filter((x) => x.id !== tpl.id));
-                    router.refresh();
-                  }}
-                  cancelLabel={common("cancel")}
-                />
-              </PresenceLi>
-            ))}
-          </Presence>
-        </ul>
-      )}
+      {list.length === 0 && <p className="text-sm text-ink-3">{t("empty")}</p>}
+      {/* Always mounted, so the first row animates in and the last one out. */}
+      <ul aria-label={t("listLabel")} className="flex flex-col divide-y divide-line empty:hidden">
+        <Presence>
+          {list.map((tpl) => (
+            <PresenceLi key={tpl.id}>
+              <TemplateRow
+                tpl={tpl}
+                base={base}
+                meta={tpl.fileKind ? t("meta", { kind: t(`kinds_${tpl.fileKind}`), date: date(tpl.createdAt) }) : t("metaNoFile", { date: date(tpl.createdAt) })}
+                onRenamed={(name) => {
+                  setList((l) => l.map((x) => (x.id === tpl.id ? { ...x, name } : x)));
+                  router.refresh();
+                }}
+                onDeleted={() => {
+                  setList((l) => l.filter((x) => x.id !== tpl.id));
+                  router.refresh();
+                }}
+                cancelLabel={common("cancel")}
+              />
+            </PresenceLi>
+          ))}
+        </Presence>
+      </ul>
       <p className="text-xs text-ink-3">{t("privacy")}</p>
     </div>
   );
@@ -193,9 +196,13 @@ function TemplateRow({
     requestAnimationFrame(() => renameRef.current?.focus());
   };
 
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const remove = async () => {
-    const res = await fetch(`${base}/${tpl.id}`, { method: "DELETE" });
-    if (res.ok || res.status === 404) onDeleted();
+    setDeleteError(null);
+    const res = await fetch(`${base}/${tpl.id}`, { method: "DELETE" }).catch(() => null);
+    if (res && (res.ok || res.status === 404)) return onDeleted();
+    const json = ((await res?.json().catch(() => ({}))) ?? {}) as { message?: string };
+    setDeleteError(json.message ?? t("deleteFailed"));
   };
 
   return (
@@ -259,7 +266,7 @@ function TemplateRow({
           </span>
           <span className="flex flex-none flex-wrap items-center gap-1">
             {tpl.fileKind && (
-              <a href={`${base}/${tpl.id}`} className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-ink-2 hover:bg-sunk hover:text-ink" aria-label={t("viewLabel", { name: tpl.name })}>
+              <a href={`${base}/${tpl.id}`} className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-ink-2 no-underline hover:bg-sunk hover:text-ink hover:no-underline" aria-label={t("viewLabel", { name: tpl.name })}>
                 {t("view")}
               </a>
             )}
@@ -276,7 +283,14 @@ function TemplateRow({
               description={t("deleteText")}
               confirmLabel={t("delete")}
               pendingLabel={t("deleting")}
-            />
+            >
+              {/* A failed delete keeps the dialog open and says so in it. */}
+              {deleteError && (
+                <p className="text-sm text-red" role="alert">
+                  {deleteError}
+                </p>
+              )}
+            </ConfirmAction>
           </span>
         </>
       )}

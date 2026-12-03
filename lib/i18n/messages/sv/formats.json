@@ -52,6 +52,8 @@
     "deleteText": "Mallen och filen tas bort. Möten som redan använt den ändras inte.",
     "deleting": "Tar bort…",
     "privacy": "Filen sparas privat. Bara administratörer kan öppna den.",
-    "upload": "Ladda upp mall"
+    "upload": "Ladda upp mall",
+    "docless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive.",
+    "deleteFailed": "Mallen kunde inte tas bort. Försök igen."
   }
 }
