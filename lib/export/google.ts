@@ -111,6 +111,13 @@ export function exportable(
   return meeting.google_export_status !== "done";
 }
 
+/** A Drive answer for one file that means it is gone for us: 404 (deleted) or 403 (no access to it). */
+export function isGoneError(e: unknown): boolean {
+  const err = e as { code?: unknown; status?: unknown; response?: { status?: unknown } } | null;
+  const status = Number(err?.response?.status ?? err?.status ?? err?.code);
+  return status === 404 || status === 403;
+}
+
 /** The time one export needs at most (Drive create, Docs read and write): less left, it waits for "Försök igen". */
 export const EXPORT_MIN_MS = 25_000;
 
@@ -177,6 +184,9 @@ export async function exportMeetingToGoogle(
       await deps.trashDoc(auth, id);
       return true;
     } catch (e) {
+      // Deleted for good, or this file no longer reachable by the org's account: nothing left to
+      // trash (and nothing it could ever trash), so it counts as gone; else the export would stick.
+      if (isGoneError(e)) return true;
       console.error(`google export ${meetingId}: trash: ${(e as Error).message}`.slice(0, 200));
       return false;
     }

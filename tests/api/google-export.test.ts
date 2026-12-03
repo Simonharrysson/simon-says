@@ -220,6 +220,21 @@ describe("exportMeetingToGoogle", () => {
     expect(t.meeting()).toMatchObject({ google_export_status: "failed", google_export_doc_id: "doc-old" });
   });
 
+  it("a leftover Doc deleted for good (404) or out of reach (403) counts as gone: one new Doc, never stuck", async () => {
+    for (const status of [404, 403]) {
+      const t = setup({ meeting: { google_export_status: "failed", google_export_doc_id: "doc-old" } });
+      (t.deps.trashDoc as ReturnType<typeof vi.fn>).mockRejectedValueOnce(Object.assign(new Error("gone"), { code: status, response: { status } }));
+      expect(await exportMeetingToGoogle(MEETING, t.deps), String(status)).toBe("done");
+      expect(live(t.docs)).toHaveLength(1);
+      expect(t.meeting()).toMatchObject({ google_export_status: "done", google_export_doc_id: live(t.docs)[0].id });
+    }
+    // A 500 is not gone: no new Doc.
+    const u = setup({ meeting: { google_export_status: "failed", google_export_doc_id: "doc-old" } });
+    (u.deps.trashDoc as ReturnType<typeof vi.fn>).mockRejectedValueOnce(Object.assign(new Error("Drive 500"), { code: 500 }));
+    expect(await exportMeetingToGoogle(MEETING, u.deps)).toBe("failed");
+    expect(u.deps.createDoc).not.toHaveBeenCalled();
+  });
+
   it("setting turned off after a failure: the failure is cleared (no Försök igen forever); a running attempt is left alone", async () => {
     const s = setup({ org: { google_export: false }, meeting: { google_export_status: "failed" } });
     expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("skipped");
