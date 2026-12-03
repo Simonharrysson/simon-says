@@ -11,9 +11,11 @@
 --   a live Doc to the tick, the resume cron, line edits and delete. Written by the server only
 --   (authenticated has no update on meetings); members read them as they read the meeting.
 --   status: 'pending' (claimed, being written), 'done' (google_export_doc_id set), 'failed'.
+--   google_export_doc_id is stored as soon as the Doc exists (still 'pending'), so an attempt that
+--   died mid-write leaves its Doc's id behind and the next claim trashes it before writing anew.
 -- * claim_google_export: the atomic claim, so a retry, a second click or the cron's end attempt
 --   can never make a second Doc. A 'pending' claim older than 10 minutes (the process died while
---   writing) may be taken again; 'done' never.
+--   writing) may be taken again (the page shows it as failed); 'done' never.
 
 alter table public.orgs
   add column if not exists google_export boolean not null default false;
@@ -35,7 +37,6 @@ begin
   set google_export_status = 'pending', google_export_at = now()
   where m.id = p_meeting_id
     and m.status = 'done'
-    and m.google_export_doc_id is null
     and (
       m.google_export_status is null
       or m.google_export_status = 'failed'

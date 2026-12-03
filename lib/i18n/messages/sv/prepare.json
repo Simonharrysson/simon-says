@@ -67,8 +67,8 @@
   "goalsHint": "Föreningens mål som kan behöva en stund på mötet.",
   "goalFallback": "Ett av föreningens mål",
   "docless": {
-    "title": "Förbered möte kräver Google Drive",
-    "text": "Förbered möte skriver dagordningen i ett Google-dokument, och föreningens dokument ligger i Simon Says. Starta mötet direkt i stället: anteckningarna skrivs live och kan laddas ner som Word eller PDF efteråt. Vill ni använda Google Drive byter en administratör i Inställningar › Möten.",
+    "title": "Förbered möte finns inte längre",
+    "text": "Välj mall när du startar mötet. Anteckningarna skrivs live i Simon Says.",
     "start": "Starta ett möte"
   }
 }

@@ -67,8 +67,8 @@
   "goalsHint": "The association's goals that may need some time at the meeting.",
   "goalFallback": "One of the association's goals",
   "docless": {
-    "title": "Preparing a meeting needs Google Drive",
-    "text": "Preparing a meeting writes the agenda in a Google Doc, and your documents are kept in Simon Says. Start the meeting straight away instead: the notes are written live and can be downloaded as Word or PDF afterwards. To use Google Drive, an admin can switch in Settings › Meetings.",
+    "title": "Prepare meeting is gone",
+    "text": "Pick a template when you start the meeting. The notes are written live in Simon Says.",
     "start": "Start a meeting"
   }
 }

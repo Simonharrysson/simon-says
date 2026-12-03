@@ -236,7 +236,10 @@ describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
     const { id, sessionId } = await appMeeting({ layout: "v1", doc_id: `doc-${randomUUID()}`, notes_tab_id: "t.0", header_range: "h", header_rendered: "LIVE", section_ranges: {} });
     await say(id, sessionId, "Hej", 1000);
     const f = fakes(() => ({ items: [] }));
-    // readNotes throws here (noGoogle): the tick fails on the Doc read, it never treats it as docless.
-    await expect(tick.runTick(id, { final: false }, f.deps)).rejects.toThrow(/never talks to Google/);
+    const getAuth = vi.fn(noGoogle);
+    // The Doc's grant is asked for (and refused here): it is never treated as docless.
+    await tick.runTick(id, { final: false }, { ...f.deps, getAuth }).catch(() => "threw");
+    expect(getAuth).toHaveBeenCalledWith(starter.id);
+    expect(f.calls).toHaveLength(0);
   });
 });

@@ -13,6 +13,9 @@ import { orgDriveAccount, orgDriveClient } from "@/lib/google/drive-account";
 import { chooseCreationAccount } from "@/lib/google/drive-account-rules";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { protocolParagraphs, protocolRequests } from "./google-doc";
+import { exportState } from "./google-state";
+
+export { exportState, STALE_EXPORT_MS } from "./google-state";
 
 // "Spara i Google Docs" (PR D, 0094): when an org has it on, a meeting's final protocol is copied
 // ONCE into a new Doc in the org's meeting folder, after the meeting ended. A one-time export, never
@@ -97,18 +100,25 @@ export function exportable(
   if (meeting.doc_id) return false;
   // Narrower than the folder's sharing: never copied into it.
   if (meeting.group_id || meeting.private) return false;
-  return !meeting.google_export_doc_id;
+  return meeting.google_export_status !== "done";
 }
+
+/** The time one export needs at most (Drive create, Docs read and write): less left, it waits for "Försök igen". */
+export const EXPORT_MIN_MS = 25_000;
 
 /**
  * Export one meeting (the end flow after the status is done, and "Försök igen"). Never throws for
  * Google: a failure is stored as `failed` (the page offers a retry). Only a failing database read
  * throws.
  */
-export async function exportMeetingToGoogle(meetingId: string, deps: GoogleExportDeps = defaultGoogleExportDeps): Promise<GoogleExportResult> {
+export async function exportMeetingToGoogle(
+  meetingId: string,
+  deps: GoogleExportDeps = defaultGoogleExportDeps,
+  opts: { deadlineAt?: Date } = {},
+): Promise<GoogleExportResult> {
   if (!isUuid(meetingId)) return "skipped";
   const db = deps.admin();
-  const { data: m, error } = await db.from("meetings").select(`${DOC_MEETING_COLUMNS}, is_test, group_id, private, google_export_status, google_export_doc_id`).eq("id", meetingId).maybeSingle();
+  const { data: m, error } = await db.from("meetings").select(`${DOC_MEETING_COLUMNS}, group_id, private, google_export_status, google_export_doc_id`).eq("id", meetingId).maybeSingle();
   if (error) throw new Error(`google export: meeting: ${error.message}`);
   if (!m) return "skipped";
   const meeting = m as unknown as ExportMeetingRow & Parameters<typeof buildDocument>[0]["meeting"] & { format_profile_id: string | null };
@@ -121,13 +131,19 @@ export async function exportMeetingToGoogle(meetingId: string, deps: GoogleExpor
   if (claimError) throw new Error(`google export: claim: ${claimError.message}`);
   if (claimed !== true) return "busy";
 
-  const fail = async (why: GoogleExportFailure, detail?: string): Promise<GoogleExportResult> => {
+  const fail = async (why: GoogleExportFailure | "no_time", detail?: string): Promise<GoogleExportResult> => {
     // Ids and the reason only: never the protocol's text.
     console.warn(`google export ${meetingId}: ${why}${detail ? `: ${detail}`.slice(0, 200) : ""}`);
-    const { error: e } = await db.from("meetings").update({ google_export_status: "failed" }).eq("id", meetingId).eq("google_export_status", "pending");
+    const { error: e } = await db.from("meetings").update({ google_export_status: "failed", google_export_doc_id: null }).eq("id", meetingId).eq("google_export_status", "pending");
     if (e) console.error(`google export ${meetingId}: marking failed: ${e.message}`);
     return "failed";
   };
+  // Never start a write the function may be killed in the middle of: "Försök igen" does it instead.
+  if (opts.deadlineAt && opts.deadlineAt.getTime() - Date.now() < EXPORT_MIN_MS) return fail("no_time");
+  // A Doc an attempt that died mid-write left behind (its id is stored as soon as it exists).
+  const { data: claimRow, error: claimReadError } = await db.from("meetings").select("google_export_doc_id").eq("id", meetingId).maybeSingle();
+  if (claimReadError) return fail("google", claimReadError.message);
+  const leftover = ((claimRow as { google_export_doc_id?: string | null } | null)?.google_export_doc_id ?? null) || null;
 
   // The org's own folder and the org's own account, connected to exactly that folder.
   const folderId = org.meeting_folder_id ?? null;
@@ -145,6 +161,8 @@ export async function exportMeetingToGoogle(meetingId: string, deps: GoogleExpor
   let docId: string | null = null;
   try {
     auth = await deps.orgAuth(org.id, choice.sub);
+    // Made by the org's account (the same one: only it may write there): never two Docs.
+    if (leftover) await deps.trashDoc(auth, leftover).catch((e: Error) => console.error(`google export ${meetingId}: trash leftover: ${e.message}`.slice(0, 200)));
     const folder = await deps.writableFolder(auth, folderId);
     if (!folder) return fail("no_folder");
     const [rows, people] = await Promise.all([
@@ -162,6 +180,9 @@ export async function exportMeetingToGoogle(meetingId: string, deps: GoogleExpor
     });
     const paragraphs = protocolParagraphs(doc, { name: org.name });
     docId = await deps.createDoc(auth, folder, paragraphs[0]?.text ?? "Möte");
+    // Its id at once, still pending: an attempt that dies now leaves the next one a Doc to trash.
+    const { error: idError } = await db.from("meetings").update({ google_export_doc_id: docId }).eq("id", meetingId).eq("google_export_status", "pending");
+    if (idError) throw new Error(`save doc id: ${idError.message}`);
     await deps.writeDoc(auth, docId, (tabId) => protocolRequests(tabId, paragraphs));
   } catch (err) {
     // A half-written Doc never stays: the retry makes a new one (one Doc per meeting).
@@ -194,10 +215,10 @@ export async function retryGoogleExport(
   deps: GoogleExportDeps = defaultGoogleExportDeps,
 ): Promise<{ ok: true; status: "done" | "failed" | "pending"; docId: string | null } | { ok: false; error: "not_found" | "not_failed" }> {
   if (!isUuid(meetingId)) return { ok: false, error: "not_found" };
-  const { data: m, error } = await db.from("meetings").select("id, org_id, started_by, google_export_status").eq("id", meetingId).maybeSingle();
+  const { data: m, error } = await db.from("meetings").select("id, org_id, started_by, google_export_status, google_export_at").eq("id", meetingId).maybeSingle();
   if (error) throw new Error(`google export retry: meeting: ${error.message}`);
   if (!m) return { ok: false, error: "not_found" };
-  const meeting = m as { id: string; org_id: string; started_by: string | null; google_export_status: string | null };
+  const meeting = m as { id: string; org_id: string; started_by: string | null; google_export_status: string | null; google_export_at: string | null };
   const [{ data: org, error: e1 }, { data: member, error: e2 }] = await Promise.all([
     db.from("orgs").select("id, kind").eq("id", meeting.org_id).maybeSingle(),
     db.from("org_members").select("role").eq("org_id", meeting.org_id).eq("user_id", userId).maybeSingle(),
@@ -205,7 +226,7 @@ export async function retryGoogleExport(
   if (e1 || e2) throw new Error(`google export retry: ${(e1 ?? e2)!.message}`);
   const role = (member?.role as string | undefined) ?? null;
   if (!org || !canEditDocument({ role, orgKind: org.kind as string, isStarter: meeting.started_by === userId })) return { ok: false, error: "not_found" };
-  if (meeting.google_export_status !== "failed") return { ok: false, error: "not_failed" };
+  if (exportState(meeting) !== "failed") return { ok: false, error: "not_failed" };
   await exportMeetingToGoogle(meetingId, deps);
   const { data: after, error: e3 } = await deps.admin().from("meetings").select("google_export_status, google_export_doc_id").eq("id", meetingId).maybeSingle();
   if (e3) throw new Error(`google export retry: read: ${e3.message}`);

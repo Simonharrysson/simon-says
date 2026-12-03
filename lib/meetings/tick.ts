@@ -113,7 +113,7 @@ export interface TickDeps {
   /** The structured summary's Claude call at the end (0085, lib/summaries/ai.ts). */
   summarizeMeeting?: SummarizeMeetingFn;
   /** "Spara i Google Docs" (0094): the one export at the end (lib/export/google.ts); never throws for Google. */
-  exportToGoogle?(meetingId: string): Promise<unknown>;
+  exportToGoogle?(meetingId: string, opts?: { deadlineAt?: Date }): Promise<unknown>;
 }
 
 function defaultDeps(): TickDeps {
@@ -138,7 +138,7 @@ function defaultDeps(): TickDeps {
     random: Math.random,
     saveAgendaLabels,
     summarizeMeeting: summarizeMeeting(),
-    exportToGoogle: (meetingId) => exportMeetingToGoogle(meetingId),
+    exportToGoogle: (meetingId, opts) => exportMeetingToGoogle(meetingId, undefined, opts),
   };
 }
 
@@ -1522,7 +1522,7 @@ export async function finishMeeting(
     // decides); a failure is stored for the page's "Försök igen" and never changes how it ended.
     if (finalStatus === "done" && deps.exportToGoogle) {
       try {
-        await deps.exportToGoogle(meetingId);
+        await deps.exportToGoogle(meetingId, { deadlineAt: deadline });
       } catch (e) {
         console.error(`end ${meetingId}: google export: ${errorText(e)}`);
       }

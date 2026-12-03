@@ -41,13 +41,11 @@ function fakeDb(tables: Record<string, Row[]>, opts: { failUpdate?: () => boolea
     rpc: async (fn: string, args: { p_meeting_id: string }) => {
       if (fn !== "claim_google_export") throw new Error(fn);
       const m = (tables.meetings ?? []).find((r) => r.id === args.p_meeting_id);
-      const free =
-        m &&
-        m.status === "done" &&
-        !m.google_export_doc_id &&
-        (m.google_export_status == null || m.google_export_status === "failed");
+      const stale = m?.google_export_status === "pending" && Date.now() - Date.parse(String(m.google_export_at)) > 10 * 60_000;
+      const free = m && m.status === "done" && (m.google_export_status == null || m.google_export_status === "failed" || stale);
       if (!free) return { data: false, error: null };
       m.google_export_status = "pending";
+      m.google_export_at = new Date().toISOString();
       return { data: true, error: null };
     },
   } as unknown as SupabaseClient;
@@ -190,13 +188,33 @@ describe("exportMeetingToGoogle", () => {
     expect(await exportMeetingToGoogle(MEETING, privat.deps)).toBe("skipped");
   });
 
+  it("an attempt that died mid-write (a stale pending with its Doc's id): the next one trashes that Doc and makes one", async () => {
+    const s = setup({ meeting: { google_export_status: "pending", google_export_at: new Date(Date.now() - 11 * 60_000).toISOString(), google_export_doc_id: "doc-dead" } });
+    s.docs.push({ id: "doc-dead", folder: "folder-a", org: ORG_A, trashed: false, requests: [] });
+    expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("done");
+    expect(s.docs.find((d) => d.id === "doc-dead")?.trashed).toBe(true);
+    expect(live(s.docs)).toHaveLength(1);
+    expect(s.meeting()).toMatchObject({ google_export_status: "done", google_export_doc_id: live(s.docs)[0].id });
+    // A fresh pending (an attempt still writing) is never taken over.
+    const busy = setup({ meeting: { google_export_status: "pending", google_export_at: new Date().toISOString() } });
+    expect(await exportMeetingToGoogle(MEETING, busy.deps)).toBe("busy");
+    expect(busy.docs).toHaveLength(0);
+  });
+
+  it("too little time left in the end attempt: no Doc is started, the page offers Försök igen", async () => {
+    const s = setup();
+    expect(await exportMeetingToGoogle(MEETING, s.deps, { deadlineAt: new Date(Date.now() + 5_000) })).toBe("failed");
+    expect(s.docs).toHaveLength(0);
+    expect(s.meeting().google_export_status).toBe("failed");
+  });
+
   it("a failed write: the half-written Doc is trashed, the meeting is marked failed; the retry makes one Doc", async () => {
     const s = setup();
     s.failWrites(true);
     expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("failed");
     expect(s.docs).toHaveLength(1);
     expect(live(s.docs)).toHaveLength(0);
-    expect(s.meeting().google_export_status).toBe("failed");
+    expect(s.meeting()).toMatchObject({ google_export_status: "failed", google_export_doc_id: null });
     s.failWrites(false);
     expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("done");
     expect(live(s.docs)).toHaveLength(1);
@@ -210,6 +228,13 @@ describe("retryGoogleExport (Försök igen)", () => {
     const res = await retryGoogleExport(fakeDb(s.tables), USER, MEETING, s.deps);
     expect(res).toEqual({ ok: true, status: "done", docId: "doc-1" });
     expect(s.docs).toHaveLength(1);
+  });
+
+  it("a stale pending counts as failed (the page shows the retry), a fresh one doesn't", async () => {
+    const stale = setup({ meeting: { google_export_status: "pending", google_export_at: new Date(Date.now() - 11 * 60_000).toISOString() } });
+    expect(await retryGoogleExport(fakeDb(stale.tables), USER, MEETING, stale.deps)).toMatchObject({ ok: true, status: "done" });
+    const fresh = setup({ meeting: { google_export_status: "pending", google_export_at: new Date().toISOString() } });
+    expect(await retryGoogleExport(fakeDb(fresh.tables), USER, MEETING, fresh.deps)).toEqual({ ok: false, error: "not_failed" });
   });
 
   it("only after a failure; never for a guest or an outsider", async () => {

@@ -459,15 +459,9 @@ export default async function OrgPage({
     const now = new Date();
     const input: HeroInput = {
       meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
-      prepared: prepared.map((p) => ({
-        date: p.meeting_date,
-        time: p.meeting_time,
-        kind: p.kind,
-        docUrl: docUrl(p.doc_id),
-        // A Företag's start makes a new Doc, never the prepared one: no agenda page that would differ.
-        profile: p.format_profile_id && !company ? (cardFormats.profiles.get(p.format_profile_id) ?? null) : null,
-        items: (p.items ?? []).filter((i) => i.on).map((i) => i.label),
-      })),
+      // PR D: a prepared agenda is a Google Doc, and a start never uses one any more: no prepared
+      // card (one made before the switch would promise an agenda the start drops).
+      prepared: [],
       now,
       today: stockholmDay(now),
       // "Ladda upp" (0074): no Förbered (it writes an agenda Doc); the card offers Starta only.

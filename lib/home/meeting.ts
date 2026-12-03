@@ -1,4 +1,5 @@
 import "server-only";
+import { exportState } from "@/lib/export/google-state";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAgentStatuses } from "@/lib/agent/status";
 import { agentState, isAgentTask, statusKey, type AgentStatusRow } from "@/lib/agent/tasks";
@@ -198,7 +199,7 @@ async function loadGuestMeeting(
 export function buildOrgMeeting(input: {
   userId: string;
   org: { id: string; name: string };
-  meeting: HomeMeeting & { ended_at?: string | null; google_export_status?: string | null; google_export_doc_id?: string | null };
+  meeting: HomeMeeting & { ended_at?: string | null; google_export_status?: string | null; google_export_doc_id?: string | null; google_export_at?: string | null };
   role: string;
   rows: HomeNoteRow[];
   people: HomePerson[];
@@ -277,12 +278,11 @@ export function buildOrgMeeting(input: {
     tasks,
     isAdmin,
     docUrl: m.doc_id ? docUrl(m.doc_id) : null,
-    googleExport:
-      m.google_export_status === "done" && m.google_export_doc_id
-        ? { status: "done", url: docUrl(m.google_export_doc_id) }
-        : m.google_export_status === "failed"
-          ? { status: "failed", url: null }
-          : null,
+    googleExport: (() => {
+      // A stale pending (an attempt that died) is a failed one: the page offers "Försök igen".
+      const state = exportState(m);
+      return state === "done" && m.google_export_doc_id ? { status: "done" as const, url: docUrl(m.google_export_doc_id) } : state === "failed" ? { status: "failed" as const, url: null } : null;
+    })(),
     canDelete: role !== "guest" && meetingDeleteState({ status: m.status as MeetingStatus, started_by: m.started_by ?? null }, { isAdmin, userId }) === "allowed",
   };
 }
