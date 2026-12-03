@@ -142,7 +142,9 @@ const plainMd = (s: string) =>
   s
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|\*|_|`)/g, "");
+    .replace(/\*\*|\*|`/g, "")
+    // Emphasis underscores go; a signature blank ("________") stays.
+    .replace(/(?<!_)__?(?!_)/g, "");
 
 /**
  * The outline of a text: one node per line. `md`: Markdown headings, lists and tables are read

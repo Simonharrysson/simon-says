@@ -189,6 +189,11 @@ describe("outlineFixedText (the org's own wording, kept in every meeting)", () =
     for (const gone of ["Elin", "Tove", "Inget", "2025", "Stockholm", "skicka"]) expect(kept).not.toContain(gone);
   });
 
+  it("Markdown: a signature blank survives (emphasis underscores don't)", () => {
+    const f = outlineFixedText(textOutline("# Protokoll\n1. Övrigt\n\n__Protokollet__ justeras vid nästa möte.\nJusterare: ________", { md: true }));
+    expect(f).toEqual({ intro: [], outro: ["Protokollet justeras vid nästa möte."], signatures: ["Justerare"] });
+  });
+
   it("a protocol without standing wording has no fixed text", () => {
     expect(outlineFixedText(textOutline("# Veckomöte\n1. Rapporter\nVi pratade om sommaren.", { md: true }))).toEqual({ intro: [], outro: [], signatures: [] });
   });
