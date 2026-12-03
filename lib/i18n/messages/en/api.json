@@ -177,5 +177,8 @@
   "templateNameBad": "Enter a name (at most 60 characters, not Standard or Blank).",
   "templateNotFound": "That template is gone. Reload the page.",
   "templateDocless": "Templates work when meeting documents live in Google Drive, for now.",
-  "parseBusy": "Lots of files are being read right now. Try again in a moment."
+  "parseBusy": "Lots of files are being read right now. Try again in a moment.",
+  "goalNotFound": "The goal no longer exists.",
+  "suggestionNotFound": "The suggestion no longer exists.",
+  "goalsFull": "At most 5 goals. Remove one first."
 }

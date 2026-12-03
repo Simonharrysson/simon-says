@@ -3,40 +3,49 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
+import { AppLink } from "@/components/ui/AppLink";
 import { Banner } from "@/components/ui/Banner";
-import { Button, Spinner } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconPlus, IconTrash } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel } from "@/components/ui/Panel";
-import { basisLine } from "@/lib/dashboard/format";
+import { Presence, PresenceDiv, PresenceLi } from "@/components/motion/Presence";
+import { formatDay } from "@/lib/dashboard/format";
+import type { OrgGoalSuggestion } from "@/lib/dashboard/load";
 import type { Overview } from "@/lib/dashboard/overview";
-import type { GoalSuggestion } from "@/lib/history/digest-input";
+import type { Locale } from "@/lib/i18n/config";
 import type { JobView } from "@/lib/history/progress";
+import { cn } from "@/lib/utils";
 import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult } from "./HistoryImport";
 import { ProtocolUpload } from "./ProtocolUpload";
 import type { GoalTier } from "@/lib/history/audience";
 
 // The org's "Översikt" tab: first the customers (0086: a pointer to Kunder, or in an org without
-// Kunder the same calm grid of subjects), then the goals (Mål) and the import of old notes. The basis line is computed on the server
-// (lib/dashboard); this view runs the goals proposal.
+// Kunder the same calm grid of subjects), then the goals (Mål) and the import of old notes.
+// Goals are made by people (spec 2026-12-02 §7, 0095): admins add, edit, mark done and remove
+// them. Simon Says only suggests a goal someone explicitly named in a meeting ("Förslag: … ·
+// Lägg till · Inte nu"); nothing is added without a click, and no status is ever inferred.
 
 export interface OverviewGoal {
+  /** Absent only in a fresh editor row. */
+  id?: string;
   title: string;
   why: string | null;
-  /** Whole-history proposals only: the dated lines the goal rests on (never stored). */
-  evidence?: { date: string; text: string }[];
+  /** An admin marked it done (0095). */
+  doneAt?: string | null;
+  /** The meeting whose suggestion it came from (0095). */
+  fromMeetingId?: string | null;
 }
 
 export type GoalsPhase =
   | { phase: "idle" }
-  | { phase: "proposing" }
-  /** `warning`: the daily limit (429), which resets by itself. */
-  | { phase: "error"; message: string; tone?: "warning" }
-  /** `tier` (0082): the audience the goals are saved for (from the proposal, or the set being edited). */
-  | { phase: "editor"; goals: OverviewGoal[]; explanation?: string; suggestions?: GoalSuggestion[]; notice?: string; tier?: GoalTier }
+  /** A message after an import or a failed action. */
+  | { phase: "error"; message: string; tone?: "warning" | "success" }
+  /** `tier` (0082): the audience the goals are saved for (the set being edited). */
+  | { phase: "editor"; goals: OverviewGoal[]; tier?: GoalTier }
   /** "Läs in gamla protokoll" (todo #7). `consent`: back from Google's drive.readonly consent. */
   | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number }
   /** The same from files (PDF, Word, text; 0074): no Google account needed. */
@@ -47,6 +56,8 @@ export interface OverviewViewProps {
   isAdmin: boolean;
   overview: Overview;
   goals: OverviewGoal[];
+  /** Admins: open goal suggestions from meetings they can see (0095). */
+  suggestions?: OrgGoalSuggestion[];
   /** Imported old protocols (0032), shown under the goals. */
   historyCount?: number;
   /** The overview could not be read: a banner instead of the panels. */
@@ -71,9 +82,8 @@ export interface OverviewViewProps {
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", customers, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", customers, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
-  const locale = useLocale();
   if (loadError) {
     return (
       <Banner tone="danger" title={t("loadErrorTitle")} live={false}>
@@ -81,11 +91,10 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
       </Banner>
     );
   }
-  const o = overview;
   return (
     <div className="flex flex-col gap-6">
       {customers}
-      <GoalsPanel basis={basisLine(o, now, locale)} orgId={orgId} isAdmin={isAdmin} goals={goals} canPropose={o.meetingCount >= 3 || historyCount > 0 || o.imported.count > 0} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} />
+      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} suggestions={isAdmin ? suggestions : []} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} now={now} />
     </div>
   );
 }
@@ -94,69 +103,48 @@ export function OverviewView({ orgId, isAdmin, overview, goals, historyCount = 0
 // Goals
 
 function GoalsPanel({
-  basis,
   orgId,
   isAdmin,
   goals,
-  canPropose,
+  suggestions,
   historyCount,
   initial,
   importAccess = { driveReadonly: false, email: null, meetingFolder: null },
   docless = false,
   tree = false,
   goalsTier = "alla",
+  now,
 }: {
-  /** "Målen bygger på 11 avslutade möten …": what the goals rest on, inside the goals card. */
-  basis: string;
   orgId: string;
   isAdmin: boolean;
   goals: OverviewGoal[];
-  /** At least 3 own meetings, or imported protocols (the proposal reads the whole history). */
-  canPropose: boolean;
+  suggestions: OrgGoalSuggestion[];
   historyCount: number;
   initial?: GoalsPhase;
   importAccess?: ImportAccess;
   docless?: boolean;
   tree?: boolean;
   goalsTier?: GoalTier;
+  now: Date;
 }) {
   const t = useTranslations("overview");
   const common = useTranslations("common");
+  const locale = useLocale() as Locale;
   const router = useRouter();
   const [clearing, setClearing] = useState<"idle" | "confirm" | "busy">("idle");
   const [view, setView] = useState<GoalsPhase>(initial ?? { phase: "idle" });
-  const proposeRef = useRef<HTMLButtonElement>(null);
+  const changeRef = useRef<HTMLButtonElement>(null);
   const wasEditor = useRef(false);
   // Back from the editor: focus returns to the button that opened it.
   useEffect(() => {
     if (view.phase === "editor") wasEditor.current = true;
     else if (wasEditor.current) {
       wasEditor.current = false;
-      proposeRef.current?.focus();
+      changeRef.current?.focus();
     }
   }, [view.phase]);
 
-  const propose = async (notice?: string) => {
-    setView({ phase: "proposing" });
-    try {
-      const res = await fetch(`/api/orgs/${orgId}/goals/propose`, { method: "POST" });
-      const json = (await res.json().catch(() => null)) as
-        | { goals?: OverviewGoal[]; explanation?: string; message?: string; others?: GoalSuggestion[]; tier?: GoalTier }
-        | null;
-      if (!res.ok || !json?.goals) {
-        setView({
-          phase: "error",
-          message: `${notice ? `${notice} ` : ""}${json?.message ?? t("proposeFailed")}`,
-          ...(res.status === 429 ? { tone: "warning" as const } : {}),
-        });
-        return;
-      }
-      setView({ phase: "editor", goals: json.goals, explanation: json.explanation, suggestions: json.others, notice, tier: json.tier });
-    } catch {
-      setView({ phase: "error", message: t("offline") });
-    }
-  };
-
+  // An import ends with what it read; the goals stay the people's (no proposal).
   const imported = (r: ImportResult) => {
     router.refresh();
     const parts = [
@@ -164,11 +152,7 @@ function GoalsPanel({
       r.failed ? t("failedCount", { count: r.failed }) : "",
       r.stopped ?? "",
     ].filter(Boolean);
-    if (!r.imported) {
-      setView({ phase: "error", message: parts.join(" ") || t("noneImported") });
-      return;
-    }
-    void propose(parts.join(" "));
+    setView({ phase: "error", message: parts.join(" ") || t("noneImported"), ...(r.imported ? { tone: "success" as const } : {}) });
   };
 
   const clearHistory = async () => {
@@ -187,38 +171,35 @@ function GoalsPanel({
     }
   };
 
+  const openEditor = (add: boolean) =>
+    setView({ phase: "editor", goals: add ? [...goals, { title: "", why: null }] : goals, tier: goalsTier });
   const editing = view.phase === "editor" || view.phase === "import" || view.phase === "upload";
   return (
     <Panel
       title={t("goalsTitle")}
       titleId="goals-title"
       actions={
-        isAdmin && !editing && view.phase !== "proposing" ? (
+        isAdmin && !editing ? (
           <div className="flex flex-wrap gap-2">
             {goals.length > 0 && (
-              <Button variant="ghost" size="sm" onClick={() => setView({ phase: "editor", goals, tier: goalsTier })}>
+              <Button ref={changeRef} variant="ghost" size="sm" onClick={() => openEditor(false)}>
                 {t("change")}
               </Button>
             )}
             {/* Old minutes: from Drive, or as files (the only way without Drive, 0074). */}
-            {isAdmin && (
-              <Button variant="ghost" size="sm" onClick={() => setView({ phase: docless ? "upload" : "import" })}>
-                {t("importOld")}
-              </Button>
-            )}
-            {isAdmin && !docless && (
+            <Button variant="ghost" size="sm" onClick={() => setView({ phase: docless ? "upload" : "import" })}>
+              {t("importOld")}
+            </Button>
+            {!docless && (
               <Button variant="ghost" size="sm" onClick={() => setView({ phase: "upload" })}>
                 {t("uploadFiles")}
               </Button>
             )}
-            <Button ref={proposeRef} variant="secondary" size="sm" onClick={() => propose()}>
-              {t("propose")}
-            </Button>
           </div>
         ) : undefined
       }
     >
-      <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{basis}</p>
+      <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("intro")}</p>
       {view.phase === "upload" ? (
         <ProtocolUpload
           orgId={orgId}
@@ -238,9 +219,11 @@ function GoalsPanel({
           initial={view.initial}
           demoNow={view.demoNow}
           onDone={imported}
-          onProposal={(proposal, notice) => {
+          // A batch import from before this change may hold a stored proposal: it is not opened
+          // (goals are made by people); the import itself is done.
+          onProposal={(_proposal, notice) => {
             router.refresh();
-            setView({ phase: "editor", goals: proposal.goals, explanation: proposal.explanation, suggestions: proposal.others, notice, tier: proposal.tier });
+            setView({ phase: "error", message: notice || t("noneImported"), tone: "success" });
           }}
           onCancel={() => {
             router.refresh();
@@ -251,43 +234,29 @@ function GoalsPanel({
         <GoalsEditor
           orgId={orgId}
           initial={view.goals}
-          explanation={[view.notice, view.explanation].filter(Boolean).join(" ")}
-          suggestions={view.suggestions}
           tier={view.tier ?? "alla"}
           onCancel={() => setView({ phase: "idle" })}
           onSaved={() => setView({ phase: "idle" })}
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {view.phase === "proposing" && (
-            <p className="text-sm text-ink-3" role="status" aria-live="polite">
-              <Spinner className="align-[-0.125em]" />{" "}
-              {historyCount > 0 ? t("readingHistory") : t("readingMeetings")}
-            </p>
-          )}
           {view.phase === "error" && <Banner tone={view.tone ?? "danger"}>{view.message}</Banner>}
+          {isAdmin && <GoalSuggestions orgId={orgId} suggestions={suggestions} full={goals.length >= MAX_GOALS} now={now} locale={locale} />}
           {goals.length > 0 ? (
-            <ol className="flex flex-col gap-3" aria-labelledby="goals-title">
-              {goals.map((g, i) => (
-                <li key={`${i}-${g.title}`} className="flex gap-3">
-                  <span className="w-5 flex-none text-right text-ink-3 tabular-nums">{i + 1}.</span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="font-medium wrap-anywhere">{g.title}</span>
-                    {g.why && <span className="text-sm text-ink-3">{g.why}</span>}
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <GoalList orgId={orgId} goals={goals} isAdmin={isAdmin} now={now} locale={locale} />
           ) : (
-            view.phase !== "proposing" && (
-              <EmptyState title={t("noGoalsTitle")}>
-                <p>
-                  {isAdmin ? (canPropose ? t("noGoalsPropose") : t("noGoalsTooFew")) : t("noGoalsMember")}
-                </p>
-              </EmptyState>
-            )
+            <EmptyState title={t("noGoalsTitle")}>
+              <p>{isAdmin ? t("noGoalsAdmin") : t("noGoalsMember")}</p>
+            </EmptyState>
           )}
-          {historyCount > 0 && view.phase !== "proposing" && (
+          {isAdmin && goals.length < MAX_GOALS && (
+            <div>
+              <Button variant="ghost" size="sm" icon={<IconPlus size={16} />} onClick={() => openEditor(true)}>
+                {t("addGoal")}
+              </Button>
+            </div>
+          )}
+          {historyCount > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm text-ink-3">
               <span>{t("historyBasis", { count: historyCount })}</span>
               {isAdmin &&
@@ -308,24 +277,175 @@ function GoalsPanel({
                 ))}
             </div>
           )}
-          {isAdmin && goals.length === 0 && view.phase !== "proposing" && (
-            <div>
-              <Button variant="ghost" size="sm" icon={<IconPlus size={16} />} onClick={() => setView({ phase: "editor", goals: [{ title: "", why: null }] })}>
-                {t("writeOwn")}
-              </Button>
-            </div>
-          )}
         </div>
       )}
     </Panel>
   );
 }
 
+/**
+ * The goals, in their order. Admins tick a goal done (and back); everyone sees "Klar 3 dec" on a
+ * done one. Only what a person set: no progress, no status of Simon Says' own.
+ */
+function GoalList({ orgId, goals, isAdmin, now, locale }: { orgId: string; goals: OverviewGoal[]; isAdmin: boolean; now: Date; locale: Locale }) {
+  const t = useTranslations("overview");
+  const router = useRouter();
+  const uid = useId();
+  // Optimistic: the tick shows at once; a failure puts it back and says so.
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [message, setMessage] = useState<string | null>(null);
+
+  const toggle = async (g: OverviewGoal, done: boolean) => {
+    if (!g.id) return;
+    const id = g.id;
+    setMessage(null);
+    setPending((p) => ({ ...p, [id]: done }));
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/goals/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ done }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as { message?: string } | null;
+        setMessage(json?.message ?? t("saveFailed"));
+        setPending((p) => {
+          const { [id]: _, ...rest } = p;
+          return rest;
+        });
+        return;
+      }
+      router.refresh();
+    } catch {
+      setMessage(t("offline"));
+      setPending((p) => {
+        const { [id]: _, ...rest } = p;
+        return rest;
+      });
+    }
+  };
+
+  return (
+    <>
+      {message && <Banner tone="danger">{message}</Banner>}
+      <ol className="flex flex-col" aria-labelledby="goals-title">
+        <Presence>
+          {goals.map((g, i) => {
+            const done = g.id && g.id in pending ? pending[g.id] : Boolean(g.doneAt);
+            const boxId = `${uid}-done-${i}`;
+            return (
+              <PresenceLi key={g.id ?? `${i}-${g.title}`} data-enter-item>
+                <div className="flex gap-3 border-t border-line py-3 [li:first-child>&]:border-t-0 [li:first-child>&]:pt-0">
+                  {isAdmin && g.id ? (
+                    // The checkbox's touch target is the whole 44px square around it.
+                    <label htmlFor={boxId} className="-m-3 flex size-11 flex-none cursor-pointer items-start justify-center p-3">
+                      <Checkbox id={boxId} checked={done} aria-label={t("markDone", { title: g.title })} onCheckedChange={(on) => toggle(g, on === true)} />
+                    </label>
+                  ) : (
+                    <span className="w-5 flex-none text-right text-ink-3 tabular-nums">{i + 1}.</span>
+                  )}
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className={cn("font-medium wrap-anywhere transition-colors duration-120", done && "text-ink-3 line-through")}>{g.title}</span>
+                    {g.why && <span className="text-sm text-ink-3">{g.why}</span>}
+                    {(done || g.fromMeetingId) && (
+                      <span className="text-sm text-ink-3">
+                        {done && <span className="font-medium text-green">{g.doneAt && !(g.id && g.id in pending) ? t("doneOn", { date: formatDay(g.doneAt, now, locale) }) : t("done")}</span>}
+                        {done && g.fromMeetingId && " · "}
+                        {g.fromMeetingId && (
+                          <AppLink href={`/orgs/${orgId}/mote/${g.fromMeetingId}`} className="underline-offset-2 hover:underline">
+                            {t("fromMeeting")}
+                          </AppLink>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </PresenceLi>
+            );
+          })}
+        </Presence>
+      </ol>
+    </>
+  );
+}
+
+/**
+ * Goals someone explicitly named in a meeting (0095): "Förslag: … · Lägg till · Inte nu", on a
+ * tint (never a frame inside the card). Nothing is added without the click; a decided one closes out.
+ */
+function GoalSuggestions({ orgId, suggestions, full, now, locale }: { orgId: string; suggestions: OrgGoalSuggestion[]; full: boolean; now: Date; locale: Locale }) {
+  const t = useTranslations("overview");
+  const router = useRouter();
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  const [busy, setBusy] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const shown = suggestions.filter((s) => !gone.has(s.id));
+
+  const decide = async (s: OrgGoalSuggestion, action: "add" | "dismiss") => {
+    setBusy(`${s.id}:${action}`);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/goals/suggestions/${s.id}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => null)) as { message?: string } | null;
+        setMessage(json?.message ?? t("saveFailed"));
+        return;
+      }
+      setGone((g) => new Set(g).add(s.id));
+      router.refresh();
+    } catch {
+      setMessage(t("offline"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      {message && <Banner tone={full ? "warning" : "danger"}>{message}</Banner>}
+      <Presence>
+        {shown.length > 0 && (
+          <PresenceDiv key="suggestions" data-enter-item>
+            <ul className="flex flex-col rounded-lg bg-sunk/60 px-4" aria-label={t("suggestionsLabel")}>
+              <Presence>
+                {shown.map((s) => (
+                  <PresenceLi key={s.id}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line py-3 [li:first-child>&]:border-t-0">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="wrap-anywhere">
+                          <span className="text-ink-3">{t("suggestion")}</span> <span className="font-medium">{s.title}</span>
+                        </span>
+                        <AppLink href={`/orgs/${orgId}/mote/${s.meetingId}`} className="self-start text-sm text-ink-3 underline-offset-2 hover:underline">
+                          {s.meetingAt ? t("suggestionFrom", { date: formatDay(s.meetingAt, now, locale) }) : t("fromMeeting")}
+                        </AppLink>
+                      </span>
+                      <span className="flex gap-2">
+                        <Button variant="secondary" size="sm" loading={busy === `${s.id}:add`} disabled={busy !== null} onClick={() => decide(s, "add")}>
+                          {t("suggestionAdd")}
+                        </Button>
+                        <Button variant="ghost" size="sm" loading={busy === `${s.id}:dismiss`} disabled={busy !== null} onClick={() => decide(s, "dismiss")}>
+                          {t("suggestionDismiss")}
+                        </Button>
+                      </span>
+                    </div>
+                  </PresenceLi>
+                ))}
+              </Presence>
+            </ul>
+          </PresenceDiv>
+        )}
+      </Presence>
+    </>
+  );
+}
+
 function GoalsEditor({
   orgId,
   initial,
-  explanation,
-  suggestions = [],
   tier,
   onCancel,
   onSaved,
@@ -333,9 +453,6 @@ function GoalsEditor({
   orgId: string;
   initial: OverviewGoal[];
   tier: GoalTier;
-  explanation?: string;
-  /** From the whole-history digest: goals with their status, the admin may add them. */
-  suggestions?: GoalSuggestion[];
   onCancel: () => void;
   onSaved: () => void;
 }) {
@@ -343,27 +460,27 @@ function GoalsEditor({
   const common = useTranslations("common");
   const router = useRouter();
   const uid = useId();
-  const [goals, setGoals] = useState(() => initial.map((g) => ({ title: g.title, why: g.why ?? "", evidence: g.evidence ?? [] })));
+  const [goals, setGoals] = useState(() => initial.map((g) => ({ title: g.title, why: g.why ?? "" })));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const titleId = (i: number) => `${uid}-goal-${i}`;
   const focusSoon = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0);
+  // Opened with a fresh row ("Lägg till mål"): straight into it.
+  useEffect(() => {
+    const last = initial.length - 1;
+    if (last >= 0 && !initial[last].title) focusSoon(titleId(last));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const set = (i: number, patch: Partial<{ title: string; why: string }>) => setGoals((gs) => gs.map((g, j) => (j === i ? { ...g, ...patch } : g)));
   const remove = (i: number) => {
     setGoals((gs) => gs.filter((_, j) => j !== i));
     focusSoon(goals.length > 1 ? titleId(Math.max(0, Math.min(i, goals.length - 2))) : `${uid}-add`);
   };
   const add = () => {
-    setGoals((gs) => [...gs, { title: "", why: "", evidence: [] }]);
+    setGoals((gs) => [...gs, { title: "", why: "" }]);
     focusSoon(titleId(goals.length));
   };
   const empty = goals.some((g) => !g.title.trim());
-  const [added, setAdded] = useState<Set<number>>(() => new Set());
-  const addSuggestion = (k: number) => {
-    const sg = suggestions[k];
-    setGoals((gs) => [...gs, { title: sg.title, why: sg.why ?? "", evidence: sg.evidence }]);
-    setAdded((a) => new Set(a).add(k));
-  };
 
   const save = async () => {
     if (empty) {
@@ -394,7 +511,6 @@ function GoalsEditor({
 
   return (
     <div className="flex flex-col gap-4">
-      {explanation && <p>{explanation}</p>}
       <p className="text-sm text-ink-3">{t("editorIntro", { max: MAX_GOALS })}</p>
       <ol className="flex flex-col">
         {goals.map((g, i) => (
@@ -416,7 +532,6 @@ function GoalsEditor({
                 className="text-sm"
                 onChange={(e) => set(i, { why: e.target.value })}
               />
-              <Evidence lines={g.evidence} />
             </div>
             <Button variant="danger-ghost" size="sm" iconOnly icon={<IconTrash size={18} />} onClick={() => remove(i)}>
               {t("removeGoal", { n: i + 1 })}
@@ -431,7 +546,6 @@ function GoalsEditor({
           </Button>
         </div>
       )}
-      {suggestions.length > 0 && <SuggestionList suggestions={suggestions} added={added} full={goals.length >= MAX_GOALS} onAdd={addSuggestion} />}
       {message && <Banner tone="danger">{message}</Banner>}
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={save} loading={busy}>
@@ -441,65 +555,6 @@ function GoalsEditor({
           {common("cancel")}
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** The dated protocol lines a proposed goal rests on (shown, never stored). */
-function Evidence({ lines }: { lines: { date: string; text: string }[] }) {
-  const t = useTranslations("overview");
-  if (!lines.length) return null;
-  return (
-    <details className="text-sm text-ink-3">
-      <summary className="cursor-pointer select-none">{t("evidence", { count: lines.length })}</summary>
-      <ul className="mt-1 flex flex-col gap-1 pl-4">
-        {lines.map((l, k) => (
-          <li key={k}>
-            <span className="tabular-nums">{l.date}</span> · {l.text}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-/** The digest's other goals (achieved, dropped, gone quiet, current beyond 5): context, addable. */
-function SuggestionList({
-  suggestions,
-  added,
-  full,
-  onAdd,
-}: {
-  suggestions: GoalSuggestion[];
-  added: Set<number>;
-  full: boolean;
-  onAdd: (k: number) => void;
-}) {
-  const t = useTranslations("overview");
-  return (
-    <div className="flex flex-col gap-2 border-t border-line pt-4">
-      <h3 className="text-sm font-semibold">{t("othersTitle")}</h3>
-      <p className="text-sm text-ink-3">{t("othersText")}</p>
-      <ul className="flex flex-col">
-        {suggestions.map((sg, k) => (
-          <li key={`${k}-${sg.title}`} className="flex items-start gap-3 border-t border-line py-3 first:border-t-0">
-            <Badge tone={sg.status === "achieved" ? "success" : sg.status === "current" ? "info" : "neutral"}>{t(`status.${sg.status}`)}</Badge>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-medium wrap-anywhere">{sg.title}</span>
-              <span className="text-sm text-ink-3">
-                {sg.why ? `${sg.why} ` : ""}
-                {t("lastMentioned", { date: sg.lastMentioned })}
-              </span>
-              <Evidence lines={sg.evidence} />
-            </span>
-            {!added.has(k) && !full && (
-              <Button variant="ghost" size="sm" icon={<IconPlus size={16} />} onClick={() => onAdd(k)}>
-                {t("add")}
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

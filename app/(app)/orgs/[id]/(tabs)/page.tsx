@@ -19,7 +19,7 @@ import { after } from "next/server";
 import { CustomerGrid, type CustomerGridProps } from "@/components/customers/CustomerGrid";
 import { loadCustomerGrid, type CustomerGrid as CustomerGridData } from "@/lib/customers/load";
 import { refreshCustomerLogo } from "@/lib/customers/logos";
-import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
+import { listGoals, listGoalSuggestions, loadOverview, type OrgGoal, type OrgGoalSuggestion } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
 import { isOpen, type JobView } from "@/lib/history/progress";
@@ -136,16 +136,18 @@ async function safeOverview(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   orgId: string,
   isAdmin: boolean,
-): Promise<{ overview: Overview; goals: OrgGoal[]; historyCount: number } | null> {
+): Promise<{ overview: Overview; goals: OrgGoal[]; suggestions: OrgGoalSuggestion[]; historyCount: number } | null> {
   try {
     const {
       data: { user },
     } = await db.auth.getUser();
     if (!user) return null;
     const viewer = { userId: user.id, isAdmin };
-    const [overview, goals, historyCount] = await Promise.all([
+    const [overview, goals, suggestions, historyCount] = await Promise.all([
       loadOverview(db, orgId, viewer),
       listGoals(db, orgId, viewer),
+      // Goals someone named in a meeting (0095): admins only (RLS), never throws.
+      isAdmin ? listGoalSuggestions(db, orgId) : Promise.resolve([]),
       // Imported protocols (0032); a read failure only hides the line, never the overview.
       historySummary(db, orgId).then(
         (h) => h.count,
@@ -155,7 +157,7 @@ async function safeOverview(
         },
       ),
     ]);
-    return { overview, goals, historyCount };
+    return { overview, goals, suggestions, historyCount };
   } catch (err) {
     console.error("org page: overview unavailable", (err as Error)?.message);
     return null;
@@ -554,7 +556,8 @@ export default async function OrgPage({
               orgId={org.id}
               isAdmin={role === "admin"}
               overview={dashboard?.overview ?? EMPTY_OVERVIEW}
-              goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
+              goals={(dashboard?.goals ?? []).map((g) => ({ id: g.id, title: g.title, why: g.why, doneAt: g.done_at ?? null, fromMeetingId: g.from_meeting_id ?? null }))}
+              suggestions={dashboard?.suggestions ?? []}
               goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
               historyCount={dashboard?.historyCount ?? 0}
               customers={grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null}

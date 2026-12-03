@@ -1,7 +1,8 @@
 import type { Overview } from "@/lib/dashboard/overview";
 import type { OverviewGoal } from "@/components/views/OverviewView";
+import type { OrgGoalSuggestion } from "@/lib/dashboard/load";
 
-// Fictional data for the /design Översikt states (goals and the basis line). No real förening, people or content.
+// Fictional data for the /design Översikt states (goals, suggestions and the basis line). No real förening, people or content.
 
 export const OVERVIEW_NOW = new Date("2026-11-24T18:42:00Z");
 
@@ -12,15 +13,15 @@ export const demoOverview: Overview = {
 };
 
 export const demoGoals: OverviewGoal[] = [
-  { title: "Fler medlemmar till våren", why: "Medlemsvärvning har stått på dagordningen vid sex möten sedan september." },
-  { title: "En spelturnering i vår", why: "Turneringen har fått en egen budget och sponsring söks." },
-  { title: "Ordning på föreningens ekonomi", why: "Ekonomi är uppe på varje möte: bankbyte, hyra och medlemsavgift." },
+  { id: "00000000-0000-4000-8000-0000000000a1", title: "Fler medlemmar till våren", why: "Minst 60 medlemmar till mars." },
+  { id: "00000000-0000-4000-8000-0000000000a2", title: "En spelturnering i vår", why: null, fromMeetingId: "00000000-0000-4000-8000-0000000000b1" },
+  { id: "00000000-0000-4000-8000-0000000000a3", title: "Ny bank för föreningen", why: null, doneAt: "2026-11-10T18:00:00Z" },
 ];
 
-export const demoProposal = {
-  goals: [...demoGoals, { title: "Fasta spelkvällar varje vecka", why: "Spelkvällarna har flyttats och diskuterats på tre möten." }],
-  explanation: "Förslaget bygger på de punkter som kommit tillbaka flest gånger och på besluten under dem.",
-};
+/** A goal someone named in a meeting (0095): "Förslag: … · Lägg till · Inte nu". */
+export const demoSuggestions: OrgGoalSuggestion[] = [
+  { id: "00000000-0000-4000-8000-0000000000c1", title: "Fasta spelkvällar varje vecka", meetingId: "00000000-0000-4000-8000-0000000000b2", meetingAt: "2026-11-18T17:00:00Z" },
+];
 
 export const emptyOverview: Overview = {
   meetingCount: 0,

@@ -2,6 +2,7 @@
  * One real call of the meeting summary prompt (lib/summaries/ai.ts, 0085) on a FICTIONAL
  * transcript, to tune the prompt and measure the cost. Prints the cleaned answer and usage.usd.
  * usage: npx tsx --conditions=react-server scripts/summary-eval.ts
+ * Also checks the goal suggestions (0095): one explicit "vårt mål är …", two decoys.
  * Reads ANTHROPIC_API_KEY from the environment or ~/simon-says-private/.env; never prints it.
  * Records no usage (orgId null) and skips the spend check (no database).
  */
@@ -12,6 +13,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { useTestEnv } from "@/test/env";
 import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_JSON_SCHEMA, MEETING_SUMMARY_SYSTEM_PROMPT, talkShares } from "@/lib/summaries/ai";
+import { explicitGoals } from "@/lib/summaries/goals";
 import { oneShot } from "@/lib/notes/oneshot";
 import type { NotesClient } from "@/lib/notes/engine";
 
@@ -31,6 +33,8 @@ const RAW: [string, string, string][] = [
   ["00:01:30", "Erik Lund", "Jag tycker vi ska ha en buffert på 5 000 kronor ifall något går snett."],
   ["00:02:05", "Sara Holm", "Räknar vi med sponsorer i det?"],
   ["00:02:14", "Erik Lund", "Nej, inte förrän vi har avtal på papper."],
+  // An explicit goal (0095): the only line that may become a goal suggestion.
+  ["00:03:20", "Anna Berg", "Och vårt mål är att ha sextio medlemmar till mars, det vill jag att vi håller fast vid."],
   ["00:04:50", "Anna Berg", "Då säger vi att budgeten antas med bufferten. Någon som är emot? Nej. Bra, då är den antagen."],
   ["00:05:30", "Erik Lund", "Jag skickar ut budgeten till medlemmarna senast fredag."],
   ["00:06:10", "Anna Berg", "Nästa punkt, hackathonet. Vi har pratat om mars."],
@@ -44,8 +48,10 @@ const RAW: [string, string, string][] = [
   ["00:10:50", "Anna Berg", "Det får vi ta när vi vet mer om sponsringen."],
   ["00:12:00", "Anna Berg", "Sista punkten, lokalen. Vår nuvarande lokal sägs upp i juni."],
   ["00:12:40", "Erik Lund", "Det finns en på Storgatan och en vid stationen. Ingen av dem har vi sett."],
+  // Decoys (0095): a wish and "målgrupp" are never goals.
+  ["00:13:10", "Sara Holm", "Det vore drömmen med en egen lokal till hösten."],
   ["00:14:00", "Anna Berg", "Jag bokar en visning av den på Storgatan. Och vi behöver nog ett extra möte om lokalen nästa vecka."],
-  ["00:15:30", "Sara Holm", "Någon borde göra en affisch för hackathonet också."],
+  ["00:15:30", "Sara Holm", "Någon borde göra en affisch för hackathonet också, som når rätt målgrupp."],
   ["00:16:10", "Anna Berg", "Då avslutar vi mötet. Tack allihop."],
 ];
 
@@ -77,7 +83,10 @@ async function main() {
     timeoutMs: 120_000,
   });
   if (!res.ok) throw new Error(`call failed: ${res.reason} ${res.detail}`);
-  console.log(JSON.stringify(cleanMeetingAnswer(res.value), null, 2));
+  const cleaned = cleanMeetingAnswer(res.value);
+  console.log(JSON.stringify(cleaned, null, 2));
+  // What would be suggested (expected: only the sixty members, never the lokal or the målgrupp).
+  console.log("goal suggestions:", JSON.stringify(explicitGoals(cleaned.goals ?? [], input.transcript)));
   // Each line lasts until the next one starts (the last: 10 s).
   const ms = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0) * 1000;
   const talk = RAW.map(([t, speaker], i) => ({ speaker, named: !/^S\d+-/.test(speaker), atMs: ms(t), endMs: i + 1 < RAW.length ? ms(RAW[i + 1][0]) : ms(t) + 10_000 }));

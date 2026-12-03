@@ -42,7 +42,7 @@ async function setUp({ seedOrg, newEmail, signedIn }: Pick<Parameters<Parameters
 }
 
 // One flow in three tests, each on a förening of its own (none near its timeout): the mode, a
-// meeting and its page; Ladda ner; old minutes as files → goals.
+// meeting and its page; Ladda ner; old minutes as files → read, goals written by the admin.
 
 test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
@@ -148,7 +148,7 @@ test("Ladda upp: Ladda ner gives the meeting as Word and as PDF, without a Doc @
 
 });
 
-test("Ladda upp: old minutes uploaded as files → goals over the whole history @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("Ladda upp: old minutes uploaded as files → read; the admin writes the goals @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
   const { org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
   must("mode", await db.from("orgs").update({ doc_mode: "simon_says" }).eq("id", org.id));
@@ -169,15 +169,18 @@ test("Ladda upp: old minutes uploaded as files → goals over the whole history 
   await shot(page, info, "upload", offenders);
   await page.getByRole("button", { name: "Läs in 2 filer" }).click();
 
-  // Both read (3 meetings), the files gone from storage, then the goals over the whole history.
-  await expect(page.getByLabel("Mål 1", { exact: true })).toHaveValue("Ett hackathon i februari", { timeout: 120_000 });
+  // Both read (3 meetings), the files gone from storage. No goals proposal follows (0095): the
+  // admin writes the goal.
+  await expect(page.getByText(/protokoll inlästa\./)).toBeVisible({ timeout: 120_000 });
   expect(await fake.claudeCalls("extract")).not.toHaveLength(0);
   await expect.poll(async () => (await db.from("history_protocols").select("drive_file_id").eq("org_id", org.id)).data?.length).toBe(3);
   const { data: left } = await db.storage.from("protocol-uploads").list(org.id);
   expect(left ?? []).toHaveLength(0);
-  await page.getByRole("button", { name: "Godkänn målen" }).click();
-  await expect(page.getByRole("list", { name: "Mål" })).toContainText("Ett hackathon i februari");
   await expect(page.getByText(/3 inlästa gamla protokoll/)).toBeVisible();
+  await page.getByRole("button", { name: "Lägg till mål" }).click();
+  await page.getByLabel("Mål 1", { exact: true }).fill("Ett hackathon i februari");
+  await page.getByRole("button", { name: "Spara målen" }).click();
+  await expect(page.getByRole("list", { name: "Mål" })).toContainText("Ett hackathon i februari");
   await shot(page, info, "goals", offenders);
 
   expect(offenders, offenders.join("\n")).toEqual([]);

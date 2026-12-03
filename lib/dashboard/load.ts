@@ -89,6 +89,10 @@ export interface OrgGoal {
   why: string | null;
   approved_at: string;
   tier: GoalTier;
+  /** An admin marked it done (0095); never inferred. */
+  done_at?: string | null;
+  /** The meeting whose suggestion it came from (0095), its source. */
+  from_meeting_id?: string | null;
 }
 
 /**
@@ -98,9 +102,45 @@ export interface OrgGoal {
  * artefact): the 'alla' set, read with the service role (a user's RLS may hide it behind theirs).
  */
 export async function listGoals(db: SupabaseClient, orgId: string, viewer: Reader): Promise<OrgGoal[]> {
-  const { data, error } = await db.from("org_goals").select("id, title, why, approved_at, tier").eq("org_id", orgId).order("position");
+  const read = (cols: string) => db.from("org_goals").select(cols).eq("org_id", orgId).order("position");
+  let res = await read("id, title, why, approved_at, tier, done_at, from_meeting_id");
+  // A database without 0095 (deploy order): the goals as before, none done.
+  if (res.error?.code === "42703") res = await read("id, title, why, approved_at, tier");
+  const { data, error } = res;
   if (error) throw new Error(`overview: goals: ${error.message}`);
-  const rows = (data ?? []) as OrgGoal[];
+  const rows = (data ?? []) as unknown as OrgGoal[];
   const tier = goalTierFor(rows.map((r) => r.tier), viewer);
   return rows.filter((r) => r.tier === tier);
+}
+
+/** One open goal suggestion (0095), with the meeting it came from. */
+export interface OrgGoalSuggestion {
+  id: string;
+  title: string;
+  meetingId: string;
+  /** The meeting's start, for "Från mötet 3 dec". */
+  meetingAt: string | null;
+}
+
+/**
+ * The open goal suggestions the user may act on, newest first (at most `limit`). RLS: only an
+ * admin who can see the suggestion's meeting reads it; anyone else gets none. Never throws: a
+ * database without 0095 (or a read error) has none.
+ */
+export async function listGoalSuggestions(db: SupabaseClient, orgId: string, limit = 3): Promise<OrgGoalSuggestion[]> {
+  const { data, error } = await db
+    .from("goal_suggestions")
+    .select("id, title, meeting_id, meetings(started_at)")
+    .eq("org_id", orgId)
+    .eq("state", "open")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) {
+    if (error.code !== "42P01") console.error(`overview: goal suggestions: ${error.code ?? error.message}`.slice(0, 200));
+    return [];
+  }
+  return ((data ?? []) as unknown as { id: string; title: string; meeting_id: string; meetings: { started_at: string | null } | { started_at: string | null }[] | null }[]).map((r) => {
+    const m = Array.isArray(r.meetings) ? r.meetings[0] : r.meetings;
+    return { id: r.id, title: r.title, meetingId: r.meeting_id, meetingAt: m?.started_at ?? null };
+  });
 }

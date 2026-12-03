@@ -63,7 +63,7 @@ import { STYRELSEPROTOKOLL, VECKOMOTE } from "@/lib/formats/standard";
 import { startTemplates } from "@/lib/meetings/start-preview";
 import { StadgarArsmote } from "@/components/views/StadgarArsmote";
 import { orgNotice, orgsNotice } from "@/lib/ui/messages";
-import { demoGoals, demoOverview, demoOverviewHistoryOnly, demoOverviewWithHistory, demoProposal, emptyOverview, OVERVIEW_NOW } from "./overview-demo";
+import { demoGoals, demoOverview, demoOverviewHistoryOnly, demoOverviewWithHistory, demoSuggestions, emptyOverview, OVERVIEW_NOW } from "./overview-demo";
 import { IMPORT_DEMO_NOW, largeDigesting, largeDone, largeRunning, largeStarted, smallFailed, smallRunning } from "./import-demo";
 import { designViews, type DesignGroup } from "./registry";
 import { onboardingRender } from "./onboarding-demo";
@@ -218,7 +218,7 @@ const demoImportFiles = {
 };
 
 /** The förening page on its Översikt tab (fictional data, overview-demo.ts). */
-function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, historyCount, customers }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; historyCount?: number; customers?: OverviewViewProps["customers"] }) {
+function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, suggestions, historyCount, customers }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; suggestions?: OverviewViewProps["suggestions"]; historyCount?: number; customers?: OverviewViewProps["customers"] }) {
   return (
     <AppChrome>
       <OrgDetailView
@@ -233,7 +233,7 @@ function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, 
         tabs={{
           active: "oversikt",
           href: orgTabsHref,
-          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} historyCount={historyCount} initialGoalsPhase={goalsPhase} customers={customers} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
+          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} suggestions={suggestions} historyCount={historyCount} initialGoalsPhase={goalsPhase} customers={customers} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
         }}
         actions={actions}
       />
@@ -1130,7 +1130,7 @@ const render: Record<string, () => ReactNode> = {
       </div>
     </div>
   ),
-  "org-overview-goals": () => <OverviewDemo goalsPhase={{ phase: "editor", ...demoProposal }} />,
+  "org-overview-goals": () => <OverviewDemo goalsPhase={{ phase: "editor", goals: demoGoals }} />,
   "org-overview-import-access": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access" } }} />,
   "org-overview-import-declined": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access", consent: "nej" } }} />,
   "org-overview-import-files": () => (
@@ -1156,9 +1156,7 @@ const render: Record<string, () => ReactNode> = {
   "org-overview-import-batch-running": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeRunning } }} />,
   "org-overview-import-batch-digesting": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDigesting } }} />,
   "org-overview-import-batch-done": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDone } }} />,
-  "org-overview-limit": () => (
-    <OverviewDemo goalsPhase={{ phase: "error", tone: "warning", message: "Du har bett om förslag tre gånger i dag. Försök igen i morgon." }} />
-  ),
+  "org-overview-suggestion": () => <OverviewDemo suggestions={demoSuggestions} />,
   "org-overview-history": () => <OverviewDemo overview={demoOverviewWithHistory} historyCount={48} />,
   "org-overview-history-only": () => <OverviewDemo overview={demoOverviewHistoryOnly} goals={[]} historyCount={48} />,
   "org-overview-empty": () => (

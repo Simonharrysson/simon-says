@@ -141,6 +141,8 @@ function answer(kind: ClaudeKind, text: string): unknown {
         decisions: ["Planeringen godkändes."],
         tasks: [{ owner: SCRIPTED.actionOwner, text: "Följa upp planeringen", due: null }],
         open_questions: [],
+        // Nobody called anything a goal (0095): no suggestion.
+        goals: [],
       };
     case "stadgar":
       return { items: ["Föregående protokoll", "Ekonomisk rapport"] };

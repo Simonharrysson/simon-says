@@ -19,6 +19,7 @@ Answer with JSON only, every text in the requested language:
 - decisions: what the meeting decided, one terse line each (at most ~12 words), at most 10. Only what was actually decided (said as decided, or written as a decision in the notes). Empty when nothing was decided.
 - tasks: things someone will do, at most 15, including the tasks in the notes. "text" starts with a verb ("Boka lokalen", "Skicka budgeten till Erik"). "owner": the person's name as given (prefer the spelling in the list of people present) when someone took it on or was given it; null when nobody in particular took it on or it is unclear who. "due": the deadline exactly as said ("fredag", "15 januari"), else null.
 - open_questions: questions raised and not answered in the meeting, at most 5.
+- goals: ONLY what someone in the meeting explicitly called a goal of the organisation, using the word itself ("det här är ett mål", "vårt mål är …", "målet är att …", "our goal is …"). At most 3; empty in almost every meeting. "title": the goal in at most 8 words, in the requested language ("Fler medlemmar till våren"). "said": the words with the goal word, copied exactly from one transcript line (only its text, without time and speaker), at most 200 characters. Never turn a decision, task, wish, plan, figure or target into a goal unless someone called it a goal; never a goal word from the notes alone.
 
 Rules:
 - Only facts that were said in the meeting or written in the notes. Never infer status, progress or outcomes, never guess, never judge, praise or evaluate people or ideas, never add advice. When unsure whether something was said or decided, leave it out.
@@ -35,7 +36,7 @@ const nullable = (type: "string" | "integer") => ({ anyOf: [{ type }, { type: "n
 export const MEETING_SUMMARY_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["gist", "topics", "decisions", "tasks", "open_questions"],
+  required: ["gist", "topics", "decisions", "tasks", "open_questions", "goals"],
   properties: {
     gist: { type: "string" },
     topics: {
@@ -58,6 +59,15 @@ export const MEETING_SUMMARY_JSON_SCHEMA = {
       },
     },
     open_questions: { type: "array", items: { type: "string" } },
+    goals: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "said"],
+        properties: { title: { type: "string" }, said: { type: "string" } },
+      },
+    },
   },
 } as const;
 
@@ -69,6 +79,9 @@ const AnswerSchema = z.object({
   decisions: z.array(z.string()),
   tasks: z.array(z.object({ owner: z.string().nullable(), text: z.string(), due: z.string().nullable() })),
   open_questions: z.array(z.string()),
+  // Goals someone explicitly named (PR F, 0095): only ever a suggestion to the org's admins, never
+  // stored with the summary. An older answer (or a fake) without it has none.
+  goals: z.array(z.object({ title: z.string(), said: z.string() })).optional(),
 });
 export type MeetingSummaryAnswer = z.infer<typeof AnswerSchema>;
 
@@ -173,6 +186,10 @@ export function cleanMeetingAnswer(a: MeetingSummaryAnswer): MeetingSummaryAnswe
       .filter((x) => x.text)
       .slice(0, 15),
     open_questions: list(a.open_questions, 5, 280),
+    goals: (a.goals ?? [])
+      .map((g) => ({ title: cut(g.title, 80), said: cut(g.said, 300) }))
+      .filter((g) => g.title && g.said)
+      .slice(0, 3),
   };
 }
 

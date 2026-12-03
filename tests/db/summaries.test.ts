@@ -342,7 +342,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
   });
 
   // 0085: the structured summary. A fake summarizer (no Claude call leaves the test).
-  async function withTranscript(over: Record<string, unknown> = {}): Promise<string> {
+  async function withTranscript(over: Record<string, unknown> = {}, said?: string[]): Promise<string> {
     const id = await meeting({ checkin_window: { startMs: 0, endMs: 90_000, closed: true, failures: 0 }, ...over });
     const session = `el-${randomUUID()}`;
     expect((await db().from("el_sessions").insert({ id: session, meeting_id: id, max_seconds: 3600 })).error).toBeNull();
@@ -350,7 +350,7 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
       { meeting_id: id, el_session_id: session, speaker_label: "speaker_0", display_name: "Anna Berg" },
       { meeting_id: id, el_session_id: session, speaker_label: "speaker_1", display_name: "Erik Lund" },
     ])).error).toBeNull();
-    const lines = ["Jag mår inte så bra idag, ärligt talat.", "Vi kör hackathon i mars.", "Jag bokar lokalen till fredag."];
+    const lines = said ?? ["Jag mår inte så bra idag, ärligt talat.", "Vi kör hackathon i mars.", "Jag bokar lokalen till fredag."];
     const segs = lines.map((text, i) => ({
       meeting_id: id,
       el_session_id: session,
@@ -422,6 +422,26 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     // The cron finds nothing to do and never calls again.
     await sendPendingSummaries(f, { orgId });
     expect(seen).toHaveLength(1);
+  });
+
+  it("0095: a goal someone explicitly named becomes a suggestion for the org's admins; a decision dressed as a goal does not; never stored with the summary", async () => {
+    const id = await withTranscript({}, ["Jag mår inte så bra idag, ärligt talat.", "Vårt mål är sextio medlemmar till mars.", "Vi kör hackathon i mars."]);
+    const goals = [
+      { title: "Sextio medlemmar till mars", said: "Vårt mål är sextio medlemmar till mars." },
+      // Said, but nobody called it a goal: dropped by the guard.
+      { title: "Hackathon i mars", said: "Vi kör hackathon i mars." },
+      // A goal word, but never said: dropped.
+      { title: "Hundra medlemmar", said: "Målet är hundra medlemmar." },
+    ];
+    const summarizeMeeting = async () => ({ ok: true as const, value: { ...answer, goals }, usage });
+    expect(await sendMeetingSummaries(id, { ...fakeMailer(), summarizeMeeting })).toMatchObject({ failed: 0 });
+    const rows = (await db().from("goal_suggestions").select("title, state, org_id").eq("meeting_id", id)).data!;
+    expect(rows).toEqual([{ title: "Sextio medlemmar till mars", state: "open", org_id: orgId }]);
+    const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
+    expect(stored.summary).not.toHaveProperty("goals");
+    // RLS: the admin reads it; a member never does.
+    expect((await admin.db.from("goal_suggestions").select("title").eq("meeting_id", id)).data).toEqual([{ title: "Sextio medlemmar till mars" }]);
+    expect((await member.db.from("goal_suggestions").select("title").eq("meeting_id", id)).data).toEqual([]);
   });
 
   it("0085: the meeting page shows the summary to a member with transcript access; never to a guest; the table is server-only", async () => {

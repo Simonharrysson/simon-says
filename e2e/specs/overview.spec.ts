@@ -1,10 +1,15 @@
-import { SCRIPTED } from "../fakes/scripted";
 import { expect, expectAccessible, fake, seedMeeting, test } from "../fixtures";
 
-// Översikt: goals proposed by (scripted) Claude and approved; the protocol import's small path
-// (read access → folder → Docs → read directly → goals).
+const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+  return r.data;
+};
 
-test("Översikt: Föreslå mål → edit → Godkänn målen @phone", async ({ page, seedOrg, db }) => {
+// Översikt: goals are made by people (0095): an admin writes, marks done and keeps them; a goal
+// someone named in a meeting is only a suggestion until the admin adds it. The protocol import's
+// small path (read access → folder → Docs → read directly).
+
+test("Översikt: Lägg till mål → Spara → Klar; nothing proposed by Simon Says @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg({ people: ["Anna Berg"] });
   for (const daysAgo of [21, 14, 7]) {
     await seedMeeting(db, org, { daysAgo, items: [{ section: "decision", text: `Hackathon-beslut ${daysAgo}` }, { section: "action", text: "Boka lokal", owner: "Anna Berg" }] });
@@ -12,26 +17,55 @@ test("Översikt: Föreslå mål → edit → Godkänn målen @phone", async ({ p
   await page.goto(`${org.url}?flik=oversikt`);
   await expect(page.getByRole("link", { name: "Översikt" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Mål" })).toBeVisible();
+  await expect(page.getByText("Inga mål än")).toBeVisible();
+  // No AI proposal any more.
+  await expect(page.getByRole("button", { name: "Föreslå mål" })).toHaveCount(0);
   await expectAccessible(page);
 
-  await page.getByRole("button", { name: "Föreslå mål" }).click();
-  await expect(page.getByLabel("Mål 1", { exact: true })).toHaveValue(SCRIPTED.goals[0].title);
-  await expect(page.getByLabel("Mål 2", { exact: true })).toHaveValue(SCRIPTED.goals[1].title);
-  expect(await fake.claudeCalls("goals")).not.toHaveLength(0);
-  await expectAccessible(page);
+  await page.getByRole("button", { name: "Lägg till mål" }).click();
+  await page.getByLabel("Mål 1", { exact: true }).fill("Ett hackathon den 14 februari");
+  await page.getByLabel("Varför, mål 1").fill("Fler nya medlemmar");
+  await page.getByRole("button", { name: "Spara målen" }).click();
 
-  // The admin edits before approving.
-  await page.getByLabel("Mål 2", { exact: true }).fill("Ett hackathon den 14 februari");
-  await page.getByRole("button", { name: "Godkänn målen" }).click();
-
-  const goals = page.getByRole("list", { name: "Mål" });
-  await expect(goals).toContainText(SCRIPTED.goals[0].title);
+  const goals = page.getByRole("list", { name: "Mål", exact: true });
   await expect(goals).toContainText("Ett hackathon den 14 februari");
+  await expectAccessible(page);
+
+  // Done: a person's tick, kept after a reload.
+  await page.getByRole("checkbox", { name: "Klar: Ett hackathon den 14 februari" }).check();
+  await expect(goals).toContainText(/Klar/);
   await page.reload();
-  await expect(page.getByRole("list", { name: "Mål" })).toContainText("Ett hackathon den 14 februari");
+  await expect(page.getByRole("checkbox", { name: "Klar: Ett hackathon den 14 februari" })).toBeChecked();
+  expect(await fake.claudeCalls("goals")).toHaveLength(0);
 });
 
-test("protocol import, small path: read access → folder → Docs → goals", async ({ seedOrg, newEmail, signedIn }) => {
+test("Översikt: a goal named in a meeting is a suggestion: Lägg till adds it, Inte nu hides it", async ({ page, seedOrg, db }) => {
+  const org = await seedOrg({ people: ["Anna Berg"] });
+  const meeting = await seedMeeting(db, org, { daysAgo: 2 });
+  // What the summary step stores when someone said "vårt mål är …" (service role only).
+  must("suggest", await db.rpc("add_goal_suggestions", { p_meeting_id: meeting.id, p_titles: ["Sextio medlemmar till mars", "Egen lokal"] }));
+  await page.goto(`${org.url}?flik=oversikt`);
+  const suggestions = page.getByRole("list", { name: "Förslag på mål" });
+  await expect(suggestions.getByRole("listitem")).toHaveCount(2);
+  await expect(suggestions).toContainText("Förslag: Sextio medlemmar till mars");
+  // Nothing is added without a click.
+  await expect(page.getByText("Inga mål än")).toBeVisible();
+  await expectAccessible(page);
+
+  const first = suggestions.getByRole("listitem").filter({ hasText: "Sextio medlemmar till mars" });
+  await first.getByRole("button", { name: "Lägg till" }).click();
+  await expect(page.getByRole("list", { name: "Mål", exact: true })).toContainText("Sextio medlemmar till mars");
+  await expect(page.getByRole("list", { name: "Mål", exact: true })).toContainText("Från ett möte");
+
+  const second = suggestions.getByRole("listitem").filter({ hasText: "Egen lokal" });
+  await second.getByRole("button", { name: "Inte nu" }).click();
+  await expect(page.getByRole("list", { name: "Förslag på mål" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Förslag på mål" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Mål", exact: true })).not.toContainText("Egen lokal");
+});
+
+test("protocol import, small path: read access → folder → Docs → read", async ({ seedOrg, newEmail, signedIn }) => {
   // Its own admin: the read access it grants (24 h) must not leak into a retry or another spec
   // (a retry as the shared admin would never see "Ge åtkomst" again).
   const admin = newEmail("import-admin");
@@ -73,13 +107,12 @@ test("protocol import, small path: read access → folder → Docs → goals", a
   await expect(page.getByText("3 möten att läsa in")).toBeVisible();
   await page.getByRole("button", { name: "Läs in 3 protokoll" }).click();
 
-  // Read directly (small import), then the goals over the whole history.
+  // Read directly (small import). No goals proposal follows (goals are made by people, 0095).
   await expect(page.getByRole("status").filter({ hasText: "3 protokoll inlästa" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("list", { name: "Protokoll" }).getByRole("listitem")).toHaveCount(3);
-  await page.getByRole("button", { name: "Fortsätt till målen" }).click();
-  await expect(page.getByLabel("Mål 1", { exact: true })).toHaveValue("Ett hackathon i februari", { timeout: 60_000 });
+  await page.getByRole("button", { name: "Klar" }).click();
   expect(await fake.claudeCalls("extract")).not.toHaveLength(0);
-  await page.getByRole("button", { name: "Godkänn målen" }).click();
-  await expect(page.getByRole("list", { name: "Mål" })).toContainText("Ett hackathon i februari");
   await expect(page.getByText(/3 inlästa gamla protokoll/)).toBeVisible();
+  await expect(page.getByLabel("Mål 1", { exact: true })).toHaveCount(0);
+  expect(await fake.claudeCalls("digest")).toHaveLength(0);
 });
