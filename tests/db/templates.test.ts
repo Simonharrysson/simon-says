@@ -32,9 +32,18 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
     return id;
   }
 
+  /** The server's draft for a file it read (service role), as the learn step leaves it. */
+  async function draftFor(org = orgId, opts: { title?: string; age?: number } = {}): Promise<string> {
+    const id = await uploadFile(admin, org);
+    const created_at = new Date(Date.now() - (opts.age ?? 0)).toISOString();
+    const { error } = await adminClient().from("template_drafts").insert({ id, org_id: org, profile: { ...PROFILE, title: opts.title ?? PROFILE.title }, file_kind: "md", file_size: 40, created_at });
+    if (error) throw new Error(`draft: ${error.message}`);
+    return id;
+  }
+
   async function addTemplate(u: TestUser, name: string, org = orgId): Promise<{ id: string; profileId: string }> {
-    const id = await uploadFile(u, org);
-    const { data, error } = await u.db.rpc("add_format_template", { p_org_id: org, p_template_id: id, p_profile: PROFILE, p_name: name, p_file_kind: "md", p_file_size: 40 });
+    const id = await draftFor(org);
+    const { data, error } = await u.db.rpc("save_template_draft", { p_org_id: org, p_draft_id: id, p_name: name });
     if (error) throw new Error(`add: ${error.code} ${error.message}`);
     return { id, profileId: data as string };
   }
@@ -86,30 +95,51 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
     expect((await adminClient().storage.from(BUCKET).upload(`${orgId}/${randomUUID()}.txt`, big, { contentType: "text/plain" })).error).not.toBeNull();
   });
 
-  it("add: admins only, only for a file that is there, only a learned format; names are free and never a built-in's", async () => {
-    const id = await uploadFile(admin);
-    const args = { p_org_id: orgId, p_template_id: id, p_profile: PROFILE, p_name: "Bokcirkeln", p_file_kind: "md", p_file_size: 40 };
-    expect((await member.db.rpc("add_format_template", args)).error?.code).toBe("42501");
-    expect((await outsider.db.rpc("add_format_template", args)).error?.code).toBe("42501");
-    expect((await admin.db.rpc("add_format_template", { ...args, p_template_id: randomUUID() })).error?.code).toBe("P0002");
-    expect((await admin.db.rpc("add_format_template", { ...args, p_file_kind: "docx" })).error?.code).toBe("P0002");
-    expect((await admin.db.rpc("add_format_template", { ...args, p_file_kind: "exe" })).error?.code).toBe("22023");
-    expect((await admin.db.rpc("add_format_template", { ...args, p_profile: VECKOMOTE })).error?.code).toBe("22023");
-    // Another org's file can't be claimed by this org's id either.
-    const theirs = await uploadFile(outsider, otherOrg);
-    expect((await admin.db.rpc("add_format_template", { ...args, p_template_id: theirs })).error?.code).toBe("P0002");
+  it("save: admins only, only this org's draft (an hour at most) with its file there; the draft's format, not a caller's; names free", async () => {
+    // Nobody signed in reads or writes drafts: only the server does.
+    for (const u of [admin, member]) {
+      expect((await u.db.from("template_drafts").insert({ id: randomUUID(), org_id: orgId, profile: PROFILE, file_kind: "md", file_size: 1 })).error).not.toBeNull();
+      expect((await u.db.from("template_drafts").select("id").eq("org_id", orgId)).data ?? []).toHaveLength(0);
+    }
+    // A draft is a learned format and a real file's kind and size.
+    expect((await adminClient().from("template_drafts").insert({ id: randomUUID(), org_id: orgId, profile: VECKOMOTE, file_kind: "md", file_size: 1 })).error?.code).toBe("23514");
+    expect((await adminClient().from("template_drafts").insert({ id: randomUUID(), org_id: orgId, profile: PROFILE, file_kind: "exe", file_size: 1 })).error?.code).toBe("23514");
 
-    const { data: profileId, error } = await admin.db.rpc("add_format_template", args);
+    const id = await draftFor(orgId, { title: "Bokcirkeln" });
+    const args = { p_org_id: orgId, p_draft_id: id, p_name: "" };
+    expect((await member.db.rpc("save_template_draft", args)).error?.code).toBe("42501");
+    expect((await outsider.db.rpc("save_template_draft", args)).error?.code).toBe("42501");
+    expect((await admin.db.rpc("save_template_draft", { ...args, p_draft_id: randomUUID() })).error?.code).toBe("P0002");
+    // Another org's draft can't be saved into this org.
+    const theirs = await draftFor(otherOrg);
+    expect((await admin.db.rpc("save_template_draft", { ...args, p_draft_id: theirs })).error?.code).toBe("P0002");
+    // Older than an hour: gone.
+    const old = await draftFor(orgId, { age: 61 * 60_000 });
+    expect((await admin.db.rpc("save_template_draft", { ...args, p_draft_id: old })).error?.code).toBe("P0002");
+    // Its file removed since: refused.
+    const fileless = await draftFor(orgId);
+    await adminClient().storage.from(BUCKET).remove([`${orgId}/${fileless}.md`]);
+    expect((await admin.db.rpc("save_template_draft", { ...args, p_draft_id: fileless })).error?.code).toBe("P0002");
+
+    const { data: profileId, error } = await admin.db.rpc("save_template_draft", args);
     expect(error).toBeNull();
-    const { data: profile } = await adminClient().from("format_profiles").select("org_id, kind, is_default").eq("id", profileId as string).single();
-    expect(profile).toEqual({ org_id: orgId, kind: "learned", is_default: false });
+    const { data: profile } = await adminClient().from("format_profiles").select("org_id, kind, is_default, profile").eq("id", profileId as string).single();
+    expect(profile).toMatchObject({ org_id: orgId, kind: "learned", is_default: false, profile: { title: "Bokcirkeln" } });
+    // The draft is consumed: no second save.
+    expect((await adminClient().from("template_drafts").select("id").eq("id", id)).data ?? []).toHaveLength(0);
+    expect((await admin.db.rpc("save_template_draft", args)).error?.code).toBe("P0002");
+    // The cron's sweep is the service role's, and takes the hour-old one.
+    expect((await admin.db.rpc("delete_expired_template_drafts")).error).not.toBeNull();
+    expect((await adminClient().rpc("delete_expired_template_drafts")).data).toBeGreaterThanOrEqual(1);
+    expect((await adminClient().from("template_drafts").select("id").eq("id", old)).data ?? []).toHaveLength(0);
 
     const second = await addTemplate(admin, "bokcirkeln ");
     const builtIn = await addTemplate(admin, "Tom");
     const blank = await addTemplate(admin, "   ");
     const { data: names } = await member.db.from("format_templates").select("id, name").in("id", [id, second.id, builtIn.id, blank.id]);
+    // A blank name is the draft's title; the same title twice gets " 2".
     const byId = Object.fromEntries((names ?? []).map((n) => [n.id, n.name]));
-    expect([byId[id], byId[second.id], byId[builtIn.id], byId[blank.id]]).toEqual(["Bokcirkeln", "bokcirkeln 2", "Tom 2", "Mall"]);
+    expect([byId[id], byId[second.id], byId[builtIn.id], byId[blank.id]]).toEqual(["Bokcirkeln", "bokcirkeln 2", "Tom 2", "Protokoll bokcirkeln"]);
     // A long name cut at a space never ends in one (so it can't collide with its trimmed twin).
     const cutAt = await addTemplate(admin, `${"a".repeat(55)} bcdef`);
     const { data: cutName } = await member.db.from("format_templates").select("name").eq("id", cutAt.id).single();
@@ -201,9 +231,16 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
   it("at most 20 live templates per org", async () => {
     const { count } = await adminClient().from("format_templates").select("id", { count: "exact", head: true }).eq("org_id", orgId).is("deleted_at", null);
     for (let i = count ?? 0; i < 20; i++) await addTemplate(admin, `Fyllnad ${i}`);
-    const id = await uploadFile(admin);
-    const { error } = await admin.db.rpc("add_format_template", { p_org_id: orgId, p_template_id: id, p_profile: PROFILE, p_name: "En för mycket", p_file_kind: "md", p_file_size: 40 });
+    const id = await draftFor();
+    const { error } = await admin.db.rpc("save_template_draft", { p_org_id: orgId, p_draft_id: id, p_name: "En för mycket" });
     expect(error?.code).toBe("P0001");
+    // Two saves at once at 19: the org's row lock lets exactly one through (the cap is in the same transaction).
+    const { data: last } = await adminClient().from("format_templates").select("id").eq("org_id", orgId).is("deleted_at", null).limit(1).single();
+    await admin.db.rpc("delete_format_template", { p_org_id: orgId, p_template_id: last!.id });
+    const [a, b] = [await draftFor(), await draftFor()];
+    const both = await Promise.all([a, b].map((d) => admin.db.rpc("save_template_draft", { p_org_id: orgId, p_draft_id: d, p_name: "Samtidig" })));
+    expect(both.filter((r) => !r.error)).toHaveLength(1);
+    expect(both.filter((r) => r.error?.code === "P0001")).toHaveLength(1);
     // Mötesformat's learned format is capped the same way.
     const { data: extra } = await adminClient().from("format_profiles").insert({ org_id: orgId, kind: "learned", profile: { ...PROFILE, title: "Ny version" } }).select("id").single();
     expect((await admin.db.rpc("ensure_format_template", { p_org_id: orgId, p_profile_id: extra!.id })).error?.code).toBe("P0001");

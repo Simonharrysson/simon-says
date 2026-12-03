@@ -57,6 +57,7 @@
     "deleteFailed": "The template couldn't be deleted. Try again.",
     "reviewTitle": "This is {name}. Save the template?",
     "reviewLabel": "Preview of {name}",
-    "saveTemplate": "Save template"
+    "saveTemplate": "Save template",
+    "nameLabel": "Name"
   }
 }

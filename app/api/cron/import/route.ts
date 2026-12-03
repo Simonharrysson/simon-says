@@ -55,6 +55,10 @@ export async function GET(request: Request) {
     if (rmError) console.error(`cron import: uploads remove: ${rmError.message}`.slice(0, 200));
     else steps.push(`uploads:${(stale as string[]).length}`);
   }
+  // Template drafts (0093) older than an hour: never saved, never saveable.
+  const { data: drafts, error: draftsError } = await db.rpc("delete_expired_template_drafts");
+  if (draftsError) console.error(`cron import: template drafts: ${draftsError.code ?? draftsError.message}`.slice(0, 200));
+  else if (drafts) steps.push(`drafts:${drafts as number}`);
   // Template files no live template keeps (0093: an upload never learned, a failed removal).
   const { data: staleTemplates, error: staleTemplatesError } = await db.rpc("stale_template_files");
   if (staleTemplatesError) console.error(`cron import: template files: ${staleTemplatesError.code ?? staleTemplatesError.message}`.slice(0, 200));

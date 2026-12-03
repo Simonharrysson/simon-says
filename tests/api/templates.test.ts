@@ -44,8 +44,7 @@ const FILE = [
 async function learnAndSave(orgId: string, up: { templateId: string; kind: string }): Promise<{ id: string; profileId: string; name: string }> {
   const learned = await post(orgId, { action: "learn", ...up });
   expect(learned.status).toBe(200);
-  const { proposal } = (await learned.json()) as { proposal: { profile: unknown; size: number } };
-  const saved = await post(orgId, { action: "save", ...up, size: proposal.size, profile: proposal.profile });
+  const saved = await post(orgId, { action: "save", templateId: up.templateId });
   expect(saved.status).toBe(200);
   return ((await saved.json()) as { template: { id: string; profileId: string; name: string } }).template;
 }
@@ -121,10 +120,14 @@ describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
     // Only the server writes to the bucket: the admin's signed URL came from it.
     const res = await post(orgId, { action: "learn", templateId, kind });
     expect(res.status).toBe(200);
-    const { proposal } = (await res.json()) as { proposal: { name: string; size: number; profile: Record<string, unknown>; blocks: { type: string; text?: string }[] } };
+    const { proposal } = (await res.json()) as { proposal: { name: string; profile?: unknown; blocks: { type: string; text?: string }[] } };
     expect(proposal.name).toBe("Protokoll bokcirkeln");
+    // The format stays on the server, as a draft (the browser gets its name and page only).
+    expect(proposal.profile).toBeUndefined();
+    const { data: draft } = await adminClient().from("template_drafts").select("org_id, profile, file_kind, file_size").eq("id", templateId).single();
+    expect(draft).toMatchObject({ org_id: orgId, file_kind: "md", file_size: new TextEncoder().encode(FILE).length });
     // The org's own wording, found without Claude, and the page it makes.
-    expect(proposal.profile).toMatchObject({ intro: ["Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala."], outro: ["Protokollet justeras vid nästa möte."], signatures: ["Justerare"] });
+    expect(draft!.profile).toMatchObject({ intro: ["Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala."], outro: ["Protokollet justeras vid nästa möte."], signatures: ["Justerare"] });
     const texts = proposal.blocks.map((b) => b.text ?? "");
     expect(texts).toEqual(expect.arrayContaining(["Protokoll bokcirkeln", "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.", "Protokollet justeras vid nästa möte."]));
     // Not saved yet: members see nothing.
@@ -136,18 +139,22 @@ describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
     expect(JSON.stringify([sent.docs, sent.note])).not.toMatch(/Mio|2025|läste|Månadens|justeras|Ekdala/);
     expect(sent.note).toContain("ONE old protocol");
 
-    const saved = await post(orgId, { action: "save", templateId, kind, size: proposal.size, profile: proposal.profile });
+    // A profile or file facts from the browser are never used: only the draft's id and a name.
+    const saved = await post(orgId, { action: "save", templateId, profile: { ...LEARNED, title: "Kapad", intro: ["Injicerad text"] }, size: 1, kind: "pdf" });
     expect(saved.status).toBe(200);
     const out = ((await saved.json()) as { template: { id: string; profileId: string; name: string } }).template;
     expect(out).toMatchObject({ id: templateId, name: "Protokoll bokcirkeln" });
     const { data: row } = await member.db.from("format_templates").select("name, file_kind, format_profile_id").eq("id", templateId).single();
     expect(row).toEqual({ name: "Protokoll bokcirkeln", file_kind: "md", format_profile_id: out.profileId });
+    const { data: stored } = await adminClient().from("format_profiles").select("profile").eq("id", out.profileId).single();
+    expect(JSON.stringify(stored!.profile)).not.toMatch(/Kapad|Injicerad/);
+    expect((await adminClient().from("format_templates").select("file_size").eq("id", templateId).single()).data?.file_size).toBe(new TextEncoder().encode(FILE).length);
     expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).toBeNull();
 
     // A repeated learn, save or discard changes nothing and keeps the file.
     expect((await post(orgId, { action: "learn", templateId, kind })).status).toBe(409);
     expect((await post(orgId, { action: "discard", templateId, kind })).status).toBe(409);
-    expect((await post(orgId, { action: "save", templateId, kind, profile: proposal.profile })).status).toBe(409);
+    expect((await post(orgId, { action: "save", templateId })).status).toBe(404);
     expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).toBeNull();
 
     // The kept file: a 60-second signed URL for an admin only; an uppercase org id is the same org.
@@ -158,14 +165,19 @@ describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
     expect(file.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("Avbryt (discard) removes the file and saves nothing; a saved profile is validated again", async () => {
+  it("Avbryt (discard) removes the draft and the file and saves nothing; a chosen name is used", async () => {
     const up = await startAndPut("mall.md", FILE);
-    const learned = (await (await post(orgId, { action: "learn", ...up })).json()) as { proposal: { profile: Record<string, unknown> } };
-    expect((await post(orgId, { action: "save", ...up, profile: { ...learned.proposal.profile, numbering: "roman" } })).status).toBe(400);
+    expect((await post(orgId, { action: "learn", ...up })).status).toBe(200);
     expect((await post(orgId, { action: "discard", ...up })).status).toBe(200);
     expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${up.templateId}.md`)).error).not.toBeNull();
-    expect((await post(orgId, { action: "save", ...up, profile: learned.proposal.profile })).status).toBe(404);
+    expect((await adminClient().from("template_drafts").select("id").eq("id", up.templateId)).data ?? []).toHaveLength(0);
+    expect((await post(orgId, { action: "save", templateId: up.templateId })).status).toBe(404);
     expect((await member.db.from("format_templates").select("id").eq("id", up.templateId)).data ?? []).toHaveLength(0);
+
+    const named = await startAndPut("mall.md", FILE);
+    expect((await post(orgId, { action: "learn", ...named })).status).toBe(200);
+    const saved = await post(orgId, { action: "save", templateId: named.templateId, name: "  Höstens   möte " });
+    expect(((await saved.json()) as { template: { name: string } }).template.name).toBe("Höstens möte");
   });
 
   it("an uppercase org id in the URL is the same org, never a 500", async () => {

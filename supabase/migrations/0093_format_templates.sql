@@ -142,45 +142,79 @@ grant execute on function public.stale_template_files() to service_role;
 -- ---------------------------------------------------------------------------------------------
 -- Admin functions (as the signed-in admin; every one checks is_org_admin)
 
--- An uploaded file's template: the learned format (a new, non-default format_profiles row) and the
--- template row under the id the file was stored with. The file must be in the bucket under exactly
--- that name. At most 20 live templates per org. Returns the format_profiles id.
-create function public.add_format_template(
-  p_org_id uuid,
-  p_template_id uuid,
-  p_profile jsonb,
-  p_name text,
-  p_file_kind text,
-  p_file_size integer
-)
+-- Drafts: what the learn step proposed for one uploaded file, kept by the SERVER until the admin
+-- saves it (or not). The profile and the file's sniffed kind and size are stored here by the server
+-- (service role) after it read the file itself; "Spara mall" sends only the draft's id and a name,
+-- never a profile or file facts. A draft lives one hour (the cron removes older ones; the file goes
+-- with the 2-hour sweep above). Nobody signed in reads or writes this table.
+create table public.template_drafts (
+  id uuid primary key,
+  org_id uuid not null references public.orgs on delete cascade,
+  profile jsonb not null check (jsonb_typeof(profile) = 'object' and profile->>'kind' = 'learned'),
+  file_kind text not null check (file_kind in ('pdf', 'docx', 'txt', 'md')),
+  file_size integer not null check (file_size between 1 and 5242880),
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now()
+);
+create index template_drafts_created_idx on public.template_drafts (created_at);
+alter table public.template_drafts enable row level security;
+revoke all on table public.template_drafts from anon, authenticated, service_role;
+grant select, insert, update, delete on table public.template_drafts to service_role;
+
+-- Drafts older than an hour: the cron's sweep (service role). Returns how many went.
+create function public.delete_expired_template_drafts()
+returns integer
+language sql volatile security definer set search_path = ''
+as $$
+  with gone as (delete from public.template_drafts d where d.created_at < now() - interval '1 hour' returning 1)
+  select count(*)::int from gone;
+$$;
+revoke all on function public.delete_expired_template_drafts() from public, anon, authenticated;
+grant execute on function public.delete_expired_template_drafts() to service_role;
+
+-- "Spara mall": an admin of the org saves a draft (at most an hour old) as a template, under a free
+-- name (theirs, else the format's title). Everything else comes from the draft: the learned format
+-- (a new, non-default format_profiles row) and the file's kind and size; the file must still be in
+-- the bucket under `<org>/<draft id>.<kind>`. The 20-template cap is checked under the org's row
+-- lock in this same transaction, so two saves can never both pass it. The draft is consumed.
+-- Returns the format_profiles id; the template's id is the draft's.
+create function public.save_template_draft(p_org_id uuid, p_draft_id uuid, p_name text)
 returns uuid
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
+  v_draft public.template_drafts;
   v_profile_id uuid;
 begin
   if not public.is_org_admin(p_org_id) then
     raise exception 'only org admins can add templates' using errcode = '42501';
   end if;
-  if p_template_id is null or p_profile is null or jsonb_typeof(p_profile) <> 'object' or p_profile->>'kind' is distinct from 'learned'
-    or p_file_kind is null or p_file_kind not in ('pdf', 'docx', 'txt', 'md') then
-    raise exception 'bad template' using errcode = '22023';
+  -- One at a time per org: the cap and the free name hold under concurrent saves.
+  perform 1 from public.orgs o where o.id = p_org_id for update;
+  select * into v_draft from public.template_drafts d
+  where d.id = p_draft_id and d.org_id = p_org_id and d.created_at > now() - interval '1 hour'
+  for update;
+  if not found then
+    raise exception 'draft not found' using errcode = 'P0002';
   end if;
   perform 1 from storage.objects o
-  where o.bucket_id = 'format-templates' and o.name = p_org_id::text || '/' || p_template_id::text || '.' || p_file_kind;
+  where o.bucket_id = 'format-templates' and o.name = p_org_id::text || '/' || v_draft.id::text || '.' || v_draft.file_kind;
   if not found then
     raise exception 'template file not found' using errcode = 'P0002';
   end if;
-  -- One at a time per org: the cap and the free name hold under two concurrent uploads.
-  perform 1 from public.orgs o where o.id = p_org_id for update;
   if (select count(*) from public.format_templates t where t.org_id = p_org_id and t.deleted_at is null) >= 20 then
     raise exception 'too many templates' using errcode = 'P0001';
   end if;
   insert into public.format_profiles (org_id, kind, profile, approved_by, approved_at, is_default)
-  values (p_org_id, 'learned', p_profile, auth.uid(), now(), false)
+  values (p_org_id, 'learned', v_draft.profile, auth.uid(), now(), false)
   returning id into v_profile_id;
   insert into public.format_templates (id, org_id, format_profile_id, name, file_kind, file_size, created_by)
-  values (p_template_id, p_org_id, v_profile_id, public.free_template_name(p_org_id, p_name), p_file_kind, p_file_size, auth.uid());
+  values (
+    v_draft.id, p_org_id, v_profile_id,
+    public.free_template_name(p_org_id, coalesce(nullif(btrim(coalesce(p_name, '')), ''), v_draft.profile->>'title')),
+    v_draft.file_kind, v_draft.file_size, auth.uid()
+  );
+  delete from public.template_drafts where id = v_draft.id;
   return v_profile_id;
 end;
 $$;
@@ -259,7 +293,7 @@ begin
     update public.format_templates set format_profile_id = p_profile_id where id = v_id;
     return v_id;
   end if;
-  -- The same cap as add_format_template (the backfill below is exempt: it only keeps what exists).
+  -- The same cap as save_template_draft (the backfill below is exempt: it only keeps what exists).
   if (select count(*) from public.format_templates t where t.org_id = p_org_id and t.deleted_at is null) >= 20 then
     raise exception 'too many templates' using errcode = 'P0001';
   end if;
@@ -270,11 +304,11 @@ begin
 end;
 $$;
 
-revoke all on function public.add_format_template(uuid, uuid, jsonb, text, text, integer) from public, anon, authenticated;
+revoke all on function public.save_template_draft(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.rename_format_template(uuid, uuid, text) from public, anon, authenticated;
 revoke all on function public.delete_format_template(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.ensure_format_template(uuid, uuid) from public, anon, authenticated;
-grant execute on function public.add_format_template(uuid, uuid, jsonb, text, text, integer) to authenticated;
+grant execute on function public.save_template_draft(uuid, uuid, text) to authenticated;
 grant execute on function public.rename_format_template(uuid, uuid, text) to authenticated;
 grant execute on function public.delete_format_template(uuid, uuid) to authenticated;
 grant execute on function public.ensure_format_template(uuid, uuid) to authenticated;

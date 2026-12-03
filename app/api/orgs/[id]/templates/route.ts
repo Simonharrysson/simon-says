@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { getOrg } from "@/lib/db/orgs";
+import { SandboxBusyError } from "@/lib/history/parse-sandbox";
 import { forceLearned, proposeFormat } from "@/lib/formats/learn";
 import { UPLOADED_TEMPLATE_NOTE } from "@/lib/formats/learn-prompt";
 import { firstNames } from "@/lib/formats/structure";
@@ -29,11 +30,12 @@ const MAX_TEMPLATES = 20;
  *   a signed upload URL for `<org>/<template id>.<kind>` (the key is built from ids, never the name).
  * - `learn` `{ templateId, kind }`: the file read back by the server, its type sniffed from its bytes,
  *   parsed in a killable sandbox, its STRUCTURE (standing labels and counts, never its text) sent
- *   to the learn step once, its fixed wording found here (never sent). Answers the proposal and its
- *   page; NOTHING is saved and no member sees anything until the admin saves it.
- * - `save` `{ templateId, kind, profile }`: the proposal, validated again, saved as the template
- *   (add_format_template checks the admin, the file and the cap).
- * - `discard` `{ templateId, kind }`: the admin said no: the file is removed.
+ *   to the learn step once, its fixed wording found here (never sent). The result is kept as a
+ *   server-side draft (0093 template_drafts, an hour); the answer is its name and page only.
+ *   NOTHING is a template, and no member sees anything, until the admin saves it.
+ * - `save` `{ templateId, name? }`: the draft saved as the template (save_template_draft checks the
+ *   admin, the draft, the file and the cap in one transaction). No profile or file facts are taken.
+ * - `discard` `{ templateId, kind }`: the admin said no: the draft and the file are removed.
  * A file that fails any step is removed at once; one never saved is swept by the cron after 2 h.
  * The file name and text are never logged or stored; only counts are.
  */
@@ -74,9 +76,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const action = body?.action;
   if (action !== "learn" && action !== "save" && action !== "discard") return fail("bad_request", 400, t("api.generic"));
-  const key = templateKey(id, body?.templateId, body?.kind);
+  const templateId = typeof body?.templateId === "string" ? body.templateId.toLowerCase() : "";
+
+  if (action === "save") {
+    // Only the draft's id and a name: the format and the file's facts are the server's (learn).
+    if (!templateKey(id, templateId, "md")) return fail("bad_request", 400, t("api.templateGone"));
+    const name = typeof body?.name === "string" ? body.name.replace(/\s+/g, " ").trim().slice(0, 60) : "";
+    const { data: profileId, error } = await db.rpc("save_template_draft", { p_org_id: id, p_draft_id: templateId, p_name: name || null });
+    if (error) {
+      if (error.code === "42501") return fail("forbidden", 403, t("api.templateAdminsOnly"));
+      if (error.code === "P0001") return fail("too_many", 409, t("api.templateTooMany"));
+      if (error.code === "P0002") return fail("upload_gone", 404, t("api.templateGone"));
+      // Saved by a request that won the race.
+      if (error.code === "23505") return fail("exists", 409, t("api.templateGone"));
+      console.error(`templates: save: ${error.code ?? error.message}`.slice(0, 200));
+      return fail("error", 500, t("api.templateFailed"));
+    }
+    const { data: row } = await db.from("format_templates").select("name").eq("id", templateId).maybeSingle();
+    return NextResponse.json({ template: { id: templateId, profileId: profileId as string, name: (row?.name as string | undefined) ?? name } }, { headers: noStore });
+  }
+
+  const key = templateKey(id, templateId, body?.kind);
   if (!key) return fail("bad_request", 400, t("api.templateGone"));
-  const templateId = body!.templateId as string;
   const kind = body!.kind as TemplateKind;
 
   // A template already saved under this id keeps its file: nothing here may touch it.
@@ -86,40 +107,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("error", 500, t("api.generic"));
   }
   if (existing) return fail("exists", 409, t("api.templateGone"));
+  const dropDraft = () => supabaseAdmin().from("template_drafts").delete().eq("id", templateId).eq("org_id", id);
   const refuse = async (error: string, status: number, message: string) => {
+    await dropDraft();
     await removeTemplateFile(key);
     return fail(error, status, message);
   };
 
   if (action === "discard") {
+    await dropDraft();
     await removeTemplateFile(key);
     return NextResponse.json({ ok: true }, { headers: noStore });
-  }
-
-  if (action === "save") {
-    // The proposal comes back from the browser: forced and validated again (schema keys only).
-    const raw = body!.profile;
-    const profile = raw && typeof raw === "object" ? forceLearned({ ...(raw as Record<string, unknown>), requiredItems: [] }) : null;
-    if (!profile) return fail("invalid_profile", 400, t("api.invalidFormat"));
-    const { data: profileId, error } = await db.rpc("add_format_template", {
-      p_org_id: id,
-      p_template_id: templateId,
-      p_profile: profile,
-      p_name: profile.title,
-      p_file_kind: kind,
-      p_file_size: typeof body!.size === "number" && Number.isInteger(body!.size) && (body!.size as number) > 0 ? Math.min(body!.size as number, MAX_TEMPLATE_BYTES) : null,
-    });
-    if (error) {
-      if (error.code === "42501") return fail("forbidden", 403, t("api.templateAdminsOnly"));
-      if (error.code === "P0001") return refuse("too_many", 409, t("api.templateTooMany"));
-      if (error.code === "P0002") return fail("upload_gone", 404, t("api.templateGone"));
-      // The same id saved by a request that won the race: its file is that template's, kept.
-      if (error.code === "23505") return fail("exists", 409, t("api.templateGone"));
-      console.error(`templates: add: ${error.code ?? error.message}`.slice(0, 200));
-      return fail("error", 500, t("api.templateFailed"));
-    }
-    const { data: row } = await db.from("format_templates").select("name").eq("id", templateId).maybeSingle();
-    return NextResponse.json({ template: { id: templateId, profileId: profileId as string, name: (row?.name as string | undefined) ?? profile.title } }, { headers: noStore });
   }
 
   // learn
@@ -146,6 +144,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     structure = outlineStructure(outline, { names });
     fixed = outlineFixedText(outline, { names });
   } catch (err) {
+    // The instance's parse slot is taken: the file stays, the admin tries again.
+    if (err instanceof SandboxBusyError) return fail("busy", 503, t("api.parseBusy"));
     // The error's name only: a library's message may quote the file.
     console.error(`templates: read ${kind}: ${(err as Error).name}`);
     return refuse("upload_unreadable", 422, t("api.templateUnreadable"));
@@ -184,8 +184,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ...(fixed.signatures.length ? { signatures: fixed.signatures } : {}),
   });
   if (!profile) return refuse("malformed", 502, t("api.templateFailed"));
-  return NextResponse.json(
-    { proposal: { profile, name: profile.title, size: bytes.length, blocks: previewBlocks({ profile, date: stockholmDay(new Date()) }) } },
-    { headers: noStore },
-  );
+  // The draft, kept by the server for an hour: "Spara mall" saves exactly this, nothing the browser sends.
+  const { error: draftError } = await supabaseAdmin()
+    .from("template_drafts")
+    .upsert({ id: templateId, org_id: id, profile, file_kind: kind, file_size: bytes.length, created_by: guard.userId, created_at: new Date().toISOString() });
+  if (draftError) {
+    console.error(`templates: draft: ${draftError.code ?? draftError.message}`.slice(0, 200));
+    return refuse("error", 500, t("api.templateFailed"));
+  }
+  return NextResponse.json({ proposal: { name: profile.title, blocks: previewBlocks({ profile, date: stockholmDay(new Date()) }) } }, { headers: noStore });
 }

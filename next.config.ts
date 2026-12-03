@@ -5,12 +5,23 @@ import { NOINDEX_ONLY_PREFIXES, PRIVATE_PREFIXES } from "./lib/seo-paths";
 // UI language (sv default, en): cookie-based, no URL prefixes. See lib/i18n/request.ts.
 const withNextIntl = createNextIntlPlugin("./lib/i18n/request.ts");
 
+// The upload parsers (lib/history/parse-sandbox.ts) load mammoth and unpdf by name inside a worker
+// thread, which the tracer can't follow: both packages and everything they load go with the two
+// routes that parse uploads. The worker's code is inline in that module (no separate file).
+const PARSER_PACKAGES = [
+  "mammoth", "@xmldom/xmldom", "argparse", "sprintf-js", "base64-js", "dingbat-to-unicode", "jszip", "lie", "immediate", "pako",
+  "readable-stream", "core-util-is", "inherits", "isarray", "process-nextick-args", "safe-buffer", "string_decoder", "util-deprecate",
+  "setimmediate", "lop", "duck", "underscore", "option", "xmlbuilder", "unpdf",
+].map((p) => `./node_modules/${p}/**/*`);
+
 const nextConfig: NextConfig = {
   // "Ladda ner" and the file upload (0074): pdfkit loads its standard fonts at runtime (package
   // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
   // bundled; pdfkit's files go with the export route.
   serverExternalPackages: ["pdfkit", "unpdf", "mammoth"],
   outputFileTracingIncludes: {
+    "/api/orgs/[id]/history/upload": PARSER_PACKAGES,
+    "/api/orgs/[id]/templates": PARSER_PACKAGES,
     "/api/orgs/[id]/mote/[meetingId]/ladda-ner": ["./node_modules/pdfkit/js/**/*", "./node_modules/pdfkit/lib/**/*", "./node_modules/pdfkit/package.json"],
   },
   // Organisationer (0072): Föreningar and Företag are one list. Old /foretag links (and anything

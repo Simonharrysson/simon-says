@@ -30,9 +30,7 @@ const ACCEPT = ".docx,.pdf,.txt,.md,application/pdf,application/vnd.openxmlforma
 interface Proposal {
   templateId: string;
   kind: string;
-  size: number;
   name: string;
-  profile: unknown;
   blocks: PreviewBlock[];
 }
 
@@ -82,7 +80,8 @@ export function TemplatesSettings({ orgId, templates, docless = false }: { orgId
 
   const save = async (p: Proposal) => {
     setPhase({ s: "review", proposal: p, saving: true });
-    const res = await post({ action: "save", templateId: p.templateId, kind: p.kind, size: p.size, profile: p.profile });
+    // Only the draft's id and the name: the server saves what it learned, nothing from here.
+    const res = await post({ action: "save", templateId: p.templateId, name: p.name });
     if (!res.ok) return setPhase({ s: "error", message: String(res.json.message ?? t("failed")) });
     const tpl = res.json.template as { id: string; name: string };
     setList((l) => [{ id: tpl.id, name: tpl.name, fileKind: p.kind as TemplateItem["fileKind"], createdAt: new Date().toISOString() }, ...l]);
@@ -152,6 +151,18 @@ export function TemplatesSettings({ orgId, templates, docless = false }: { orgId
         // One light step: the page the template makes, then save or not. Members see nothing until saved.
         <div className="flex animate-panel-in flex-col gap-3" role="group" aria-label={t("reviewLabel", { name: phase.proposal.name })}>
           <p className="text-sm font-medium">{t("reviewTitle", { name: phase.proposal.name })}</p>
+          <label className="flex max-w-xs flex-col gap-1 text-sm">
+            <span className="text-ink-2">{t("nameLabel")}</span>
+            <Input
+              value={phase.proposal.name}
+              maxLength={60}
+              disabled={phase.saving}
+              onChange={(e) => {
+                const name = e.target.value;
+                setPhase((ph) => (ph.s === "review" ? { ...ph, proposal: { ...ph.proposal, name } } : ph));
+              }}
+            />
+          </label>
           <DocPage blocks={phase.proposal.blocks} animate={false} label={t("reviewLabel", { name: phase.proposal.name })} />
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" loading={phase.saving} onClick={() => void save(phase.proposal)}>

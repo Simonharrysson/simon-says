@@ -57,6 +57,7 @@
     "deleteFailed": "Mallen kunde inte tas bort. Försök igen.",
     "reviewTitle": "Så blir {name}. Spara mallen?",
     "reviewLabel": "Förhandsvisning av {name}",
-    "saveTemplate": "Spara mall"
+    "saveTemplate": "Spara mall",
+    "nameLabel": "Namn"
   }
 }
