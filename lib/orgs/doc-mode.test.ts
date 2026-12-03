@@ -13,15 +13,17 @@ describe("doc mode (0074)", () => {
     expect(isDocMode(1)).toBe(false);
   });
 
-  it("starts docless only for a förening or Företag in Simon Says mode (Privat has its own rule)", () => {
+  it("starts every förening and Företag docless, whatever its mode (PR D); Privat has its own rule", () => {
     expect(startsDocless({ doc_mode: "simon_says", kind: "forening" })).toBe(true);
     expect(startsDocless({ doc_mode: "simon_says", kind: "foretag" })).toBe(true);
+    expect(startsDocless({ doc_mode: "drive", kind: "forening" })).toBe(true);
+    expect(startsDocless({ doc_mode: "drive", kind: "foretag" })).toBe(true);
+    expect(startsDocless({ kind: "forening" })).toBe(true);
     expect(startsDocless({ doc_mode: "simon_says", kind: "privat" })).toBe(false);
-    expect(startsDocless({ doc_mode: "drive", kind: "forening" })).toBe(false);
     expect(startsDocless(undefined)).toBe(false);
   });
 
-  it("drops every Doc-only start option a stale page could send, keeps who the meeting is for", () => {
+  it("drops every Doc-only start option a stale page could send, keeps who the meeting is for and its template", () => {
     const opts = doclessStartOptions({
       agendaDocId: "doc-123",
       agendaCreatedByApp: true,
@@ -30,6 +32,7 @@ describe("doc mode (0074)", () => {
       goalIds: ["g1"],
       transcriptInDoc: true,
       withDoc: true,
+      docMode: "none" as const,
       groupId: "grp",
       private: true,
       isTest: false,
@@ -38,6 +41,17 @@ describe("doc mode (0074)", () => {
       captureSource: "call" as const,
       inviteAttendees: false,
     });
-    expect(opts).toEqual({ groupId: "grp", private: true, isTest: false, calendarEventId: "ev", attendeeIds: ["u1"], captureSource: "call", inviteAttendees: false, formatKind: "enkel" });
+    expect(opts).toEqual({
+      formatProfileId: "fp-1",
+      formatKind: "veckomote",
+      goalIds: ["g1"],
+      groupId: "grp",
+      private: true,
+      isTest: false,
+      calendarEventId: "ev",
+      attendeeIds: ["u1"],
+      captureSource: "call",
+      inviteAttendees: false,
+    });
   });
 });

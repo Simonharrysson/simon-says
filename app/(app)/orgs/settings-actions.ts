@@ -69,6 +69,24 @@ export async function setDocModeAction(orgId: string, mode: DocMode): Promise<Se
   return { ok: true };
 }
 
+/**
+ * "Spara i Google Docs" (0094): each meeting's final protocol copied once into the org's meeting
+ * folder when it ends. That column only; admins only (here and in the database: the column grant
+ * and orgs_update). Takes effect for meetings that end from now on.
+ */
+export async function setGoogleExportAction(orgId: string, on: boolean): Promise<SettingResult> {
+  if (typeof on !== "boolean") return failed();
+  const db = await adminDb(orgId);
+  if (!db) return failed();
+  const { data, error } = await db.from("orgs").update({ google_export: on }).eq("id", orgId).select("id");
+  if (error || !(data ?? []).length) {
+    if (error) console.error(`settings: google export: ${error.code ?? error.message}`);
+    return failed();
+  }
+  revalidatePath(`/orgs/${orgId}`);
+  return { ok: true };
+}
+
 /** Funktioner (0072): Kunder or Stadgar for this org, admins only (set_org_modules decides again). */
 export async function setOrgModuleAction(orgId: string, module: "customers" | "stadgar", value: boolean): Promise<SettingResult> {
   if ((module !== "customers" && module !== "stadgar") || typeof value !== "boolean") return failed();

@@ -5,7 +5,7 @@ import { expect, expectAccessible, fake, test } from "../fixtures";
 // The live page, conclusions first (2026-12-01): who said what is a slim strip with the last lines,
 // "Hela texten" opens the whole transcript (a side sheet; a bottom sheet on a phone),
 // and "Tips från Claude" shows the person who started the meeting 0–2 private pointers (the fake
-// Claude answers; no paid call). Only on their screen: never in the Doc, never for another member.
+// Claude answers; no paid call). Only on their screen: never in the document, never for another member.
 
 test("the transcript strip and its sheet; Tips från Claude: private, dismissable, switchable @phone", async ({ page: memberPage, seedOrg, signedIn, newEmail, db }) => {
   test.setTimeout(90_000);
@@ -19,7 +19,7 @@ test("the transcript strip and its sheet; Tips från Claude: private, dismissabl
   });
 
   await page.goto(org.url);
-  await page.getByRole("link", { name: "Starta mötet" }).click();
+  await page.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
   const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
@@ -73,8 +73,10 @@ test("the transcript strip and its sheet; Tips från Claude: private, dismissabl
   // Private: another member of the förening gets no tips, and they never reach the Doc.
   const res = await memberPage.request.post(`/api/meetings/${meetingId}/tips`, { data: {} });
   expect(res.status()).toBe(403);
-  const { data: m } = await db.from("meetings").select("doc_id").eq("id", meetingId).single();
-  expect(await fake.docText(m!.doc_id as string)).not.toContain(SCRIPTED.tips[0]);
+  // The meeting's document (PR D: its rows, no Google Doc) never holds a tip.
+  const { data: rows } = await db.from("note_items").select("text").eq("meeting_id", meetingId);
+  expect(JSON.stringify(rows ?? [])).not.toContain(SCRIPTED.tips[0]);
+  expect(await fake.files(org.name)).toHaveLength(0);
   // Only a count is kept, never the tips' text.
   const { data: events } = await db.from("meeting_events").select("detail").eq("meeting_id", meetingId).eq("kind", "tip");
   expect(events!.length).toBeGreaterThanOrEqual(1);

@@ -1,4 +1,5 @@
 import "server-only";
+import { exportState } from "@/lib/export/google-state";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAgentStatuses } from "@/lib/agent/status";
 import { agentState, isAgentTask, statusKey, type AgentStatusRow } from "@/lib/agent/tasks";
@@ -58,6 +59,11 @@ export interface OrgMeetingPage {
   isAdmin: boolean;
   docUrl: string | null;
   /**
+   * "Spara i Google Docs" (0094): the one export at the end, done (with its Doc) or failed (the page
+   * offers "Försök igen"). Null: none (off, not exported, or still running). Never for a guest.
+   */
+  googleExport?: { status: "done" | "failed"; url: string | null } | null;
+  /**
    * The viewer is a guest (0067): a calendar guest outside the people list who signed in through
    * their invite mail and holds a grant to THIS meeting only. Read-only; no Doc, no förening links.
    */
@@ -81,7 +87,7 @@ const text = (s: string | null | undefined) => (s ?? "").normalize("NFC").replac
 
 export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: string, meetingId: string, opts: { and?: string } = {}): Promise<OrgMeetingPage | null> {
   const [{ data: org, error: e1 }, { data: meeting, error: e2 }, { data: member, error: e3 }] = await Promise.all([
-    db.from("orgs").select("id, name, kind").eq("id", orgId).maybeSingle(),
+    db.from("orgs").select("id, name, kind, google_export").eq("id", orgId).maybeSingle(),
     db.from("meetings").select("*").eq("id", meetingId).eq("org_id", orgId).maybeSingle(),
     db.from("org_members").select("role").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
   ]);
@@ -123,7 +129,9 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
     }));
   }
   const aiSummary = await viewerSummary(userId, meetingId);
-  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
+  // "Försök igen" only while the org still exports (turned off: the failure is history).
+  const googleExport = page.googleExport?.status === "failed" && (org as { google_export?: boolean }).google_export !== true ? null : page.googleExport;
+  return { ...page, googleExport, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
 }
 
 /**
@@ -183,7 +191,7 @@ async function loadGuestMeeting(
   const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [], and });
   const durationSeconds = await readMeetingSeconds(meeting);
   const aiSummary = await viewerSummary(userId, meeting.id);
-  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
+  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, googleExport: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
 }
 
 /**
@@ -193,7 +201,7 @@ async function loadGuestMeeting(
 export function buildOrgMeeting(input: {
   userId: string;
   org: { id: string; name: string };
-  meeting: HomeMeeting & { ended_at?: string | null };
+  meeting: HomeMeeting & { ended_at?: string | null; google_export_status?: string | null; google_export_doc_id?: string | null; google_export_at?: string | null };
   role: string;
   rows: HomeNoteRow[];
   people: HomePerson[];
@@ -272,6 +280,11 @@ export function buildOrgMeeting(input: {
     tasks,
     isAdmin,
     docUrl: m.doc_id ? docUrl(m.doc_id) : null,
+    googleExport: (() => {
+      // A stale pending (an attempt that died) is a failed one: the page offers "Försök igen".
+      const state = exportState(m);
+      return state === "done" && m.google_export_doc_id ? { status: "done" as const, url: docUrl(m.google_export_doc_id) } : state === "failed" ? { status: "failed" as const, url: null } : null;
+    })(),
     canDelete: role !== "guest" && meetingDeleteState({ status: m.status as MeetingStatus, started_by: m.started_by ?? null }, { isAdmin, userId }) === "allowed",
   };
 }

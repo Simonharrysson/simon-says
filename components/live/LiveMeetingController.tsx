@@ -735,8 +735,9 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
             orgId: props.orgId,
             consent: true,
             agendaDocId: choice?.agendaDocId ?? null,
-            formatProfileId: choice?.formatProfileId ?? null,
-            formatKind: choice?.formatKind ?? null,
+            // The Simon Says document (PR D): the template picked on the Nästa möte card (`?mall=`).
+            formatProfileId: choice?.formatProfileId ?? (props.docless ? (keptFormat?.formatProfileId ?? null) : null),
+            formatKind: choice?.formatKind ?? (props.docless ? (keptFormat?.formatKind ?? null) : null),
             transcriptInDoc: choice?.agendaDocId ? choice.transcriptInDoc : null,
             // Only for a new Doc in a format; the server re-reads the titles.
             ...(!choice?.agendaDocId && choice?.goalIds?.length ? { goalIds: choice.goalIds } : {}),

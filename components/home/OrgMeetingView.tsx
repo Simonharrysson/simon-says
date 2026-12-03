@@ -8,6 +8,7 @@ import { SubmitButton } from "@/components/ui/SubmitButton";
 import { IconCheck, IconClock, IconExternal, IconTrash, IconUsers } from "@/components/ui/icons";
 import { formatDateTime } from "@/lib/format";
 import { DocAccessButton } from "@/components/views/DocAccessButton";
+import { GoogleExportLink, GoogleExportRetry } from "@/components/home/GoogleExportStatus";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel, panelPadClass } from "@/components/ui/Panel";
 import type { OrgMeetingPage } from "@/lib/home/meeting";
@@ -113,6 +114,8 @@ export function OrgMeetingView({
                 {t("meeting.openDoc")}
               </ButtonLink>
             )}
+            {/* "Spara i Google Docs" (0094): the one export, once it is there. */}
+            {page.googleExport?.status === "done" && page.googleExport.url && <GoogleExportLink url={page.googleExport.url} />}
             {/* "Ladda ner" (0074): any meeting, as Word or PDF; the only copy when there is no Doc. */}
             <DownloadMeeting orgId={org.id} meetingId={meeting.id} />
             {/* "Dela" (0092): a read-only link to the protocol, for whoever may edit it. */}
@@ -136,6 +139,12 @@ export function OrgMeetingView({
       />
 
       {page.guest && <p className="-mt-2 text-sm text-ink-2">{t("meeting.guestNote", { org: org.name })}</p>}
+      {/* The export failed: quiet, the meeting itself ended fine. */}
+      {!page.guest && page.googleExport?.status === "failed" && (
+        <div className="-mt-2">
+          <GoogleExportRetry meetingId={meeting.id} />
+        </div>
+      )}
 
       <MomentsProvider meetingId={meeting.id}>
         <Enter>

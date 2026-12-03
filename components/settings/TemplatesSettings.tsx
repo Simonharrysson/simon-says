@@ -42,7 +42,7 @@ type Phase =
   | { s: "error"; message: string }
   | { s: "added"; name: string };
 
-export function TemplatesSettings({ orgId, templates, docless = false }: { orgId: string; templates: TemplateItem[]; docless?: boolean }) {
+export function TemplatesSettings({ orgId, templates }: { orgId: string; templates: TemplateItem[] }) {
   const t = useTranslations("formats.templates");
   const common = useTranslations("common");
   const locale = useLocale();
@@ -110,43 +110,38 @@ export function TemplatesSettings({ orgId, templates, docless = false }: { orgId
         <p>{t("intro")}</p>
         <p className="text-ink-3">{t("builtIns")}</p>
       </div>
-      {docless ? (
-        // "Ladda upp" orgs start in Enkel until the native document: no upload (and no paid learn step).
-        <p className="text-sm text-ink-3">{t("docless")}</p>
-      ) : (
-        <label
-          htmlFor={inputId}
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!busy) setOver(true);
+      <label
+        htmlFor={inputId}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!busy) setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={onDrop}
+        className={cn(
+          "flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg bg-sunk px-6 py-5 text-center transition-colors duration-150 ease-out hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--surface))] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ring)] active:scale-[0.995] motion-reduce:active:scale-100",
+          over && "bg-blue-wash",
+          busy && "pointer-events-none opacity-60",
+        )}
+      >
+        <IconUpload size={20} className="text-ink-2" />
+        <span className="font-medium">{t("pick")}</span>
+        {/* The progress takes the hint's place: nothing below moves. */}
+        <span className="text-sm text-ink-3" role="status" aria-live="polite">
+          {phase.s === "uploading" ? t("uploading") : phase.s === "learning" ? t("learning") : phase.s === "added" ? t("added", { name: phase.name }) : t("kinds")}
+        </span>
+        <input
+          id={inputId}
+          type="file"
+          accept={ACCEPT}
+          className="sr-only"
+          disabled={busy}
+          onChange={(e) => {
+            void upload(e.target.files?.[0]);
+            e.target.value = "";
           }}
-          onDragLeave={() => setOver(false)}
-          onDrop={onDrop}
-          className={cn(
-            "flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg bg-sunk px-6 py-5 text-center transition-colors duration-150 ease-out hover:bg-[color-mix(in_srgb,var(--ink)_8%,var(--surface))] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--ring)] active:scale-[0.995] motion-reduce:active:scale-100",
-            over && "bg-blue-wash",
-            busy && "pointer-events-none opacity-60",
-          )}
-        >
-          <IconUpload size={20} className="text-ink-2" />
-          <span className="font-medium">{t("pick")}</span>
-          {/* The progress takes the hint's place: nothing below moves. */}
-          <span className="text-sm text-ink-3" role="status" aria-live="polite">
-            {phase.s === "uploading" ? t("uploading") : phase.s === "learning" ? t("learning") : phase.s === "added" ? t("added", { name: phase.name }) : t("kinds")}
-          </span>
-          <input
-            id={inputId}
-            type="file"
-            accept={ACCEPT}
-            className="sr-only"
-            disabled={busy}
-            onChange={(e) => {
-              void upload(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-      )}
+        />
+      </label>
       {phase.s === "review" && (
         // One light step: the page the template makes, then save or not. Members see nothing until saved.
         <div className="flex animate-panel-in flex-col gap-3" role="group" aria-label={t("reviewLabel", { name: phase.proposal.name })}>

@@ -1,5 +1,5 @@
 import { renderedRows, toNotesItem } from "@/lib/docs/notes";
-import type { NoteItemRow } from "@/lib/db/types";
+import type { AgendaOutlineItem, ItemRole, NoteItemRow } from "@/lib/db/types";
 import type { NotesItem } from "@/lib/notes/schema";
 
 // A Privat recording without a Google Doc (0045: meetings.doc_id is null). The notes engine runs
@@ -39,11 +39,32 @@ export function doclessState(rows: NoteItemRow[]): {
  * The rows to store after a tick: every desired item written, every other row of the engine's
  * dropped. A person's rows (locked, or deleted by them) are kept exactly as they are.
  */
-export function doclessRows(meetingId: string, rows: NoteItemRow[], desired: NotesItem[]): NoteItemRow[] {
+export function doclessRows(meetingId: string, rows: NoteItemRow[], desired: NotesItem[], opts: { format?: boolean } = {}): NoteItemRow[] {
   const human = new Set(rows.filter((r) => r.locked || r.deleted_by_human).map((r) => r.id));
   const wanted = new Set(desired.map((i) => i.id).filter((id) => !human.has(id)));
   return renderedRows(meetingId, rows, desired.filter((i) => !human.has(i.id)), {
     applied: wanted,
     removed: new Set(rows.filter((r) => !wanted.has(r.id) && !human.has(r.id)).map((r) => r.id)),
+    // An agenda or topic meeting without a Doc (PR D): the items' anchor, kind, done and copy go on
+    // the rows, as the format writer stores them (no line is written anywhere: no line map).
+    ...(opts.format ? { lines: new Map<string, string>() } : {}),
   });
+}
+
+/**
+ * The agenda a docless format meeting (PR D) gives the notes engine: its outline (the template's
+ * items, set at the start, `meetings.agenda_outline`) in order, with their roles. Nobody types
+ * under an item outside the app, so there is no human text: a person's lines reach the engine as
+ * locked items (doclessState), as in the Doc.
+ */
+export function outlineAnchors(meeting: { agenda_outline?: AgendaOutlineItem[] | null; agenda_roles?: Record<string, ItemRole> | null }): {
+  key: string;
+  label: string;
+  role: ItemRole;
+  humanText: string;
+}[] {
+  const roles = meeting.agenda_roles ?? {};
+  return (Array.isArray(meeting.agenda_outline) ? meeting.agenda_outline : [])
+    .filter((o): o is AgendaOutlineItem => Boolean(o) && typeof o.key === "string" && /^ag-\d+$/.test(o.key) && typeof o.label === "string")
+    .map((o) => ({ key: o.key, label: o.label, role: (roles[o.key] ?? o.role ?? "topic") as ItemRole, humanText: "" }));
 }

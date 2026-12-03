@@ -2,8 +2,9 @@ import type { Locator, Page } from "@playwright/test";
 import { ensureUser, expect, expectAccessible, fake, seedMeeting, test, type Fixtures, type SeededOrg } from "../fixtures";
 
 // The Nästa möte card shows the page "Starta mötet" will create, before it is created, for each
-// template (Standard, the förening's own format). The check that it can't lie: every line the
-// preview shows is in the Doc the start then made.
+// template (Standard, the förening's own format). Since PR D the start makes no Google Doc: the
+// meeting's Simon Says document follows the picked template. The check that the card can't lie:
+// every agenda item the document starts with is one the preview showed.
 
 const CONSENT = "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus";
 
@@ -13,7 +14,7 @@ async function expectNoOverflow(page: Page) {
 }
 
 // lib/formats/standard.ts's Veckomöte, as data: that module loads the i18n JSON, which the
-// Playwright runner can't import. The test compares the card with the Doc, never with this.
+// Playwright runner can't import. The test compares the card with the document, never with this.
 const VECKOMOTE = {
   kind: "veckomote",
   title: "Mötesprotokoll",
@@ -48,8 +49,17 @@ async function previewLines(page: Page, state = "unprepared"): Promise<string[]>
   return lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
-/** Start from the card through the consent step; the new Doc's id (never one of `except`). */
-async function startFromCard(page: Page, org: SeededOrg, opts: { state?: string; except?: string[] } = {}): Promise<string> {
+interface Started {
+  id: string;
+  layout: string;
+  format_profile_id: string | null;
+  section_ranges: Record<string, unknown> | null;
+  agenda_outline: { key: string; label: string; role: string }[] | null;
+}
+
+/** Start from the card through the consent step: the new meeting (no Google Doc made, PR D). */
+async function startFromCard(page: Page, org: SeededOrg, db: Fixtures["db"], opts: { state?: string } = {}): Promise<Started> {
+  const before = (await fake.files(org.name)).length;
   await page.locator(`section[data-hero="${opts.state ?? "unprepared"}"]`).getByRole("link", { name: "Starta mötet" }).click();
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   const consent = page.getByRole("checkbox", { name: CONSENT });
@@ -58,10 +68,19 @@ async function startFromCard(page: Page, org: SeededOrg, opts: { state?: string;
   }).toPass({ timeout: 30_000 });
   await page.getByRole("button", { name: "Starta mötet" }).click();
   await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  const fresh = async () => (await fake.files(`Mötesprotokoll – ${org.name}`)).filter((f) => !opts.except?.includes(f.id));
-  await expect.poll(async () => (await fresh()).length, { timeout: 30_000 }).toBeGreaterThan(0);
-  const [doc] = await fresh();
-  return doc.id;
+  const id = page.url().split("/").at(-1)!;
+  const { data, error } = await db.from("meetings").select("id, layout, format_profile_id, section_ranges, agenda_outline, doc_id").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  expect(data!.doc_id, "no Google Doc for a new meeting").toBeNull();
+  expect((await fake.files(org.name)).length, "no Doc created in Drive").toBe(before);
+  return data as Started;
+}
+
+/** Every agenda item the document starts with was shown by the preview. */
+function expectItemsShown(started: Started, shown: string[]) {
+  const labels = (started.agenda_outline ?? []).map((o) => o.label);
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) expect(shown.some((l) => l.includes(label)), `document item "${label}" on the card`).toBe(true);
 }
 
 /** Press a picker button until it sticks (a click before hydration does nothing). */
@@ -72,7 +91,7 @@ async function pick(button: Locator) {
   }).toPass({ timeout: 30_000 });
 }
 
-test("Nästa möte: the förening's format is preselected, its page is the Doc the start creates @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("Nästa möte: the förening's format is preselected, its page is the document the start creates @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
   const admin = newEmail("ordf");
   const org = await veckomoteOrg(seedOrg, db, admin);
   const { page } = await signedIn(admin, org.url);
@@ -84,22 +103,22 @@ test("Nästa möte: the förening's format is preselected, its page is the Doc t
   const preview = card.getByRole("figure", { name: "Så blir dokumentet: Veckomöte" });
   await expect(preview).toContainText("Mötesprotokoll");
   await expect(preview).toContainText("Godkänn dagordning");
-  // One primary action; Förbered stays, quietly.
+  // One primary action; no Förbered (it wrote an agenda Doc, PR D).
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", /\?mall=f-[0-9a-f-]{36}$/);
-  await expect(card.getByRole("link", { name: "Förbered nästa möte" })).toBeVisible();
+  await expect(card.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   await expect(card).not.toContainText("Ingen dagordning");
   await expectNoOverflow(page);
   await expectAccessible(page);
 
   const shown = await previewLines(page);
-  const docId = await startFromCard(page, org);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Godkänn dagordning");
-  const text = await fake.docText(docId);
+  const started = await startFromCard(page, org, db);
+  expect(started.layout).toBe("format");
   expect(shown.length).toBeGreaterThan(4);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+  expectItemsShown(started, shown);
+  expect(started.agenda_outline!.map((o) => o.label)).toContain("Godkänn dagordning");
 });
 
-test("Nästa möte: picking Standard shows the topic-led page (date, who was there, topics, Att göra), and the start makes that Doc", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("Nästa möte: picking Standard shows the topic-led page (date, who was there, topics, Att göra), and the start makes that document", async ({ seedOrg, signedIn, newEmail, db }) => {
   const admin = newEmail("ordf");
   const org = await veckomoteOrg(seedOrg, db, admin);
   const { page } = await signedIn(admin, org.url);
@@ -118,17 +137,16 @@ test("Nästa möte: picking Standard shows the topic-led page (date, who was the
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-enkel`);
 
   const shown = await previewLines(page);
-  const docId = await startFromCard(page, org);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("LIVE");
-  const text = await fake.docText(docId);
-  // The preview's one text line is "Att göra", shown because its talking points hold a task: the Doc
-  // writes that heading with the first task (no empty fixed section), so a new Doc has no heading yet.
+  // The preview's one text line is "Att göra", shown because its talking points hold a task.
   expect(shown).toEqual(["Att göra"]);
-  expect(text).not.toContain("Att göra");
-  for (const gone of ["Beslut", "Diskuterat", "Pågår nu", "Godkänn dagordning"]) expect(text).not.toContain(gone);
+  const started = await startFromCard(page, org, db);
+  // Topic-led in the Simon Says document: no fixed items, topics come as the meeting goes.
+  expect(started.layout).toBe("v1");
+  expect(started.section_ranges).toMatchObject({ app_topics: true });
+  expect(started.agenda_outline ?? []).toEqual([]);
 });
 
-test("Nästa möte: picking Tom starts a near-blank Doc in that format, and Tom is preselected next time", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("Nästa möte: picking Tom starts a near-blank document in that format, and Tom is preselected next time", async ({ seedOrg, signedIn, newEmail, db }) => {
   const admin = newEmail("ordf");
   const org = await veckomoteOrg(seedOrg, db, admin);
   const { page } = await signedIn(admin, org.url);
@@ -149,15 +167,12 @@ test("Nästa möte: picking Tom starts a near-blank Doc in that format, and Tom 
 
   const shown = await previewLines(page);
   expect(shown).toEqual(["Möte", "Agenda", "Övriga punkter"]);
-  const docId = await startFromCard(page, org);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Övriga punkter");
-  const text = await fake.docText(docId);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
-  expect(text).not.toContain("Godkänn dagordning");
+  const meeting = await startFromCard(page, org, db);
+  expectItemsShown(meeting, shown);
+  expect(meeting.agenda_outline!.map((o) => o.label)).not.toContain("Godkänn dagordning");
 
   // The meeting runs in Tom (the format row the start ensured for it).
-  const { data: meeting } = await db.from("meetings").select("id, layout, format_profile_id").eq("org_id", org.id).order("started_at", { ascending: false }).limit(1).single();
-  expect(meeting?.layout).toBe("format");
+  expect(meeting.layout).toBe("format");
   const { data: row } = await db.from("format_profiles").select("kind").eq("id", meeting!.format_profile_id).single();
   expect(row?.kind).toBe("tom");
 
@@ -172,7 +187,7 @@ test("Nästa möte: picking Tom starts a near-blank Doc in that format, and Tom 
   await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button", { name: "Tom" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom Doc @phone", async ({ signedIn, newEmail, db }) => {
+test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom document @phone", async ({ signedIn, newEmail, db }) => {
   const admin = newEmail("vd");
   // A company (0050) as "Skapa en organisation" makes it (seeded as foretag.spec.ts's seedCompany does).
   const name = `Testbolag ${Date.now().toString(36)}`;
@@ -194,14 +209,10 @@ test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom
   await expectNoOverflow(page);
   await expectAccessible(page);
 
-  // The start screen is still the company's ("Möte för"); the Doc it makes is the page shown.
+  // The start screen is still the company's ("Möte för"); the document it makes is the page shown.
   const shown = await previewLines(page);
   expect(shown).toEqual(["Möte", "Agenda", "Övriga punkter"]);
-  const docId = await startFromCard(page, org);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Övriga punkter");
-  const text = await fake.docText(docId);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
-  expect(text).not.toContain("Diskuterat");
+  expectItemsShown(await startFromCard(page, org, db), shown);
 
   // The meeting runs in Tom (who it is for stays the start screen's "Möte för", foretag.spec.ts).
   const { data: meeting } = await db.from("meetings").select("layout, format_profile_id, private").eq("org_id", org.id).single();
@@ -210,7 +221,7 @@ test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom
   expect(row?.kind).toBe("tom");
 });
 
-test("Senaste mötet: Starta möte opens the same page under the recent meeting, and starts that Doc @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("Senaste mötet: Starta möte opens the same page under the recent meeting, and starts that document @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
   const admin = newEmail("ordf");
   const org = await veckomoteOrg(seedOrg, db, admin);
   // A meeting that ended about an hour ago: it stays the card.
@@ -240,9 +251,8 @@ test("Senaste mötet: Starta möte opens the same page under the recent meeting,
   await expectAccessible(page);
 
   const shown = await previewLines(page, "ended");
-  const docId = await startFromCard(page, org, { state: "ended", except: [recent.docId] });
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Godkänn dagordning");
-  const text = await fake.docText(docId);
+  const started = await startFromCard(page, org, db, { state: "ended" });
+  expect(started.id).not.toBe(recent.id);
   expect(shown.length).toBeGreaterThan(4);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+  expectItemsShown(started, shown);
 });

@@ -2,7 +2,7 @@
  * Task 8 early check: replay a transcript through the notes engine against the real Claude API.
  *
  *   npm run notes-replay -- <transcript.jsonl> [--expected <file>] [--tick-sec 45] [--ticks N]
- *                           [--realtime] [--speed 4]
+ *                           [--realtime] [--speed 4] [--docless]
  *
  * transcript.jsonl: one line per utterance, {"speaker":"S1-speaker_0","startMs":12345,"text":"…"}.
  * Lines are grouped into ticks of `--tick-sec` seconds of meeting time (one transcript block per
@@ -48,6 +48,8 @@ async function main() {
     speed: Number(arg("speed") ?? 1),
     ...(expected.agenda ? { agenda: true as const } : {}),
     ...(expected.topics ? { topics: true as const } : {}),
+    // PR D: replay through the in-app document path (no Google Doc), as new meetings run.
+    ...(process.argv.includes("--docless") ? { docless: true as const } : {}),
     maxFailedTicks: 2,
     onTick: (t) => {
       const u = t.usage;

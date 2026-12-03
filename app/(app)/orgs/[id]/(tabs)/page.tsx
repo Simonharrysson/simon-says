@@ -63,9 +63,10 @@ import type { Locale } from "@/lib/i18n/config";
 import { messages } from "@/lib/i18n/messages";
 import { OrgDetailsForm } from "@/components/settings/OrgDetails";
 import { ReopenKomIgang } from "@/components/settings/ReopenKomIgang";
-import { MeetingFolderSetting, VoicesSetting } from "@/components/settings/MeetingSettings";
+import { MeetingFolderDetails, VoicesSetting } from "@/components/settings/MeetingSettings";
+import { GoogleExportSetting } from "@/components/settings/GoogleExportSetting";
+import { OldMinutesUpload } from "@/components/settings/OldMinutesUpload";
 import { loadMyVoice, orgVoiceCount } from "@/lib/voice/profile";
-import { DoclessPanel } from "@/components/settings/DoclessPanel";
 import { DriveAccountLostBanner } from "@/components/settings/DriveAccountLostBanner";
 import { orgDriveAccount } from "@/lib/google/drive-account";
 import { driveAccountView, driveResultOf, memberNames } from "@/lib/google/drive-account-rules";
@@ -448,29 +449,24 @@ export default async function OrgPage({
 
   // The Möten tab's Nästa möte card (the weekly loop), from the lists read above as the viewer.
   let hero: ReactNode = null;
-  // Its templates and the page each makes (lib/meetings/start-preview.ts), only for a viewer whose
-  // start makes that Doc (`cardShowsTemplates`): any admin, anyone in a Företag; never a docless org.
+  // Its templates and the page each makes (lib/meetings/start-preview.ts): every viewer who may
+  // start (`cardShowsTemplates`, PR D: the template shapes the Simon Says document).
   const cardFormats =
-    tab === "moten" && cardShowsTemplates({ isAdmin, company, docless: startsDocless(org) })
+    tab === "moten" && cardShowsTemplates({ isAdmin, company })
       ? await loadCardTemplates(db, id, me, format, formats, prepared.flatMap((p) => (p.format_profile_id ? [p.format_profile_id] : [])), locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
       : { templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() };
   if (tab === "moten") {
     const now = new Date();
     const input: HeroInput = {
       meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
-      prepared: prepared.map((p) => ({
-        date: p.meeting_date,
-        time: p.meeting_time,
-        kind: p.kind,
-        docUrl: docUrl(p.doc_id),
-        // A Företag's start makes a new Doc, never the prepared one: no agenda page that would differ.
-        profile: p.format_profile_id && !company ? (cardFormats.profiles.get(p.format_profile_id) ?? null) : null,
-        items: (p.items ?? []).filter((i) => i.on).map((i) => i.label),
-      })),
+      // PR D: a prepared agenda is a Google Doc, and a start never uses one any more: no prepared
+      // card (one made before the switch would promise an agenda the start drops).
+      prepared: [],
       now,
       today: stockholmDay(now),
-      // "Ladda upp" (0074): no Förbered (it writes an agenda Doc); the card offers Starta only.
-      canPrepare: !startsDocless(org),
+      // The card keeps its states (the calendar's next meeting, the template page); PR D only drops
+      // Förbered itself (the hero hides its links: `docless`; no prepared agendas are passed).
+      canPrepare: true,
       // A company runs several meetings at once (0050): the card follows the viewer's own.
       ...(company && me ? { onlyStartedBy: me } : {}),
     };
@@ -626,25 +622,31 @@ export default async function OrgPage({
         ) : undefined
       }
       templatesSettings={
-        settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} docless={startsDocless(org)} /> : undefined
+        settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} /> : undefined
       }
       folderSettings={
         settings ? (
-          // "Var ska mötesdokumenten ligga?" (0074): the tiles save the mode; Ladda upp shows what it
-          // means and the old-minutes upload, Google Drive the folder.
-          <MeetingFolderSetting
+          // PR D: the protocol lives in Simon Says. Google only as "Spara i Google Docs" (0094): the
+          // meeting folder and the org's Drive account show while it is on. Old minutes as files.
+          <GoogleExportSetting
             orgId={org.id}
-            orgName={org.name}
-            team={wording === "team"}
-            folderName={org.meeting_folder_name ?? null}
-            folderSet={Boolean(org.meeting_folder_id)}
-            pickerEnabled={pickerEnabled(getEnv())}
-            driveAccount={driveView}
-            driveResult={driveResultOf(drivekonto)}
-            stuckShares={stuckShares}
-            stuckOwners={stuckOwners}
-            docMode={docModeOf(org)}
-            uploadPanel={<DoclessPanel orgId={org.id} tree={hasTree(org)} />}
+            on={org.google_export === true}
+            ready={Boolean(org.meeting_folder_id) && Boolean(driveView && driveView.folderPicked && !driveView.lost)}
+            drive={
+              <MeetingFolderDetails
+                orgId={org.id}
+                orgName={org.name}
+                team={wording === "team"}
+                folderName={org.meeting_folder_name ?? null}
+                folderSet={Boolean(org.meeting_folder_id)}
+                pickerEnabled={pickerEnabled(getEnv())}
+                driveAccount={driveView}
+                driveResult={driveResultOf(drivekonto)}
+                stuckShares={stuckShares}
+                stuckOwners={stuckOwners}
+              />
+            }
+            extra={<OldMinutesUpload orgId={org.id} tree={hasTree(org)} />}
           />
         ) : undefined
       }
@@ -674,9 +676,8 @@ export default async function OrgPage({
         // The stadgar module (0072): formats and the learned format, a förening's.
         modules.stadgar && <FormatCard
           orgId={org.id}
-          // "Ladda upp" (0074): what runs is Enkel, and the format can't change without Drive.
-          current={startsDocless(org) ? { kind: "enkel", name: formatName("enkel", locale) } : { kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
-          needsDrive={startsDocless(org)}
+          // PR D: the format applies to the in-app document; no Drive needed.
+          current={{ kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
           isAdmin={role === "admin"}
           formats={formats}
           changeFormat={changeFormatAction}

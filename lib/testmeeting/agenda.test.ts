@@ -145,7 +145,7 @@ describe("trashTestDoc", () => {
 });
 
 describe("testRun", () => {
-  it("'a' without a done agenda Testmöte in the org, 'b' with one", async () => {
+  it("'a' without a done agenda Testmöte in the org, 'b' with one (a Veckomöte Testmöte without a Doc counts, PR D)", async () => {
     expect(await testRun("org1")).toBe("a");
     expect(g.filters).toEqual(
       expect.arrayContaining([
@@ -153,7 +153,6 @@ describe("testRun", () => {
         ["eq", "status", "done"],
         ["eq", "is_test", true],
         ["eq", "layout", "format"],
-        ["eq", "agenda_doc", true],
       ]),
     );
     g.done = [{ id: "m0" }];

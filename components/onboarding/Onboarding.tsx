@@ -2,11 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { IconArrowRight, IconMic } from "@/components/ui/icons";
-import { MeetingFolderDetails } from "@/components/settings/MeetingSettings";
 import type { DriveAccountResult } from "@/components/onboarding/steps";
 import type { DriveAccountView } from "@/lib/google/drive-account-rules";
 import { useOrgDetails } from "@/components/settings/OrgDetails";
@@ -20,14 +19,11 @@ import type { BoardRow } from "@/lib/people/board";
 import type { InviteRow } from "@/lib/invites/rules";
 import { stepAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { OnboardingShell, StepFooter, type ShellStep } from "./OnboardingShell";
-import type { DocPlace } from "./DocPlaceTiles";
-import { NoDriveStart } from "./NoDriveStart";
-import { CalendarMomentStep, DocPlaceMomentStep, type PlaceMoment } from "./ConnectSteps";
-import { useDocPlace } from "@/components/settings/useDocPlace";
+import { CalendarMomentStep } from "./ConnectSteps";
 import type { DocMode } from "@/lib/orgs/doc-mode";
 import { ProtocolUpload } from "@/components/views/ProtocolUpload";
 
-import { AutoDocs, DoneStep, HistoryStep, LogoStep } from "./steps";
+import { DoneStep, HistoryStep, LogoStep } from "./steps";
 
 // Kom igång (todo #5; one guide for every org since 0073), the container: one step at a time, each
 // skippable, progress saved on every Fortsätt / Hoppa över (org_onboarding) and kept in the URL
@@ -114,26 +110,6 @@ export function Onboarding(p: OnboardingProps) {
   const [state, setState] = useState(p.state);
   const [busy, setBusy] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
-  // The documents' place (0074), one state for the tiles, the heading and the later steps: a tile
-  // saves the mode at once; Ladda upp needs no Drive at all.
-  // Picking a tile is the step's moment: once the server has saved it, the tile gets its check and
-  // the step is klart (the rail's part springs to done). A step done before shows it calmly.
-  const lastPick = useRef<DocPlace | null>(null);
-  const [placeMoment, setPlaceMoment] = useState<PlaceMoment | null>(() => (p.state.done.includes("mapp") ? { place: p.org.docMode === "simon_says" ? "upload" : "drive", drawn: false } : null));
-  const docPlace = useDocPlace(p.org.id, p.org.docMode ?? "drive", {
-    onSaved: (place) => {
-      if (lastPick.current !== place) return;
-      lastPick.current = null;
-      setPlaceMoment({ place, drawn: true });
-      void markDone("mapp");
-    },
-  });
-  const pickPlace = (place: DocPlace) => {
-    if (place === "onedrive") return;
-    lastPick.current = place;
-    docPlace.choose(place);
-  };
-  const upload = docPlace.place === "upload";
   // Back from Google's calendar consent, connected: the calendar's moment plays once (not again on
   // a later visit to the step, nor on a reload: the result leaves the URL).
   const [celebrateCalendar, setCelebrateCalendar] = useState(() => p.initialStep === "kalender" && p.calendar?.result === "ok" && Boolean(p.calendar?.connected) && !p.state.done.includes("kalender"));
@@ -246,8 +222,8 @@ export function Onboarding(p: OnboardingProps) {
     return t.rich("shell.doneNote", { section: sections(STEP_SECTION[step] ?? "foreningen"), link });
   })();
 
-  // Without Google Docs the first meeting is started, not prepared (Förbered möte needs Drive).
-  const titleId = step === "klart" && upload ? "klartForetag" : titleCopy(step === "klart" ? "klart" : step, ctx);
+  // PR D: every org's notes live in Simon Says, so Klart starts the first meeting (never Förbered).
+  const titleId = step === "klart" ? "klartForetag" : titleCopy(step, ctx);
   const shell = {
     ctx,
     orgName: details.fields.orgName,
@@ -348,60 +324,20 @@ export function Onboarding(p: OnboardingProps) {
         </OnboardingShell>
       );
     }
-    case "mapp": {
-      const account = p.driveAccount ?? null;
-      // "Hur funkar det?" opens by itself when something there needs to be seen.
-      const howOpen = !upload && !company && Boolean(p.driveResult || p.org.folderSet || (account && (!account.folderPicked || account.lost || account.replaced)) || (p.stuckShares ?? 0) > 0);
-      return (
-        <OnboardingShell {...shell} footer={footer("mapp", () => finish("mapp", "done"))}>
-          <DocPlaceMomentStep
-            value={docPlace.place}
-            onPick={pickPlace}
-            status={docPlace.status}
-            moment={placeMoment}
-            folderName={!company && p.org.folderSet ? (p.org.folderName ?? null) : null}
-            label={t("place.label")}
-            howOpen={howOpen}
-            how={
-              upload ? (
-                <NoDriveStart />
-              ) : company ? (
-                // A Företag's Docs go in the starter's own folder, never a shared one (it would step
-                // around who may see the meeting, spec 2026-11-27): nothing to pick.
-                <AutoDocs title={t("folder.autoTitle")} text={t("place.ownText", { org: shell.orgName })} />
-              ) : (
-                <MeetingFolderDetails
-                  orgId={orgId}
-                  orgName={shell.orgName}
-                  folderName={p.org.folderName}
-                  folderSet={p.org.folderSet}
-                  pickerEnabled={p.pickerEnabled}
-                  driveAccount={account}
-                  driveResult={p.driveResult ?? null}
-                  stuckShares={p.stuckShares ?? 0}
-                  from="kom-igang"
-                  team={team}
-                />
-              )
-            }
-          />
-        </OnboardingShell>
-      );
-    }
     case "protokoll":
       return (
         <OnboardingShell {...shell} footer={footer("protokoll", () => finish("protokoll", "done"))}>
           <HistoryStep
             importHref={`/orgs/${orgId}/protokoll`}
             historyCount={history}
-            upload={upload ? <ProtocolUpload orgId={orgId} tree={Boolean(p.org.tree)} onDone={(r) => setHistory((n) => n + (r?.imported ?? 0))} /> : undefined}
+            upload={<ProtocolUpload orgId={orgId} tree={Boolean(p.org.tree)} onDone={(r) => setHistory((n) => n + (r?.imported ?? 0))} />}
           />
         </OnboardingShell>
       );
     default: {
-      // Without Google Docs (Ladda upp) or in a Företag the first meeting is started; a förening
-      // with Docs prepares it (Förbered möte writes the agenda Doc).
-      const starts = company || upload;
+      // PR D: no org has Google Docs for its meetings any more, so the first meeting is started
+      // (Förbered möte writes an agenda Doc and is not offered).
+      const starts = true;
       return (
         <OnboardingShell {...shell}>
           <DoneStep
@@ -435,8 +371,8 @@ export function Onboarding(p: OnboardingProps) {
             }
             extras={
               <>
-                {/* The old "Så brukar ni ha möten" step, as one optional line (a förening with Docs). */}
-                {p.formatName !== undefined && !upload && (
+                {/* The old "Så brukar ni ha möten" step, as one optional line (the format shapes the Simon Says document). */}
+                {p.formatName !== undefined && (
                   <li>
                     {t.rich("finish.format", {
                       format: p.formatName ?? t("finish.weekly"),

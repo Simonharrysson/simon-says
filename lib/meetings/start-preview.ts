@@ -247,16 +247,12 @@ export function parseTemplateParam(raw: string | undefined | null): TemplateStar
 }
 
 /**
- * Whether the Nästa möte card shows the page and its template picker to this viewer: only when
- * their start really makes a new Doc in the picked template, so the page can't promise what the
- * start won't make. A förening's admin, and anyone in a Företag (every start there makes a Doc, in
- * the card's template). Never a docless org ("Ladda upp": no Doc at all), and never a
- * förening member: their start begins with "Skriv inte i protokollet" on (lib/meetings/protocol.ts),
- * so it writes no Doc unless they turn it off. They keep the plain buttons.
+ * Whether the Nästa möte card shows the page and its template picker to this viewer: to everyone
+ * who may start (PR D). Every start follows the card's template in the Simon Says document; there
+ * is no Doc to promise and no "Skriv inte i protokollet" any more. The one place the rule lives.
  */
-export function cardShowsTemplates(viewer: { isAdmin: boolean; company: boolean; docless: boolean }): boolean {
-  if (viewer.docless) return false;
-  return viewer.isAdmin || viewer.company;
+export function cardShowsTemplates(_viewer: { isAdmin: boolean; company: boolean }): boolean {
+  return true;
 }
 
 /**

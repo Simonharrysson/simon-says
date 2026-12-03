@@ -47,7 +47,7 @@ async function expectLivePage(page: Page) {
   await expect(voices).toContainText("Fia Fiktiv");
 }
 
-async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Promise<void>, opts: { withDoc?: boolean; checkLive?: boolean } = {}): Promise<string> {
+async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Promise<void>, opts: { checkLive?: boolean } = {}): Promise<string> {
   await expect(page.getByRole("heading", { name: "Ny inspelning" })).toBeVisible();
   await expect(page.getByText("Anteckningarna sparas bara hos dig i Privat.")).toBeVisible();
   // The consent tick first, retried until it sticks: a click before hydration does nothing, and once
@@ -65,15 +65,11 @@ async function record(page: Page, db: SupabaseClient, pick: (page: Page) => Prom
   await page.getByRole("button", { name: "Hoppa över" }).click();
   if (opts.checkLive) await expectLivePage(page);
 
-  // No Doc: the engine's notes are stored in the database only. With the box ticked: the normal Doc path.
+  // No Doc (PR D: never, the "Skriv även i ett Google-dokument" box is gone): the engine's notes
+  // are stored in the database only.
   const { data: m } = await db.from("meetings").select("doc_id, context_id").eq("id", meetingId).single();
   expect(m?.context_id).toBeTruthy();
-  if (opts.withDoc) {
-    expect(m?.doc_id).toBeTruthy();
-    await expect.poll(() => fake.docText(m!.doc_id), { timeout: 60_000, message: "scripted notes in the Doc" }).toContain(SCRIPTED.decision);
-  } else {
-    expect(m?.doc_id).toBeNull();
-  }
+  expect(m?.doc_id).toBeNull();
   await expect
     .poll(async () => ((await db.from("note_items").select("text").eq("meeting_id", meetingId)).data ?? []).map((r) => r.text), {
       timeout: 60_000,
@@ -113,7 +109,7 @@ test("Privat: record without a Doc → summary e-mail → the context keeps the 
     await p.getByRole("button", { name: "Lägg till" }).click();
     await expect(p.getByRole("combobox", { name: "Vad gäller inspelningen?" })).toHaveValue(/[0-9a-f-]{36}/);
     await expect(p.getByRole("combobox", { name: "Vad gäller inspelningen?" }).locator("option:checked")).toHaveText("TDDE15");
-    await expect(p.getByRole("checkbox", { name: /Skriv även i ett Google-dokument/ })).not.toBeChecked();
+    await expect(p.getByRole("checkbox", { name: /Skriv även i ett Google-dokument/ })).toHaveCount(0);
   }, { checkLive: true });
 
   await expect.poll(async () => (await fake.mail(email)).length, { timeout: 90_000, message: "summary e-mail" }).toBe(1);
@@ -136,16 +132,9 @@ test("Privat: record without a Doc → summary e-mail → the context keeps the 
 
   // Second recording from the context page: the context is preselected.
   await page.getByRole("link", { name: "Spela in" }).click();
-  // This time also in a Google Doc ("Skriv även i ett Google-dokument"): the förening's Doc path.
-  const second = await record(
-    page,
-    db,
-    async (p) => {
-      await expect(p.getByRole("combobox", { name: "Vad gäller inspelningen?" }).locator("option:checked")).toHaveText("TDDE15");
-      await p.getByRole("checkbox", { name: /Skriv även i ett Google-dokument/ }).check();
-    },
-    { withDoc: true },
-  );
+  const second = await record(page, db, async (p) => {
+    await expect(p.getByRole("combobox", { name: "Vad gäller inspelningen?" }).locator("option:checked")).toHaveText("TDDE15");
+  });
   await expect.poll(async () => (await fake.mail(email)).length, { timeout: 90_000, message: "second summary e-mail" }).toBe(2);
   const mail2 = (await fake.mail(email)).find((m) => m.text.includes(`/privat/mote/${second}`))!;
   expect(mail2.text).toContain(`SEDAN SIST\n- ${P.firstTask} — klart`);

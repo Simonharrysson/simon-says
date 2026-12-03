@@ -72,7 +72,7 @@ describe.skipIf(!hasLocalSupabase)("Kom igång steps (walkthrough 2026-11-29)", 
   it("bug 3: Klar on the last step finishes the guide with steps left, and sets Veckomöte", async () => {
     m.db = admin.db;
     expect((await orgDefaultFormat(admin.db, orgId)).id).toBeNull();
-    // Mötesdokument is never handled here, yet Klar finishes.
+    // Mötesdokument (retired with PR D) is never handled, and Klar finishes.
     expect(await stepAction(orgId, "protokoll", "done", { finish: true })).toEqual({ ok: true, how: "skipped" });
     const r = await row(orgId);
     expect(r.completed_at).not.toBeNull();
@@ -81,14 +81,14 @@ describe.skipIf(!hasLocalSupabase)("Kom igång steps (walkthrough 2026-11-29)", 
     expect((await orgDefaultFormat(admin.db, orgId)).profile.kind).toBe("veckomote");
   });
 
-  it("Ladda upp: finishing keeps Enkel (no format without Google Docs)", async () => {
+  it("an org that chose Ladda upp before PR D also gets Veckomöte at Klar (the format shapes the Simon Says document)", async () => {
     const r = await createOrg(admin.db, "Uppladdningsföreningen");
     if (!r.ok) throw new Error("org");
     await adminClient().from("orgs").update({ doc_mode: "simon_says" }).eq("id", r.id);
     m.db = admin.db;
     expect(await stepAction(r.id, "protokoll", "skipped", { finish: true })).toEqual({ ok: true, how: "skipped" });
     expect((await row(r.id)).completed_at).not.toBeNull();
-    expect((await orgDefaultFormat(admin.db, r.id)).id).toBeNull();
+    expect((await orgDefaultFormat(admin.db, r.id)).profile.kind).toBe("veckomote");
   });
 
   it("a member can't mark steps", async () => {

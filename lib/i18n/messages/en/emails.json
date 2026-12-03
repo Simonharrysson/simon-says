@@ -3,7 +3,7 @@
     "preheader": "Join to start meetings and read the association's meeting notes.",
     "subject": "{inviter} invites you to {org} on Simon Says",
     "heading": "Join {org}",
-    "body": "{inviter} has invited you to the association on Simon Says. There, the meeting notes are written while you talk, straight into a Google Doc. As a member you can start meetings and read all earlier meeting documents.",
+    "body": "{inviter} has invited you to the association on Simon Says. There, the meeting notes are written while you talk. As a member you can start meetings and read all earlier protocols.",
     "button": "Join {org}",
     "fallback": "Button not working? Open the link:",
     "footer": "You're getting this e-mail because {inviter} added your address in {org}. You sign in with Google and join with one button. If you weren't expecting this e-mail you can ignore it; nothing happens until you join.",
@@ -38,7 +38,7 @@
     "unsubscribe": "Unsubscribe",
     "unsubscribeText": "Unsubscribe: {url}",
     "accessMember": "The button opens the meeting on the association's page in Simon Says. There you get access to the document.",
-    "accessOther": "The minutes are a Google Doc. If you can't open it, ask {starter} to share it with you.",
+    "accessOther": "The protocol is a Google Doc. If you can't open it, ask {starter} to share it with you.",
     "accessNoDoc": "The notes are in Simon Says. If you don't have an account there, the essentials are in this e-mail.",
     "starterFallback": "the person who started the meeting",
     "rich": {

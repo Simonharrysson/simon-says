@@ -57,5 +57,12 @@
     "newLink": "Ny länk",
     "restrictedShared": "Mötet delas. Bara den som startade mötet eller en admin kan visa länken.",
     "restricted": "Bara den som startade mötet eller en admin kan dela det."
+  },
+  "googleExport": {
+    "failed": "Kunde inte spara i Google Docs",
+    "retry": "Försök igen",
+    "retrying": "Sparar…",
+    "open": "Öppna i Google Docs",
+    "stillFailed": "Det gick inte nu heller. Försök igen om en stund."
   }
 }

@@ -43,7 +43,7 @@
     "youAre": "Du finns i listan som <strong>{name}</strong>.",
     "nextMeeting": "Nästa möte: <strong>{when}</strong>",
     "tasks": "Dina uppgifter från mötena hamnar under <link>Hem</link>.",
-    "docs": "Mötesanteckningarna delas med ditt Google-konto och finns under fliken Möten.",
+    "docs": "Mötesanteckningarna finns under fliken Möten.",
     "close": "Stäng välkomstrutan"
   },
   "meetingInvite": {

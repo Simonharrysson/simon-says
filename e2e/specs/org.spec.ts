@@ -226,7 +226,9 @@ test("Testmöte menu: Utan dagordning starts a replay, Avsluta mötet ends it fr
   await expect(page.getByRole("list", { name: "Möten" })).toHaveCount(0);
   const { data: m } = await db.from("meetings").select("id, doc_id, is_test").eq("org_id", org.id).single();
   expect(m?.is_test).toBe(true);
-  expect((await fake.doc(m!.doc_id))?.name).toContain("Testmöte");
+  // PR D: a Testmöte too runs in the Simon Says document, no Google Doc.
+  expect(m?.doc_id).toBeNull();
+  expect(await fake.files(org.name)).toHaveLength(0);
 
   await live.getByRole("button", { name: "Avsluta mötet" }).click();
   await page.getByRole("dialog", { name: "Avsluta mötet?" }).getByRole("button", { name: "Avsluta mötet" }).click();

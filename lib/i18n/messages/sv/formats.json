@@ -53,7 +53,7 @@
     "deleting": "Tar bort…",
     "privacy": "Filen sparas privat. Bara administratörer kan öppna den.",
     "upload": "Ladda upp mall",
-    "docless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive.",
+    "docless": "Mallen formar protokollet i Simon Says.",
     "deleteFailed": "Mallen kunde inte tas bort. Försök igen.",
     "reviewTitle": "Så blir {name}. Spara mallen?",
     "reviewLabel": "Förhandsvisning av {name}",

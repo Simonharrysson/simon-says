@@ -3,10 +3,10 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { SCRIPTED } from "../fakes/scripted";
 import { ensureUser, expect, expectAccessible, fake, test } from "../fixtures";
 
-// "Skriv inte i protokollet": a member who isn't the ordförande records the förening's meeting
-// while someone else writes the protokoll by hand. The start screen has the switch on by default
-// (not an admin) → no Google Doc is created or written (no Docs or Drive call with the member's
-// grant) → the live page says the protokoll is left alone and shows the notes → another member
+// A member who isn't the ordförande records the förening's meeting. PR D: every meeting's notes
+// live in Simon Says, so there is no "Skriv inte i protokollet" switch any more → no Google Doc is
+// created or written (no Docs or Drive call with the member's grant) → the live page shows the
+// notes, written in Simon Says → another member
 // opening Starta is offered "Mötet spelas redan in av … – följ med" (never a second recording)
 // → Avsluta → the notes are on the meeting page for the förening (admin, members), never for
 // someone outside it. Screenshots (light, dark) are attached and saved; every screen is audited
@@ -25,7 +25,7 @@ async function shot(page: Page, info: TestInfo, name: string, offenders: string[
 /** Google Docs or Drive calls made with this account's grant. */
 const docCalls = async (email: string) => (await fake.googleRequests(email)).map((r) => `${r.method} ${r.path}`);
 
-test("Skriv inte i protokollet: a member records without any Doc; the notes follow the meeting's audience @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("a member records without any Doc; the notes follow the meeting's audience @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(300_000);
   const admin = newEmail("ordf");
   const member = newEmail("medlem");
@@ -42,12 +42,10 @@ test("Skriv inte i protokollet: a member records without any Doc; the notes foll
   const { page } = await signedIn(member, `/meetings/ny/${org.id}`);
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
 
-  // The start screen: the switch is on by default for a member, and says what it means.
+  // The start screen: no switch, no agenda step (it would read the förening's Drive); it says where the notes go.
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
-  const noDoc = page.getByRole("switch", { name: "Skriv inte i protokollet" });
-  await expect(noDoc).toBeChecked();
-  await expect(page.getByText("Protokollet lämnas orört – anteckningarna finns här i Simon Says")).toBeVisible();
-  // No agenda step while it is on (it would read the förening's Drive).
+  await expect(page.getByRole("switch", { name: "Skriv inte i protokollet" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Anteckningarna skrivs i Simon Says" })).toBeVisible();
   await expect(page.getByText(/^Nytt dokument i /)).toHaveCount(0);
   const consent = page.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
@@ -65,9 +63,9 @@ test("Skriv inte i protokollet: a member records without any Doc; the notes foll
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
 
-  // The live page: the notes, and that the protokoll is left alone.
+  // The live page: the notes, written in Simon Says.
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
-  await expect(notes.getByText(/^Protokollet lämnas orört – anteckningarna finns här i Simon Says/)).toBeVisible();
+  await expect(notes.getByText(/^Skrivs i Simon Says/)).toBeVisible();
   await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toHaveCount(0);
   await expect(notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first()).toContainText("Beslut:", { timeout: 90_000 });
   await expectAccessible(page);

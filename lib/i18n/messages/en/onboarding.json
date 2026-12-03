@@ -430,6 +430,6 @@
   },
   "noDrive": {
     "text": "No Google account needed. Download the notes as Word or PDF.",
-    "limits": "Your own format and Prepare meeting need Google Drive."
+    "limits": "Want a copy in Google Docs? Turn it on under Settings › Meetings."
   }
 }

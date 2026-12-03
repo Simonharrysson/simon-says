@@ -100,6 +100,8 @@ export interface OrgRow {
   groups_enabled?: boolean;
   /** 0074: where the meeting documents live ("Ladda upp": `simon_says`, no Google Doc); absent before 0074 (= drive). */
   doc_mode?: "drive" | "simon_says";
+  /** 0094: "Spara i Google Docs": the final protocol is copied once into a Doc in the meeting folder. Off by default. */
+  google_export?: boolean;
   /** 0084: Mötesspråk (sv, en, auto); null/absent = the starter's language. */
   meeting_language?: "sv" | "en" | "auto" | null;
   /** 0072: the Kunder module (off by default). */
@@ -205,6 +207,12 @@ export interface MeetingRow {
   capture_source?: "room" | "call";
   /** 0091: the agenda items in Doc order with their full labels (the tick keeps it); the app's document headings. */
   agenda_outline?: AgendaOutlineItem[] | null;
+  /** 0094: a Testmöte replaying the fictional club (its people are the fixture's, Ruling 38). */
+  test_fixture?: boolean;
+  /** 0094: the one Google Docs export at the end (never `doc_id`: that is a live Doc). */
+  google_export_status?: "pending" | "done" | "failed" | null;
+  google_export_doc_id?: string | null;
+  google_export_at?: string | null;
 }
 
 /** One agenda item of `meetings.agenda_outline` (0091). */

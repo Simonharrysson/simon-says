@@ -2,31 +2,36 @@ import type { Page } from "@playwright/test";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, fake, queuePick, test } from "../fixtures";
 
-// The förening's own Drive account (0070), in Kom igång's folder step: "Använd ett annat
-// Google-konto" runs Google's consent (the fake answers for styrelsen@forening.e2e.test), the
-// Picker then opens THAT account's Drive with shared drives shown, and "Koppla från" removes it.
-// Google refusing the account later shows "Drive-kopplingen behöver förnyas" to admins.
+// The förening's own Drive account (0070), since PR D only under Inställningar › Möten › "Spara i
+// Google Docs" (0094, off by default): turned on, "Använd ett annat Google-konto" runs Google's
+// consent (the fake answers for styrelsen@forening.e2e.test), the Picker then opens THAT account's
+// Drive with shared drives shown, and "Koppla från" removes it. Google refusing the account later
+// shows "Drive-kopplingen behöver förnyas" to admins.
 
 const ACCOUNT = "styrelsen@forening.e2e.test";
 
 /** No double borders in the folder card's new states (docs/ui.md). */
 const noDoubleBorders = async (page: Page, where: string) => expect(formatOffenders(where, await auditBorders(page))).toEqual([]);
 
-test("folder step: connect the förening's Google account, pick its folder, disconnect @phone", async ({ page, seedOrg, db }) => {
+test("Spara i Google Docs: turn it on, connect the förening's Google account, pick its folder, disconnect @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
-  await page.goto(`${org.url}/kom-igang?steg=mapp`);
-  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
-  // The shared folder and the förening's own account are under "Hur funkar det?" (one tap away).
-  await page.getByRole("button", { name: "Hur funkar det?" }).click();
-  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  // Off by default: no folder, no account.
+  const exportSwitch = page.getByRole("switch", { name: "Spara i Google Docs" });
+  await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("button", { name: "Använd ett annat Google-konto" })).toHaveCount(0);
+  await exportSwitch.click();
+  await expect(exportSwitch).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => (await db.from("orgs").select("google_export").eq("id", org.id).single()).data?.google_export).toBe(true);
+  await expect(page.getByText("Välj mötesmappen och koppla organisationens Google-konto nedan. Annars sparas inget.")).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();
-  await expect(page).toHaveURL(/kom-igang\?steg=mapp&drivekonto=ok/);
+  await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);
   await expect(page.getByText("Kontot är kopplat. Välj mötesmappen i det kontot.")).toBeVisible();
   await expect(page.getByText(`Dokumenten ligger i ${ACCOUNT}`)).toBeVisible();
   await expectAccessible(page);
-  await noDoubleBorders(page, "kom-igang connected");
+  await noDoubleBorders(page, "settings connected");
 
   // Stored for the förening, encrypted, with the consent's account (service role only).
   const { data: row } = await db.from("org_drive_accounts").select("google_email, google_sub, refresh_token_enc, folder_id").eq("org_id", org.id).single();
@@ -66,6 +71,8 @@ test("folder step: connect the förening's Google account, pick its folder, disc
 
 test("a refused förening account: admins see Drive-kopplingen behöver förnyas, the Picker stays shut", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
+  // The account lives under "Spara i Google Docs" (on here).
+  await db.from("orgs").update({ google_export: true }).eq("id", org.id);
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   await page.getByRole("button", { name: "Använd ett annat Google-konto" }).click();
   await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);

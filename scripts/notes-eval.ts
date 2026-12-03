@@ -6,6 +6,7 @@
  * final and live; median ≤ 14 words per note line).
  *
  *   npm run notes-eval -- [--only a,b] [--repeat N] [--label before] [--concurrency 7] [--budget 5] [--tick-sec 45]
+ *   npm run notes-eval -- --docless --budget 3 --label pr-d   # PR D: the in-app document path (no Doc)
  *   npm run notes-eval -- --check            # $0: sanity-check every expected file
  *   npm run notes-eval -- --rescore <dir>    # $0: rescore a saved run with the current expected files
  *
@@ -294,6 +295,8 @@ async function main() {
         tickMs,
         ...(expectedOf(name).agenda ? { agenda: true as const } : {}),
         ...(expectedOf(name).topics ? { topics: true as const } : {}),
+        // PR D: replay through the in-app document path (no Google Doc), as new meetings run.
+        ...(process.argv.includes("--docless") ? { docless: true as const } : {}),
         // A prompt that runs away (max_tokens, refusals) stops after two such ticks, not at the budget.
         maxFailedTicks: 2,
         onTick: (t) => {
