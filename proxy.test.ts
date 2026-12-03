@@ -168,6 +168,11 @@ describe("proxy: share-link lookups (0092)", () => {
     expect(res.headers.get("x-middleware-rewrite")).toContain("/p/vanta");
     expect(rateKeys.at(-1)).toBe("share:198.51.100.9");
   });
+  it("a HEAD lookup is counted and limited the same as a GET (Next runs the page for HEAD)", async () => {
+    const res = await proxy(new NextRequest(`https://simonsays.example/p/${token}`, { method: "HEAD", headers: { "x-forwarded-for": "198.51.100.9" } }));
+    expect(res.status).toBe(429);
+    expect(rateKeys.at(-1)).toBe("share:198.51.100.9");
+  });
   it("under the limit: through; the slow page itself and other paths are not counted", async () => {
     const before = rateKeys.length;
     expect((await proxy(new NextRequest(`https://simonsays.example/p/${token}`, { headers: { "x-forwarded-for": "203.0.113.4" } }))).status).toBe(200);

@@ -20,7 +20,7 @@ export async function proxy(request: NextRequest) {
 
   // A meeting's read-only link (0092): lookups per IP are limited before anything is read, and a
   // refusal is a real 429 (the "too many tries" page). A failed count lets the lookup through.
-  if (request.method === "GET" && sharePathToken(request.nextUrl.pathname) !== null) {
+  if ((request.method === "GET" || request.method === "HEAD") && sharePathToken(request.nextUrl.pathname) !== null) {
     const allowed = await mayLookUp(clientIp(request.headers), { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY }).catch((err) => {
       console.error(`proxy: share rate: ${(err as Error).message}`.slice(0, 200));
       return true;

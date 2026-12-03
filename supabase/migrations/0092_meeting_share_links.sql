@@ -25,7 +25,7 @@ create table public.meeting_share_links (
   meeting_id uuid not null references public.meetings (id) on delete cascade,
   token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
   token_enc text check (token_enc is null or token_enc like 'v1:%'),
-  created_by uuid references auth.users (id) on delete set null,
+  created_by uuid references auth.users (id) on delete cascade,
   created_at timestamptz not null default now(),
   revoked_at timestamptz,
   revoked_by uuid references auth.users (id) on delete set null,
