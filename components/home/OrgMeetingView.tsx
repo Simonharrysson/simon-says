@@ -22,6 +22,7 @@ import { DocumentPanel } from "@/components/document/DocumentPanel";
 import type { DocumentView } from "@/lib/document/load";
 import { documentCounts } from "@/lib/document/counts";
 import { DownloadMeeting } from "./DownloadMeeting";
+import { ShareMeeting } from "./ShareMeeting";
 import { MomentsProvider } from "./Moments";
 import type { SaveTick, TickState } from "./MyTasks";
 
@@ -43,10 +44,13 @@ export function OrgMeetingView({
   docAccess,
   document,
   documentDemo,
+  share,
 }: {
   page: OrgMeetingPage;
   /** The meeting's protocol (PR A): replaces the decisions list; editable for members. */
   document?: DocumentView | null;
+  /** "Dela" (0092): present for someone who may share the protocol (lib/share/links.ts ShareState). */
+  share?: { shared: boolean; url: string | null; canCreate: boolean } | null;
   /** /design: the document's edits stay in the page. */
   documentDemo?: ComponentProps<typeof DocumentPanel>["demo"];
   today: string;
@@ -111,6 +115,8 @@ export function OrgMeetingView({
             )}
             {/* "Ladda ner" (0074): any meeting, as Word or PDF; the only copy when there is no Doc. */}
             <DownloadMeeting orgId={org.id} meetingId={meeting.id} />
+            {/* "Dela" (0092): a read-only link to the protocol, for whoever may edit it. */}
+            {share && (share.canCreate || share.shared) && <ShareMeeting meetingId={meeting.id} initial={share} />}
             {deleteMeeting && page.canDelete && (
               <ConfirmAction
                 action={deleteMeeting}

@@ -10,7 +10,7 @@ import type { MomentLine } from "@/lib/meetings/moments";
 import { formatSaidAt } from "@/lib/notes/sources";
 import { cn } from "@/lib/utils";
 
-// "▶ 41:52" on a decision or task (0069) and the transcript sheet it opens: the lines around the
+// "Visa var det sades" on a decision or task (0069) and the transcript sheet it opens: the lines around the
 // moment, the source line(s) on a tint, scrolled into view. A side sheet from the right on wide
 // screens, a bottom sheet on a phone. Text only (the saved audio is for the Simon Says team only, 0079). The lines are read on click
 // (the server re-checks who may read them) and kept for the visit, so a second open is instant.
@@ -28,7 +28,7 @@ export function MomentsProvider({ meetingId, children }: { meetingId: string; ch
   const [open, setOpen] = useState<Open | null>(null);
   const [shown, setShown] = useState(false);
   const cache = useRef(new Map<string, Load>());
-  // The ▶ that opened the sheet: focus goes back to it on close (there is no Dialog.Trigger).
+  // The link that opened the sheet: focus goes back to it on close (there is no Dialog.Trigger).
   const from = useRef<HTMLElement | null>(null);
   const [, rerender] = useState(0);
 
@@ -76,8 +76,21 @@ export function MomentsProvider({ meetingId, children }: { meetingId: string; ch
   );
 }
 
-/** The small "▶ 41:52" link. Renders nothing outside a MomentsProvider. */
-export function MomentLink({ itemId, saidAtMs, className }: { itemId: string; saidAtMs: number; className?: string }) {
+/**
+ * How a line's quiet action shows (the line is `group/line`): with a mouse only on the line's hover
+ * or keyboard focus (like "Lägg till"); on touch always. Opacity only: its place is kept, nothing shifts.
+ */
+export const REVEAL_WITH_LINE =
+  "pointer-fine:opacity-0 pointer-fine:group-hover/line:opacity-100 pointer-fine:group-focus-within/line:opacity-100";
+
+/**
+ * "Visa var det sades": the line's own quiet action that opens the transcript at the moment. No
+ * time on screen (Simon: time figures are rarely needed); the accessible name keeps it ("Visa var
+ * det sades i transkriptionen, 41:52"). `reveal`: with a mouse it shows with its line (hover or
+ * keyboard focus, `group/line`), like an action; on touch it is always there. Renders
+ * nothing outside a MomentsProvider.
+ */
+export function MomentLink({ itemId, saidAtMs, className, reveal = false }: { itemId: string; saidAtMs: number; className?: string; reveal?: boolean }) {
   const t = useTranslations("home");
   const show = useContext(Ctx);
   if (!show) return null;
@@ -90,16 +103,14 @@ export function MomentLink({ itemId, saidAtMs, className }: { itemId: string; sa
       aria-label={t("meeting.momentLink", { time })}
       aria-haspopup="dialog"
       className={cn(
-        "inline-flex h-6 flex-none items-center gap-1 rounded-sm px-1.5 align-baseline text-sm font-medium tabular-nums text-ink-2",
-        "transition-[background-color,color,scale] duration-150 ease-out hover:bg-sunk hover:text-ink active:scale-[0.96]",
+        "inline-flex h-6 flex-none items-center rounded-sm px-1.5 align-baseline text-sm font-normal whitespace-nowrap text-ink-3",
+        "transition-[background-color,color,opacity,scale] duration-150 ease-out hover:bg-sunk hover:text-ink active:scale-[0.96] motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink",
+        reveal && REVEAL_WITH_LINE,
         className,
       )}
     >
-      <span aria-hidden="true" className="text-[0.7em]">
-        ▶
-      </span>
-      {time}
+      {t("meeting.momentShow")}
     </button>
   );
 }

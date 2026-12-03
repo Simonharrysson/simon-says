@@ -9,7 +9,7 @@ export function DecisionList({ items, labelledBy }: { items: { itemId: string; t
   return (
     <ul aria-labelledby={labelledBy} className="flex flex-col gap-2">
       {items.map((d) => (
-        <li key={d.itemId} className="relative pl-5 font-semibold wrap-anywhere">
+        <li key={d.itemId} className="group/line relative pl-5 font-semibold wrap-anywhere">
           <span aria-hidden="true" className="absolute left-0 text-green">
             ✓
           </span>
@@ -18,7 +18,7 @@ export function DecisionList({ items, labelledBy }: { items: { itemId: string; t
           {d.saidAtMs != null && (
             <>
               {" "}
-              <MomentLink itemId={d.itemId} saidAtMs={d.saidAtMs} className="-my-0.5 ml-0.5" />
+              <MomentLink itemId={d.itemId} saidAtMs={d.saidAtMs} reveal className="-my-0.5 ml-0.5" />
             </>
           )}
         </li>

@@ -5,7 +5,8 @@ import { MEETING_TITLE_MAX } from "./title";
 // see and passes only that in. Only the finished card shape ever reaches the browser.
 //
 // Order (one place, so every card agrees):
-// - with the AI summary (0085; only for a viewer who may read the transcript): its title, then its
+// - the title is always the meeting's own (lib/meetings/title.ts), never the AI summary's;
+// - with the AI summary (0085; only for a viewer who may read the transcript): its
 //   decisions, then its gist, then the first point of each discussed topic, then (only to fill up
 //   to three) its tasks;
 // - without it: the notes' decisions, then a protocol's own summary line (imports), then its
@@ -50,7 +51,6 @@ export type MeetingCards =
 
 /** The transcript-derived parts of a stored AI summary (StoredSummary), only for a viewer with access. */
 export interface AiCardSource {
-  title: string;
   gist: string;
   decisions: string[];
   topics: { name: string; bullets: string[] }[];
@@ -83,7 +83,9 @@ export function oneLine(raw: unknown, max = TAKEAWAY_MAX): string | null {
   // eslint-disable-next-line no-control-regex
   const t = raw.normalize("NFC").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return null;
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  // Cut by code points (never half an emoji or a surrogate pair).
+  const chars = Array.from(t);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : t;
 }
 
 const norm = (s: string) => s.toLocaleLowerCase("sv").replace(/[.!…\s]+$/g, "").trim();
@@ -157,7 +159,8 @@ export function meetingCard(src: CardSource): MeetingCardContent {
   const present = splitAttendees(src.attendees);
   const speakers = src.ai ? splitAttendees(src.ai.talk.filter((t) => !t.others && !unnamed(t.name)).map((t) => t.name)) : [];
   return {
-    title: (src.ai ? oneLine(src.ai.title, MEETING_TITLE_MAX) : null) ?? src.notesTitle,
+    // The meeting's own title (lib/meetings/title.ts), for every viewer: never the AI summary's.
+    title: src.notesTitle,
     takeaways: pickTakeaways(src),
     attendees: present.length ? present : speakers,
   };

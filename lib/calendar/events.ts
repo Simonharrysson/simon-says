@@ -49,7 +49,9 @@ export function cleanTitle(raw: unknown): string {
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return one.length > TITLE_MAX ? `${one.slice(0, TITLE_MAX - 1).trimEnd()}…` : one;
+  // Cut by code points (never half an emoji or a surrogate pair).
+  const chars = Array.from(one);
+  return chars.length > TITLE_MAX ? `${chars.slice(0, TITLE_MAX - 1).join("").trimEnd()}…` : one;
 }
 
 /** The admin's filter text, cleaned; "" = no filter. */

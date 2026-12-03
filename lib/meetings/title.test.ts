@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { meetingCard } from "./takeaways";
 import { agendaTitle, cleanMeetingTitle, meetingTitle } from "./title";
 
 describe("cleanMeetingTitle", () => {
@@ -59,16 +60,37 @@ describe("meetingTitle", () => {
     expect(meetingTitle({ calendar_event: { title } }, "och")).toBe(title);
   });
 
-  it("the calendar event wins", () => {
-    expect(meetingTitle({ title: "Budget", calendar_event: { title: "Styrelsemöte november" }, ...agenda }, "och")).toBe("Styrelsemöte november");
+  it("the notes engine's title wins over the calendar event", () => {
+    expect(meetingTitle({ title: "Budget", calendar_event: { title: "Styrelsemöte november" }, ...agenda }, "och")).toBe("Budget");
   });
 
-  it("then the generated title, then the agenda", () => {
-    expect(meetingTitle({ title: "Budget och prova-på-kväll", calendar_event: { title: "" }, ...agenda }, "och")).toBe("Budget och prova-på-kväll");
+  it("a recurring calendar name keeps each meeting's own descriptive notes title", () => {
+    const lunch = { title: "Lunchmöte" };
+    expect(meetingTitle({ title: "Rekrytering och intervjuplanering", calendar_event: lunch }, "och")).toBe("Rekrytering och intervjuplanering");
+    expect(meetingTitle({ title: "Budget och lokalfrågan", calendar_event: lunch }, "och")).toBe("Budget och lokalfrågan");
+  });
+
+  it("an empty notes title falls to the calendar event (a meeting not yet notes-titled, the Nästa möte card)", () => {
+    expect(meetingTitle({ title: "", calendar_event: { title: "Lunchmöte" }, ...agenda }, "och")).toBe("Lunchmöte");
+    expect(meetingTitle({ title: null, calendar_event: { title: "Lunchmöte" } }, "och")).toBe("Lunchmöte");
+  });
+
+  it("then the agenda", () => {
+    expect(meetingTitle({ title: null, calendar_event: { title: "" }, ...agenda }, "och")).toBe("Ekonomi");
     expect(meetingTitle({ title: null, ...agenda }, "och")).toBe("Ekonomi");
   });
 
   it("is null for an old meeting without any of them (the date is the main line)", () => {
     expect(meetingTitle({ title: null, calendar_event: null, agenda_labels: {} }, "och")).toBeNull();
+  });
+});
+
+describe("cleanMeetingTitle cuts by code points", () => {
+  it("never half an emoji at the 80-character cut", () => {
+    // One word, so only the character cap applies: 79 emoji and "…", no lone surrogate.
+    const t = cleanMeetingTitle("🎉".repeat(100))!;
+    expect(Array.from(t)).toHaveLength(80);
+    expect(t.endsWith("🎉…")).toBe(true);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(t)).toBe(false);
   });
 });

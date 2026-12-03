@@ -27,6 +27,8 @@ export interface SummaryEmailInput {
   unsubscribeHref: string;
   /** The recipient's language; Swedish when unknown. */
   locale?: Locale;
+  /** THE meeting's title (lib/meetings/title.ts), as its page shows it; null/empty: the dated heading. */
+  meetingTitle?: string | null;
 }
 
 export interface RenderedEmail {
@@ -58,6 +60,11 @@ const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 
 export function summarySubject(orgName: string, startedAt: string, locale: Locale = defaultLocale): string {
   return oneLine(translator(locale)("emails.summary.subject", { org: orgName, date: dayMonth(startedAt, locale) }));
+}
+
+/** A summary e-mail's heading: the meeting's one title, or "Mötet 24 november" when it has none (never empty). */
+export function meetingHeading(title: string | null | undefined, startedAt: string, locale: Locale = defaultLocale): string {
+  return oneLine(title ?? "") || translator(locale)("emails.summary.title", { date: dayMonth(startedAt, locale) });
 }
 
 const tr = (i: SummaryEmailInput): Translator => translator(i.locale ?? defaultLocale);
@@ -105,9 +112,11 @@ function heading(i: SummaryEmailInput): { title: string; lead: string } {
   const day = weekdayDayMonth(i.startedAt, locale);
   const date = dayMonth(i.startedAt, locale);
   const first = i.recipientName.trim().split(/\s+/)[0] || i.recipientName;
+  // The meeting's one title when it has one (the lead still says whether they missed it).
+  const own = oneLine(i.meetingTitle ?? "");
   return i.missed
-    ? { title: t("emails.summary.missedTitle", { date }), lead: t("emails.summary.missedLead", { first, orgOf: orgOf(i), day }) }
-    : { title: t("emails.summary.title", { date }), lead: t("emails.summary.lead", { first, orgOf: orgOf(i), day }) };
+    ? { title: own || t("emails.summary.missedTitle", { date }), lead: t("emails.summary.missedLead", { first, orgOf: orgOf(i), day }) }
+    : { title: own || t("emails.summary.title", { date }), lead: t("emails.summary.lead", { first, orgOf: orgOf(i), day }) };
 }
 
 // ---------------------------------------------------------------------------------------------
