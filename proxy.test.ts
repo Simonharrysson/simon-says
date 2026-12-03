@@ -182,3 +182,12 @@ describe("proxy: share-link lookups (0092)", () => {
     expect(rateKeys.length).toBe(before + 1);
   });
 });
+
+describe("proxy: the share link's message scope", () => {
+  const scoped = (res: Response) => res.headers.get("x-middleware-request-x-simon-says-scope");
+  it("marks /p requests, and only them; a client can't set it itself", async () => {
+    expect(scoped(await proxy(new NextRequest(`https://simonsays.example/p/${"A".repeat(43)}`)))).toBe("share");
+    const forged = await proxy(new NextRequest("https://simonsays.example/trygghet", { headers: { "x-simon-says-scope": "share" } }));
+    expect(scoped(forged)).not.toBe("share");
+  });
+});

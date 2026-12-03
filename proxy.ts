@@ -6,6 +6,7 @@ import { isAdminPath, mayOpenAdmin } from "@/lib/admin/gate";
 import { safeNextPath } from "@/lib/next-path";
 import { sessionCookieOptions } from "@/lib/supabase/cookie-options";
 import { clientIp, mayLookUp, sharePathToken, SLOW_PATH } from "@/lib/share/rate";
+import { SCOPE_HEADER, scopeOf } from "@/lib/i18n/scope";
 
 /**
  * Refreshes the Supabase session on every page/API request, so Server Components (which
@@ -18,6 +19,11 @@ import { clientIp, mayLookUp, sharePathToken, SLOW_PATH } from "@/lib/share/rate
 export async function proxy(request: NextRequest) {
   const env = getEnv();
 
+  // Which UI strings the page's client gets (lib/i18n/scope.ts): set here only, never from a client.
+  request.headers.delete(SCOPE_HEADER);
+  const scope = scopeOf(request.nextUrl.pathname);
+  if (scope) request.headers.set(SCOPE_HEADER, scope);
+
   // A meeting's read-only link (0092): lookups per IP are limited before anything is read, and a
   // refusal is a real 429 (the "too many tries" page). A failed count lets the lookup through.
   if ((request.method === "GET" || request.method === "HEAD") && sharePathToken(request.nextUrl.pathname) !== null) {
@@ -25,7 +31,7 @@ export async function proxy(request: NextRequest) {
       console.error(`proxy: share rate: ${(err as Error).message}`.slice(0, 200));
       return true;
     });
-    if (!allowed) return NextResponse.rewrite(new URL(SLOW_PATH, request.url), { status: 429, headers: { "retry-after": "60" } });
+    if (!allowed) return NextResponse.rewrite(new URL(SLOW_PATH, request.url), { status: 429, headers: { "retry-after": "60" }, request: { headers: request.headers } });
   }
 
   let response = NextResponse.next({ request });
