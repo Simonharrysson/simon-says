@@ -629,7 +629,7 @@ function doclessSetup(title: string): DocSetup {
 // Format
 
 /**
- * The meeting's format, read only: `formatProfileId` (must be this org's) → `formatKind` (the
+ * The meeting's format, read only: `formatProfileId` (must be this org's, never a deleted template's) → `formatKind` (the
  * constant; its row is ensured only once every check has passed) → the org default (Enkel when
  * none). Null: the id is not a readable profile of this org.
  */
@@ -648,7 +648,12 @@ async function resolveFormat(
       .maybeSingle();
     if (error) throw new Error(`meetings: format: ${error.message}`);
     const profile = data && data.org_id === orgId ? parseProfile(data.profile) : null;
-    return profile ? { id: data!.id as string, profile, ensureKind: null } : null;
+    if (!profile) return null;
+    // A deleted template (0093) is never started with again (a stale `?mall=` or start screen).
+    const { data: tpl, error: tplError } = await db.from("format_templates").select("deleted_at").eq("format_profile_id", opts.formatProfileId).maybeSingle();
+    if (tplError) throw new Error(`meetings: template: ${tplError.message}`);
+    if (tpl?.deleted_at) return null;
+    return { id: data!.id as string, profile, ensureKind: null };
   }
   if (opts.formatKind) return { id: null, profile: STANDARD[opts.formatKind], ensureKind: opts.formatKind };
   const def = await orgDefaultFormat(db, orgId);

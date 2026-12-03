@@ -192,6 +192,15 @@ describe.skipIf(!hasLocalSupabase)("format learning routes", () => {
     expect(await folderOf(orgId)).toBe("folderFirst0001");
     const { count } = await adminClient().from("format_profiles").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("is_default", true);
     expect(count).toBe(1);
+
+    // Templates (0093): each approved learned format is one template; approving the same format
+    // again moves its template to the newest row (never a second, same-looking entry).
+    const third = await callApprove(orgId, { profile: LEARNED });
+    const thirdId = (await third.json()).id as string;
+    const { data: tpls } = await adminClient().from("format_templates").select("name, format_profile_id").eq("org_id", orgId).is("deleted_at", null).order("created_at");
+    expect(tpls).toHaveLength(2);
+    expect(tpls!.map((t) => t.name)).toEqual(["Ert format", "Ert format 2"]);
+    expect(tpls![1].format_profile_id).toBe(thirdId);
   });
   describe("stadgar (C1)", () => {
     const STADGAR_TEXT = "STADGAR FÖR ÅSBACKA BRÄDSPELSFÖRENING (FIKTIV) … § 5 Vid varje styrelsemöte ska följande behandlas …";

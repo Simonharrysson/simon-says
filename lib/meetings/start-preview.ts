@@ -41,8 +41,8 @@ export type PreviewBlock =
 export type TemplateStart = { formatProfileId: string } | { formatKind: StandardKind };
 
 /**
- * One choice on the card. A list, so more templates (each learned from one uploaded protocol) slot
- * in later as more `f-<format_profiles id>` entries.
+ * One choice on the card: a built-in (Standard, Tom), the org's default format, or one of its
+ * templates (each learned once from one uploaded protocol, 0093) as `f-<format_profiles id>`.
  */
 export interface StartTemplate {
   /** "standard", "k-<standard kind>" or "f-<format_profiles id>". */
@@ -149,35 +149,36 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
 }
 
 /**
- * The card's templates: Standard, Tom, then the förening's own format (its default, when that is
- * not Enkel), then its learned formats (newest first). Keys are unique. A list, so uploaded
- * templates can slot in later as more `f-<id>` entries.
+ * The card's templates: Standard, Tom, then the org's own default format when it is not one of its
+ * templates (a standard format such as Veckomöte), then its templates (0093, newest first, each
+ * under the name an admin gave it). The default is marked wherever it is. Keys are unique.
  */
 export function startTemplates(input: {
   standardName: string;
   tomName: string;
   /** The förening's default format (`orgDefaultFormat`) and its display name. */
   def: { id: string | null; profile: FormatProfile; name: string };
-  /** Learned (or other custom) formats with their profiles, newest first. */
-  learned?: { id: string; profile: FormatProfile; name: string }[];
+  /** The org's templates (lib/templates/store.ts): `id` is the format_profiles id, newest first. */
+  templates?: { id: string; profile: FormatProfile; name: string }[];
 }): StartTemplate[] {
   const out: StartTemplate[] = [
     { key: STANDARD_KEY, name: input.standardName, start: { formatKind: "enkel" }, profile: ENKEL },
     { key: TOM_KEY, name: input.tomName, start: { formatKind: "tom" }, profile: TOM },
   ];
+  const own: StartTemplate[] = [];
+  for (const l of input.templates ?? []) {
+    const key = `f-${l.id}`;
+    if (!out.some((t) => t.key === key) && !own.some((t) => t.key === key)) own.push({ key, name: l.name, start: { formatProfileId: l.id }, profile: l.profile });
+  }
   const { def } = input;
   if (def.profile.kind !== ENKEL.kind) {
     const start: TemplateStart = def.id ? { formatProfileId: def.id } : { formatKind: def.profile.kind as StandardKind };
     const key = templateParam({ start });
-    const same = out.find((t) => t.key === key);
+    const same = [...out, ...own].find((t) => t.key === key);
     if (same) same.isDefault = true;
     else out.push({ key, name: def.name, start, profile: def.profile, isDefault: true });
   }
-  for (const l of input.learned ?? []) {
-    const key = `f-${l.id}`;
-    if (!out.some((t) => t.key === key)) out.push({ key, name: l.name, start: { formatProfileId: l.id }, profile: l.profile });
-  }
-  return out;
+  return [...out, ...own];
 }
 
 /**

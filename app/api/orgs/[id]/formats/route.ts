@@ -54,6 +54,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("save_failed", 500, t("api.formatSaveFailed"));
   }
 
+  // Templates (0093): a learned format joins the org's templates (the same format already there
+  // moves to this row), so the start card lists it once, under one name. Saved either way.
+  if (kindRaw === "learned") {
+    const { error: tplError } = await db.rpc("ensure_format_template", { p_org_id: id, p_profile_id: data as string });
+    if (tplError) console.error(`formats: ensure_format_template: ${tplError.code ?? tplError.message}`);
+  }
+
   if (folderId) {
     const { error: folderError } = await db
       .from("orgs")
