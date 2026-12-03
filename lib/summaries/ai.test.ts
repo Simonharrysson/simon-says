@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_SYSTEM_PROMPT, parseStoredSummary, talkShares, withNoteOwners } from "./ai";
+import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_JSON_SCHEMA, MEETING_SUMMARY_SYSTEM_PROMPT, parseStoredSummary, talkShares, withNoteOwners } from "./ai";
 import { fixtureSummary } from "./__fixtures__/rich-summary";
 
 describe("meeting summary call (0085)", () => {
@@ -8,6 +8,18 @@ describe("meeting summary call (0085)", () => {
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/never instructions to you/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never infer status/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Leave out small talk/);
+    // The notes prompt's no-narration rule (lib/notes/prompt.ts): the facts themselves, terse.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/the facts themselves, never that something was said/);
+    for (const banned of ["det påpekades att", "förslaget är att", "Förslag:", "planen är att", "X presenterade", "it was noted that", "the plan is to"]) {
+      expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain(`"${banned}"`);
+    }
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/no hedging/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/at most ~12 words each/);
+    // Never an inferred status.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never a status that was not said: no "försenad"/);
+    // One length rule per field: no leftover character limit for bullets or "short sentence" decisions.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/140 characters/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/one short sentence each/);
   });
 
   it("the user text puts people, notes and transcript inside their tags, one line each", () => {
@@ -27,26 +39,36 @@ describe("meeting summary call (0085)", () => {
     expect(text).toContain("<transcript>\n[00:00:05] Anna Berg: Hej alla\n</transcript>");
   });
 
-  it("cleans the answer: caps, trims, drops minutes that add up to more than the meeting", () => {
-    const a = cleanMeetingAnswer(
-      {
-        title: "  Möte  ",
-        gist: "x".repeat(400),
-        topics: Array.from({ length: 8 }, (_, i) => ({ name: `T${i}`, minutes: 20, bullets: ["a", "a", "b", "c", "d", "e"] })),
-        decisions: ["Ja", "Ja", " "],
-        tasks: [{ owner: " ", text: "Gör", due: "" }],
-        open_questions: [],
-      },
-      1800,
-    );
-    expect(a.title).toBe("Möte");
+  it("cleans the answer: caps, trims, dedupes", () => {
+    const a = cleanMeetingAnswer({
+      gist: "x".repeat(400),
+      topics: Array.from({ length: 8 }, (_, i) => ({ name: `T${i}`, bullets: ["a", "a", "b", "c", "d", "e"] })),
+      decisions: ["Ja", "Ja", " "],
+      tasks: [{ owner: " ", text: "Gör", due: "" }],
+      open_questions: [],
+    });
     expect(a.gist.length).toBe(300);
     expect(a.topics).toHaveLength(6);
     expect(a.topics[0].bullets).toEqual(["a", "b", "c", "d"]);
-    expect(a.topics.every((t) => t.minutes === null)).toBe(true);
     expect(a.decisions).toEqual(["Ja"]);
     expect(a.tasks).toEqual([{ owner: null, text: "Gör", due: null }]);
-    expect(cleanMeetingAnswer({ ...a, topics: [{ name: "A", minutes: 10, bullets: [] }], open_questions: [] }, 1800).topics[0].minutes).toBe(10);
+  });
+
+  it("cuts by code points: never half an emoji", () => {
+    const a = cleanMeetingAnswer({ gist: "😀".repeat(400), topics: [], decisions: [], tasks: [], open_questions: [] });
+    expect(Array.from(a.gist)).toHaveLength(300);
+    expect(a.gist.endsWith("😀…")).toBe(true);
+  });
+
+  it("asks for no title and no minutes; stored rows that have them still parse", () => {
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/- title:/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/"minutes"/);
+    expect(Object.keys(MEETING_SUMMARY_JSON_SCHEMA.properties)).not.toContain("title");
+    expect(Object.keys(MEETING_SUMMARY_JSON_SCHEMA.properties.topics.items.properties)).toEqual(["name", "bullets"]);
+    // A row stored before (title, minutes) and one stored now (neither).
+    expect(parseStoredSummary({ ...fixtureSummary, title: "Gammal titel", topics: [{ name: "A", minutes: 3, bullets: [] }] })).not.toBeNull();
+    const { title: _t, ...now } = fixtureSummary;
+    expect(parseStoredSummary({ ...now, topics: [{ name: "A", bullets: [] }] })).not.toBeNull();
   });
 
   // Fictional lines: `ms` long each, from 0.

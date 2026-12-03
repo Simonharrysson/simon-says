@@ -3,6 +3,7 @@ import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { OTHER_TOPICS, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
 import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
+import type { HeroState } from "@/lib/meetings/next-meeting";
 
 // The Nästa möte card's preview of the Doc "Starta mötet" will create, before it is created. Built
 // from the same sources the Doc writer uses, so it can't say something the Doc won't:
@@ -65,7 +66,7 @@ export function templateParam(t: Pick<StartTemplate, "start">): string {
 }
 
 /**
- * Standard's page (a topic Doc): Datum (today) and Närvarande, two talking points as they will be
+ * Standard's page (a topic Doc): Datum (the planned day, `plannedStart`) and Närvarande, two talking points as they will be
  * written (a heading, facts, a ✓ decision or a ☐ task), then "Att göra" with the tasks collected:
  * only because a talking point holds a task (lib/docs/topic-render.ts writes it with the first
  * task, never empty). Fixed widths, so the page reads as text and never differs between server and browser.
@@ -101,18 +102,32 @@ export interface PreviewInput {
   /** A prepared agenda's items (on), in order; absent: the format's default items. */
   items?: SkeletonItem[];
   /**
-   * Swedish local `YYYY-MM-DD` of the start: the day "Starta mötet" is pressed (today), never a
-   * calendar event's or prepared agenda's date. anchorAgenda writes the real day and start time.
+   * Swedish local `YYYY-MM-DD` of the planned meeting (`plannedStart`): the calendar event's or
+   * prepared agenda's day, else today. anchorAgenda still writes the real day and start time.
    */
   date: string;
+  /** The planned start (`HH:MM`), when known: shown in a template's Tid cell. Absent: "when you start". */
+  time?: string | null;
+}
+
+/**
+ * The one source of the day (and time) every template's preview shows: the meeting the card is
+ * about. A prepared agenda's day and time, else the calendar event's, else today (no time: a
+ * meeting started now). Never today's date for a meeting planned on another day.
+ */
+export function plannedStart(state: HeroState, today: string): { date: string; time: string | null } {
+  const hhmm = (t: string | null | undefined) => (t && /^\d{2}:\d{2}/.test(t) ? t.slice(0, 5) : null);
+  if (state.kind === "prepared") return { date: state.prepared.date, time: hhmm(state.prepared.time) ?? (state.event?.date === state.prepared.date ? hhmm(state.event.time) : null) };
+  if (state.kind === "unprepared" && state.event) return { date: state.event.date, time: hhmm(state.event.time) };
+  return { date: today, time: null };
 }
 
 /** The new Doc's blocks, as the card shows them. */
 export function previewBlocks(input: PreviewInput): PreviewBlock[] {
   const { profile } = input;
   if (profile.kind === ENKEL.kind) return topicPreview(input.date);
-  // The start fills the empty Datum and Tid cells (anchorAgenda): today, and the time it starts
-  // (not known yet: said quietly). Närvarande only from voices heard.
+  // The start fills the empty Datum and Tid cells (anchorAgenda): shown as the planned day and time
+  // (`plannedStart`); without a planned time, "when you start", said quietly. Närvarande only from voices heard.
   const blocks = skeletonBlocks(profile, { items: input.items });
   // The format layout writes under each item: short facts, ✓ decisions, ☐ tasks. Shown once, as
   // quiet bars, under the item where loose topics land (else the first item).
@@ -127,7 +142,13 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
         break;
       case "table":
         for (const [label] of b.rows)
-          out.push(label === "Tid" ? { type: "field", label, value: "", atStart: true } : { type: "field", label, value: label === "Datum" ? input.date : "" });
+          out.push(
+            label === "Tid"
+              ? input.time
+                ? { type: "field", label, value: input.time }
+                : { type: "field", label, value: "", atStart: true }
+              : { type: "field", label, value: label === "Datum" ? input.date : "" },
+          );
         break;
       case "heading":
         out.push({ type: "heading", text: b.text });

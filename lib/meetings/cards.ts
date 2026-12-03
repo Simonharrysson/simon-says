@@ -86,7 +86,7 @@ async function storedSummaries(ids: string[], admin: SupabaseClient): Promise<Ma
   return out;
 }
 
-const aiPart = (s: StoredSummary): AiCardSource => ({ title: s.title, gist: s.gist, decisions: s.decisions, topics: s.topics, talk: s.talk, tasks: s.tasks });
+const aiPart = (s: StoredSummary): AiCardSource => ({ gist: s.gist, decisions: s.decisions, topics: s.topics, talk: s.talk, tasks: s.tasks });
 
 export interface MeetingCardsInput {
   orgId: string;

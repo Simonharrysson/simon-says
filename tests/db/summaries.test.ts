@@ -393,14 +393,19 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     // The structured e-mail only for who may read the transcript (transcript_visible): the admin, a
     // member of a förening that shares it. Erik (no account) gets today's notes-only e-mail.
     const toAdmin = f.sent.find((m) => m.to === admin.email)!;
-    expect(toAdmin.text).toMatch(/^Styrelsemöte – hackathon och lokal\n/);
+    // One meeting, one title: the meeting's own (here none: the dated heading), never the AI's.
+    expect(toAdmin.text).toMatch(/^Mötet /);
+    expect(toAdmin.text).not.toContain(answer.title);
     expect(toAdmin.text).toContain("ATT GÖRA\nErik Lund\n- Boka lokal (fredag)");
-    expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon · 2 min\n- Hålls i mars.");
+    // A topic is its name alone in the e-mail (no "· N min"; the stored minutes stay).
+    expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon\n- Hålls i mars.");
+    expect(toAdmin.text).not.toContain("2 min");
     // By speaking time (Anna 7 s, Erik 6 s; the check-in line left out), no longer by letters.
     expect(toAdmin.text).toContain("TALTID\n- Anna Berg 54 %\n- Erik Lund 46 %");
     expect(toAdmin.text).toContain(answer.gist);
     const toErik = f.sent.find((m) => m.to === "erik@example.com")!;
     expect(toErik.text).toMatch(/^Mötet /);
+    expect(toErik.text.split("\n")[0]).toBe(toAdmin.text.split("\n")[0]);
     expect(toErik.text).toContain("Sara: Boka lokal");
     for (const part of [answer.title, answer.gist, "DISKUSSION", "TALTID", "ATT GÖRA", "Hackathon i mars."]) expect(toErik.text).not.toContain(part);
     expect(toAdmin.text).toContain(`Mötet i Simon Says: https://app.test/orgs/${orgId}/mote/${id}`);
@@ -409,7 +414,9 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(ev[0].detail).toMatchObject({ state: "sent", ai: "ok" });
     const row = (await db().from("meetings").select("summary_attempts, summary_lease_until").eq("id", id).single()).data!;
     const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
-    expect(stored.summary).toMatchObject({ v: 1, title: answer.title, talk: [{ name: "Anna Berg", pct: 54 }, { name: "Erik Lund", pct: 46 }] });
+    // No title is stored any more (the meeting has its own).
+    expect((stored.summary as { title?: string }).title).toBeUndefined();
+    expect(stored.summary).toMatchObject({ v: 1, talk: [{ name: "Anna Berg", pct: 54 }, { name: "Erik Lund", pct: 46 }] });
     expect(row.summary_attempts).toBe(1);
     expect(row.summary_lease_until).toBeNull();
     // The cron finds nothing to do and never calls again.
@@ -433,6 +440,22 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     const asGuest = (await loadOrgMeeting(guest.db as SupabaseClient, guest.id, orgId, id))!;
     expect(asGuest.guest).toBe(true);
     expect(asGuest.aiSummary).toBeNull();
+    // One meeting, one title: its own, the same for the transcript reader (admin), a member and the
+    // guest; never the stored AI title.
+    expect((await db().from("meetings").update({ title: "Hackathon och lokal" }).eq("id", id)).error).toBeNull();
+    // A plain member of today (`member` was removed from the förening in an earlier test).
+    const reader = await createTestUser("sumreader");
+    const { data: inv } = await db().from("orgs").select("invite_code").eq("id", orgId).single();
+    expect(await joinOrg(reader.db, inv!.invite_code as string)).toBe(orgId);
+    try {
+      for (const u of [admin, reader, guest]) {
+        const p = (await loadOrgMeeting(u.db as SupabaseClient, u.id, orgId, id))!;
+        expect(p.meeting.title).toBe("Hackathon och lokal");
+      }
+    } finally {
+      // Out again, so the later tests' recipient lists stay as they were.
+      expect((await admin.db.rpc("remove_member", { p_org_id: orgId, p_user_id: reader.id })).error).toBeNull();
+    }
     // Server-only: neither a member (the admin) nor the guest can read the table through the API.
     for (const u of [admin, member, guest]) {
       const r = await u.db.from("meeting_ai_summaries").select("summary").eq("meeting_id", id);

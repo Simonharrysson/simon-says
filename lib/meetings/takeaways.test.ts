@@ -5,7 +5,6 @@ import { importTitle, isSummaryTopic, MAX_TAKEAWAYS, meetingCard, oneLine, pickT
 
 const notes = (over: Partial<CardSource> = {}): CardSource => ({ notesTitle: "Styrelsemöte", decisions: [], tasks: [], attendees: [], ...over });
 const ai = (over: Partial<AiCardSource> = {}): AiCardSource => ({
-  title: "Rådgivningsmöte med Kvarnbacken – budget, kassa och lokal",
   gist: "Mötet gick igenom budgeten och bestämde lokal.",
   decisions: [],
   topics: [],
@@ -88,13 +87,10 @@ describe("pickTakeaways", () => {
 });
 
 describe("meetingCard", () => {
-  it("title: the AI title, else the notes title, else null (the date)", () => {
-    expect(meetingCard(notes({ ai: ai() })).title).toBe("Rådgivningsmöte med Kvarnbacken – budget, kassa och lokal");
+  it("title: the meeting's own title, the same with or without the AI summary; else null (the date)", () => {
+    expect(meetingCard(notes({ ai: ai() })).title).toBe("Styrelsemöte");
     expect(meetingCard(notes()).title).toBe("Styrelsemöte");
-    expect(meetingCard(notes({ notesTitle: null })).title).toBeNull();
-    // A long AI title is not cut at a word count, only at 80 characters.
-    const long = "Mötet med föreningen om budget, lokal, kassa, hemsida, styrelse, val och framtid för alla";
-    expect(meetingCard(notes({ ai: ai({ title: long }) })).title!.length).toBeLessThanOrEqual(80);
+    expect(meetingCard(notes({ notesTitle: null, ai: ai() })).title).toBeNull();
   });
 
   it("attendees: Närvarande first; the named speakers only when there is no Närvarande (and only with the AI summary)", () => {

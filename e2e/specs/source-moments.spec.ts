@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
-// Source moments (0069): a decision and a task on a finished meeting's page show "▶ mm:ss"; a click
+// Source moments (0069): a decision and a task on a finished meeting's page have "Visa var det sades"
+// (no time on screen; the accessible name keeps it: "…, mm:ss"); a click
 // opens the transcript sheet (a side sheet, a bottom sheet on a phone) scrolled to that line,
 // highlighted, with a few lines around it. Text only. Once the förening stops sharing its
 // transcript, the links are gone. Fictional data.
@@ -12,7 +13,7 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
   return r.data;
 };
 
-test("▶ on a decision opens the transcript at that line, highlighted; hidden transcript: no link @phone", async ({ page, db, seedOrg }) => {
+test("Visa var det sades on a decision opens the transcript at that line, highlighted; hidden transcript: no link @phone", async ({ page, db, seedOrg }) => {
   const org = await seedOrg();
   const m = await seedMeeting(db, org, {
     items: [
@@ -49,7 +50,24 @@ test("▶ on a decision opens the transcript at that line, highlighted; hidden t
   await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   const decisionLink = page.getByRole("button", { name: "Visa var det sades i transkriptionen, 42:22" });
   await expect(decisionLink).toBeVisible();
-  await expect(decisionLink).toHaveText("▶42:22");
+  // No time figure on screen (Simon, 2026-12): the line's quiet action, the time in its name only.
+  await expect(decisionLink).toHaveText("Visa var det sades");
+  // How it shows: with a mouse only with its line (hover or keyboard focus), its place kept; on
+  // touch always. Asserted on the real opacity, not just "visible" (opacity 0 still counts as visible).
+  const decisionLine = decisionLink.locator("xpath=ancestor::li[1]");
+  if (await page.evaluate(() => matchMedia("(pointer: fine)").matches)) {
+    await page.mouse.move(0, 0);
+    await expect(decisionLink).toHaveCSS("opacity", "0");
+    await decisionLine.hover();
+    await expect(decisionLink).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await expect(decisionLink).toHaveCSS("opacity", "0");
+    await decisionLink.focus();
+    await expect(decisionLink).toHaveCSS("opacity", "1");
+    await decisionLink.blur();
+  } else {
+    await expect(decisionLink).toHaveCSS("opacity", "1");
+  }
   await expect(page.getByRole("button", { name: "Visa var det sades i transkriptionen, 42:52" })).toBeVisible();
   // An old decision without a source: no link, no error.
   await expect(page.getByRole("listitem").filter({ hasText: "Ett beslut från förr" }).getByRole("button", { name: /Visa var det sades/ })).toHaveCount(0);

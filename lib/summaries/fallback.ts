@@ -78,7 +78,7 @@ async function sendOne(meetingId: string, personId: string, missed: boolean, dep
   const db = supabaseAdmin();
   const m = must(
     "meeting",
-    await db.from("meetings").select("id, org_id, status, is_test, doc_id, started_at, started_by, agenda_roles").eq("id", meetingId).maybeSingle(),
+    await db.from("meetings").select("id, org_id, status, is_test, doc_id, started_at, started_by, agenda_roles, agenda_labels, title, calendar_event").eq("id", meetingId).maybeSingle(),
   ) as { id: string; org_id: string; status: string; is_test: boolean | null; doc_id: string; started_at: string; started_by: string | null; agenda_roles: Record<string, ItemRole> | null } | null;
   if (!m || m.status !== "done" || m.is_test) return "done";
   const org = must("org", await db.from("orgs").select("*").eq("id", m.org_id).maybeSingle()) as { name: string; summary_mode?: SummaryMode | null; require_task_fields?: boolean; kind?: string } | null;

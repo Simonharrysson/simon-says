@@ -25,10 +25,8 @@ export function MeetingSummary({ summary }: { summary: StoredSummary }) {
             <ul className="flex flex-col divide-y divide-line">
               {summary.topics.map((topic, i) => (
                 <li key={i} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0">
-                  <p className="font-medium wrap-anywhere">
-                    {topic.name}
-                    {topic.minutes ? <span className="font-normal text-ink-3"> · {t("meeting.aiMinutes", { count: topic.minutes })}</span> : null}
-                  </p>
+                  {/* The topic alone: no "· N min" (time figures are rarely needed; Mötestid stays in I korthet). */}
+                  <p className="font-medium wrap-anywhere">{topic.name}</p>
                   {topic.bullets.length > 0 && (
                     <ul className="list-dash flex flex-col gap-1 text-sm text-ink-2">
                       {topic.bullets.map((b, j) => (
