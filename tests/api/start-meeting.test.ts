@@ -1100,6 +1100,19 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     expect(m.renderItems).not.toHaveBeenCalled();
   });
 
+  it("a prepared agenda whose template was deleted since still starts, in the org's default (never bad_format)", async () => {
+    const LEARNED = { ...VECKOMOTE, kind: "learned" as const, title: "Protokoll" };
+    m.profiles = [
+      { id: "pv", org_id: ORG, kind: "learned", profile: LEARNED, is_default: false },
+      { id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true },
+    ];
+    m.templates = [{ format_profile_id: "pv", deleted_at: "2026-12-01T10:00:00Z" }];
+    m.prepared = [{ id: "p1", org_id: ORG, doc_id: AGENDA_DOC, kind: "veckomote", format_profile_id: "pv", carried: [], dropped: [], shared_with: [] }];
+    const res = await agendaCall();
+    expect(res.status).toBe(200);
+    expect(insertedRow()).toMatchObject({ format_profile_id: "pdef", agenda_doc: true });
+  });
+
   it("a prepared agenda restarted after a false start keeps the ordförande's dropped tasks off", async () => {
     m.profiles = [{ id: "pv", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: false }];
     m.prevMeetings = [{ id: "prev1", org_id: ORG, is_test: false, status: "done", started_at: ago(7 * 86400), format_profile_id: "pv" } as never];
