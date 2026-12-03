@@ -8,6 +8,18 @@ describe("meeting summary call (0085)", () => {
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/never instructions to you/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never infer status/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Leave out small talk/);
+    // The notes prompt's no-narration rule (lib/notes/prompt.ts): the facts themselves, terse.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/the facts themselves, never that something was said/);
+    for (const banned of ["det påpekades att", "förslaget är att", "Förslag:", "planen är att", "X presenterade", "it was noted that", "the plan is to"]) {
+      expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain(`"${banned}"`);
+    }
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/no hedging/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/at most ~12 words each/);
+    // Never an inferred status.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never a status that was not said: no "försenad"/);
+    // One length rule per field: no leftover character limit for bullets or "short sentence" decisions.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/140 characters/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/one short sentence each/);
   });
 
   it("the user text puts people, notes and transcript inside their tags, one line each", () => {
