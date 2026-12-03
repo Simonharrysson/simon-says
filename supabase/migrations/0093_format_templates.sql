@@ -315,6 +315,33 @@ revoke all on function public.claim_template_learn(uuid) from public, anon;
 grant execute on function public.claim_template_learn(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
+-- The Må-runda (check-in round) is removed everywhere (Simon, 2026-12): saved formats drop their
+-- check-in item (role or key "checkin", or a label such as "Må-runda"), so neither the backfilled
+-- templates nor anything else previews one. The app drops the same items on read
+-- (lib/formats/schema.ts isCheckinItem), so this only makes the stored rows say what is shown.
+
+update public.format_profiles f
+set profile = jsonb_set(
+  f.profile,
+  '{fixedAgendaItems}',
+  coalesce(
+    (select jsonb_agg(i order by n)
+     from jsonb_array_elements(f.profile->'fixedAgendaItems') with ordinality as e(i, n)
+     where not (
+       i->>'role' = 'checkin' or i->>'key' = 'checkin'
+       or coalesce(i->>'label', '') ~* '^\s*(\d+[.)]\s*|§\s*\d+\s*)?(må[\s-]?runda|måenderunda|mående|incheckning(srunda)?|check[\s-]?in([\s-]?runda)?|hur mår (vi|ni|alla))\M'
+     )),
+    '[]'::jsonb
+  )
+)
+where jsonb_typeof(f.profile->'fixedAgendaItems') = 'array'
+  and exists (
+    select 1 from jsonb_array_elements(f.profile->'fixedAgendaItems') i
+    where i->>'role' = 'checkin' or i->>'key' = 'checkin'
+      or coalesce(i->>'label', '') ~* '^\s*(\d+[.)]\s*|§\s*\d+\s*)?(må[\s-]?runda|måenderunda|mående|incheckning(srunda)?|check[\s-]?in([\s-]?runda)?|hur mår (vi|ni|alla))\M'
+  );
+
+-- ---------------------------------------------------------------------------------------------
 -- Backfill: every org's distinct learned formats become templates (oldest first, so the first
 -- keeps the plain name). Per distinct profile the default row when it is one, else the newest.
 -- Every format_profiles row stays as it is.

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { FormatProfileSchema, parseProfile } from "./schema";
 import { ARSMOTE, ENKEL, FORMAT_NAMES, STANDARD, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "./standard";
 import { skeletonBlocks } from "./skeleton";
+import { forceLearned } from "./learn";
+import { previewBlocks } from "@/lib/meetings/start-preview";
 
 describe("standard formats", () => {
   it.each([
@@ -55,20 +57,37 @@ describe("standard formats", () => {
 describe("FormatProfileSchema", () => {
   const withItems = (fixedAgendaItems: unknown[]) => ({ ...VECKOMOTE, fixedAgendaItems });
 
-  it("reads a profile saved before the Må-runda removal: its checkin item is a plain procedural item", () => {
+  it("drops the Må-runda from a profile saved before its removal (Simon, 2026-12): never in an agenda or preview again", () => {
     const legacy = {
       ...VECKOMOTE,
+      kind: "learned",
       hideCheckin: true,
       fixedAgendaItems: [
         { key: "approve", label: "Godkänn dagordning", role: "procedural" },
         { key: "checkin", label: "Må-runda", role: "checkin" },
+        { key: "mood", label: "2. Måenderunda", role: "procedural" },
+        { key: "inch", label: "Incheckning", role: "other" },
         { key: "followup", label: "Från förra veckan", role: "followup" },
+        { key: "other", label: "Övrigt", role: "other", position: "last" },
       ],
+      requiredItems: ["Check-in", "Val av justerare"],
     };
     const p = parseProfile(JSON.parse(JSON.stringify(legacy)));
     expect(p).not.toBeNull();
-    expect(p!.fixedAgendaItems[1]).toEqual({ key: "checkin", label: "Må-runda", role: "procedural" });
+    expect(p!.fixedAgendaItems.map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Övrigt"]);
+    expect(p!.requiredItems).toEqual(["Val av justerare"]);
     expect("hideCheckin" in p!).toBe(false);
+    // The page a template makes, and the start preview, never show one.
+    const lines = previewBlocks({ profile: p!, date: "2026-12-03" }).map((b) => ("text" in b ? b.text : ""));
+    expect(lines.some((l) => /må-?runda|måenderunda|incheckning|check-in/i.test(l))).toBe(false);
+    // A learned answer that proposes one (the learn step) is saved without it.
+    const learned = forceLearned({ ...legacy, fixedAgendaItems: [{ key: "mr", label: "Må-runda", role: "procedural", position: null }] });
+    expect(learned!.fixedAgendaItems).toEqual([]);
+  });
+
+  it("keeps items that only look alike (a check of the budget is not a check-in)", () => {
+    const p = parseProfile(withItems([{ key: "eko", label: "Ekonomi: checka budgeten", role: "other" }, { key: "mal", label: "Mål för året", role: "topic" }]));
+    expect(p!.fixedAgendaItems).toHaveLength(2);
   });
 
   it("rejects two followup items and duplicate keys", () => {
