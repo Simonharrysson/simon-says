@@ -77,9 +77,10 @@ describe("Hos Claude in Mina uppgifter (myAgentTasks)", () => {
 
 describe("the meeting page (buildOrgMeeting)", () => {
   const input = (userId: string, role = "member") => ({ userId, org: { id: "o1", name: "Bolaget" }, meeting: meeting(), role, rows: [row()], people: [], statuses: [] });
-  it("marks the agent task for everyone, and lets its assigner tick it", () => {
+  it("marks the agent task for everyone; any member may tick it (decided 2026-12-03), never a guest", () => {
     expect(buildOrgMeeting(input("u1")).tasks[0]).toMatchObject({ agent: { status: "open" }, canTick: true });
-    expect(buildOrgMeeting(input("u2")).tasks[0]).toMatchObject({ agent: { status: "open" }, canTick: false });
+    expect(buildOrgMeeting(input("u2")).tasks[0]).toMatchObject({ agent: { status: "open" }, canTick: true });
+    expect(buildOrgMeeting(input("u2", "guest")).tasks[0]).toMatchObject({ canTick: false });
     expect(buildOrgMeeting(input("u2", "admin")).tasks[0]).toMatchObject({ canTick: true });
   });
 });

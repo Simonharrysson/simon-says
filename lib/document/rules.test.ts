@@ -18,12 +18,10 @@ describe("mayTickTask (the one tick rule, shared with Mina uppgifter)", () => {
     expect(mayTickTask({ ...base, live: true })).toBe(true);
     expect(mayTickTask({ ...base, live: true, mayEdit: false })).toBe(false);
   });
-  it("after it: the owner, whoever gave it to Claude, or an admin; not another member", () => {
-    expect(mayTickTask(base)).toBe(false);
-    expect(mayTickTask({ ...base, mine: true })).toBe(true);
-    expect(mayTickTask({ ...base, assigner: true })).toBe(true);
-    expect(mayTickTask({ ...base, isAdmin: true })).toBe(true);
+  it("after it too (decided 2026-12-03): anyone who may edit, also another member's task; never someone who may not edit", () => {
+    expect(mayTickTask(base)).toBe(true);
     expect(mayTickTask({ ...base, isAdmin: true, mayEdit: false })).toBe(false);
+    expect(mayTickTask({ ...base, mine: true, mayEdit: false })).toBe(false);
   });
   it("Privat: its owner, always", () => {
     expect(mayTickTask({ ...base, privat: true })).toBe(true);

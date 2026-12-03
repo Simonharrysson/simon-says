@@ -188,7 +188,7 @@ describe.skipIf(!hasLocalSupabase)("meeting document: read and line edits", () =
     expect(await row(id, "n2")).toMatchObject({ text: "Höstfesten blir 28 november", locked: true, edited_by: member.id });
   });
 
-  it("after the meeting a task is ticked by its owner or an admin, not another member (the Mina uppgifter rule); live: any member", async () => {
+  it("any member ticks or unticks any task, during and after the meeting (decided 2026-12-03); who ticked is kept and shown", async () => {
     const id = await seedDoclessMeeting(orgId, admin.id);
     const { data: mine, error } = await db().from("people").insert({ org_id: orgId, name: "Mia Medlem", member_user_id: member.id }).select("id").single();
     if (error) throw new Error(error.message);
@@ -207,19 +207,19 @@ describe.skipIf(!hasLocalSupabase)("meeting document: read and line edits", () =
     expect((await patch(id, { op: "done", id: "n5", done: true })).status).toBe(200);
     expect((await patch(id, { op: "done", id: "n5", done: false })).status).toBe(200);
     expect((await db().from("meetings").update({ status: "done", ended_at: new Date().toISOString() }).eq("id", id)).error).toBeNull();
-    // Done: the member may not tick Fia's task (403, unchanged), but may tick their own; who ticked is kept.
-    expect((await patch(id, { op: "done", id: "n5", done: true })).status).toBe(403);
-    expect(await row(id, "n5")).toMatchObject({ done: false });
-    expect((await patch(id, { op: "done", id: "n6", done: true })).status).toBe(200);
-    expect(await row(id, "n6")).toMatchObject({ done: true, done_by: member.id });
-    // The page shows Fia's box read-only to the member, and everything tickable to the admin.
-    const asMember = await (await read(id)).json();
-    expect(asMember.untickable).toContain("n5");
-    expect(asMember.untickable).not.toContain("n6");
-    m.db = admin.db;
-    expect((await (await read(id)).json()).untickable).toEqual([]);
+    // Done: the member ticks Fia's task too; who ticked is kept, and named on the page.
     expect((await patch(id, { op: "done", id: "n5", done: true })).status).toBe(200);
-    expect(await row(id, "n5")).toMatchObject({ done: true, done_by: admin.id });
+    expect(await row(id, "n5")).toMatchObject({ done: true, done_by: member.id });
+    const asMember = await (await read(id)).json();
+    expect(asMember.untickable).toEqual([]);
+    const n5 = [...asMember.doc.groups, asMember.doc.tasks].filter(Boolean).flatMap((g: { lines: { id: string }[] }) => g.lines).find((l: { id: string }) => l.id === "n5");
+    expect(n5).toMatchObject({ done: true, doneBy: "Mia Medlem" });
+    // Untick stays available; it clears who ticked.
+    expect((await patch(id, { op: "done", id: "n5", done: false })).status).toBe(200);
+    expect(await row(id, "n5")).toMatchObject({ done: false, done_by: null });
+    m.db = admin.db;
+    expect((await patch(id, { op: "done", id: "n6", done: true })).status).toBe(200);
+    expect(await row(id, "n6")).toMatchObject({ done: true, done_by: admin.id });
   });
 
   it("an add sent twice with the page's id is one line", async () => {

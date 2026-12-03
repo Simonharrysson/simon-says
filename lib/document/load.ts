@@ -70,7 +70,11 @@ export async function loadDocumentView(db: SupabaseClient, userId: string, meeti
   const people = canEdit ? await db.from("people").select("id, org_id, name, role, member_user_id").eq("org_id", m.org_id).order("name") : { data: [], error: null };
   if (people.error) throw new Error(`document: people: ${people.error.message}`);
   const profile = await profileFor(m);
+  const userNames = Object.fromEntries(
+    ((people.data ?? []) as { name: string; member_user_id?: string | null }[]).filter((p) => p.member_user_id).map((p) => [p.member_user_id!, p.name]),
+  );
   const doc = buildDocument({
+    userNames,
     meeting: m,
     rows: (rows.data ?? []) as NoteItemRow[],
     profile,

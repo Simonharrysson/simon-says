@@ -29,6 +29,8 @@ export interface DocLine {
   dueDate: string | null;
   doneWhen: string | null;
   done: boolean;
+  /** Who ticked it in Simon Says (0091 done_by), by name when they are one of the org's people; else null. */
+  doneBy: string | null;
   carried: boolean;
   /** A person wrote or changed the line (in the app or in the Doc): the notes engine leaves it alone. */
   edited: boolean;
@@ -70,6 +72,8 @@ export interface DocInput {
   profile: Pick<FormatProfile, "tasksSection" | "notesSection" | "title"> & Partial<FormatProfile>;
   /** The org's people, for owner names and the Doc's owner labels. */
   people?: RolePerson[];
+  /** User id → name (the org's people linked to a member), for "✓ av Anna". */
+  userNames?: Record<string, string>;
 }
 
 const agKey = (k: string | null | undefined): k is string => typeof k === "string" && /^ag-\d+$/.test(k);
@@ -91,7 +95,7 @@ export function shownRow(r: NoteItemRow, roles: Record<string, ItemRole>): boole
 }
 
 /** The line as the app shows it, and as the Doc writer would write it. */
-export function docLineOf(row: NoteItemRow, ctx: LineCtx, people: RolePerson[]): DocLine {
+export function docLineOf(row: NoteItemRow, ctx: LineCtx, people: RolePerson[], userNames: Record<string, string> = {}): DocLine {
   const kind = lineKind(row);
   // A line a person edited in the Doc (locked, no app edit): its paragraph is the truth, owner and all.
   const docText = row.locked && !row.edited_at;
@@ -109,6 +113,7 @@ export function docLineOf(row: NoteItemRow, ctx: LineCtx, people: RolePerson[]):
     dueDate: docText ? null : (row.due_date ?? null),
     doneWhen: docText ? null : row.done_when ? clean(row.done_when) : null,
     done: row.done === true,
+    doneBy: row.done === true && row.done_by ? (userNames[row.done_by] ?? null) : null,
     carried: row.carried_from_id != null,
     edited: row.locked === true || row.edited_at != null,
     docLine: docText ? clean(row.text) : formatLine(item, ctx),
@@ -158,7 +163,7 @@ export function buildDocument(input: DocInput): MeetingDocument {
   const tasks: DocGroup = { key: "tasks", label: profile.tasksSection?.label ?? null, role: null, lines: [] };
 
   for (const r of rows) {
-    const line = docLineOf(r, ctx, people);
+    const line = docLineOf(r, ctx, people, input.userNames);
     if (agKey(r.anchor) && byKey.has(r.anchor)) byKey.get(r.anchor)!.lines.push(line);
     else if (r.anchor === "tasks" || (!r.anchor && line.kind === "task")) tasks.lines.push(line);
     else notes.lines.push(line);

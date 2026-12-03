@@ -30,5 +30,6 @@
   "errorLine": "The line was changed in the Google Doc. Change it there.",
   "errorOther": "Couldn't save. Try again.",
   "edited": "Changed by a person",
-  "loading": "Reading the notes…"
+  "loading": "Reading the notes…",
+  "doneBy": "✓ by {name}"
 }

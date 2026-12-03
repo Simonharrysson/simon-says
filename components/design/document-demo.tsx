@@ -21,6 +21,7 @@ const line = (over: Partial<DocLine> & Pick<DocLine, "id" | "kind" | "text">): D
   dueDate: null,
   doneWhen: null,
   done: false,
+  doneBy: null,
   carried: false,
   edited: false,
   docLine: over.text,
@@ -46,7 +47,7 @@ export function demoDocument(startedAt: string, endedAt: string | null): Meeting
     groups: [
       group("ag-1", "Godkänn dagordning", [line({ id: "n1", kind: "decision", text: "Dagordningen godkändes." })]),
       group("ag-3", "Från förra veckan", [
-        line({ id: "c1", kind: "task", text: "Skicka inbjudan till medlemmarna", owner: "Sara Nyström", due: "fredag", done: true, carried: true }),
+        line({ id: "c1", kind: "task", text: "Skicka inbjudan till medlemmarna", owner: "Sara Nyström", due: "fredag", done: true, doneBy: "Anna Berg", carried: true }),
         line({ id: "c2", kind: "task", text: "Fråga kåren om bidrag", owner: "Erik Lund", due: "28 nov", carried: true }),
       ]),
       group("ag-4", "Hackathon i mars", [

@@ -127,7 +127,7 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
 
   const addLine = async (group: DocGroup, kind: LineKind, text: string) => {
     const tempId = `tmp-${seq.current + 1}`;
-    const line: DocLine = { id: tempId, kind, text, owner: null, ownerPersonId: null, due: null, dueDate: null, doneWhen: null, done: false, carried: false, edited: true, docLine: text, copyOf: null };
+    const line: DocLine = { id: tempId, kind, text, owner: null, ownerPersonId: null, due: null, dueDate: null, doneWhen: null, done: false, doneBy: null, carried: false, edited: true, docLine: text, copyOf: null };
     return send(
       // Our own id: sent again (a retry), it is the same line, never a second one.
       { op: "add", anchor: group.key, kind, text, id: newLineId() },
@@ -253,6 +253,10 @@ function Line({
           {" "}
           ({line.due})
         </span>
+      )}
+      {line.kind === "task" && line.done && line.doneBy && (
+        // Who ticked it, quietly (never struck through with the line).
+        <span className="inline-block text-sm text-ink-3 [text-decoration:none]"> {t("doneBy", { name: line.doneBy })}</span>
       )}
     </>
   );

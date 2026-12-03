@@ -30,5 +30,6 @@
   "errorLine": "Raden är ändrad i Google-dokumentet. Ändra den där.",
   "errorOther": "Kunde inte spara. Försök igen.",
   "edited": "Ändrad av en person",
-  "loading": "Läser protokollet…"
+  "loading": "Läser protokollet…",
+  "doneBy": "✓ av {name}"
 }

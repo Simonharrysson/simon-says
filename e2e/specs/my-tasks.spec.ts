@@ -110,6 +110,7 @@ test("Mina uppgifter: my tasks from two föreningar and Privat; tick one → ✓
   await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   await expect(page.getByText("Vi paddlar i maj")).toBeVisible();
   await expect(page.getByRole("region", { name: "Protokoll", exact: true })).toContainText("Skicka inbjudan");
-  await expect(page.getByRole("checkbox", { name: "Skicka inbjudan" })).toHaveCount(0);
+  // Decided 2026-12-03: anyone who may edit the protocol ticks any task in it, also another's.
+  await expect(page.getByRole("checkbox", { name: "Klar: Skicka inbjudan" }).first()).toBeVisible();
   await expectAccessible(page);
 });

@@ -11,7 +11,8 @@ import { docUrl, meetingDeleteState } from "@/lib/ui/meetings";
 import type { MeetingStatus } from "@/lib/db/types";
 import type { StoredSummary } from "@/lib/summaries/ai";
 import { transcriptVisible } from "@/lib/summaries/visibility";
-import { canTick, countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
+import { mayTickTask } from "@/lib/document/rules";
+import { countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
 // from the stored notes, read with the user's own client (members only: RLS), and which tasks the
@@ -241,7 +242,8 @@ export function buildOrgMeeting(input: {
         meetingAt: m.started_at,
         position: r.position,
         mine,
-        canTick: open && !done && canTick({ mine: mine || assigner, isAdmin }),
+        // The one tick rule (lib/document/rules.ts): a member of the org (never a guest).
+        canTick: open && !done && mayTickTask({ mayEdit: role !== "guest", live: false, mine, assigner, isAdmin }),
         saidAtMs: saidAt(r.id),
         ...(agent ? { agent } : {}),
       };

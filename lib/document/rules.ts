@@ -1,6 +1,6 @@
 import { isAgentTask } from "@/lib/agent/tasks";
 import type { NoteItemRow } from "@/lib/db/types";
-import { canTick, isMine, myPersonIds, type HomePerson } from "@/lib/home/tasks";
+import { isMine, myPersonIds, type HomePerson } from "@/lib/home/tasks";
 import { canRunMeeting, type OrgRole } from "@/lib/meetings/access";
 
 // Who may change a meeting's protocol in the app (PR A). Pure; the server decides with these, the
@@ -16,16 +16,13 @@ export function canEditDocument(input: { role: OrgRole | string | null; orgKind:
 }
 
 /**
- * May this person tick (or untick) a task? THE rule, in one place (also Mina uppgifter's,
- * lib/home/complete.ts), so the protocol and Mina uppgifter always agree:
- * - while the meeting runs: anyone who may edit the protocol;
- * - after it: the task's owner, whoever gave it to Claude (the meeting's runner), or an admin.
- * Privat: its owner, always. ("Anyone who may edit" after the meeting too: return `mayEdit`.)
+ * May this person tick (or untick) a task? THE rule, in one place: the protocol, the meeting
+ * page and Mina uppgifter (lib/home/complete.ts, lib/home/meeting.ts) all ask this, so they agree.
+ * Decided by the owner (2026-12-03): anyone who may edit the protocol, during and after the
+ * meeting; who ticked is kept (done_by) and shown. The other inputs stay for a narrower rule.
  */
 export function mayTickTask(input: { mayEdit: boolean; live: boolean; privat?: boolean; mine: boolean; assigner: boolean; isAdmin: boolean }): boolean {
-  if (!input.mayEdit) return false;
-  if (input.live || input.privat) return true;
-  return canTick({ mine: input.mine || input.assigner, isAdmin: input.isAdmin });
+  return input.mayEdit;
 }
 
 /** `mayTickTask` for one task row (`row`: the task itself, not its tasks-section copy). */

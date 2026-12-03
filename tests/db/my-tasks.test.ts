@@ -172,9 +172,10 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
     expect(row?.done).toBe(false);
   });
 
-  it("only the owner or an admin may tick; outsiders get not_found; a live meeting is not_open", async () => {
+  it("any member may tick (decided 2026-12-03, the protocol's rule); outsiders get not_found; a live meeting is not_open", async () => {
     const { deps } = fakeDocs([]);
-    expect(await completeNoteTask(anna.db, anna.id, m1, "c1", deps)).toEqual({ ok: false, error: "forbidden" });
+    // Anna, a member, may tick Simon's task too (shown, not done here: the next test ticks it).
+    expect((await loadOrgMeeting(anna.db, anna.id, hook, m1))?.tasks.find((t) => t.itemId === "c1")?.canTick).toBe(true);
     expect(await completeNoteTask(outsider.db, outsider.id, m1, "c1", deps)).toEqual({ ok: false, error: "not_found" });
     expect(await completeNoteTask(simon.db, simon.id, live, "n1", deps)).toEqual({ ok: false, error: "not_open" });
     expect(await completeNoteTask(simon.db, simon.id, m1, "d1", deps)).toEqual({ ok: false, error: "not_found" });

@@ -11,6 +11,7 @@ const line = (over: Partial<DocLine> & Pick<DocLine, "id" | "kind">): DocLine =>
   dueDate: null,
   doneWhen: null,
   done: false,
+  doneBy: null,
   carried: false,
   edited: false,
   docLine: over.id,
