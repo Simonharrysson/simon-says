@@ -329,6 +329,27 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
   };
 }
 
+/**
+ * Topic mode: an "add" that only names a talking point (a "topic", no section or text) is not an
+ * item. Claude was told there is no such op, but if it writes one anyway (eval standard-klubb,
+ * 2026-12-03: every item waited for a topic key that never came), it is not a rejected op: the
+ * items after it in the same answer that name no topic go under it, and it is left out.
+ */
+export function topicStarts<T extends { op: string; section?: string; text?: string; topic?: string }>(ops: T[]): T[] {
+  let started: string | undefined;
+  const out: T[] = [];
+  for (const op of ops) {
+    const topic = op.topic?.trim();
+    if (op.op === "add" && topic && (!op.section || !op.text?.trim())) {
+      started = topic;
+      continue;
+    }
+    const under = op.section === "note" || op.section === "decision" || op.section === "action";
+    out.push(op.op === "add" && under && !topic && started ? { ...op, topic: started } : op);
+  }
+  return out;
+}
+
 /** Topic mode: topics given and no agenda (an agenda meeting never takes topics). */
 const topicMode = (input: Pick<UpdateNotesInput, "agenda" | "topics">) => !input.agenda && Array.isArray(input.topics);
 const sortTopics = (topics: Topic[]) => [...topics].sort((a, b) => Number(a.key.slice(3)) - Number(b.key.slice(3)));
@@ -591,7 +612,7 @@ function parseOutput(message: BetaMessage, mode: "v1" | "agenda" | "topics"): Pa
         if (parsed.success) [converted, title] = [parsed.data.ops.map(toAgendaOp), parsed.data.title];
       } else if (mode === "topics") {
         const parsed = TopicOpsOutputSchema.safeParse(json);
-        if (parsed.success) [converted, title] = [parsed.data.ops.map(toNotesOp), parsed.data.title];
+        if (parsed.success) [converted, title] = [topicStarts(parsed.data.ops).map(toNotesOp), parsed.data.title];
       } else {
         const parsed = OpsOutputSchema.safeParse(json);
         if (parsed.success) [converted, title] = [parsed.data.ops.map(toNotesOp), parsed.data.title];

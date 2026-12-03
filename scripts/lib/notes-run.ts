@@ -45,6 +45,8 @@ export interface TickLog {
   /** 0069: the times Claude cited ("src") this tick, and how many named a line it was sent. */
   cites?: { refs: number; valid: number };
   items: NotesItem[];
+  /** Claude's answer text as returned (before validation), so dropped ops can be read afterwards. */
+  raw?: string;
   /** Topic mode: the talking points after this tick. */
   topics?: Topic[];
   /** Agenda mode: no notes call this tick: "idle" (no new lines). */
@@ -285,7 +287,18 @@ export async function runReplay(opts: {
   const tickCount = chunks.length;
   // Holder (not a plain `let`): TypeScript does not see the callback assign it.
   const seen: { last?: BetaMessage } = {};
-  const client = opts.client ?? makeClient((m) => (seen.last = m));
+  // Every answer is seen (also a test's fake client), so the log keeps its raw text.
+  const base = opts.client ?? makeClient(() => undefined);
+  const client: NotesClient = {
+    beta: {
+      messages: {
+        stream: (body) => {
+          const call = base.beta.messages.stream(body);
+          return { finalMessage: async () => (seen.last = await call.finalMessage()) };
+        },
+      },
+    },
+  };
 
   let items: NotesItem[] = agenda ? carriedItems(expected) : [];
   // Topic mode: the talking points so far (the tick reads them back from the Doc's headings).
@@ -373,6 +386,7 @@ export async function runReplay(opts: {
       servedBy: msg?.model ?? null,
       ...(cites ? { cites } : {}),
       items,
+      ...(msg ? { raw: msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("") } : {}),
       ...(topics ? { topics } : {}),
       ...(skipped ? { skipped } : {}),
     };

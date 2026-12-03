@@ -138,3 +138,53 @@ describe("topic bars", () => {
     for (const name of ["standard-kafe", "standard-klubb"]) expect(checkExpected(loadExpected(join(dir, `${name}.expected.json`)))).toEqual([]);
   });
 });
+
+// Eval run 2026-12-03 (standard-klubb, $0.64): 10 ticks, the final notes only the four attendees
+// and the first "now"; every later op dropped, no "src" ever cited, "now" never changed. The saved
+// log keeps the accepted ops only (tick 1 below, recorded). The later answers are reconstructed from
+// what the log does show (1–2 small dropped ops per tick, 10 in the final pass): an "add" that only
+// names a talking point, waiting for a key the server never gives (the prompt said keys come from
+// the server). Since then the prompt says no such op exists, and one is never a rejected op.
+describe("regression: the topic deadlock (eval 2026-12-03)", () => {
+  const TICK1 = {
+    ops: [
+      { op: "add", id: "n1", section: "attendees", text: "Tom Reeves" },
+      { op: "add", id: "n2", section: "attendees", text: "Priya Shah" },
+      { op: "add", id: "n3", section: "attendees", text: "Lena Vogel" },
+      { op: "add", id: "n4", section: "attendees", text: "Marcus Doyle" },
+      { op: "add", id: "n5", section: "now", text: "Starting with the open day, led by Lena" },
+    ],
+  };
+  const TICK2 = {
+    ops: [
+      { op: "add", id: "n6", topic: "Open day" },
+      { op: "add", id: "n7", section: "decision", text: "Open day on Sunday 15 March, 10 to 4", src: ["00:02:03"] },
+      { op: "add", id: "n8", section: "action", text: "Make the open day poster", owner: "Lena Vogel", due: "next Friday" },
+      { op: "change", id: "n5", text: "Safety: a near miss last Thursday" },
+    ],
+  };
+  const TICK3 = { ops: [{ op: "add", id: "n9", topic: "Safety" }] };
+
+  it("an op that only names a talking point is not dropped: the items after it go under it", async () => {
+    const lines = loadLines(join(dir, "standard-klubb.jsonl"));
+    const expected = loadExpected(join(dir, "standard-klubb.expected.json"));
+    const answers = [TICK1, TICK2, TICK3];
+    let n = 0;
+    const client: NotesClient = {
+      beta: { messages: { stream: () => ({ finalMessage: async () => message(JSON.stringify(answers[n++] ?? { ops: [] })) }) } },
+    };
+    const r = await runReplay({ lines, expected, tickMs: 45_000, maxTicks: 3, topics: true, client });
+    expect(r.log.map((t) => t.dropped)).toEqual([0, 0, 0]);
+    expect(r.topics).toEqual([{ key: "ag-1", label: "Open day" }]);
+    expect(r.items.filter((i) => i.anchor === "ag-1").map((i) => i.section)).toEqual(["decision", "action"]);
+    expect(r.items.find((i) => i.section === "now")?.text).toBe("Safety: a near miss last Thursday");
+    // The raw answer is kept in the log now, so a dropped op can be read after a run.
+    expect(r.log[1].raw).toContain('"topic":"Open day"');
+  });
+
+  it("the prompt says there is no topic-creating op and never to wait for a key", async () => {
+    const { TOPICS_SYSTEM_PROMPT } = await import("@/lib/notes/prompt");
+    expect(TOPICS_SYSTEM_PROMPT).toContain("There is no operation that creates a talking point by itself, and you never wait for one");
+    expect(TOPICS_SYSTEM_PROMPT).not.toContain("given by the server");
+  });
+});

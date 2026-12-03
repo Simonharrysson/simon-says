@@ -232,9 +232,10 @@ describe("the topics prompt (topic Docs)", () => {
   });
 
   // Pinned on purpose (the topic-led Standard, 2026-12-03): any change to the prompt or schema is deliberate.
+  // Re-pinned for the topic deadlock fix (no topic-creating op, never wait for a key; eval 2026-12-03).
   it("hashes as pinned; v1 and agenda prompts and schemas stay byte-identical", () => {
-    expect(sha(TOPICS_SYSTEM_PROMPT)).toBe("14ca047cbaf5f47084c5fa9b60523818b9c2abde76fbc1b2d41155c0cff9284a");
-    expect(sha(TOPICS_SYSTEM_PROMPT_AGENT_TASKS)).toBe("be7b4e4f18918d1b096b826ee6fd1c0cdb57212ba655e5e352fb1bce4a92b0c3");
+    expect(sha(TOPICS_SYSTEM_PROMPT)).toBe("fd9576b3fdb0193c9b86c5f5e945036f7611e8fc33df5c17f916ffa18a8d3323");
+    expect(sha(TOPICS_SYSTEM_PROMPT_AGENT_TASKS)).toBe("9d71dc83e1933574d9c6b1e7daddee2ee0cc74e073c60768ed9b1a74b7c814ae");
     expect(sha(JSON.stringify(TOPIC_OPS_JSON_SCHEMA))).toBe("fa6b34e578cfc45ce8e928a1e37214364f772ecfb231df11aaeb5c795bacf96a");
     expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
     expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
@@ -339,6 +340,24 @@ describe("updateNotes in topic mode", () => {
       ["decision", "ag-1"],
       ["note", "ag-2"],
       ["action", "ag-2"],
+    ]);
+  });
+});
+
+describe("topicStarts", async () => {
+  const { topicStarts } = await import("@/lib/notes/engine");
+  it("drops an add that only names a topic and gives its topic to the next items without one", () => {
+    expect(
+      topicStarts([
+        { op: "add", id: "a", topic: "Open day" },
+        { op: "add", id: "b", section: "decision", text: "Sunday" },
+        { op: "add", id: "c", section: "now", text: "x" },
+        { op: "add", id: "d", section: "note", text: "y", topic: "ag-2" },
+      ]),
+    ).toEqual([
+      { op: "add", id: "b", section: "decision", text: "Sunday", topic: "Open day" },
+      { op: "add", id: "c", section: "now", text: "x" },
+      { op: "add", id: "d", section: "note", text: "y", topic: "ag-2" },
     ]);
   });
 });
