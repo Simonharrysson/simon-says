@@ -14,6 +14,7 @@ import { sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor, type DocAccess } from "@/lib/docs/access-state";
 import { orgMemberList } from "@/lib/db/members";
 import { loadDocumentView } from "@/lib/document/load";
+import { shareLinkState } from "@/lib/share/links";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
@@ -61,13 +62,23 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
   const ended = page.meeting.endedAt ? now - Date.parse(page.meeting.endedAt) : null;
   const justEnded = page.meeting.status === "done" && ended !== null && ended >= 0 && ended <= JUST_ENDED_MS;
   const summary = page.meeting.status === "done" ? await loadSummaryStatus(db, meetingId) : null;
-  const [doc, document] = await Promise.all([
+  const [doc, document, share] = await Promise.all([
     page.docUrl && !page.guest ? docAccess(db, user.id, id, meetingId) : null,
     // The protocol itself; a failed read keeps the page with its decisions list.
     loadDocumentView(db, user.id, meetingId).catch((err) => {
       console.error(`meeting page: document: ${(err as Error).message}`.slice(0, 200));
       return null;
     }),
+    // "Dela" (0094): only for someone who may share; a failed read hides it.
+    page.guest
+      ? null
+      : shareLinkState(db, user.id, meetingId).then(
+          (r) => (r.ok ? { url: r.url } : null),
+          (err) => {
+            console.error(`meeting page: share: ${(err as Error).message}`.slice(0, 200));
+            return null;
+          },
+        ),
   ]);
   return (
     <OrgMeetingView
@@ -79,6 +90,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
       deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
       docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
       document={document}
+      share={share}
     />
   );
 }

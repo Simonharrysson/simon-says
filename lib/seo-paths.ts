@@ -25,7 +25,8 @@ export const PRIVATE_PREFIXES = [
 ] as const;
 
 /**
- * Not indexed, but crawlable: shared invite links. Link previews and crawlers must be able to
- * fetch them to see the `X-Robots-Tag: noindex` header (a robots.txt block would hide it).
+ * Not indexed, but crawlable: shared invite links and a meeting's read-only link (/p, 0094). Link
+ * previews and crawlers must be able to fetch them to see the `X-Robots-Tag: noindex` header (a
+ * robots.txt block would hide it).
  */
-export const NOINDEX_ONLY_PREFIXES = ["/join", "/in", "/r"] as const;
+export const NOINDEX_ONLY_PREFIXES = ["/join", "/in", "/r", "/p"] as const;

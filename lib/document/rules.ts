@@ -39,3 +39,13 @@ export function mayTickRow(
     assigner: ctx.isStarter && isAgentTask(row, ctx.people),
   });
 }
+
+/**
+ * May this person share the protocol as a read-only link (0094: create, copy, revoke)? The same
+ * person who may edit it: a member, never a guest; in Privat only the meeting's own owner. The
+ * caller has already read the meeting as this person (RLS: they can see it at all), so a meeting
+ * kept to a smaller audience is shared only by someone in it.
+ */
+export function canShareDocument(input: { role: OrgRole | string | null; orgKind: string | null | undefined; isStarter: boolean }): boolean {
+  return canEditDocument(input);
+}
