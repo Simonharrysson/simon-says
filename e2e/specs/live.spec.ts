@@ -96,8 +96,9 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await page.goto(`/meetings/${meetingId}`);
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meetingId}$`));
 
-  // Back on the förening: the Nästa möte card is the recap, with the way to the meeting's page.
-  const card = page.getByRole("region", { name: SCRIPTED.title });
+  // Back on the förening: the Nästa möte card is the recap, with the way to the meeting's page. One
+  // meeting, one title: the AI summary's (the fake's), the same as its card below (lib/meetings/title.ts).
+  const card = page.getByRole("region", { name: "Styrelsemöte – planering" });
   await expect.poll(async () => (await db.from("meetings").select("title").eq("id", meetingId).single()).data?.title).toBe(SCRIPTED.title);
   await page.goto(org.url);
   await expect(card).toContainText("Senaste mötet");

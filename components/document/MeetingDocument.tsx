@@ -283,7 +283,7 @@ function Line({
   }
   return (
     <div className="flex flex-col">
-      <div className={cn("flex items-start gap-1 py-1 text-[0.9375rem] leading-6", line.kind === "decision" && "font-semibold")}>
+      <div className={cn("flex flex-wrap items-start gap-x-1 py-1 text-[0.9375rem] leading-6", line.kind === "decision" && "font-semibold")}>
         {line.kind === "task" ? (
           <TaskBox line={line} editable={editable && tickable} onToggle={(done) => onPatch({ op: "done", id: line.id, done }, { done })} />
         ) : (
@@ -306,7 +306,12 @@ function Line({
         ) : (
           <span className={cn("min-w-0 flex-1 wrap-anywhere", line.done && "text-ink-3 line-through decoration-ink-3")}>{body}</span>
         )}
-        {saidAtMs != null && <MomentLink itemId={line.id} saidAtMs={saidAtMs} reveal />}
+        {saidAtMs != null && (
+          // The line's own action. A phone: on a row of its own under the words (never squeezing them).
+          <span className="flex-none max-sm:basis-full max-sm:pl-5">
+            <MomentLink itemId={line.id} saidAtMs={saidAtMs} reveal className="max-sm:-ml-1.5" />
+          </span>
+        )}
       </div>
       {error && (
         <p role="alert" className="pl-6 text-sm text-red">

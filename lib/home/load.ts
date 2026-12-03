@@ -28,6 +28,9 @@ import {
 
 // What the home page (/hem) reads, all with the user's own client: RLS returns only the spaces the
 // user is a member of and what is in them, so the page can never show more than membership does.
+// One exception: "Senaste mötena" titles from the AI summary (0085, server-only) are read with the
+// service role in aiTitlesFor (lib/meetings/cards.ts), only for the meetings the user may already
+// see here AND whose transcript transcript_visible_ids (0069) lets them read; only the title leaves.
 
 /** Meetings read per förening (newest first): enough for a year of weekly meetings. */
 export const MEETINGS_PER_SPACE = 60;
