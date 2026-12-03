@@ -16,13 +16,17 @@ export interface HeroMeeting {
   isTest?: boolean;
 }
 
-/** An upcoming prepared agenda (Förbered möte, 0033), soonest first. */
+/** An upcoming prepared agenda (Förbered möte in the app, 0096), soonest first. */
 export interface HeroPrepared {
   /** Swedish local `YYYY-MM-DD`. */
   date: string;
   time: string | null;
-  kind: MeetingType;
-  docUrl: string;
+  /** Before 0096: an agenda Doc's meeting type and link (no prepared Doc is passed any more). */
+  kind?: MeetingType;
+  docUrl?: string;
+  /** 0096: the calendar event it was prepared for, and its title then. */
+  eventId?: string | null;
+  title?: string | null;
   /** The format it was written in and its items (on), for the card's page; absent: no page shown. */
   profile?: FormatProfile | null;
   items?: string[];
@@ -133,7 +137,7 @@ export function nextMeetingState(input: HeroInput): HeroState {
   const event = events[0] ?? null;
   // The calendar's next meeting comes before the prepared one: that is the next meeting, unprepared.
   if (prepared && (!event || prepared.date <= event.date)) {
-    const same = events.find((e) => e.date === prepared.date) ?? null;
+    const same = (prepared.eventId ? events.find((e) => e.id === prepared.eventId) : null) ?? events.find((e) => e.date === prepared.date) ?? null;
     return { kind: "prepared", prepared, event: same, day: heroDay(prepared.date, today) };
   }
   if (event) return { kind: "unprepared", event, day: heroDay(event.date, today) };

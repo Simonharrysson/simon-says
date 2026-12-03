@@ -19,6 +19,7 @@ import { ContextPicker, type CreateContext, type PrivatChoice } from "@/componen
 import { GroupPicker, type ForetagChoice, type ForetagEventOffer } from "@/components/foretag/GroupPicker";
 import { humanDocTurnsOn, ProtocolChoice, protocolDefaultOn, ProtocolSwitchRow, type ProtocolReason } from "./ProtocolChoice";
 import { AgendaStep, missingItemsText, type AgendaChoice, type AgendaFormatOption, type GoalOption } from "./AgendaStep";
+import { PreparedStart, type PreparedStartInfo } from "./PreparedStart";
 import { CallSetup, type CallShareError } from "./CallSetup";
 import type { StartError } from "./ConsentStep";
 import { LiveMeeting, type LiveNotice } from "./LiveMeeting";
@@ -180,6 +181,11 @@ export interface LiveMeetingControllerProps {
    */
   docless?: boolean;
   /**
+   * Förbered möte (0096): the agenda prepared for this meeting, preselected ("Starta med den");
+   * the meeting's document starts from it. Absent: nothing prepared.
+   */
+  prepared?: PreparedStartInfo | null;
+  /**
    * A new meeting of a förening that writes Google Docs: offer "Skriv inte i protokollet" (this
    * meeting writes no Doc). On by default for a member who isn't an admin, and when the förening's
    * folder already has today's Doc written by a person (found by the agenda step).
@@ -231,6 +237,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   const [foretagChoice, setForetagChoice] = useState<ForetagChoice | null>(null);
   /** A förening with groups (0054): "Möte för" and Privat möte, sent with the agenda choice. */
   const [groupChoice, setGroupChoice] = useState<ForetagChoice | null>(null);
+  /** Förbered möte (0096): start from the prepared agenda (preselected when there is one). */
+  const [usePrep, setUsePrep] = useState(true);
   // The growth loop (0067): invite attendees without an account after this meeting (default on).
   const [inviteGuests, setInviteGuests] = useState(true);
   /** Remounts the AgendaStep on "new Doc", confirmed (after an agenda_* error). */
@@ -747,6 +755,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
             ...(groupStart ? { groupId: groupStart.groupId, private: groupStart.private } : {}),
             // The starter turned the invite mail off for this meeting.
             ...(inviteGuests ? {} : { inviteAttendees: false }),
+            // Förbered möte (0096): the server re-reads it as the starter.
+            ...(props.prepared && usePrep ? { prepId: props.prepared.id } : {}),
           }),
           }),
         });
@@ -1347,6 +1357,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
                 disabled={phase === "starting"}
               />
             )}
+            {props.prepared && <PreparedStart prepared={props.prepared} on={usePrep} onChange={setUsePrep} disabled={phase === "starting"} />}
             <DoclessStartNote />
           </div>
         ) : props.meeting === null ? (

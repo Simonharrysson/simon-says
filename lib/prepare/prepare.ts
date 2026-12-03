@@ -231,7 +231,7 @@ export async function savePrepared(
   if (!org) return failed("not_found", 404, "Föreningen finns inte.");
   // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here, so every
   // caller (the page's route, MCP's prepare_agenda) is covered, not only the route's guard.
-  if (startsDocless(org)) return failed("needs_drive", 409, "Förbered möte finns inte längre. Välj mall när du startar mötet.");
+  if (startsDocless(org)) return failed("needs_drive", 409, "Dagordningar i Google finns inte längre. Förbered mötet i Simon Says.");
   if (!validDate(body.date)) return failed("bad_request", 400, "Datumet är ogiltigt.");
   if (body.date < localDate(now)) return failed("past_date", 400, "Datumet har redan varit. Välj dagens datum eller ett senare.");
 

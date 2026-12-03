@@ -66,9 +66,27 @@
   "goalsTitle": "Mål att ta upp",
   "goalsHint": "Föreningens mål som kan behöva en stund på mötet.",
   "goalFallback": "Ett av föreningens mål",
-  "docless": {
-    "title": "Förbered möte finns inte längre",
-    "text": "Välj mall när du startar mötet. Anteckningarna skrivs live i Simon Says.",
-    "start": "Starta ett möte"
+  "inapp": {
+    "untitled": "Nästa möte",
+    "saving": "Sparar …",
+    "saved": "Sparat",
+    "retrying": "Inte sparat än. Försöker igen …",
+    "forbidden": "Bara den som kan starta möten här kan ändra dagordningen.",
+    "used": "Mötet har startat med den här dagordningen.",
+    "toMeeting": "Till mötet",
+    "agendaHint": "Sparas medan du skriver. Mötet startar med den här dagordningen.",
+    "moveUp": "Flytta upp {label}",
+    "moveDown": "Flytta ner {label}",
+    "remove": "Ta bort {label}",
+    "note": "Anteckning",
+    "noteFor": "Anteckning till {label}",
+    "notePlaceholder": "Valfritt. Visas under punkten.",
+    "addPlaceholder": "T.ex. Budget för våren",
+    "carriedHint": "Tas med när mötet startar.",
+    "addGoal": "Lägg till {label}",
+    "timeLabel": "Tid (valfritt)",
+    "done": "Klart",
+    "start": "Starta mötet",
+    "fromCalendar": "Från kalendern"
   }
 }

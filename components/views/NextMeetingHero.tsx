@@ -98,10 +98,7 @@ export interface NextMeetingHeroProps {
   more?: ReactNode;
   /** A Företag: "Starta möte" goes straight to the start screen (no Förbered there). */
   foretag?: boolean;
-  /**
-   * "Ladda upp" (0074): the förening's documents live in Simon Says. Förbered möte writes an agenda
-   * Doc, so it is not offered; the card says why, once, instead of a button that would fail.
-   */
+  /** The förening's documents live in Simon Says (every org since PR D): the Företag card says so. */
   docless?: boolean;
   /**
    * The templates a new Doc can be made from (Standard first, lib/meetings/start-preview.ts), and
@@ -240,7 +237,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
               {t("toMeeting")}
             </ButtonLink>
           )}
-          {!props.foretag && !props.docless && (
+          {!props.foretag && (
             <ButtonLink href={`/orgs/${orgId}/forbered`} variant="secondary" size="lg" className="max-sm:w-full">
               {t("prepareNext")}
             </ButtonLink>
@@ -267,7 +264,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
     }
     case "prepared": {
       const p = state.prepared;
-      title = `${tTypes(`${p.kind}.name`)} · ${nextMeetingWhen(p.date, p.time, locale)}`;
+      // 0096: the calendar event's title (or "Förberett möte"); an older agenda Doc: its meeting type.
+      const name = p.kind && p.docUrl ? tTypes(`${p.kind}.name`) : p.title || state.event?.title || t("preparedTitle");
+      title = `${name} · ${nextMeetingWhen(p.date, p.time, locale)}`;
       text = (
         <>
           {t("preparedText")}
@@ -276,13 +275,16 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       );
       extra = calendarLine();
       const startHref = `/meetings/ny/${orgId}${state.event?.now ? `?event=${encodeURIComponent(state.event.id)}` : ""}`;
+      const changeHref = `/orgs/${orgId}/forbered?datum=${p.date}${p.eventId ? `&event=${encodeURIComponent(p.eventId)}` : ""}`;
       const agendaLinks = (
         <>
-          <a href={p.docUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-2">
-            {t("agenda")}
-            <IconExternal size={14} />
-          </a>
-          <AppLink href={`/orgs/${orgId}/forbered?datum=${p.date}`} className="text-ink-3">
+          {p.docUrl && (
+            <a href={p.docUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-2">
+              {t("agenda")}
+              <IconExternal size={14} />
+            </a>
+          )}
+          <AppLink href={changeHref} className="text-ink-3">
             {t("change")}
           </AppLink>
         </>
@@ -332,8 +334,8 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             templates={templates}
             initialKey={initialKey}
             startHref={startHref}
-            // PR D: Förbered möte writes an agenda Doc: not offered without Docs.
-            prepare={props.docless ? undefined : { href: prepareHref, label: prepareLabel }}
+            // Förbered möte, in the app (0096); not for a Företag (its start has no prepared agenda).
+            prepare={props.foretag ? undefined : { href: prepareHref, label: prepareLabel }}
             links={
               props.templatesHref ? (
                 <AppLink href={props.templatesHref} className="text-ink-3">
@@ -348,7 +350,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
           <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
             {t("startPrepared")}
           </ButtonLink>
-          {!props.docless && (
+          {!props.foretag && (
             <AppLink href={prepareHref} className="text-sm text-ink-2">
               {prepareLabel}
             </AppLink>
@@ -455,7 +457,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
                             {tCal("start")}
                           </ButtonLink>
                         )}
-                        {!props.docless && (
+                        {!props.foretag && (
                           <ButtonLink href={`/orgs/${orgId}/forbered?datum=${e.date}&event=${encodeURIComponent(e.id)}`} variant="ghost" size="sm" aria-label={tCal("prepareLabel", { title: name })}>
                             {tCal("prepare")}
                           </ButtonLink>

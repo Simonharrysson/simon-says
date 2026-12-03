@@ -28,6 +28,8 @@ import { doclessStartOptions, startsDocless } from "@/lib/orgs/doc-mode";
 import { customerForEvent, planForetagStart, saveAttendees, type ForetagStart } from "@/lib/foretag/start";
 import { orgModules } from "@/lib/orgs/modules";
 import { hasTree } from "@/lib/foretag/tree";
+import { prepOutline, type MeetingPrep } from "@/lib/prep/model";
+import { prepById } from "@/lib/prep/store";
 
 export type { StandardKind } from "@/lib/formats/standard";
 import type { StandardKind } from "@/lib/formats/standard";
@@ -84,6 +86,12 @@ export interface StartOptions {
   /** A Företag only: colleagues the starter ticked as attending the confirmed calendar event (`calendarEventId`). */
   attendeeIds?: string[];
   /**
+   * Förbered möte, in the app (0096): the prepared agenda the meeting starts from (a förening's
+   * real meeting). Re-read with the starter's own client (RLS: only one they can see), never a
+   * used one; its items become the meeting's outline (notes and all), goals included.
+   */
+  prepId?: string;
+  /**
    * "Skriv inte i protokollet" (before PR D: this meeting writes no Google Doc). Ignored since PR D:
    * no new meeting writes a Doc. Kept so a stale page's request still parses.
    */
@@ -123,7 +131,7 @@ interface DocSetup {
   sectionRanges: Record<string, unknown>;
   title: string;
   /** A format meeting: its agenda items in order and their roles. */
-  outline?: { items: { key: string; label: string; role: ItemRole }[]; roles: Record<string, ItemRole> };
+  outline?: { items: { key: string; label: string; role: ItemRole; note?: string }[]; roles: Record<string, ItemRole> };
 }
 
 /**
@@ -193,6 +201,19 @@ export async function startMeeting(
     opts = { isTest: opts.isTest, testFixture: opts.testFixture, ...(picked ?? { formatKind: "enkel" as const }) };
   }
 
+  // Förbered möte (0096): the prepared agenda, read as the starter (RLS), before anything is written.
+  // A förening's real meeting only (a Företag's start rebuilds its options above; never a Testmöte).
+  let prep: MeetingPrep | null = null;
+  if (opts.prepId && !privat && !company && eventKind === "started") {
+    prep = await prepById(supabase, orgId, opts.prepId);
+    if (!prep || prep.used_meeting_id) return failed("prep_gone", 409, "Den förberedda dagordningen finns inte längre. Ladda om sidan och starta igen.");
+    // Never wider than it was prepared for: a group's agenda in that group's meeting, a Privat
+    // möte's in a Privat möte (who sees the meeting sees its outline).
+    if ((prep.private && !(foretag?.private ?? false)) || (prep.group_id !== null && prep.group_id !== (foretag?.groupId ?? null))) {
+      return failed("prep_audience", 409, "Den förberedda dagordningen gäller ett annat möte. Välj samma grupp, eller starta utan den.");
+    }
+  }
+
   // F14: the org's live meeting and the starter's limits are checked before anything is written.
   // A Företag runs several meetings at once (0050): only the starter's own limit applies there.
   // A förening (with groups too) keeps one at a time.
@@ -231,7 +252,9 @@ export async function startMeeting(
 
   const setup: DocSetup = privat
     ? { sectionRanges: {}, title: privatTitle(privat.name, startedAt) }
-    : appDocumentSetup(
+    : prep
+      ? preparedSetup(meetingTitle(org.name, startedAt, { test: isTest, eventTitle: eventTitle ?? prep.title }), prep)
+      : appDocumentSetup(
         meetingTitle(org.name, startedAt, { test: isTest, eventTitle }),
         format.profile.kind === "enkel" ? format.profile : withGoalItems(format.profile, await goalTitles(orgId, opts.goalIds ?? [])),
       );
@@ -313,6 +336,7 @@ export async function startMeeting(
     }
   }
 
+  if (prep) await markPrepUsed(prep.id, meetingId);
   if (calendarEvent) await saveCalendarEvent(meetingId, calendarEvent);
   if (foretag) await saveAttendees(meetingId, foretag.attendees);
 
@@ -321,6 +345,8 @@ export async function startMeeting(
   await log(eventKind, {
     by: user.id,
     layout,
+    // Counts only: never the agenda's text.
+    ...(prep ? { prepared: prep.items.length } : {}),
     // Counts only: never the event's title or guests.
     ...(calendarEvent ? { calendar: { expected: calendarEvent.expected.length, declined: calendarEvent.declined.length } } : {}),
   });
@@ -412,6 +438,22 @@ function appDocumentSetup(title: string, profile: FormatProfile): DocSetup {
   if (profile.kind === "enkel") return { sectionRanges: { [APP_TOPICS_KEY]: true }, title };
   const items = skeletonOutline(profile);
   return { sectionRanges: {}, title, outline: { items, roles: Object.fromEntries(items.map((i) => [i.key, i.role])) } };
+}
+
+/**
+ * A meeting started from a prepared agenda (0096): its items in order are the outline (`ag-1` …,
+ * the roles as prepared, "Från förra veckan" where it was put), whatever the template; the
+ * template still gives the title, the tasks section and the numbering.
+ */
+export function preparedSetup(title: string, prep: Pick<MeetingPrep, "items">): DocSetup {
+  const items = prepOutline(prep.items);
+  return { sectionRanges: {}, title, outline: { items, roles: Object.fromEntries(items.map((i) => [i.key, i.role])) } };
+}
+
+/** The prep is this meeting's now: never offered again. After the start guard; a failure only logs. */
+async function markPrepUsed(prepId: string, meetingId: string): Promise<void> {
+  const { error } = await supabaseAdmin().from("meeting_preps").update({ used_meeting_id: meetingId }).eq("id", prepId).is("used_meeting_id", null);
+  if (error) console.error(`meetings ${meetingId}: prep not marked used: ${error.message}`);
 }
 
 // ---------------------------------------------------------------------------------------------

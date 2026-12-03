@@ -220,6 +220,8 @@ export interface AgendaOutlineItem {
   key: string;
   label: string;
   role: ItemRole;
+  /** 0096: the note the item was prepared with (Förbered möte), shown under its heading. */
+  note?: string;
 }
 
 /** Every ElevenLabs session the server minted. Usage: see `orgMonthSeconds`. */

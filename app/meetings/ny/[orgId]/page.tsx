@@ -25,6 +25,9 @@ import { isPrivat, privatHref } from "@/lib/privat/space";
 import { listTeams } from "@/lib/foretag/teams";
 import { hasTree, treeRows } from "@/lib/foretag/tree";
 import { parseTemplateParam } from "@/lib/meetings/start-preview";
+import { localDate } from "@/lib/docs/create";
+import { pickPrep } from "@/lib/prep/model";
+import { prepsOn } from "@/lib/prep/store";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -188,7 +191,7 @@ export default async function NewMeetingPage({
   // "Starta" on a calendar event (todo #14): its title for the consent step, read with the
   // starter's own grant (the start reads it again; nothing is taken from the URL but the id).
   // A förening with groups (0054): "Möte för" (the starter's own group preselected) and Privat möte.
-  const [def, rows, goals, picked, tree] = await Promise.all([
+  const [def, rows, goals, picked, tree, preps] = await Promise.all([
     orgDefaultFormat(db, orgId),
     listOrgFormats(db, orgId),
     // Ticked goals go into the meeting (shared): the whole org's set only (0082).
@@ -200,7 +203,11 @@ export default async function NewMeetingPage({
           db.from("people").select("group_id").eq("org_id", orgId).eq("member_user_id", user.id).not("group_id", "is", null).limit(1),
         ])
       : Promise.resolve(null),
+    // Förbered möte (0096): today's prepared agendas this starter can see (RLS).
+    prepsOn(db, orgId, localDate(new Date())),
   ]);
+  // The one rule the Nästa möte card follows too: the event's own agenda, else the day's.
+  const prep = pickPrep(preps, { eventId: event && picked ? picked.id : null, date: localDate(new Date()) });
   const groupRows = tree ? treeRows(tree[0]) : [];
   const formats = startFormats(def, rows, await getLocale());
   // The template picked on the Nästa möte card: preselected only when this förening offers it
@@ -225,6 +232,7 @@ export default async function NewMeetingPage({
         shareTranscript={org.share_transcript}
         meeting={null}
         docless={startsDocless(org)}
+        prepared={prep && prep.items.length ? { id: prep.id, labels: prep.items.map((i) => i.label) } : null}
         // "Skriv inte i protokollet": any member, for this meeting; on by default for a non-admin.
         protocol={startsDocless(org) ? undefined : { isAdmin: role === "admin" }}
         formats={formats}

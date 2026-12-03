@@ -48,7 +48,13 @@
     "earlierLabel": "Det ni pratat om hittills",
     "failureLimit": "Anteckningarna är pausade (AI-tjänstens månadsgräns). Ljudet sparas och de skrivs ikapp sen.",
     "failureOther": "Anteckningarna släpar efter. Ljudet sparas och de skrivs ikapp.",
-    "untouched": "Protokollet lämnas orört – anteckningarna finns här i Simon Says"
+    "untouched": "Protokollet lämnas orört – anteckningarna finns här i Simon Says",
+    "prepared": {
+      "title": "Förberedd dagordning",
+      "count": "{count, plural, one {# punkt} other {# punkter}}",
+      "use": "Starta med den",
+      "off": "Mötet startar med mallen i stället."
+    }
   },
   "controls": {
     "resume": "Fortsätt",
