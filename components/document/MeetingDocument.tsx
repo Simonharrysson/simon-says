@@ -260,6 +260,13 @@ function Line({
       )}
     </>
   );
+  // The button's name, said as one phrase: "<Vem>: <text> (<när>), Ändra". Explicit, so no stray
+  // whitespace from a hidden span ends up before the comma.
+  const spoken =
+    (line.kind === "task" && line.owner ? `${line.owner}: ` : "") +
+    line.text +
+    (line.kind === "task" && line.due ? ` (${line.due})` : "") +
+    (line.kind === "task" && line.done && line.doneBy ? ` ${t("doneBy", { name: line.doneBy })}` : "");
   const mark =
     line.kind === "decision" ? (
       <span aria-hidden="true" className="w-5 flex-none text-green">
@@ -288,13 +295,13 @@ function Line({
             ref={button}
             type="button"
             onClick={onEditStart}
+            aria-label={`${spoken}, ${t("edit")}`}
             className={cn(
               "-mx-1 min-w-0 flex-1 cursor-text rounded-sm px-1 text-left wrap-anywhere transition-colors duration-150 hover:bg-sunk",
               line.done && "text-ink-3 line-through decoration-ink-3",
             )}
           >
             {body}
-            <span className="sr-only">, {t("edit")}</span>
           </button>
         ) : (
           <span className={cn("min-w-0 flex-1 wrap-anywhere", line.done && "text-ink-3 line-through decoration-ink-3")}>{body}</span>

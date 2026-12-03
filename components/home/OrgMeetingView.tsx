@@ -231,7 +231,10 @@ export function OrgMeetingView({
               meetingId={meeting.id}
               initial={document}
               demo={documentDemo}
-              moments={Object.fromEntries(decisionItems.filter((d) => d.saidAtMs != null).map((d) => [d.itemId, d.saidAtMs as number]))}
+              // Every line with a moment (0069): decisions and tasks alike, at the line in the protocol.
+              moments={Object.fromEntries(
+                [...decisionItems, ...tasks].flatMap((d) => (typeof d.saidAtMs === "number" ? [[d.itemId, d.saidAtMs] as const] : [])),
+              )}
             />
           ) : (
             <Panel flush title={t("meeting.decisionsTitle")} titleId="decisions-title">
