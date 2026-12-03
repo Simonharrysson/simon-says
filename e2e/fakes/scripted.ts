@@ -13,6 +13,8 @@ export const SCRIPTED = {
   tasksOrg: "Uppgiftsföreningen",
   incomplete: ["Boka fika till nästa möte", "Skriva verksamhetsplanen"],
   now: "Budget för hackathonet",
+  /** The talking point the scripted notes sit under in a Standard topic Doc. */
+  topic: "Hackathonet",
   /** The meeting's title from the final pass (0048), shown in the förening's meeting list. */
   title: "Hackathon och lokal",
   goals: [

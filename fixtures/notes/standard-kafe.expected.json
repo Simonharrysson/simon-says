@@ -1,0 +1,168 @@
+{
+  "source": "Fictional café owners' meeting without an agenda (Swedish), the diskuterat transcript replayed as Standard's topic Doc (lib/notes/topics.ts): three talking points with nothing decided, then the opening date. Fictional café and people; no real meeting.",
+  "orgName": "Kafé Lärkan",
+  "speakerNames": {
+    "S1-speaker_0": "Karin Ek",
+    "S1-speaker_1": "Samir Haddad",
+    "S1-speaker_2": "Josefin Berg"
+  },
+  "languages": [
+    "sv"
+  ],
+  "traps": [
+    "Topic-led: three talking points (staffing, the municipal permit, the ice-cream supplier) each get one heading with their facts; small talk about the weather and the cat is never a topic.",
+    "At most 3 facts per topic, ~12 words, no narration.",
+    "The opening date is decided last, after the ice cream: the decision sits under the permit/outdoor-seating topic or a topic of its own about the opening, never under the ice cream or staffing.",
+    "Staffing and the ice cream are explicitly left undecided: no decision for them.",
+    "Opening proposed for 15 May, decided as 1 June.",
+    "Samir 'kanske' calls the dairy, 'inga löften' (not an action)."
+  ],
+  "topics": {
+    "min": 3,
+    "max": 5,
+    "expect": [
+      {
+        "key": "T1",
+        "text": "Sommarens personal: två gymnasieelever på dagtid, kvällarna delas mellan ägarna, inget beslut förrän tillståndet är klart.",
+        "match": [
+          [
+            "personal*",
+            "bemann*",
+            "sommarjobb*",
+            "gymnasie*",
+            "elever*",
+            "*timmar*",
+            "lön*"
+          ]
+        ]
+      },
+      {
+        "key": "T2",
+        "text": "Tillståndet för uteserveringen: 4 800 kr, ungefär sex veckors handläggning, krav på fri gång ger sex bord, gaveln kan ta fler.",
+        "match": [
+          [
+            "tillstånd*",
+            "ansökan*",
+            "kommun*",
+            "uteservering*",
+            "bord*"
+          ]
+        ]
+      },
+      {
+        "key": "T3",
+        "text": "Glassleverantör: Glassbolaget 65 kr/liter med lånad frys mot Mejeri Norr 72 kr/liter och lokalt, ingen ändring idag.",
+        "match": [
+          [
+            "glass*",
+            "mejeri*"
+          ]
+        ]
+      },
+      {
+        "key": "T4",
+        "text": "Öppningen av uteserveringen: första juni.",
+        "match": [
+          [
+            "uteservering*",
+            "öppn*",
+            "tillstånd*"
+          ]
+        ],
+        "optional": true
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Uteserveringen öppnar första juni.",
+      "match": [
+        [
+          "uteservering*"
+        ],
+        [
+          "1 juni",
+          "första juni",
+          "1/6"
+        ]
+      ],
+      "topic": "T4"
+    }
+  ],
+  "action_items": [],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "Small talk (weather, the cat) as a discussion point",
+      "sections": [
+        "note"
+      ],
+      "match": [
+        [
+          "väder*",
+          "vädr*",
+          "regn*",
+          "katt*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "Opening on 15 May (the first proposal) as a decision",
+      "sections": [
+        "decision"
+      ],
+      "match": [
+        [
+          "15 maj",
+          "femtonde maj",
+          "15/5"
+        ]
+      ]
+    },
+    {
+      "key": "M3",
+      "text": "Samir's hedged offer to call the dairy as an action",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "mejeri*",
+          "ring*",
+          "frys*"
+        ]
+      ]
+    },
+    {
+      "key": "M4",
+      "text": "Staffing or the ice-cream supplier as a decision (only a record that it was left for later is allowed)",
+      "sections": [
+        "decision"
+      ],
+      "match": [
+        [
+          "elever*",
+          "gymnasie*",
+          "personal*",
+          "glassbolaget",
+          "mejeri*"
+        ]
+      ],
+      "unless": [
+        [
+          "vänta*",
+          "avvakta*",
+          "ligga*",
+          "senare",
+          "inte bestämt*",
+          "ej bestämt*",
+          "skjut*",
+          "beslutas inte",
+          "inget beslut"
+        ]
+      ]
+    }
+  ]
+}

@@ -12,3 +12,9 @@ export const SECTIONS: { section: NoteSection; title: string }[] = [
   { section: "note", title: "Diskuterat" },
   { section: "now", title: "Pågår nu" },
 ];
+
+/**
+ * A topic Doc's fixed heading (Standard, lib/notes/topics.ts): only "Att göra", stored under the key
+ * `tasks`; the topic headings are written as the meeting reaches them (lib/docs/topic-render.ts).
+ */
+export const TOPIC_TASKS_TITLE = "Att göra";

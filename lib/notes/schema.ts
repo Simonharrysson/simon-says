@@ -33,7 +33,8 @@ export interface NotesItem {
 
 export type NotesOp =
   /** `src`: the bracket times Claude cited (0069); `applyOps` resolves them into `item.sources`. */
-  | { op: "add"; item: NotesItem; src?: string[] }
+  /** `topic` (topic Docs): the topic Claude named, a key or a new label; `applyOps` resolves it into `item.anchor`. */
+  | { op: "add"; item: NotesItem; src?: string[]; topic?: string }
   | {
       op: "change";
       id: string;
@@ -72,6 +73,10 @@ export type RawOp = z.infer<typeof RawOpSchema>;
 
 export const OpsOutputSchema = z.object({ ops: z.array(RawOpSchema), title: z.string().optional() });
 
+// Topic Docs (Standard, lib/notes/topics.ts): v1's ops plus the talking point an item belongs to.
+export const RawTopicOpSchema = RawOpSchema.extend({ topic: z.string().optional() });
+export const TopicOpsOutputSchema = z.object({ ops: z.array(RawTopicOpSchema), title: z.string().optional() });
+
 /** The same shape as JSON schema, for `output_config.format`. Kept byte-stable (it is part of the cached prefix). */
 export const OPS_JSON_SCHEMA = {
   type: "object",
@@ -102,6 +107,25 @@ export const OPS_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+/** OPS_JSON_SCHEMA with `topic` on each op (topic Docs). Kept byte-stable: part of the cached prefix. */
+export const TOPIC_OPS_JSON_SCHEMA = {
+  ...OPS_JSON_SCHEMA,
+  properties: {
+    ...OPS_JSON_SCHEMA.properties,
+    ops: {
+      ...OPS_JSON_SCHEMA.properties.ops,
+      items: {
+        ...OPS_JSON_SCHEMA.properties.ops.items,
+        properties: {
+          ...OPS_JSON_SCHEMA.properties.ops.items.properties,
+          // The talking point: a key from <topics> ("ag-2") or a new short heading.
+          topic: { type: "string" },
+        },
+      },
+    },
+  },
+} as const;
+
 /** Cited times, trimmed and non-empty (0069), or undefined. */
 const refs = (src: string[] | undefined) => {
   const out = (src ?? []).map((r) => r.trim()).filter(Boolean);
@@ -109,12 +133,13 @@ const refs = (src: string[] | undefined) => {
 };
 
 /** RawOp → NotesOp, or null when a field the op needs is missing. Empty owner/due/done_when on `change` clears them. */
-export function toNotesOp(raw: RawOp): NotesOp | null {
+export function toNotesOp(raw: RawOp & { topic?: string }): NotesOp | null {
   const id = raw.id.trim();
   if (raw.op === "remove") return { op: "remove", id };
   if (raw.op === "add") {
     const text = raw.text?.trim();
     if (!raw.section || !text) return null;
+    const topic = raw.topic?.trim();
     return {
       op: "add",
       item: {
@@ -126,8 +151,10 @@ export function toNotesOp(raw: RawOp): NotesOp | null {
         ...(raw.done_when?.trim() ? { doneWhen: raw.done_when.trim() } : {}),
       },
       ...(refs(raw.src) ? { src: refs(raw.src) } : {}),
+      ...(topic ? { topic } : {}),
     };
   }
+  // A change never moves an item to another topic: a `topic` on it is ignored.
   const change: Extract<NotesOp, { op: "change" }> = { op: "change", id };
   if (raw.text !== undefined) {
     if (!raw.text.trim()) return null;

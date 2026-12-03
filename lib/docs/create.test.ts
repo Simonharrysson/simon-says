@@ -18,6 +18,7 @@ vi.mock("@/lib/google/docs", async (importOriginal) => ({
 }));
 
 import { TEST_DOC_SUFFIX } from "@/lib/agenda/candidates";
+import { isTopicDoc } from "@/lib/notes/topics";
 import { createMeetingDoc, INITIAL_HEADER, meetingTitle, revokeLegacyShare, revokePermission, shareWith } from "./create";
 
 const auth = {} as OAuth2Client;
@@ -126,6 +127,22 @@ describe("createMeetingDoc", () => {
       mimeType: "application/vnd.google-apps.folder",
     });
     expect(g.filesCreate.mock.calls[1][0].requestBody.parents).toEqual(["newfolder"]);
+  });
+
+  it("a topic Doc (Standard): only the header and Att göra (key tasks), no v1 section; a topic Doc by isTopicDoc", async () => {
+    const r = await createMeetingDoc(auth, { ...input, topics: true });
+    const reqs = g.batchUpdate.mock.calls[0][0].requestBody.requests;
+    expect(reqs[1].insertText).toEqual({ text: `${INITIAL_HEADER}\nAtt göra`, location: { index: 1, tabId: "t.0" } });
+    const ranges = reqs.filter((q: { createNamedRange?: unknown }) => q.createNamedRange).map((q: { createNamedRange: { name: string; range: object } }) => q.createNamedRange);
+    const h = INITIAL_HEADER.length;
+    expect(ranges).toEqual([
+      { name: `ss-${M}-header`, range: { tabId: "t.0", startIndex: 1, endIndex: 1 + h } },
+      { name: `ss-${M}-sec-tasks`, range: { tabId: "t.0", startIndex: 2 + h, endIndex: 2 + h + "Att göra".length } },
+    ]);
+    const styles = reqs.filter((q: { updateParagraphStyle?: unknown }) => q.updateParagraphStyle);
+    expect(styles).toHaveLength(1);
+    expect(r.sectionRanges).toEqual({ tasks: `ss-${M}-sec-tasks` });
+    expect(isTopicDoc({ layout: "v1", section_ranges: r.sectionRanges })).toBe(true);
   });
 
   it("writes header + five headings (Diskuterat for discussion points) with named ranges, all with the tabId", async () => {

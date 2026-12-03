@@ -9,12 +9,22 @@ import { getEnv } from "@/lib/env";
 import { cleanMeetingTitle } from "@/lib/meetings/title";
 import { AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS, agendaTailText, type AgendaContext } from "@/lib/notes/agenda-prompt";
 import { isAgentOwner } from "@/lib/agent/tasks";
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, tailText, transcriptBlockText } from "@/lib/notes/prompt";
+import {
+  SYSTEM_PROMPT,
+  SYSTEM_PROMPT_AGENT_TASKS,
+  TOPICS_SYSTEM_PROMPT,
+  TOPICS_SYSTEM_PROMPT_AGENT_TASKS,
+  tailText,
+  transcriptBlockText,
+} from "@/lib/notes/prompt";
+import { FALLBACK_TOPIC, cleanTopicLabel, findTopic, isTopicKey, nextTopicKey, type Topic } from "@/lib/notes/topics";
 import {
   AGENDA_OPS_JSON_SCHEMA,
   AgendaOpsOutputSchema,
   OPS_JSON_SCHEMA,
   OpsOutputSchema,
+  TOPIC_OPS_JSON_SCHEMA,
+  TopicOpsOutputSchema,
   toAgendaOp,
   toNotesOp,
   type NotesItem,
@@ -112,6 +122,12 @@ export interface UpdateNotesInput {
    * citation is dropped (no link, never a wrong one).
    */
   sources?: SourceIndex;
+  /**
+   * Topic Docs (Standard, lib/notes/topics.ts): the talking points so far (gone ones too, for
+   * numbering). Switches to the topics prompt and schema; every fact, decision and task added gets
+   * its topic as `anchor`, and new topics come back in `UpdateNotesResult.topics`. Not with `agenda`.
+   */
+  topics?: Topic[];
 }
 
 export interface UpdateNotesResult {
@@ -136,6 +152,8 @@ export interface UpdateNotesResult {
   nextId: string;
   /** Final pass only: the meeting's short title (0048), cleaned; absent when Claude gave none. Never logged. */
   title?: string;
+  /** Topic Docs: `input.topics` plus the ones this call started (in key order). */
+  topics?: Topic[];
 }
 
 /** The slice of the SDK client the engine uses (so tests can pass a fake). */
@@ -269,12 +287,15 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
   const tailInput = {
     orgName: input.orgName,
     speakerNames: input.speakerNames,
-    notesTabText: agenda ? humanTabText(input.notesTabText, input.items, input.ownLines ?? []) : humanTabText(input.notesTabText, input.items),
+    // Topic Docs render with the format line writer: their own lines come as `ownLines` too.
+    notesTabText:
+      agenda || input.ownLines ? humanTabText(input.notesTabText, input.items, input.ownLines ?? []) : humanTabText(input.notesTabText, input.items),
     items: input.items,
     locked: input.locked,
     deletedIds: input.deletedIds,
     nextId: effectiveNextId(input),
     final: input.final,
+    ...(topicMode(input) ? { topics: sortTopics(input.topics!) } : {}),
   };
   // F3 per item: the scan's humanText also holds our own lines (and the carried c* lines).
   const own = input.ownLines ?? [];
@@ -289,11 +310,31 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
     max_tokens: MAX_TOKENS,
     betas: [FALLBACK_BETA],
     fallbacks: "default",
-    output_config: { effort: "medium", format: { type: "json_schema", schema: agenda ? AGENDA_OPS_JSON_SCHEMA : OPS_JSON_SCHEMA } },
-    system: agenda ? (input.agentTasks ? AGENDA_SYSTEM_PROMPT_AGENT_TASKS : AGENDA_SYSTEM_PROMPT) : input.agentTasks ? SYSTEM_PROMPT_AGENT_TASKS : SYSTEM_PROMPT,
+    output_config: {
+      effort: "medium",
+      format: { type: "json_schema", schema: agenda ? AGENDA_OPS_JSON_SCHEMA : topicMode(input) ? TOPIC_OPS_JSON_SCHEMA : OPS_JSON_SCHEMA },
+    },
+    system: agenda
+      ? input.agentTasks
+        ? AGENDA_SYSTEM_PROMPT_AGENT_TASKS
+        : AGENDA_SYSTEM_PROMPT
+      : topicMode(input)
+        ? input.agentTasks
+          ? TOPICS_SYSTEM_PROMPT_AGENT_TASKS
+          : TOPICS_SYSTEM_PROMPT
+        : input.agentTasks
+          ? SYSTEM_PROMPT_AGENT_TASKS
+          : SYSTEM_PROMPT,
     messages: [{ role: "user", content: [...blocks, { type: "text", text: tail }] }],
   };
 }
+
+/** Topic mode: topics given and no agenda (an agenda meeting never takes topics). */
+const topicMode = (input: Pick<UpdateNotesInput, "agenda" | "topics">) => !input.agenda && Array.isArray(input.topics);
+const sortTopics = (topics: Topic[]) => [...topics].sort((a, b) => Number(a.key.slice(3)) - Number(b.key.slice(3)));
+
+/** Sections that sit under a topic (facts, decisions, tasks); "now" and attendees never do. */
+const underTopic = (section: NotesItem["section"]) => section === "note" || section === "decision" || section === "action";
 
 /**
  * Apply ops in order to `items`, keeping only valid ones:
@@ -309,6 +350,10 @@ export function buildRequest(input: UpdateNotesInput): BetaMessageStreamParams {
  * - with `agenda` (agenda mode) an `add` also needs a known anchor (a live `ag-*` key in
  *   `agenda.anchors`, or `notes`) whose role is not `followup`, and a kind other than
  *   "now" or "attendees".
+ * - with `topics` (topic Docs) every added fact, decision and task gets a topic as `anchor`: the
+ *   live topic its `topic` names (key or same label), else a new topic with that label (cleaned),
+ *   else (no usable `topic`) the current one: the topic of the last add, else the newest topic,
+ *   else a new FALLBACK_TOPIC. "now" and attendees never get one; a change never moves an item.
  */
 export function applyOps(
   items: NotesItem[],
@@ -320,8 +365,10 @@ export function applyOps(
     agenda?: { anchors: Map<string, ItemRole | "notes"> };
     /** 0069: cited bracket times → segments; see `UpdateNotesInput.sources`. */
     sources?: SourceIndex;
+    /** Topic Docs: the topics so far (see `UpdateNotesInput.topics`). */
+    topics?: Topic[];
   } = {},
-): { ops: NotesOp[]; items: NotesItem[]; dropped: number; nextId: string; ruled?: number; ignored: number } {
+): { ops: NotesOp[]; items: NotesItem[]; dropped: number; nextId: string; ruled?: number; ignored: number; topics?: Topic[] } {
   const blocked = new Set(opts.protectedIds ?? []);
   const final = opts.final ?? false;
   let counter = Math.max(idNumber(opts.nextId), idNumber(nextItemId([...blocked, ...items.map((i) => i.id)])));
@@ -335,6 +382,18 @@ export function applyOps(
   let rewrites = 0;
   /** Citation-only changes that changed nothing (0069): neither accepted nor a rejection. */
   let ignored = 0;
+  const topics: Topic[] | undefined = opts.topics && !opts.agenda ? sortTopics(opts.topics).map((t) => ({ ...t })) : undefined;
+  /** The topic the meeting is on: the last add's, else the newest live topic. */
+  let current: Topic | null = topics ? ([...topics].reverse().find((t) => !t.gone) ?? null) : null;
+  const topicFor = (ref: string | undefined): Topic => {
+    const found = findTopic(ref, topics!);
+    if (found) return found;
+    const label = ref && !isTopicKey(ref.trim()) ? cleanTopicLabel(ref) : "";
+    if (!label && current) return current;
+    const made: Topic = { key: nextTopicKey([...topics!.map((t) => t.key), ...work.map((i) => i.anchor ?? "")]), label: label || FALLBACK_TOPIC };
+    topics!.push(made);
+    return made;
+  };
 
   for (const op of ops) {
     if (op.op === "add" && opts.agenda && !agendaAddAllowed(op.item, opts.agenda.anchors)) {
@@ -359,7 +418,12 @@ export function applyOps(
       const id = `n${counter++}`;
       assigned.set(op.item.id, id);
       // Sources only from the server's resolution of the cited times (0069), never from the op.
-      const { sources: _s, saidAtMs: _a, ...fields } = op.item;
+      const { sources: _s, saidAtMs: _a, anchor: _anchor, ...rest } = op.item;
+      const fields: Omit<NotesItem, "id"> = { ...rest, ...(op.item.anchor && !topics ? { anchor: op.item.anchor } : {}) };
+      if (topics && underTopic(fields.section)) {
+        current = topicFor(op.topic);
+        fields.anchor = current.key;
+      }
       const src = sourced(fields.section) ? resolveSources(op.src, opts.sources) : null;
       const item: NotesItem = { ...fields, id, ...(src ? { sources: src.ids, saidAtMs: src.saidAtMs } : {}) };
       work.push(item);
@@ -423,7 +487,7 @@ export function applyOps(
     if (rewrite) rewrites++;
     accepted.push({ ...change, id });
   }
-  return { ops: accepted, items: work, dropped, nextId: `n${counter}`, ignored, ...(opts.agenda ? { ruled } : {}) };
+  return { ops: accepted, items: work, dropped, nextId: `n${counter}`, ignored, ...(opts.agenda ? { ruled } : {}), ...(topics ? { topics } : {}) };
 }
 
 /** Decisions and tasks carry a moment (0069); attendees, "now" and notes don't. */
@@ -513,7 +577,7 @@ type ParsedOutput = { ok: true; ops: NotesOp[]; invalid: number; count: number; 
  * Parse the structured output: all text blocks joined in order; if that fails, the last one alone.
  * Raw ops are turned into NotesOps (v1 or agenda shape); incomplete ones count as invalid.
  */
-function parseOutput(message: BetaMessage, agenda: boolean): ParsedOutput {
+function parseOutput(message: BetaMessage, mode: "v1" | "agenda" | "topics"): ParsedOutput {
   const texts = message.content.flatMap((b) => (b.type === "text" ? [b.text] : []));
   if (!texts.length) return { ok: false, why: "no text block" };
   const candidates = texts.length > 1 ? [texts.join(""), texts[texts.length - 1]] : texts;
@@ -522,9 +586,12 @@ function parseOutput(message: BetaMessage, agenda: boolean): ParsedOutput {
       const json: unknown = JSON.parse(candidate);
       let converted: (NotesOp | null)[] | null = null;
       let title: string | undefined;
-      if (agenda) {
+      if (mode === "agenda") {
         const parsed = AgendaOpsOutputSchema.safeParse(json);
         if (parsed.success) [converted, title] = [parsed.data.ops.map(toAgendaOp), parsed.data.title];
+      } else if (mode === "topics") {
+        const parsed = TopicOpsOutputSchema.safeParse(json);
+        if (parsed.success) [converted, title] = [parsed.data.ops.map(toNotesOp), parsed.data.title];
       } else {
         const parsed = OpsOutputSchema.safeParse(json);
         if (parsed.success) [converted, title] = [parsed.data.ops.map(toNotesOp), parsed.data.title];
@@ -590,7 +657,7 @@ export async function updateNotes(
     return nothing(`stop:${message.stop_reason}`);
   }
 
-  const parsed = parseOutput(message, Boolean(input.agenda));
+  const parsed = parseOutput(message, input.agenda ? "agenda" : topicMode(input) ? "topics" : "v1");
   if (!parsed.ok) {
     // Log the shape problem only, never the content (it may quote the meeting).
     console.error("notes engine: malformed output", parsed.why);
@@ -603,6 +670,7 @@ export async function updateNotes(
     nextId,
     ...(input.agenda ? { agenda: { anchors: anchorRoles(input.agenda) } } : {}),
     ...(input.sources ? { sources: input.sources } : {}),
+    ...(topicMode(input) ? { topics: input.topics } : {}),
   });
   const dropped = parsed.invalid + applied.dropped;
   if (dropped) console.warn(`notes engine: dropped ${dropped} of ${parsed.count} ops`);
@@ -614,5 +682,15 @@ export async function updateNotes(
   const failure = parsed.count - applied.ignored > 0 && applied.ops.length === 0 && !onlyRuled ? "all_dropped" : null;
   // The title is only asked for in the final pass; a stray one on a live tick is ignored.
   const title = input.final ? cleanMeetingTitle(parsed.title) : null;
-  return { ops: applied.ops, items: applied.items, usage, stopReason: message.stop_reason, dropped, nextId: applied.nextId, failure, ...(title ? { title } : {}) };
+  return {
+    ops: applied.ops,
+    items: applied.items,
+    usage,
+    stopReason: message.stop_reason,
+    dropped,
+    nextId: applied.nextId,
+    failure,
+    ...(title ? { title } : {}),
+    ...(applied.topics ? { topics: applied.topics } : {}),
+  };
 }

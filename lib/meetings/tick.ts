@@ -38,6 +38,10 @@ import { defaultMailer, type Mailer } from "@/lib/mail";
 import { updateNotes, type NotesClient, type UpdateNotesInput, type UpdateNotesResult } from "@/lib/notes/engine";
 import type { NotesItem } from "@/lib/notes/schema";
 import { labelVoices, NO_VOICES, type MeetingVoices } from "@/lib/voice/lines";
+import { planTopicRender, topicsFromDoc, virtualRows, type TopicRenderPlan } from "@/lib/docs/topic-render";
+import { ENKEL } from "@/lib/formats/standard";
+import { isTopicDoc, type Topic } from "@/lib/notes/topics";
+import { knownTopics, saveTopicOutline, topicDesired, topicHeader, topicOwnLines } from "@/lib/meetings/topic-tick";
 import { pickName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
 import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
@@ -887,18 +891,30 @@ export async function runTick(
     const { blocks, speakerNames, sources } = buildTranscript(ctx.segments, ctx.sessions, ctx.speakers, ctx.voices, legacyCheckinSpan(meeting.checkin_window));
     const timeLeft = left();
     const claudeAllowed = timeLeft >= MIN_CLAUDE_MS && spendOk;
-    const header = headerWithEvent(
-      final ? endedHeader(meeting.ended_at ? new Date(meeting.ended_at) : deps.now(), layout) : liveHeader(deps.now(), layout),
-      meeting.calendar_event,
-    );
+    // Standard, topic-led (lib/notes/topics.ts): a v1 Doc with topic headings. Old v1 Docs and Doc-less meetings are not.
+    const topicDoc = !docless && layout === "v1" && isTopicDoc(meeting);
+    const status = final ? endedHeader(meeting.ended_at ? new Date(meeting.ended_at) : deps.now(), layout) : liveHeader(deps.now(), layout);
+    const header = headerWithEvent(topicDoc ? topicHeader(meeting.started_at, status) : status, meeting.calendar_event);
 
     // read → diff → Claude
+    const v1Tab = !fmt && !docless ? await deps.readNotes(auth, meeting) : null;
+    let topics: Topic[] | undefined;
+    if (topicDoc && v1Tab) {
+      // Our topic headings the map lost (a render went through, storing the map did not): adopt them.
+      const adopted = adoptedAgendaRanges(v1Tab, meeting.section_ranges ?? {}, meeting.id);
+      if (Object.keys(adopted).length) {
+        const section_ranges = { ...meeting.section_ranges, ...adopted };
+        if (!(await updateMeetingLeased(meetingId, leaseId, { section_ranges }))) return "busy";
+        meeting.section_ranges = section_ranges;
+      }
+      topics = topicsFromDoc(v1Tab, meeting.section_ranges ?? {}, ctx.rows);
+    }
     const first = fmt
       ? readState(fmt.tab, ctx.rows)
       : docless
         ? doclessState(ctx.rows)
-        : readState(await deps.readNotes(auth, meeting), ctx.rows, { cells: false });
-    let items = first.items;
+        : readState(v1Tab!, ctx.rows, { cells: false });
+    let items = topicDoc ? claudeItems(first.items) : first.items;
     if (fmt) {
       const proxies = copyProxies(first.diff.rows);
       fmt.proxied = proxies.proxied;
@@ -937,12 +953,13 @@ export async function runTick(
         transcriptBlocks: send,
         speakerNames,
         notesTabText: first.text,
-        items: first.items,
-        locked: first.diff.locked,
+        items: topicDoc ? items : first.items,
+        locked: topicDoc ? claudeItems(first.diff.locked) : first.diff.locked,
         deletedIds: first.diff.deletedIds,
         final,
         nextId: meeting.notes_next_id ?? undefined,
         sources: sourceIndex,
+        ...(topicDoc ? { topics, ownLines: topicOwnLines(first.diff.rows, topics ?? []) } : {}),
         },
         Number.isFinite(timeLeft) ? { timeoutMs: Math.min(CLAUDE_TIMEOUT_MS, timeLeft - 20_000) } : undefined,
       );
@@ -959,6 +976,7 @@ export async function runTick(
       // The final pass names the meeting (0048); a retry without a title keeps the stored one.
       if (final && out.title) await saveTitle(meetingId, out.title);
       if (answered) items = out.items;
+      if (answered && topicDoc && out.topics) topics = out.topics;
     }
     // The Avsluta dialog's Vem / När / Klart när, after Claude's tidy-up: a person's answer wins.
     if (final) items = applyTaskAnswers(items, parseTaskAnswers(meeting.task_answers));
@@ -996,6 +1014,8 @@ export async function runTick(
         let newAnchors: { key: string; start: number; end: number }[] = [];
         let newLabels: { key: string; label: string }[] = [];
         let res: Awaited<ReturnType<TickDeps["render"]>>;
+        let topicPlan: TopicRenderPlan | null = null;
+        const renderTopics = topicDoc ? knownTopics(topicsFromDoc(tab, meeting.section_ranges ?? {}, st.diff.rows), topics) : [];
         if (fmt) {
           const ranges = meeting.section_ranges ?? {};
           const scan = scanAgenda(withoutOwnLines(tab, st.diff.rows), fmt.profile, { anchors: anchoredStarts(tab, ranges, meetingId) });
@@ -1009,6 +1029,13 @@ export async function runTick(
             profile: fmt.profile,
             ownerLabel: (owner: string) => ownerLabel(resolveOwner(owner, people), owner, groupBy),
             newAnchors,
+          });
+        } else if (topicDoc) {
+          res = await deps.render(auth, target, st.diff.rows, topicDesired(items, st.diff), st.revisionId, header, {
+            plan: (m, t, r, d, o) => (topicPlan = planTopicRender(m, t, r, d, { ...o, topics: renderTopics })),
+            profile: ENKEL,
+            // A topic Doc names the person: "☐ Anna Berg: …".
+            ownerLabel: (owner: string) => owner,
           });
         } else {
           res = await deps.render(auth, target, st.diff.rows, desiredItems(items, st.diff), st.revisionId, header);
@@ -1034,12 +1061,31 @@ export async function runTick(
             // Test people are not people rows: an agenda Testmöte stores no owner ids.
             rows = withOwnerIds(rows, usesTestPeople(meeting) ? [] : fmt.people);
           }
+          if (topicDoc) {
+            rows = virtualRows(rows, st.diff.rows);
+            const written = (topicPlan as TopicRenderPlan | null)?.newTopics ?? [];
+            if (written.length) {
+              // The headings exist in the Doc now: store their ranges under our lease (lost: adopted next tick).
+              const section_ranges = { ...meeting.section_ranges, ...Object.fromEntries(written.map((w) => [w.key, w.name])) };
+              if (!(await updateMeetingLeased(meetingId, leaseId, { section_ranges }))) {
+                console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving topics or notes rows`);
+                return "busy";
+              }
+              meeting.section_ranges = section_ranges;
+              anchorsAdded = written.length;
+            }
+          }
           if (!(await saveRows(meetingId, leaseId, rows))) {
             // A newer tick holds the lease now (ours expired): it owns the rows and the transcript.
             console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving notes rows`);
             return "busy";
           }
           if (res.headerRendered !== null) await updateMeeting(meetingId, { header_rendered: res.headerRendered });
+          if (topicDoc) {
+            await saveTopicOutline(meeting as MeetingRow & { agenda_outline?: unknown }, renderTopics, rows, (agenda_outline) =>
+              db().from("meetings").update({ agenda_outline }).eq("id", meetingId),
+            );
+          }
           if (fmt) {
             // "Från förra veckan": a carried task done here is done at its source (same org and is_test).
             try {
@@ -1123,7 +1169,7 @@ export async function runTick(
       dropped: out?.dropped ?? 0,
       stopReason: out?.stopReason ?? null,
       usd: out?.usage.usd ?? 0,
-      ...(fmt ? { anchorsAdded } : {}),
+      ...(fmt || topicDoc ? { anchorsAdded } : {}),
       // The topic the notes were on ("now"): the live page's "Hittills" is the trail of these.
       now: items.find((i) => i.section === "now")?.text?.slice(0, 200) ?? null,
     });

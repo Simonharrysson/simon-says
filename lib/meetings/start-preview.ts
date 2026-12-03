@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { SECTIONS } from "@/lib/docs/sections";
-import type { NoteSection } from "@/lib/db/types";
+import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { OTHER_TOPICS, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
 import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
@@ -10,14 +9,17 @@ import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
 // - a format (Veckomöte, Styrelseprotokoll, a learned one, a prepared agenda): `skeletonBlocks`,
 //   exactly what `createFormatDoc` / Förbered möte write (lib/formats/skeleton.ts), with the
 //   Datum and Tid cells the start fills (lib/agenda/anchor.ts);
-// - Standard (Enkel): the v1 notes tab's headings (`SECTIONS`, lib/docs/sections.ts), what
-//   `createMeetingDoc` writes, each with a quiet placeholder of the line the notes put there.
+// - Standard (Enkel): a topic Doc (lib/notes/topics.ts, `createMeetingDoc` with `topics`): the date
+//   and who was there, then placeholder topic headings with a line or two under each (facts with
+//   "–", a ✓ decision, a ☐ task), then "Att göra" (`TOPIC_TASKS_TITLE`), where every task collects.
 // Pure and free of Google clients: the card renders it on the server, the design gallery in the
 // browser.
 
 /** The marks the notes writer puts in front of a decision and a task (lib/docs/notes.ts formatItem). */
 export const DECISION_MARK = "✓";
 export const TASK_MARK = "☐";
+/** The mark in front of a fact under a topic (lib/docs/format-render.ts DASH, without its space). */
+export const FACT_MARK = "–";
 
 export type PreviewBlock =
   /** The Doc's own title line (a format's H1, e.g. "Mötesprotokoll"). */
@@ -29,7 +31,9 @@ export type PreviewBlock =
   | { type: "item"; text: string; number: number | null }
   | { type: "subitem"; text: string }
   /** A line the notes will write: a quiet bar, with the mark it will carry. `width` in %. */
-  | { type: "placeholder"; mark: typeof DECISION_MARK | typeof TASK_MARK | null; width: number }
+  | { type: "placeholder"; mark: typeof DECISION_MARK | typeof TASK_MARK | typeof FACT_MARK | null; width: number }
+  /** A topic heading the notes will write as the meeting reaches it (Standard): a stronger bar. */
+  | { type: "topic"; width: number }
   | { type: "para"; text: string };
 
 /** How the start screen is told which template to use (StartOptions: formatProfileId / formatKind). */
@@ -49,7 +53,7 @@ export interface StartTemplate {
   isDefault?: boolean;
 }
 
-/** Standard: the v1 Doc (Enkel), the built-in default. */
+/** Standard: the topic Doc (Enkel, layout v1), the built-in default. */
 export const STANDARD_KEY = "standard";
 /** Tom: the near-blank format (lib/formats/standard.ts TOM). */
 export const TOM_KEY = "k-tom";
@@ -59,15 +63,25 @@ export function templateParam(t: Pick<StartTemplate, "start">): string {
   return "formatProfileId" in t.start ? `f-${t.start.formatProfileId}` : `k-${t.start.formatKind}`;
 }
 
-/** Placeholder widths: varied, so the page reads as text, never random (no hydration mismatch). */
-const WIDTHS = [72, 54, 64, 46, 58];
-
-/** What each v1 section will hold, as the notes write it. */
-function sectionPlaceholder(section: NoteSection, i: number): PreviewBlock {
-  const width = WIDTHS[i % WIDTHS.length];
-  if (section === "decision") return { type: "placeholder", mark: DECISION_MARK, width };
-  if (section === "action") return { type: "placeholder", mark: TASK_MARK, width };
-  return { type: "placeholder", mark: null, width };
+/**
+ * Standard's page (a topic Doc): Datum (today) and Närvarande, two talking points as they will be
+ * written (a heading, facts, a ✓ decision or a ☐ task), then "Att göra" with the tasks collected.
+ * Fixed widths, so the page reads as text and never differs between server and browser.
+ */
+export function topicPreview(date: string): PreviewBlock[] {
+  return [
+    { type: "field", label: "Datum", value: date },
+    { type: "field", label: "Närvarande", value: "" },
+    { type: "topic", width: 34 },
+    { type: "placeholder", mark: FACT_MARK, width: 66 },
+    { type: "placeholder", mark: FACT_MARK, width: 52 },
+    { type: "placeholder", mark: DECISION_MARK, width: 58 },
+    { type: "topic", width: 26 },
+    { type: "placeholder", mark: FACT_MARK, width: 60 },
+    { type: "placeholder", mark: TASK_MARK, width: 48 },
+    { type: "heading", text: TOPIC_TASKS_TITLE },
+    { type: "placeholder", mark: TASK_MARK, width: 48 },
+  ];
 }
 
 /** One fact, one ✓ decision, one ☐ task: the notes layout under an item (lib/docs/notes.ts formatItem). */
@@ -91,9 +105,7 @@ export interface PreviewInput {
 /** The new Doc's blocks, as the card shows them. */
 export function previewBlocks(input: PreviewInput): PreviewBlock[] {
   const { profile } = input;
-  if (profile.kind === ENKEL.kind) {
-    return SECTIONS.flatMap((s, i) => [{ type: "heading", text: s.title } as PreviewBlock, sectionPlaceholder(s.section, i)]);
-  }
+  if (profile.kind === ENKEL.kind) return topicPreview(input.date);
   // The start fills the empty Datum and Tid cells (anchorAgenda): today, and the time it starts
   // (not known yet: said quietly). Närvarande only from voices heard.
   const blocks = skeletonBlocks(profile, { items: input.items });

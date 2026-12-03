@@ -615,7 +615,8 @@ export async function renderItems(
     (await fetchTab(auth, meeting.doc_id, meeting.notes_tab_id));
   if (tab.revisionId !== revisionId) return { status: "conflict" };
   const plan =
-    meeting.layout === "format" && format
+    // A format meeting's planner, or a topic Doc's (a v1 meeting, lib/docs/topic-render.ts).
+    format
       ? format.plan(meeting, tab, rows, desired, {
           profile: format.profile,
           ownerLabel: format.ownerLabel,

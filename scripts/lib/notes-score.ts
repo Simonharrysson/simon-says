@@ -38,7 +38,15 @@ export interface Expected {
   speakerNames?: Record<string, string>;
   languages?: string[];
   traps?: string[];
-  decisions?: { key: string; text: string; match: Match; /** Agenda key (`ag-<n>`) or `notes` the item must sit under. */ anchor?: string }[];
+  decisions?: {
+    key: string;
+    text: string;
+    match: Match;
+    /** Agenda key (`ag-<n>`) or `notes` the item must sit under. */
+    anchor?: string;
+    /** Topic mode: the key of the `topics.expect` entry whose talking point it must sit under. */
+    topic?: string;
+  }[];
   action_items?: {
     key: string;
     owner?: string;
@@ -46,6 +54,8 @@ export interface Expected {
     due?: string;
     match: Match;
     anchor?: string;
+    /** Topic mode: the key of the `topics.expect` entry whose talking point it must sit under. */
+    topic?: string;
     /** The label the format shows for the owner (their role). */
     ownerLabel?: string;
     /**
@@ -73,6 +83,14 @@ export interface Expected {
    * (not only written in the final pass), and no tick has more than one per POINT_PACE_MS.
    */
   points?: { min: number; max: number; byMs?: number; topics?: { key: string; text: string; match: Match }[] };
+  /**
+   * Topic mode (Standard, a topic Doc: lib/notes/topics.ts): the replay sends topics. The final
+   * notes have `min`–`max` talking points (topics holding a fact, decision or task); each
+   * non-optional `expect` entry is found (a topic whose heading or facts satisfy its `match`);
+   * every fact, decision and task sits under a topic; at most MAX_NOTES_PER_ITEM facts per topic,
+   * final and live; and a decision or task with `topic` sits under a topic matching that entry.
+   */
+  topics?: { min: number; max: number; expect: { key: string; text: string; match: Match; optional?: boolean }[] };
 }
 
 /** Terse notes: at most this many note lines per agenda item (decisions and tasks never count). */
@@ -156,6 +174,8 @@ export interface Score {
   doneWhen?: { ok: number; total: number };
   /** Discussion points (`expected.points`): the final count and the problems found (empty = pass). */
   points?: { count: number; problems: string[] };
+  /** Topic mode (`expected.topics`): the final number of talking points and the problems found (empty = pass). */
+  topics?: { count: number; problems: string[] };
   /**
    * Terse notes: the most note lines under one agenda item (final notes and every live tick;
    * null without an agenda), the median words per final note line (NaN without notes), and the
@@ -173,7 +193,17 @@ export interface TickItems {
   atMs: number;
 }
 
-export function score(items: NotesItem[], expected: Expected, ticks: TickItems[] = []): Score {
+/** A talking point of the replay (lib/notes/topics.ts Topic): its key and heading. */
+export interface TopicLabel {
+  key: string;
+  label: string;
+}
+
+/**
+ * `topics`: the replay's talking points (key → heading) in topic mode. A decision or task with an
+ * expected `topic` counts toward `placement` (bar >= 90 %).
+ */
+export function score(items: NotesItem[], expected: Expected, ticks: TickItems[] = [], topics: TopicLabel[] = []): Score {
   let found = 0;
   let total = 0;
   const recall: string[] = [];
@@ -252,6 +282,14 @@ export function score(items: NotesItem[], expected: Expected, ticks: TickItems[]
   recall.push(...wrong);
   const points = expected.points ? scorePoints(items, expected.points, ticks) : undefined;
   if (points) recall.push(...points.problems.map((p) => `WRONG   points: ${p}`));
+  let topicScore: Score["topics"];
+  if (expected.topics) {
+    const t = scoreTopics(items, expected, topics);
+    placement.ok += t.placement.ok;
+    placement.total += t.placement.total;
+    topicScore = { count: t.count, problems: t.problems };
+    recall.push(...t.problems.map((p) => `WRONG   topics: ${p}`));
+  }
   const terse = scoreTerse(items, expected, ticks);
   recall.push(...terse.problems.map((p) => `WRONG   terse: ${p}`));
   return {
@@ -266,6 +304,7 @@ export function score(items: NotesItem[], expected: Expected, ticks: TickItems[]
     followup,
     doneWhen,
     ...(points ? { points } : {}),
+    ...(topicScore ? { topics: topicScore } : {}),
     terse,
     followupLeaks: followupLeaks(items, expected, ticks),
   };
@@ -289,7 +328,8 @@ export function scoreTerse(items: NotesItem[], expected: Expected, ticks: TickIt
   const problems: string[] = [];
   const notes = (list: NotesItem[]) => list.filter((i) => i.section === "note" && !i.carried);
   let maxPerItem: number | null = null;
-  if (expected.agenda) {
+  // Topic mode counts per talking point exactly as agenda mode counts per agenda item.
+  if (expected.agenda || expected.topics) {
     const most = (list: NotesItem[]) => {
       const per = new Map<string, number>();
       for (const i of notes(list)) per.set(i.anchor ?? "notes", (per.get(i.anchor ?? "notes") ?? 0) + 1);
@@ -312,6 +352,51 @@ export function scoreTerse(items: NotesItem[], expected: Expected, ticks: TickIt
   const medianWords = medianOf(notes(items).map((i) => words(i.text)));
   if (medianWords > MAX_MEDIAN_WORDS) problems.push(`median ${medianWords} words per note line, at most ${MAX_MEDIAN_WORDS}`);
   return { maxPerItem, medianWords, problems };
+}
+
+/**
+ * The topic-mode bars (see `Expected.topics`), on the final notes; the facts-per-topic bar is
+ * scoreTerse's. `placement`: decisions and tasks with an expected `topic` that sit under a topic
+ * matching it (heading or its facts).
+ */
+export function scoreTopics(
+  items: NotesItem[],
+  expected: Expected,
+  topics: TopicLabel[],
+): { count: number; problems: string[]; placement: { ok: number; total: number } } {
+  const want = expected.topics!;
+  const problems: string[] = [];
+  const lines = items.filter((i) => i.section === "note" || i.section === "decision" || i.section === "action");
+  const loose = lines.filter((i) => !i.anchor || !/^ag-\d+$/.test(i.anchor));
+  if (loose.length) problems.push(`${loose.length} line(s) without a topic, e.g. ${loose[0].id} ${itemLine(loose[0])}`);
+  const used = [...new Set(lines.map((i) => i.anchor).filter((a): a is string => Boolean(a && /^ag-\d+$/.test(a))))];
+  const labelOf = new Map(topics.map((t) => [t.key, t.label]));
+  /** A topic's heading and facts: what an expected entry is matched against. */
+  const textOf = (key: string) => [labelOf.get(key) ?? "", ...lines.filter((i) => i.anchor === key && i.section === "note").map((i) => i.text)].join(" · ");
+  if (used.length < want.min || used.length > want.max) problems.push(`${used.length} talking points in the final notes, want ${want.min}–${want.max}`);
+  const unlabeled = used.filter((k) => !(labelOf.get(k) ?? "").trim());
+  if (unlabeled.length) problems.push(`no heading for ${unlabeled.join(", ")}`);
+  for (const e of want.expect) {
+    if (e.optional) continue;
+    if (!used.some((k) => matches(textOf(k), e.match))) problems.push(`${e.key} missing: ${e.text}`);
+  }
+  const placement = { ok: 0, total: 0 };
+  const place = (key: string, topic: string | undefined, hit: NotesItem | undefined) => {
+    if (!topic) return;
+    const e = want.expect.find((x) => x.key === topic);
+    if (!e) return;
+    placement.total++;
+    if (hit?.anchor && matches(textOf(hit.anchor), e.match)) placement.ok++;
+    else if (hit) problems.push(`${key} under "${labelOf.get(hit.anchor ?? "") ?? hit.anchor ?? "–"}", want ${topic} (${e.text})`);
+  };
+  for (const d of expected.decisions ?? []) place(d.key, d.topic, items.find((i) => i.section === "decision" && matches(i.text, d.match)));
+  for (const a of expected.action_items ?? [])
+    place(
+      a.key,
+      a.topic,
+      items.find((i) => i.section === "action" && matches(`${i.text} ${i.owner ?? ""}`, a.match) && (!a.owner || hasName(`${i.owner ?? ""} ${i.text}`, a.owner))),
+    );
+  return { count: used.length, problems, placement };
 }
 
 /** The discussion-point bars (see `Expected.points`); `problems` empty when they all hold. */
@@ -381,6 +466,7 @@ export const scorePasses = (s: Score) =>
   s.followup.ok === s.followup.total &&
   (s.doneWhen?.ok ?? 0) === (s.doneWhen?.total ?? 0) &&
   (s.points?.problems.length ?? 0) === 0 &&
+  (s.topics?.problems.length ?? 0) === 0 &&
   (s.terse?.problems.length ?? 0) === 0 &&
   s.followupLeaks.length === 0;
 
@@ -430,6 +516,17 @@ export function checkExpected(expected: Expected): string[] {
     for (const t of p.topics ?? []) if (!matches(t.text, t.match)) problems.push(`${t.key}: text does not satisfy its match`);
     if (expected.agenda) problems.push("points are for meetings without an agenda");
   }
+  if (expected.topics) {
+    const t = expected.topics;
+    if (!(t.min >= 1 && t.max >= t.min)) problems.push(`topics: min ${t.min} / max ${t.max} out of order`);
+    if (t.expect.filter((e) => !e.optional).length > t.max) problems.push(`topics: more required entries than max ${t.max}`);
+    for (const e of t.expect) if (!matches(e.text, e.match)) problems.push(`${e.key}: text does not satisfy its match`);
+    const keys = new Set(t.expect.map((e) => e.key));
+    for (const x of [...(expected.decisions ?? []), ...(expected.action_items ?? [])])
+      if (x.topic && !keys.has(x.topic)) problems.push(`${x.key}: topic ${x.topic} is not in topics.expect`);
+    if (expected.agenda) problems.push("topics are for meetings without an agenda");
+    if (expected.points) problems.push("topics replace points (Diskuterat) in topic mode");
+  } else if ([...(expected.decisions ?? []), ...(expected.action_items ?? [])].some((x) => x.topic)) problems.push("a topic needs topics");
   for (const h of expected.human_lines ?? [])
     if (!(expected.must_not ?? []).some((m) => matches(h.line, m.match))) problems.push(`human line "${h.line}" has no must_not guarding a duplicate`);
   return problems;

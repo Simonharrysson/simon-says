@@ -157,6 +157,13 @@ function Block({ block: b, first }: { block: PreviewBlock; first: boolean }) {
       return <p className="pl-8 wrap-anywhere text-ink-3">{b.text}</p>;
     case "para":
       return <p className="mt-2 wrap-anywhere text-ink-3">{b.text}</p>;
+    case "topic":
+      // A talking point's heading, still to come: a stronger, shorter bar.
+      return (
+        <p className={cn("flex h-5 items-center", !first && "mt-2")} aria-hidden="true">
+          <span className="inline-block h-2 rounded-full bg-ink/25" style={{ width: `${b.width}%` }} />
+        </p>
+      );
     case "placeholder":
       return (
         <p className="flex items-center gap-2" aria-hidden="true">

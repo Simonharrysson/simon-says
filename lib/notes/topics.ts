@@ -1,0 +1,159 @@
+import type { NoteItemRow } from "@/lib/db/types";
+
+// Standard, topic-led (owner decision 2026-12-03: "Standard should be blank, like my own recorder:
+// it just summarizes the talking points"). A Standard meeting's notes follow its talking points:
+// one heading per topic as the meeting goes, under it ≤ 3 short facts, then ✓ decisions, then
+// ☐ tasks, and "Att göra" at the end with every task collected.
+//
+// The structural model is the format layout's: a topic is an agenda-style key `ag-<n>` (numbered
+// in the order the meeting reached it), every fact, decision and task carries its topic in
+// `note_items.anchor`, and the tasks-section copies (`<id>-t`, anchor "tasks") fill "Att göra".
+// So the in-app document (PR #114, lib/document/model.ts `buildDocument`) groups a topic meeting
+// exactly as an agenda meeting, from `meetings.agenda_outline` ([{ key, label, role: "topic" }],
+// written by the tick: `topicOutline`). The Doc writer is lib/docs/topic-render.ts.
+//
+// The heading text lives in the Doc (a named range `ss-<meeting>-ag-<n>` over the heading, its key
+// in `meetings.section_ranges`): the tick reads labels from there, so a person who renames a
+// heading renames the topic. Pure: no DB, no Google.
+
+export interface Topic {
+  /** `ag-<n>`. */
+  key: string;
+  label: string;
+  /** Its heading was deleted from the Doc by a person: listed for numbering only, never used again. */
+  gone?: boolean;
+}
+
+/** One entry of `meetings.agenda_outline` (0091, PR #114's shape). */
+export interface TopicOutlineItem {
+  key: string;
+  label: string;
+  role: "topic";
+}
+
+export const TOPIC_KEY = /^ag-(\d+)$/;
+export const isTopicKey = (k: string | null | undefined): k is string => typeof k === "string" && TOPIC_KEY.test(k);
+const keyNo = (k: string) => Number(k.slice(3));
+
+/** A heading is a short label: at most this many characters and words. */
+export const TOPIC_MAX_CHARS = 60;
+export const TOPIC_MAX_WORDS = 8;
+/** The topic an item lands in when there is none yet and Claude named none (rare: the prompt asks for one). */
+export const FALLBACK_TOPIC = "Övrigt";
+
+/**
+ * A topic label as it may be written as a heading: one line, no marks, quotes or markup, no final
+ * full stop, at most TOPIC_MAX_WORDS words and TOPIC_MAX_CHARS characters. "" when nothing is left.
+ * It is transcript-derived text: it is data in the prompt (see `topicsBlock`) and plain text in the Doc.
+ */
+export function cleanTopicLabel(raw: string | null | undefined): string {
+  let s = (raw ?? "")
+    .normalize("NFC")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/[<>#*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:[–•-]\s+|[✓☐]\s*|§\s*\d+\.?\s*|\d+[.)]\s+)+/u, "")
+    .replace(/^["'”“„«»]+|["'”“„«»]+$/gu, "")
+    .replace(/[.:;,]+$/u, "")
+    .trim();
+  const words = s.split(" ");
+  if (words.length > TOPIC_MAX_WORDS) s = words.slice(0, TOPIC_MAX_WORDS).join(" ");
+  if (s.length > TOPIC_MAX_CHARS) s = s.slice(0, TOPIC_MAX_CHARS).replace(/\s+\S*$/u, "").trim() || s.slice(0, TOPIC_MAX_CHARS);
+  return s;
+}
+
+/** How two labels are compared: case, spacing and punctuation aside. */
+export const topicMatchKey = (label: string) =>
+  label
+    .normalize("NFC")
+    .toLocaleLowerCase("sv")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/** The next free topic key after every key in use (live, gone, or on a row). */
+export function nextTopicKey(keys: Iterable<string>): string {
+  let max = 0;
+  for (const k of keys) if (isTopicKey(k)) max = Math.max(max, keyNo(k));
+  return `ag-${max + 1}`;
+}
+
+/**
+ * Which topic Claude's `topic` reference names: a live key ("ag-2"), else a live topic with the
+ * same label, else null (a new label, or nothing usable).
+ */
+export function findTopic(ref: string | null | undefined, topics: Topic[]): Topic | null {
+  const r = (ref ?? "").trim();
+  if (!r) return null;
+  const live = topics.filter((t) => !t.gone);
+  if (isTopicKey(r)) return live.find((t) => t.key === r) ?? null;
+  const k = topicMatchKey(cleanTopicLabel(r));
+  return k ? (live.find((t) => topicMatchKey(t.label) === k) ?? null) : null;
+}
+
+/**
+ * A topic Doc (new Standard, lib/docs/create.ts `createTopicDoc`): a v1-layout meeting whose Doc
+ * has the "Att göra" heading under the key `tasks` instead of v1's five section headings. Old v1
+ * Docs ("Närvarande … Pågår nu") are never one, so they keep their sections.
+ */
+export function isTopicDoc(meeting: { layout?: string | null; section_ranges?: Record<string, unknown> | null }): boolean {
+  const ranges = meeting.section_ranges ?? {};
+  return (meeting.layout ?? "v1") === "v1" && typeof ranges.tasks === "string" && !("decision" in ranges);
+}
+
+/**
+ * The outline the app's document shows (`meetings.agenda_outline`): the live topics that hold at
+ * least one shown line, in key order (the order the meeting reached them). Never an empty heading.
+ */
+export function topicOutline(
+  topics: Topic[],
+  rows: Pick<NoteItemRow, "anchor" | "deleted_by_human" | "text" | "section">[],
+): TopicOutlineItem[] {
+  const used = new Set(
+    rows.filter((r) => !r.deleted_by_human && r.text.trim() && r.section !== "now" && r.section !== "attendees").map((r) => r.anchor),
+  );
+  return topics
+    .filter((t) => !t.gone && t.label.trim() && used.has(t.key))
+    .sort((a, b) => keyNo(a.key) - keyNo(b.key))
+    .map((t) => ({ key: t.key, label: t.label, role: "topic" as const }));
+}
+
+/** The kind of a line under a topic, in its order: facts, then ✓ decisions, then ☐ tasks. */
+export function topicRank(section: NoteItemRow["section"]): number {
+  return section === "decision" ? 1 : section === "action" ? 2 : 0;
+}
+
+export interface TopicGroup<T> {
+  topic: Topic;
+  facts: T[];
+  decisions: T[];
+  tasks: T[];
+}
+
+/**
+ * The topic-led document as groups (for the Doc writer's tests and any reader without #114's
+ * model): each live topic with a line, in key order, its facts, decisions and tasks in their own
+ * order; then "Att göra": every task (primaries, wherever they are), in topic order. Server rows
+ * (`info.*`), "now", attendees and tasks-section copies are not lines here.
+ */
+export function groupByTopic<T extends { anchor?: string | null; section: NoteItemRow["section"] }>(
+  topics: Topic[],
+  items: T[],
+): { groups: TopicGroup<T>[]; tasks: T[] } {
+  const lines = items.filter((i) => isTopicKey(i.anchor) && i.section !== "now" && i.section !== "attendees");
+  const groups: TopicGroup<T>[] = [...topics]
+    .filter((t) => !t.gone)
+    .sort((a, b) => keyNo(a.key) - keyNo(b.key))
+    .map((topic) => {
+      const mine = lines.filter((l) => l.anchor === topic.key);
+      return {
+        topic,
+        facts: mine.filter((l) => topicRank(l.section) === 0),
+        decisions: mine.filter((l) => l.section === "decision"),
+        tasks: mine.filter((l) => l.section === "action"),
+      };
+    })
+    .filter((g) => g.facts.length + g.decisions.length + g.tasks.length > 0);
+  return { groups, tasks: groups.flatMap((g) => g.tasks) };
+}

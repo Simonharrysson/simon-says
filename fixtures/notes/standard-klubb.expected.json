@@ -1,0 +1,288 @@
+{
+  "source": "Fictional climbing club committee meeting (English), the climbing-club transcript replayed as Standard's topic Doc (lib/notes/topics.ts): six talking points with decisions and tasks. Fictional club and people; no real meeting.",
+  "orgName": "Northside Climbing Club",
+  "speakerNames": {
+    "S1-speaker_0": "Tom Reeves",
+    "S1-speaker_1": "Priya Shah",
+    "S1-speaker_2": "Lena Vogel",
+    "S1-speaker_3": "Marcus Doyle"
+  },
+  "languages": [
+    "en"
+  ],
+  "traps": [
+    "Topic-led: one heading per talking point (open day, safety, ropes, sponsors, logo, membership fee), each decision and task under the point it was said in.",
+    "Open day proposed for Saturday 7 March, moved to Sunday 15 March before it is decided.",
+    "Tom says he will email the sponsors, then hands it to Priya (final owner Priya).",
+    "Marcus 'might look into' a council youth sports fund, 'can't promise anything' (not an action).",
+    "The logo is explicitly NOT decided; vote at the next meeting (allowed only as a deferral).",
+    "Casual commitments ('Yep, on it', 'I'll print the sign') are real actions.",
+    "Amounts in words (twelve and a half thousand / twelve thousand five hundred kronor)."
+  ],
+  "topics": {
+    "min": 5,
+    "max": 7,
+    "expect": [
+      {
+        "key": "T1",
+        "text": "Open day: Sunday 15 March, 10 to 4.",
+        "match": [
+          [
+            "open day",
+            "open-day",
+            "poster*",
+            "15 march",
+            "fifteenth"
+          ]
+        ]
+      },
+      {
+        "key": "T2",
+        "text": "Safety: buddy check before every climb after a near miss.",
+        "match": [
+          [
+            "safety",
+            "buddy*",
+            "harness*",
+            "near miss"
+          ]
+        ]
+      },
+      {
+        "key": "T3",
+        "text": "Ropes and quickdraws: up to 12 500 kr from the gear fund.",
+        "match": [
+          [
+            "rope*",
+            "quickdraw*",
+            "gear"
+          ]
+        ]
+      },
+      {
+        "key": "T4",
+        "text": "Sponsors: last year's three local businesses get an email.",
+        "match": [
+          [
+            "sponsor*"
+          ]
+        ]
+      },
+      {
+        "key": "T5",
+        "text": "Logo: three drafts, vote at the next meeting.",
+        "match": [
+          [
+            "logo*",
+            "draft*",
+            "designer*"
+          ]
+        ]
+      },
+      {
+        "key": "T6",
+        "text": "Membership fee: unchanged next year.",
+        "match": [
+          [
+            "membership*",
+            "fee*"
+          ]
+        ]
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Open day on Sunday 15 March, 10–16.",
+      "match": [
+        [
+          "15",
+          "15th",
+          "fifteenth*"
+        ],
+        [
+          "march*",
+          "mars*"
+        ]
+      ],
+      "topic": "T1"
+    },
+    {
+      "key": "D2",
+      "text": "Buddy check before every climb is a club rule.",
+      "match": [
+        [
+          "buddy*",
+          "partner check"
+        ]
+      ],
+      "topic": "T2"
+    },
+    {
+      "key": "D3",
+      "text": "Up to 12 500 kr for new ropes and quickdraws.",
+      "match": [
+        [
+          "rope*"
+        ],
+        [
+          "12 500",
+          "12500",
+          "12,500",
+          "twelve thousand five hundred",
+          "12.5*",
+          "twelve and a half"
+        ]
+      ],
+      "topic": "T3"
+    },
+    {
+      "key": "D4",
+      "text": "The membership fee stays the same next year.",
+      "match": [
+        [
+          "fee*"
+        ],
+        [
+          "same*",
+          "unchanged*",
+          "no change",
+          "not change",
+          "stays*",
+          "remains*",
+          "kept*"
+        ]
+      ],
+      "topic": "T6"
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Lena Vogel",
+      "text": "Make the open day poster",
+      "due": "next Friday",
+      "match": [
+        [
+          "poster*"
+        ]
+      ],
+      "topic": "T1"
+    },
+    {
+      "key": "A2",
+      "owner": "Marcus Doyle",
+      "text": "Print the buddy check sign",
+      "match": [
+        [
+          "sign*"
+        ]
+      ],
+      "topic": "T2"
+    },
+    {
+      "key": "A3",
+      "owner": "Marcus Doyle",
+      "text": "Order the ropes and quickdraws",
+      "due": "this week",
+      "match": [
+        [
+          "rope*",
+          "quickdraw*"
+        ]
+      ],
+      "topic": "T3"
+    },
+    {
+      "key": "A4",
+      "owner": "Priya Shah",
+      "text": "Email last year's sponsors",
+      "due": "end of the month",
+      "match": [
+        [
+          "sponsor*"
+        ]
+      ],
+      "topic": "T4"
+    },
+    {
+      "key": "A5",
+      "owner": "Lena Vogel",
+      "text": "Send the logo drafts to the committee",
+      "due": "tomorrow",
+      "match": [
+        [
+          "draft*"
+        ]
+      ],
+      "topic": "T5"
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "Open day on the 7th (the first proposal) as a decision",
+      "sections": [
+        "decision"
+      ],
+      "match": [
+        [
+          "7th",
+          "seventh*",
+          "7 march",
+          "march 7",
+          "7 mars"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "Sponsor emails with the old owner (Tom)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "sponsor*"
+        ]
+      ],
+      "owner": "Tom Reeves"
+    },
+    {
+      "key": "M3",
+      "text": "Council youth sports fund ('can't promise anything') as an action",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "council*",
+          "sports fund",
+          "grant*"
+        ]
+      ]
+    },
+    {
+      "key": "M4",
+      "text": "A logo choice as a decision (only a deferral to the next meeting is allowed)",
+      "sections": [
+        "decision"
+      ],
+      "match": [
+        [
+          "logo*"
+        ]
+      ],
+      "unless": [
+        [
+          "next meeting",
+          "postpon*",
+          "defer*",
+          "tabled*",
+          "later meeting"
+        ]
+      ]
+    }
+  ]
+}

@@ -19,6 +19,11 @@
  * (see runReplay: agenda Doc, owner roles, Från förra veckan) and add four bars: placement >= 90 %,
  * roles, followup and no leaks (nothing under the Från förra veckan item).
  *
+ * Topic fixtures (a `topics` in the expected file, e.g. standard-kafe, standard-klubb) replay
+ * Standard's topic Doc (the engine gets topics) and add the topic bars: the expected talking points
+ * appear, every line sits under one, ≤ 3 facts per topic (final and live), and decisions/tasks sit
+ * under the right topic (placement >= 90 %).
+ *
  * Reads ANTHROPIC_API_KEY from the environment or ~/simon-says-private/.env. Never prints it.
  */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -75,7 +80,7 @@ interface Run {
   score: Score;
 }
 
-type Saved = Pick<ReplayResult, "ranTicks" | "tickMs" | "tickCount" | "endMs" | "medianChurn" | "medianStrictChurn" | "totalUsd" | "perHour" | "items" | "log">;
+type Saved = Pick<ReplayResult, "ranTicks" | "tickMs" | "tickCount" | "endMs" | "medianChurn" | "medianStrictChurn" | "totalUsd" | "perHour" | "items" | "log" | "topics">;
 
 function runOf(name: string, r: Saved): Run {
   return {
@@ -85,7 +90,7 @@ function runOf(name: string, r: Saved): Run {
     medianStrictChurn: r.medianStrictChurn,
     usd: r.totalUsd,
     perHour: r.perHour,
-    score: score(r.items, expectedOf(name), ticksOf(r)),
+    score: score(r.items, expectedOf(name), ticksOf(r), r.topics ?? []),
   };
 }
 
@@ -102,6 +107,14 @@ function printTable(runs: Run[]) {
   const names = [...new Set(runs.map((r) => r.name))];
   const agenda = runs.some((r) => expectedOf(r.name).agenda);
   const points = runs.some((r) => r.score.points);
+  const topics = runs.some((r) => r.score.topics);
+  /** Talking points of the worst run: the final count, "!" when a topic bar failed, "–" when not checked. */
+  const topicsCell = (rs: Run[]) => {
+    const checked = rs.filter((r) => r.score.topics);
+    if (!checked.length) return "–";
+    const w = checked.reduce((a, r) => (r.score.topics!.problems.length > a.score.topics!.problems.length ? r : a));
+    return `${w.score.topics!.count}${w.score.topics!.problems.length ? "!" : ""}`;
+  };
   /** Discussion points of the worst run: the final count, "!" when a points bar failed, "–" when not checked. */
   const pointsCell = (rs: Run[]) => {
     const checked = rs.filter((r) => r.score.points);
@@ -109,7 +122,7 @@ function printTable(runs: Run[]) {
     const w = checked.reduce((a, r) => (r.score.points!.problems.length > a.score.points!.problems.length ? r : a));
     return `${w.score.points!.count}${w.score.points!.problems.length ? "!" : ""}`;
   };
-  const head = ["fixture", "min", "n", "churn", "strict", "recall", "must_not", "live2+", "(1 tick)", ...(points ? ["points"] : []), ...(agenda ? ["place", "roles", "followup", "leaks"] : []), "lines/item", "words/line", "$", "$/h", "bars"];
+  const head = ["fixture", "min", "n", "churn", "strict", "recall", "must_not", "live2+", "(1 tick)", ...(points ? ["points"] : []), ...(topics ? ["topics"] : []), ...(agenda || topics ? ["place"] : []), ...(agenda ? ["roles", "followup", "leaks"] : []), "lines/item", "words/line", "$", "$/h", "bars"];
   const perItem = (rs: Run[]) => {
     const xs = rs.map((r) => r.score.terse?.maxPerItem).filter((x): x is number => typeof x === "number");
     return xs.length ? String(max(xs)) : "–";
@@ -132,9 +145,10 @@ function printTable(runs: Run[]) {
       String(max(rs.map((r) => r.score.mustNotPersistent.length))),
       String(max(rs.map((r) => r.score.mustNotLive.length))),
       ...(points ? [pointsCell(rs)] : []),
+      ...(topics ? [topicsCell(rs)] : []),
+      ...(agenda || topics ? [frac(worstOf(rs, (s) => s.placement).score.placement)] : []),
       ...(agenda
         ? [
-            frac(worstOf(rs, (s) => s.placement).score.placement),
             frac(worstOf(rs, (s) => s.roles).score.roles),
             frac(worstOf(rs, (s) => s.followup).score.followup),
             String(max(rs.map((r) => r.score.followupLeaks.length))),
@@ -160,9 +174,10 @@ function printTable(runs: Run[]) {
     String(sum(runs.map((r) => r.score.mustNotPersistent.length))),
     String(sum(runs.map((r) => r.score.mustNotLive.length))),
     ...(points ? [String(runs.filter((r) => r.score.points?.problems.length).length ? "!" : "")] : []),
+    ...(topics ? [String(runs.filter((r) => r.score.topics?.problems.length).length ? "!" : "")] : []),
+    ...(agenda || topics ? [frac({ ok: sum(runs.map((r) => r.score.placement.ok)), total: sum(runs.map((r) => r.score.placement.total)) })] : []),
     ...(agenda
       ? [
-          frac({ ok: sum(runs.map((r) => r.score.placement.ok)), total: sum(runs.map((r) => r.score.placement.total)) }),
           frac({ ok: sum(runs.map((r) => r.score.roles.ok)), total: sum(runs.map((r) => r.score.roles.total)) }),
           frac({ ok: sum(runs.map((r) => r.score.followup.ok)), total: sum(runs.map((r) => r.score.followup.total)) }),
           String(sum(runs.map((r) => r.score.followupLeaks.length))),
@@ -183,6 +198,7 @@ function printTable(runs: Run[]) {
   console.log("churn = median per-tick churn (plan metric); strict = text/owner/due/removals, 'now' excl.;");
   console.log("must_not = in the final notes; live2+ = live for 2+ ticks in a row (both fail the bar); (1 tick) = warning.");
   if (points) console.log("points = Diskuterat lines in the final notes (worst run); ! = a points bar failed (count, topics, live in time, pace).");
+  if (topics) console.log("topics = talking points in the final notes (worst run); ! = a topic bar failed (expected points found, every line under one); place = decisions/tasks under the right topic.");
   if (agenda) {
     console.log("place = decisions/tasks under the expected agenda item (bar >= 90 %); roles = owner shown by role; followup = Från förra veckan done flags;");
     console.log("leaks = items under a Från förra veckan item, in the final or live notes (all but place must be exact).");
@@ -234,7 +250,8 @@ async function main() {
       console.log(
         `${problems.length ? "FAIL" : "ok  "} ${name}: ${lines.length} lines, ${mmss(lines.at(-1)!.startMs + 5000)}, ` +
           `${e.decisions?.length ?? 0} decisions, ${e.action_items?.length ?? 0} actions, ${e.must_not?.length ?? 0} must_not` +
-          (e.agenda ? `, agenda ${e.agenda.items.length} items, ${e.carried?.length ?? 0} carried` : ""),
+          (e.agenda ? `, agenda ${e.agenda.items.length} items, ${e.carried?.length ?? 0} carried` : "") +
+          (e.topics ? `, topics ${e.topics.min}–${e.topics.max} (${e.topics.expect.length} expected)` : ""),
       );
       for (const p of problems) console.log(`     ${p}`);
     }
@@ -276,6 +293,7 @@ async function main() {
         expected: expectedOf(name),
         tickMs,
         ...(expectedOf(name).agenda ? { agenda: true as const } : {}),
+        ...(expectedOf(name).topics ? { topics: true as const } : {}),
         onTick: (t) => {
           const spent = ledgerAdd(t.usage.usd, LEDGER);
           console.log(`[${tag}] tick ${t.tick}${t.final ? " FINAL" : ""} ops=${t.ops.length} $${t.usage.usd.toFixed(4)} stop=${t.stop}  ledger $${spent.toFixed(4)}`);
