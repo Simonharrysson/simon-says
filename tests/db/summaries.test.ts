@@ -443,9 +443,18 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     // One meeting, one title: its own, the same for the transcript reader (admin), a member and the
     // guest; never the stored AI title.
     expect((await db().from("meetings").update({ title: "Hackathon och lokal" }).eq("id", id)).error).toBeNull();
-    for (const u of [admin, member, guest]) {
-      const p = (await loadOrgMeeting(u.db as SupabaseClient, u.id, orgId, id))!;
-      expect(p.meeting.title).toBe("Hackathon och lokal");
+    // A plain member of today (`member` was removed from the förening in an earlier test).
+    const reader = await createTestUser("sumreader");
+    const { data: inv } = await db().from("orgs").select("invite_code").eq("id", orgId).single();
+    expect(await joinOrg(reader.db, inv!.invite_code as string)).toBe(orgId);
+    try {
+      for (const u of [admin, reader, guest]) {
+        const p = (await loadOrgMeeting(u.db as SupabaseClient, u.id, orgId, id))!;
+        expect(p.meeting.title).toBe("Hackathon och lokal");
+      }
+    } finally {
+      // Out again, so the later tests' recipient lists stay as they were.
+      expect((await admin.db.rpc("remove_member", { p_org_id: orgId, p_user_id: reader.id })).error).toBeNull();
     }
     // Server-only: neither a member (the admin) nor the guest can read the table through the API.
     for (const u of [admin, member, guest]) {
