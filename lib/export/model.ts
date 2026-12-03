@@ -1,11 +1,9 @@
 import type { OrgMeetingPage } from "@/lib/home/meeting";
-import { formatSaidAt } from "@/lib/notes/sources";
 
 // "Ladda ner" (0074): a meeting as a file (Word or PDF), for ANY meeting, with or without a Google
 // Doc. Built only from what the meeting page shows the viewer (`loadOrgMeeting`: the same
 // visibility rules, guests included): title, date, who was there, the decisions and the tasks with
-// Vem / När / Klart när, and the moment each was said ("41:52") only where the viewer may follow
-// it (0069's transcript rule already applied). Never the transcript itself. Pure.
+// Vem / När / Klart när. No time figures (no "41:52": rarely needed), never the transcript itself. Pure.
 
 export interface ExportMeeting {
   orgName: string;
@@ -15,8 +13,8 @@ export interface ExportMeeting {
   /** "onsdag 25 november 2026, 18.05–19.30" (Stockholm). */
   when: string;
   attendees: string[];
-  decisions: { text: string; at: string | null }[];
-  tasks: { text: string; owner: string | null; due: string | null; doneWhen: string | null; done: boolean; at: string | null }[];
+  decisions: { text: string }[];
+  tasks: { text: string; owner: string | null; due: string | null; doneWhen: string | null; done: boolean }[];
   isTest: boolean;
 }
 
@@ -45,7 +43,7 @@ export function exportModel(page: OrgMeetingPage): ExportMeeting {
     date,
     when: when(page.meeting.startedAt, page.meeting.endedAt),
     attendees: (page.attendees ?? []).map(clean).filter(Boolean),
-    decisions: decisions.map((d) => ({ text: clean(d.text), at: d.saidAtMs != null ? formatSaidAt(d.saidAtMs) : null })).filter((d) => d.text),
+    decisions: decisions.map((d) => ({ text: clean(d.text) })).filter((d) => d.text),
     tasks: page.tasks
       .map((x) => ({
         text: clean(x.text),
@@ -53,7 +51,6 @@ export function exportModel(page: OrgMeetingPage): ExportMeeting {
         due: clean(x.due) || null,
         doneWhen: clean(x.doneWhen) || null,
         done: x.done,
-        at: x.saidAtMs != null ? formatSaidAt(x.saidAtMs) : null,
       }))
       .filter((x) => x.text),
     isTest: page.meeting.isTest,
@@ -93,7 +90,6 @@ export const LABELS = {
   when: "När",
   doneWhen: "Klart när",
   done: "Klar",
-  said: "Sades",
   test: "Testmöte",
   footer: "Skapat i Simon Says",
 } as const;

@@ -65,16 +65,15 @@ export function meetingPdf(m: ExportMeeting): Promise<Buffer> {
     heading(LABELS.decisions);
     if (!m.decisions.length) body().fillColor(MUTED).text(s(LABELS.noDecisions));
     for (const d of m.decisions) {
-      body().text(s(`•  ${d.text}`), { indent: 0, continued: Boolean(d.at) });
-      if (d.at) doc.fillColor(MUTED).fontSize(9).text(s(`   ${LABELS.said} ${d.at}`));
+      body().text(s(`•  ${d.text}`), { indent: 0 });
       doc.moveDown(0.25);
     }
 
     heading(LABELS.tasks);
     if (!m.tasks.length) body().fillColor(MUTED).text(s(LABELS.noTasks));
     for (const t of m.tasks) {
-      doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(s(`•  ${t.text}`), { continued: Boolean(t.done || t.at) });
-      if (t.done || t.at) doc.font("Helvetica").fillColor(MUTED).fontSize(9).text(s(`${t.done ? `   (${LABELS.done})` : ""}${t.at ? `   ${LABELS.said} ${t.at}` : ""}`));
+      doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(s(`•  ${t.text}`), { continued: t.done });
+      if (t.done) doc.font("Helvetica").fillColor(MUTED).fontSize(9).text(s(`   (${LABELS.done})`));
       const fields: [string, string | null][] = [
         [LABELS.who, t.owner],
         [LABELS.when, t.due],
