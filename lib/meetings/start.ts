@@ -29,6 +29,7 @@ import { customerForEvent, planForetagStart, saveAttendees, type ForetagStart } 
 import { orgModules } from "@/lib/orgs/modules";
 import { hasTree } from "@/lib/foretag/tree";
 import { prepOutline, type MeetingPrep } from "@/lib/prep/model";
+import { carriesImports, carryScope } from "@/lib/agenda/carry-scope";
 import { prepById } from "@/lib/prep/store";
 
 export type { StandardKind } from "@/lib/formats/standard";
@@ -198,13 +199,13 @@ export async function startMeeting(
   // by resolveFormat), else Enkel; no goals. A Testmöte stays Enkel, as before.
   if (company) {
     const picked = eventKind === "started" ? (opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : opts.formatKind ? { formatKind: opts.formatKind } : null) : null;
-    opts = { isTest: opts.isTest, testFixture: opts.testFixture, ...(picked ?? { formatKind: "enkel" as const }) };
+    opts = { isTest: opts.isTest, testFixture: opts.testFixture, ...(picked ?? { formatKind: "enkel" as const }), ...(opts.prepId ? { prepId: opts.prepId } : {}) };
   }
 
   // Förbered möte (0096): the prepared agenda, read as the starter (RLS), before anything is written.
-  // A förening's real meeting only (a Företag's start rebuilds its options above; never a Testmöte).
+  // Any org's real meeting but a Privat space's; never a Testmöte.
   let prep: MeetingPrep | null = null;
-  if (opts.prepId && !privat && !company && eventKind === "started") {
+  if (opts.prepId && !privat && eventKind === "started") {
     prep = await prepById(supabase, orgId, opts.prepId);
     if (!prep || prep.used_meeting_id) return failed("prep_gone", 409, "Den förberedda dagordningen finns inte längre. Ladda om sidan och starta igen.");
     // Never wider than it was prepared for: a group's agenda in that group's meeting, a Privat
@@ -362,13 +363,13 @@ export async function startMeeting(
         startedAt,
         // The tree: only the same group's (or the whole förening's) earlier meetings, never into or out of a Privat möte.
         // A Företag: also the same customer only (or none), never across customers.
-        scope: foretag
-          ? foretag.private
-            ? "none"
-            : { groupId: foretag.groupId, ...(company ? { customerId: foretag.customerId } : {}) }
-          : company
-            ? { customerId }
-            : null,
+        scope: carryScope({
+          tree: Boolean(foretag),
+          company,
+          groupId: foretag?.groupId ?? null,
+          private: foretag?.private ?? false,
+          customerId: foretag ? foretag.customerId : customerId,
+        }),
         tree: hasTree(org),
         log,
       });
@@ -526,7 +527,7 @@ async function prefill(input: {
   // Förbered möte carries them. Real meetings for the whole org only (the protocols are the whole
   // org's), and only protocols every member reads (0082). Never into a customer's meeting.
   let imported: { id: string; rows: NoteItemRow[] } | null = null;
-  if (!input.isTest && (!scope || (!scope.groupId && !scope.customerId))) {
+  if (!input.isTest && carriesImports(scope)) {
     const startDate = localDate(input.startedAt);
     const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree);
     const src = startImportSource({

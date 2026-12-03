@@ -20,7 +20,8 @@ const cmp = (a: string, b: string) => a.localeCompare(b, "sv", { numeric: true }
  * `groupId` absent: no group check (a Företag with the tree off). Null: no tree, every meeting of
  * the org (as before).
  */
-export type CarryScope = { groupId?: string | null; customerId?: string | null } | null;
+export type { CarryScope } from "./carry-scope";
+import type { CarryScope } from "./carry-scope";
 
 /** `query` narrowed to `scope` (unchanged without one). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

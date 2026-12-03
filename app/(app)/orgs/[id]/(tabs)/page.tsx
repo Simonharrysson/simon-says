@@ -461,10 +461,8 @@ export default async function OrgPage({
     const input: HeroInput = {
       meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
       // Förbered möte, in the app (0096): the agendas prepared in Simon Says, shown on the card's
-      // page in the förening's default template (the one "Starta mötet" uses). A Företag has none.
-      prepared: company
-        ? []
-        : prepared.map((p) => ({
+      // page in the org's default template (the one "Starta mötet" uses). Every org kind alike.
+      prepared: prepared.map((p) => ({
             id: p.id,
             date: p.meeting_date,
             time: p.meeting_time,

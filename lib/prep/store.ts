@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { carriesImports, carryScope } from "@/lib/agenda/carry-scope";
 import { carriedItems, openTasks, previousMeeting } from "@/lib/agenda/followup";
 import { localDate } from "@/lib/docs/create";
 import type { NoteItemRow } from "@/lib/db/types";
@@ -142,21 +143,28 @@ function failure(error: { code?: string; message: string }): SavePrepResult {
 
 
 /**
- * The open tasks the meeting will carry under "Från förra veckan", as the start picks them
- * (lib/meetings/start.ts prefill): the last real meeting for the whole org, or an imported protocol
- * every member reads that is newer. Text and owner only: never a status Simon Says can't know.
- * Service role, after the caller's membership check; the whole org's meetings only (the prep is
- * the whole org's), so nothing a member can't see.
+ * The open tasks the meeting will carry under "Från förra veckan", by the start's own rule
+ * (lib/agenda/carry-scope.ts, as lib/meetings/start.ts prefill): the last real meeting in the
+ * meeting's scope (its group, or the whole org's; a Företag's without a customer), or an imported
+ * protocol every member reads that is newer (a whole-org meeting only). The prep's meeting is the
+ * whole org's until a group is chosen at the start; the editor says so. Text and owner only:
+ * never a status Simon Says can't know. Service role, after the caller's membership check; only
+ * meetings in that scope, never a Privat möte, so nothing the prep's readers can't see.
  */
-export async function carriedPreview(orgId: string, date: string, opts: { tree: boolean; profile: FormatProfile; now?: Date }): Promise<{ origin: CarryOrigin; lines: CarriedLine[] }> {
+export async function carriedPreview(
+  orgId: string,
+  date: string,
+  opts: { tree: boolean; company: boolean; groupId: string | null; private: boolean; profile: FormatProfile; now?: Date },
+): Promise<{ origin: CarryOrigin; lines: CarriedLine[] }> {
   try {
     const db = supabaseAdmin();
     const now = opts.now ?? new Date();
     const groupBy = opts.profile.tasksSection?.groupBy ?? "role";
-    const scope = opts.tree ? { groupId: null } : undefined;
+    const scope = carryScope({ tree: opts.tree, company: opts.company, groupId: opts.groupId, private: opts.private, customerId: null });
+    if (scope === "none") return { origin: { kind: "none" }, lines: [] };
     const [prev, protocol, ppl] = await Promise.all([
-      previousMeeting(orgId, false, now, db, false, scope),
-      latestSharedProtocol(db, orgId, date, opts.tree),
+      previousMeeting(orgId, false, now, db, false, scope ?? undefined),
+      carriesImports(scope) ? latestSharedProtocol(db, orgId, date, opts.tree) : Promise.resolve(null),
       db.from("people").select("id, name, role").eq("org_id", orgId),
     ]);
     if (ppl.error) throw new Error(ppl.error.message);

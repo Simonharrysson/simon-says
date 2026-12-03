@@ -86,6 +86,7 @@
     "timeLabel": "Tid (valfritt)",
     "done": "Klart",
     "start": "Starta mötet",
-    "fromCalendar": "Från kalendern"
+    "fromCalendar": "Från kalendern",
+    "carriedScope": "Gäller ett möte för hela organisationen. Ett möte för en grupp eller en kund tar med sina egna uppgifter."
   }
 }

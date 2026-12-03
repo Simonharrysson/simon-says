@@ -86,6 +86,7 @@
     "timeLabel": "Time (optional)",
     "done": "Done",
     "start": "Start the meeting",
-    "fromCalendar": "From the calendar"
+    "fromCalendar": "From the calendar",
+    "carriedScope": "For a meeting of the whole organisation. A meeting for a group or a customer brings its own tasks."
   }
 }

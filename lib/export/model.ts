@@ -1,4 +1,6 @@
+import type { MeetingDocument } from "@/lib/document/model";
 import type { OrgMeetingPage } from "@/lib/home/meeting";
+import { documentSections, type ExportSection } from "./sections";
 
 // "Ladda ner" (0074): a meeting as a file (Word or PDF), for ANY meeting, with or without a Google
 // Doc. Built only from what the meeting page shows the viewer (`loadOrgMeeting`: the same
@@ -16,6 +18,12 @@ export interface ExportMeeting {
   decisions: { text: string }[];
   tasks: { text: string; owner: string | null; due: string | null; doneWhen: string | null; done: boolean }[];
   isTest: boolean;
+  /**
+   * The document's headings with their notes and lines (the meeting page's and the share link's
+   * document, as the viewer sees it). Present: the file follows it, decisions in place under their
+   * heading, then the tasks with their fields. Absent (no document read): decisions and tasks.
+   */
+  sections?: ExportSection[];
 }
 
 export type ExportFormat = "docx" | "pdf";
@@ -34,7 +42,7 @@ function when(startedAt: string, endedAt: string | null | undefined): string {
   return `${day}, ${clock(startedAt)}${endedAt ? `–${clock(endedAt)}` : ""}`;
 }
 
-export function exportModel(page: OrgMeetingPage): ExportMeeting {
+export function exportModel(page: OrgMeetingPage, doc?: MeetingDocument | null): ExportMeeting {
   const decisions = page.decisionItems ?? page.decisions.map((text) => ({ itemId: "", text, saidAtMs: null }));
   const date = stockholmDate(page.meeting.startedAt);
   return {
@@ -54,6 +62,7 @@ export function exportModel(page: OrgMeetingPage): ExportMeeting {
       }))
       .filter((x) => x.text),
     isTest: page.meeting.isTest,
+    ...(doc ? { sections: documentSections(doc).map((x) => ({ heading: clean(x.heading), note: x.note.map(clean).filter(Boolean), lines: x.lines.map(clean).filter(Boolean) })) } : {}),
   };
 }
 

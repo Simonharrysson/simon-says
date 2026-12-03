@@ -30,6 +30,11 @@ import { pickPrep } from "@/lib/prep/model";
 import { prepById, prepsOn } from "@/lib/prep/store";
 
 export const dynamic = "force-dynamic";
+
+/** Förbered möte (0096): the agenda the Nästa möte card started from (`?forberedd=`, any day), else today's; RLS either way. */
+function startPreps(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string, forberedd: string | undefined) {
+  return forberedd && isUuid(forberedd) ? prepById(db, orgId, forberedd).then((p) => (p && !p.used_meeting_id ? [p] : [])) : prepsOn(db, orgId, localDate(new Date()));
+}
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("common"))("metaNewMeeting"), robots: { index: false, follow: false } };
 }
@@ -134,14 +139,17 @@ export default async function NewMeetingPage({
   // Doc, in the template picked on the Nästa möte card (`?mall=`), else Enkel.
   if (org.kind === "foretag") {
     const template = parseTemplateParam(mall);
-    const [groups, mine, event, members, people, rows] = await Promise.all([
+    const [groups, mine, event, members, people, rows, preps] = await Promise.all([
       listTeams(db, orgId),
       db.from("people").select("group_id").eq("org_id", orgId).eq("member_user_id", user.id).not("group_id", "is", null).limit(1),
       foretagEventNow(user.id),
       orgMemberList(orgId),
       db.from("people").select("name, member_user_id").eq("org_id", orgId),
       template && "formatProfileId" in template ? listOrgFormats(db, orgId) : Promise.resolve([]),
+      // Förbered möte (0096): the card's agenda (`?forberedd=`), else today's, as this starter sees it.
+      startPreps(db, orgId, forberedd),
     ]);
+    const prep = forberedd && isUuid(forberedd) ? (preps[0] ?? null) : pickPrep(preps, { date: localDate(new Date()) });
     // Only a format of this company (the start re-checks it, lib/meetings/start.ts).
     const initialFormat =
       template && "formatProfileId" in template
@@ -178,6 +186,7 @@ export default async function NewMeetingPage({
           shareTranscript={org.share_transcript}
           meeting={null}
           initialFormat={initialFormat}
+          prepared={prep && prep.items.length ? { id: prep.id, labels: prep.items.map((i) => i.label) } : null}
           foretag={{
             groups: treeRows(groups).map(({ group, depth }) => ({ id: group.id, name: group.name, depth })),
             initialGroupId: ((mine.data ?? [])[0] as { group_id: string } | undefined)?.group_id ?? null,
@@ -205,7 +214,7 @@ export default async function NewMeetingPage({
       : Promise.resolve(null),
     // Förbered möte (0096): the agenda the Nästa möte card started from (`?forberedd=`, any day),
     // else today's this starter can see (RLS either way).
-    forberedd && isUuid(forberedd) ? prepById(db, orgId, forberedd).then((p) => (p && !p.used_meeting_id ? [p] : [])) : prepsOn(db, orgId, localDate(new Date())),
+    startPreps(db, orgId, forberedd),
   ]);
   // The one rule the Nästa möte card follows too: the event's own agenda, else the day's.
   const prep = forberedd && isUuid(forberedd) ? (preps[0] ?? null) : pickPrep(preps, { eventId: event && picked ? picked.id : null, date: localDate(new Date()) });

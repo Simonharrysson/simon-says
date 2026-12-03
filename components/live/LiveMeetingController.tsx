@@ -731,7 +731,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           body: JSON.stringify({
             // Which consent was given: a video call (0058) is recorded as such.
             ...(source === "call" ? { captureSource: "call" } : {}),
-            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(keptFormat?.formatProfileId ? { formatProfileId: keptFormat.formatProfileId } : keptFormat?.formatKind ? { formatKind: keptFormat.formatKind } : {}), ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}) } : noDocStart ? {
+            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(keptFormat?.formatProfileId ? { formatProfileId: keptFormat.formatProfileId } : keptFormat?.formatKind ? { formatKind: keptFormat.formatKind } : {}), ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}), ...(props.prepared && usePrep ? { prepId: props.prepared.id } : {}) } : noDocStart ? {
             // "Skriv inte i protokollet": nothing about a Doc is sent; who the meeting is for stays.
             orgId: props.orgId,
             consent: true,
@@ -1336,7 +1336,10 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       }
       agenda={
         props.meeting === null && props.foretag ? (
-          <GroupPicker groups={props.foretag.groups} initialGroupId={props.foretag.initialGroupId} event={props.foretag.event ?? null} onChange={setForetagChoice} disabled={phase === "starting"} />
+          <div className="flex flex-col gap-6">
+            <GroupPicker groups={props.foretag.groups} initialGroupId={props.foretag.initialGroupId} event={props.foretag.event ?? null} onChange={setForetagChoice} disabled={phase === "starting"} />
+            {props.prepared && <PreparedStart prepared={props.prepared} on={usePrep} onChange={setUsePrep} disabled={phase === "starting"} />}
+          </div>
         ) : props.meeting === null && props.privat ? (
           <ContextPicker
             contexts={props.privat.contexts ?? []}

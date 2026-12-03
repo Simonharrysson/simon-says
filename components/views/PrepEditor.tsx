@@ -30,6 +30,8 @@ export interface PrepEditorProps {
   eventTitle: string | null;
   items: PrepItem[];
   carried: { origin: CarryOrigin; lines: CarriedLine[] };
+  /** The org has groups or customers: the preview is the whole org's rule; a group's or a customer's meeting carries its own. */
+  carryScoped?: boolean;
   goals: { id: string; label: string; reason: string }[];
   /** The meeting is today: "Starta mötet" beside Klart. */
   startHref: string | null;
@@ -277,7 +279,7 @@ export function PrepEditor(props: PrepEditorProps) {
                       )}
                     </div>
                   </div>
-                  {item.role === "followup" && <Carried origin={props.carried.origin} lines={props.carried.lines} locale={locale} />}
+                  {item.role === "followup" && <Carried origin={props.carried.origin} lines={props.carried.lines} locale={locale} scoped={props.carryScoped === true} />}
                   <Presence>
                     {openNotes.has(item.id) && (
                       <PresenceDiv key="note" className="pl-8">
@@ -384,9 +386,10 @@ export function PrepEditor(props: PrepEditorProps) {
 }
 
 /** "Från förra veckan": the open tasks the meeting will carry, read now. Text and owner only. */
-function Carried({ origin, lines, locale }: { origin: CarryOrigin; lines: CarriedLine[]; locale: Locale }) {
+function Carried({ origin, lines, locale, scoped }: { origin: CarryOrigin; lines: CarriedLine[]; locale: Locale; scoped: boolean }) {
   const t = useTranslations("prepare");
   const ti = useTranslations("prepare.inapp");
+  const scope = scoped ? <p className={hintClass}>{ti("carriedScope")}</p> : null;
   if (!lines.length) {
     const text =
       origin.kind === "none"
@@ -396,7 +399,12 @@ function Carried({ origin, lines, locale }: { origin: CarryOrigin; lines: Carrie
           : origin.kind === "import"
             ? t("noteImport", { date: shortDay(origin.date, locale) })
             : t("noteMeeting", { date: shortDay(origin.date, locale) });
-    return <p className={cn("pl-10", hintClass)}>{text}</p>;
+    return (
+      <div className="flex flex-col gap-1 pl-10">
+        <p className={hintClass}>{text}</p>
+        {scope}
+      </div>
+    );
   }
   const from = origin.kind === "meeting" ? t("fromMeeting", { date: shortDay(origin.date, locale) }) : origin.kind === "import" ? t("fromImport", { date: shortDay(origin.date, locale) }) : t("fromLast");
   return (
@@ -404,6 +412,7 @@ function Carried({ origin, lines, locale }: { origin: CarryOrigin; lines: Carrie
       <p className={hintClass}>
         {from} {ti("carriedHint")}
       </p>
+      {scope}
       <ul className="flex flex-col gap-1 text-sm" aria-label={t("fromLast")}>
         {lines.map((l) => (
           <li key={l.id} className="wrap-anywhere text-ink-2">

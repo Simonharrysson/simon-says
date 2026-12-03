@@ -237,11 +237,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
               {t("toMeeting")}
             </ButtonLink>
           )}
-          {!props.foretag && (
-            <ButtonLink href={`/orgs/${orgId}/forbered`} variant="secondary" size="lg" className="max-sm:w-full">
-              {t("prepareNext")}
-            </ButtonLink>
-          )}
+          <ButtonLink href={`/orgs/${orgId}/forbered`} variant="secondary" size="lg" className="max-sm:w-full">
+            {t("prepareNext")}
+          </ButtonLink>
         </>
       );
       // Another meeting can always start (a Företag runs several a day). With templates, through
@@ -336,8 +334,8 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             templates={templates}
             initialKey={initialKey}
             startHref={startHref}
-            // Förbered möte, in the app (0096); not for a Företag (its start has no prepared agenda).
-            prepare={props.foretag ? undefined : { href: prepareHref, label: prepareLabel }}
+            // Förbered möte, in the app (0096): every org kind.
+            prepare={{ href: prepareHref, label: prepareLabel }}
             links={
               props.templatesHref ? (
                 <AppLink href={props.templatesHref} className="text-ink-3">
@@ -352,11 +350,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
           <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
             {t("startPrepared")}
           </ButtonLink>
-          {!props.foretag && (
-            <AppLink href={prepareHref} className="text-sm text-ink-2">
-              {prepareLabel}
-            </AppLink>
-          )}
+          <AppLink href={prepareHref} className="text-sm text-ink-2">
+            {prepareLabel}
+          </AppLink>
         </>
       );
       break;
@@ -459,11 +455,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
                             {tCal("start")}
                           </ButtonLink>
                         )}
-                        {!props.foretag && (
-                          <ButtonLink href={`/orgs/${orgId}/forbered?datum=${e.date}&event=${encodeURIComponent(e.id)}`} variant="ghost" size="sm" aria-label={tCal("prepareLabel", { title: name })}>
-                            {tCal("prepare")}
-                          </ButtonLink>
-                        )}
+                        <ButtonLink href={`/orgs/${orgId}/forbered?datum=${e.date}&event=${encodeURIComponent(e.id)}`} variant="ghost" size="sm" aria-label={tCal("prepareLabel", { title: name })}>
+                          {tCal("prepare")}
+                        </ButtonLink>
                       </span>
                     </li>
                   );

@@ -1,7 +1,8 @@
 import type { DocsRequest } from "@/lib/google/docs";
-import type { DocGroup, MeetingDocument } from "@/lib/document/model";
+import type { MeetingDocument } from "@/lib/document/model";
 import { SIGNATURE_BLANK } from "@/lib/formats/skeleton";
 import { LABELS, stockholmDate } from "./model";
+import { groupLabel } from "./sections";
 
 // "Spara i Google Docs" (PR D, 0094): the meeting's final protocol as one Google Doc, written once
 // at the end. The same document the app shows (lib/document/model.ts buildDocument): title, date,
@@ -27,12 +28,6 @@ const oneLine = (s: string) =>
     .replace(/\s*\n\s*/g, " ")
     .trim();
 
-function groupLabel(g: DocGroup, n: number): string {
-  if (g.label) return g.label;
-  if (g.key === "tasks") return "Att göra";
-  if (g.key === "notes") return "Anteckningar";
-  return `Punkt ${n}`;
-}
 
 export function protocolParagraphs(doc: MeetingDocument, org: { name: string }): ProtocolParagraph[] {
   const date = stockholmDate(doc.startedAt);
@@ -49,6 +44,8 @@ export function protocolParagraphs(doc: MeetingDocument, org: { name: string }):
   for (const g of doc.groups) {
     if (g.key.startsWith("ag-")) n++;
     push(groupLabel(g, n), "HEADING_2");
+    // The note it was prepared with (0096), under its heading, as the document shows it.
+    for (const line of (g.note ?? "").split("\n")) push(line);
     for (const l of g.lines) push(l.docLine || l.text);
   }
   if (doc.tasks && doc.tasks.lines.length) {

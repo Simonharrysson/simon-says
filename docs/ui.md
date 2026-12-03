@@ -663,7 +663,7 @@ and text only, never a status. "Lägg till punkt" adds before the closing items 
 /api/orgs/<id>/forbered`, one request at a time, flushed on leave); a quiet "Sparat" in the card
 header. "Klart" (and "Starta mötet" when the meeting is today) also adds a point typed but not added.
 
-Saved per meeting in `meeting_preps` (slot `event:<id>` or `date:<day>`). Who may start may prepare
+Every org kind but Privat (Företag too). Saved per meeting in `meeting_preps` (slot `event:<id>` or `date:<day>`). Who may start may prepare
 (RLS); members read it when they can see the meeting. The Nästa möte card's prepared state shows the
 agenda's page in the default template with "Ändra"; the start screen shows "Förberedd dagordning"
 with "Starta med den" (on), and the meeting's outline is the agenda (notes under their headings).

@@ -62,11 +62,24 @@ export function meetingPdf(m: ExportMeeting): Promise<Buffer> {
       body().text(s(m.attendees.join(", ")));
     }
 
-    heading(LABELS.decisions);
-    if (!m.decisions.length) body().fillColor(MUTED).text(s(LABELS.noDecisions));
-    for (const d of m.decisions) {
-      body().text(s(`•  ${d.text}`), { indent: 0 });
-      doc.moveDown(0.25);
+    if (m.sections?.length) {
+      // The document, as the meeting page and the share link show it: each heading, its prepared note, its lines.
+      for (const sec of m.sections) {
+        heading(sec.heading);
+        for (const line of sec.note) doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(s(line));
+        if (sec.note.length && sec.lines.length) doc.moveDown(0.25);
+        for (const line of sec.lines) {
+          body().text(s(line));
+          doc.moveDown(0.2);
+        }
+      }
+    } else {
+      heading(LABELS.decisions);
+      if (!m.decisions.length) body().fillColor(MUTED).text(s(LABELS.noDecisions));
+      for (const d of m.decisions) {
+        body().text(s(`•  ${d.text}`), { indent: 0 });
+        doc.moveDown(0.25);
+      }
     }
 
     heading(LABELS.tasks);

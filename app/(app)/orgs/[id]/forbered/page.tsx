@@ -41,8 +41,6 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   const org = await getOrg(db, id);
   if (!org || (await myRole(db, id)) === null) notFound();
   if (org.kind === "privat") redirect("/privat");
-  // A Företag's start has no prepared agenda (its card offers none).
-  if (org.kind === "foretag") redirect(`/orgs/${id}`);
 
   // RLS: this förening's meetings only. The last real one sets the proposed weekday and time.
   const { data: last } = await db
@@ -75,7 +73,9 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   const def = await orgDefaultFormat(db, id);
   const [prep, carried, goals] = await Promise.all([
     sharedPrep(db, id, slotFor({ eventId, date })),
-    carriedPreview(id, date, { tree: hasTree(org), profile: def.profile }),
+    // The start's own carry rule, for the meeting this agenda is for: the whole org's (no group is
+    // chosen until the start), so a group meeting may carry its group's tasks instead (said in the editor).
+    carriedPreview(id, date, { tree: hasTree(org), company: org.kind === "foretag", groupId: null, private: false, profile: def.profile }),
     prepGoals(db, id),
   ]);
 
@@ -89,6 +89,7 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
       eventTitle={eventTitle ?? prep?.title ?? null}
       items={prep ? prep.items : initialItems(def.profile)}
       carried={carried}
+      carryScoped={hasTree(org) || org.kind === "foretag"}
       goals={goals}
       startHref={date === when.today ? `/meetings/ny/${org.id}${eventId ? `?event=${encodeURIComponent(eventId)}` : ""}` : null}
     />

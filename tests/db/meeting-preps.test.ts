@@ -158,4 +158,20 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
     await adminClient().from("meetings").update({ status: "done", end_status: "done", ended_at: new Date().toISOString() }).eq("id", res.meetingId);
     expect(await startMeeting(admin.db, as(admin), orgId, "started", { prepId: saved.prep.id })).toMatchObject({ ok: false, error: "prep_gone" });
   });
+
+  it("a Företag prepares too (no förening/företag difference): its start begins from the agenda", async () => {
+    const vd = await createTestUser("mp-vd");
+    const { data: companyId, error } = await adminClient().rpc("create_foretag", { p_user: vd.id, p_name: `Ramlösa Bygg ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Vera Dahl" });
+    expect(error).toBeNull();
+    const today = day(0);
+    const saved = await store.savePrep(vd.db, companyId as string, `date:${today}`, { items: ITEMS as never, created: created(today) });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    const res = await startMeeting(vd.db, as(vd), companyId as string, "started", { prepId: saved.prep.id, groupId: null });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    const { data: meeting } = await adminClient().from("meetings").select("agenda_outline").eq("id", res.meetingId).single();
+    expect((meeting!.agenda_outline as { label: string }[]).map((o) => o.label)).toEqual(ITEMS.map((i) => i.label));
+    await adminClient().from("meetings").update({ status: "done", end_status: "done", ended_at: new Date().toISOString() }).eq("id", res.meetingId);
+  });
 });
