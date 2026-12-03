@@ -17,8 +17,9 @@ test("import with Bara jag: shows in the importer's Översikt, not a member's @p
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
   const who = page.getByRole("radiogroup", { name: "Vem ska se det här?" });
   // A click that lands before the page has hydrated opens nothing (the picker is client-only): again.
+  // Only while the picker is still shut: once it opens, the button goes away.
   await expect(async () => {
-    await page.getByRole("button", { name: "Läs in gamla protokoll" }).click({ timeout: 2000 });
+    if (!(await who.isVisible())) await page.getByRole("button", { name: "Läs in gamla protokoll" }).click({ timeout: 2000 });
     await expect(who).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   await expect(who.getByRole("radio", { name: "Bara jag" })).toHaveAttribute("aria-checked", "true");
