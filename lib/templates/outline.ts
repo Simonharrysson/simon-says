@@ -17,6 +17,8 @@ export type OutlineNode =
 
 const MAX = 80;
 const MAX_NODES = 5000;
+/** A line is cut to this before any pattern runs on it (no regex ever sees a hostile 400 kB line). */
+const MAX_LINE = 400;
 const MAX_HEADINGS = 40;
 const MAX_TABLE_LABELS = 12;
 const MAX_ITEMS = 30;
@@ -59,7 +61,7 @@ export function htmlOutline(html: string): OutlineNode[] {
   let cell: string | null = null;
 
   const flush = () => {
-    const t = collapse(text);
+    const t = collapse(text.slice(0, MAX_LINE * 4)).slice(0, MAX_LINE);
     text = "";
     if (!block || !t) return;
     if (cell !== null) {
@@ -116,7 +118,7 @@ export function htmlOutline(html: string): OutlineNode[] {
         block = { type: "para" };
       } else {
         flush();
-        if (row) row.push(collapse(cell ?? ""));
+        if (row && row.length < 20) row.push(collapse(cell ?? "").slice(0, MAX_LINE));
         cell = null;
         block = null;
       }
@@ -151,8 +153,9 @@ const plainMd = (s: string) =>
 export function textOutline(text: string, opts: { md: boolean }): OutlineNode[] {
   const out: OutlineNode[] = [];
   let first = true;
-  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+  for (const full of text.replace(/\r\n?/g, "\n").split("\n")) {
     if (out.length >= MAX_NODES) break;
+    const raw = full.slice(0, MAX_LINE);
     const indent = raw.match(/^[ \t]*/)![0].replace(/\t/g, "    ").length;
     const line = collapse(opts.md ? plainMd(raw) : raw);
     if (!line) continue;
@@ -207,7 +210,8 @@ function titleOf(nodes: OutlineNode[], names: Set<string>): { title: string | nu
       .filter((w) => !/\d/.test(w))
       .join(" "),
   ).replace(/^[\s–—:,-]+|[\s–—:,-]+$/g, "");
-  if (!t || words(t).length > 8 || !LABELISH.test(t) || looksLikeName(t) || hasName(t, names)) return { title: null, at: n.type === "heading" ? at : -1 };
+  // As docStructure's title (lib/formats/structure.ts): short like a title, no name of the org's people.
+  if (!t || words(t).length > 8 || hasName(t, names)) return { title: null, at: n.type === "heading" ? at : -1 };
   return { title: cut(t), at };
 }
 

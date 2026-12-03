@@ -175,5 +175,6 @@
   "templateTooMany": "Ni har 20 mallar. Ta bort en först.",
   "templateNameTaken": "Det namnet finns redan.",
   "templateNameBad": "Skriv ett namn (högst 60 tecken, inte Standard eller Tom).",
-  "templateNotFound": "Mallen finns inte längre. Ladda om sidan."
+  "templateNotFound": "Mallen finns inte längre. Ladda om sidan.",
+  "templateDocless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive."
 }

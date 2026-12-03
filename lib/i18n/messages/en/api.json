@@ -175,5 +175,6 @@
   "templateTooMany": "You have 20 templates. Delete one first.",
   "templateNameTaken": "That name is taken.",
   "templateNameBad": "Enter a name (at most 60 characters, not Standard or Blank).",
-  "templateNotFound": "That template is gone. Reload the page."
+  "templateNotFound": "That template is gone. Reload the page.",
+  "templateDocless": "Templates work when meeting documents live in Google Drive, for now."
 }

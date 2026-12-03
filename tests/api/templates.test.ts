@@ -138,6 +138,33 @@ describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
     expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${spent.templateId}.md`)).error).not.toBeNull();
   });
 
+  it("a full org (20 templates) is refused before Claude is asked, and the file deleted", async () => {
+    const full = await createOrg(admin.db, "Padelklubben Full");
+    if (!full.ok) throw new Error("org");
+    const db = adminClient();
+    for (let i = 0; i < 20; i++) {
+      const { data } = await db.from("format_profiles").insert({ org_id: full.id, kind: "learned", profile: LEARNED }).select("id").single();
+      await db.from("format_templates").insert({ org_id: full.id, format_profile_id: data!.id, name: `Mall ${i}` });
+    }
+    m.db = admin.db;
+    const start = (await (await post(full.id, { action: "start", name: "mall.md", size: FILE.length })).json()) as { templateId: string; kind: string; uploadUrl: string; contentType: string };
+    expect((await fetch(start.uploadUrl, { method: "PUT", headers: { "content-type": start.contentType }, body: FILE })).ok).toBe(true);
+    const res = await post(full.id, { action: "learn", templateId: start.templateId, kind: start.kind });
+    expect(res.status).toBe(409);
+    expect(m.proposeFormat).not.toHaveBeenCalled();
+    expect((await admin.db.storage.from(BUCKET).download(`${full.id}/${start.templateId}.md`)).error).not.toBeNull();
+  });
+
+  it("a \"Ladda upp\" org (no Drive) can't upload: its meetings start in Enkel until the native document", async () => {
+    const docless = await createOrg(admin.db, "Bokcirkeln Utan Drive");
+    if (!docless.ok) throw new Error("org");
+    await adminClient().from("orgs").update({ doc_mode: "simon_says" }).eq("id", docless.id);
+    m.db = admin.db;
+    const res = await post(docless.id, { action: "start", name: "mall.md", size: 10 });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("docless");
+  });
+
   it("rename and delete: the name is checked; delete removes the file and the template from the list", async () => {
     const { templateId, kind } = await startAndPut("andra.md", FILE);
     expect((await post(orgId, { action: "learn", templateId, kind })).status).toBe(200);

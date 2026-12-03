@@ -134,6 +134,27 @@ describe("outlineStructure (what the learn step sees)", () => {
     expect(s.numbering).toBe("none");
   });
 
+  it("a Title Case title is kept (as the Google Docs path keeps it); one holding a member's name is not", () => {
+    expect(outlineStructure(textOutline("# Board Meeting Notes – 4 March\n1. Opening", { md: true })).title).toBe("Board Meeting Notes – March");
+    expect(outlineStructure(textOutline("Protokoll – styrelsemöte\n§1 Öppnande", { md: false })).title).toBe("Protokoll – styrelsemöte");
+    expect(outlineStructure(textOutline("# Mios anteckningar\n1. Läget", { md: true }), { names: new Set(["mio"]) }).title).toBeNull();
+  });
+
+  it("a hostile line (100 000 brackets, stars or hashes) is cut before any pattern runs: fast, bounded", () => {
+    for (const ch of ["[", "*", "#", "|", "!["]) {
+      const line = ch.repeat(100_000);
+      const started = performance.now();
+      const nodes = textOutline(`${line}\n${line}(`, { md: true });
+      outlineStructure(nodes);
+      expect(performance.now() - started, ch).toBeLessThan(500);
+      for (const n of nodes) expect(n.type === "row" ? n.cells.join("").length : n.text.length).toBeLessThanOrEqual(400);
+    }
+    const html = `<p>${"&amp;".repeat(50_000)}</p><td>${"x".repeat(100_000)}`;
+    const started = performance.now();
+    expect(htmlOutline(html)[0]).toMatchObject({ type: "para" });
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("a file with nothing structural gives an empty structure", () => {
     const s = outlineStructure(textOutline("Det här är bara en lång mening om ingenting som pågår, utan rubriker.", { md: false }));
     expect(s).toMatchObject({ title: null, headings: [], topItems: [], tableLabels: [] });

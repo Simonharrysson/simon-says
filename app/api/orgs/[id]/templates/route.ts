@@ -3,7 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { proposeFormat } from "@/lib/formats/learn";
 import { UPLOADED_TEMPLATE_NOTE } from "@/lib/formats/learn-prompt";
 import { firstNames } from "@/lib/formats/structure";
+import { getOrg } from "@/lib/db/orgs";
 import { apiT } from "@/lib/i18n/api";
+import { startsDocless } from "@/lib/orgs/doc-mode";
 import { claimedTemplateKind, MAX_TEMPLATE_BYTES, sniffTemplate, TEMPLATE_BUCKET, TEMPLATE_MIME, templateKey, templateOutline, type TemplateKind } from "@/lib/templates/file";
 import { outlineStructure } from "@/lib/templates/outline";
 import { claimTemplateStep, fail, noStore, removeTemplateFile, templateAdminGuard } from "@/lib/templates/route-guard";
@@ -11,6 +13,9 @@ import { claimTemplateStep, fail, noStore, removeTemplateFile, templateAdminGuar
 export const dynamic = "force-dynamic";
 // "learn" is one Claude call with thinking (lib/formats/learn.ts), after one file read.
 export const maxDuration = 120;
+
+/** Live templates per org (0093's add_format_template has the same cap). */
+const MAX_TEMPLATES = 20;
 
 /**
  * Templates by upload (spec 2026-12-02 §3, 0093), admins only, any kind of org. Two steps, so the
@@ -33,6 +38,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if ("response" in guard) return guard.response;
   const { db } = guard;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+
+  // "Ladda upp" orgs (0074) start every meeting in Enkel until the native document (PR D): no
+  // upload (and no paid learn step) for a template nobody could start with.
+  const org = await getOrg(db, id);
+  if (!org || startsDocless(org)) return fail("docless", 409, t("api.templateDocless"));
 
   if (body?.action === "start") {
     const kind = claimedTemplateKind(body.name);
@@ -98,6 +108,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!structure.title && !structure.headings.length && !structure.topItems.length && !structure.tableLabels.length) {
     return refuse("upload_empty", 422, t("api.templateEmpty"));
   }
+  // The cap (20 live templates, add_format_template checks it again) before the paid call.
+  const { count, error: countError } = await db.from("format_templates").select("id", { count: "exact", head: true }).eq("org_id", id).is("deleted_at", null);
+  if (countError) {
+    console.error(`templates: count: ${countError.message}`.slice(0, 200));
+    return refuse("error", 500, t("api.generic"));
+  }
+  if ((count ?? 0) >= MAX_TEMPLATES) return refuse("too_many", 409, t("api.templateTooMany"));
   console.info(`templates: learn ${kind}, ${structure.headings.length} headings, ${structure.topItems.length} items`);
 
   const res = await proposeFormat({ orgId: id, docs: [{ isTemplate: false, structure }], note: UPLOADED_TEMPLATE_NOTE });
@@ -118,6 +135,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (error.code === "42501") return refuse("forbidden", 403, t("api.templateAdminsOnly"));
     if (error.code === "P0001") return refuse("too_many", 409, t("api.templateTooMany"));
     if (error.code === "P0002") return fail("upload_gone", 404, t("api.templateGone"));
+    // The same id saved by a request that won the race: its file is that template's, kept.
+    if (error.code === "23505") return fail("exists", 409, t("api.templateGone"));
     console.error(`templates: add: ${error.code ?? error.message}`.slice(0, 200));
     return refuse("error", 500, t("api.templateFailed"));
   }

@@ -48,19 +48,3 @@ export async function listTemplates(db: SupabaseClient, orgId: string): Promise<
       : [];
   });
 }
-
-/**
- * Format ids that belong to a deleted template of this org: never started with again (a stale
- * `?mall=` or start screen), never offered. Service role or the viewer's client.
- */
-export async function deletedTemplateProfiles(db: SupabaseClient, orgId: string, profileIds: string[]): Promise<Set<string>> {
-  if (!profileIds.length) return new Set();
-  const { data, error } = await db
-    .from("format_templates")
-    .select("format_profile_id")
-    .eq("org_id", orgId)
-    .not("deleted_at", "is", null)
-    .in("format_profile_id", profileIds);
-  if (error) throw new Error(`deletedTemplateProfiles: ${error.message}`);
-  return new Set(((data ?? []) as { format_profile_id: string }[]).map((r) => r.format_profile_id));
-}
