@@ -52,6 +52,22 @@ test("Visa var det sades on a decision opens the transcript at that line, highli
   await expect(decisionLink).toBeVisible();
   // No time figure on screen (Simon, 2026-12): the line's quiet action, the time in its name only.
   await expect(decisionLink).toHaveText("Visa var det sades");
+  // How it shows: with a mouse only with its line (hover or keyboard focus), its place kept; on
+  // touch always. Asserted on the real opacity, not just "visible" (opacity 0 still counts as visible).
+  const decisionLine = decisionLink.locator("xpath=ancestor::li[1]");
+  if (await page.evaluate(() => matchMedia("(pointer: fine)").matches)) {
+    await page.mouse.move(0, 0);
+    await expect(decisionLink).toHaveCSS("opacity", "0");
+    await decisionLine.hover();
+    await expect(decisionLink).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await expect(decisionLink).toHaveCSS("opacity", "0");
+    await decisionLink.focus();
+    await expect(decisionLink).toHaveCSS("opacity", "1");
+    await decisionLink.blur();
+  } else {
+    await expect(decisionLink).toHaveCSS("opacity", "1");
+  }
   await expect(page.getByRole("button", { name: "Visa var det sades i transkriptionen, 42:52" })).toBeVisible();
   // An old decision without a source: no link, no error.
   await expect(page.getByRole("listitem").filter({ hasText: "Ett beslut från förr" }).getByRole("button", { name: /Visa var det sades/ })).toHaveCount(0);

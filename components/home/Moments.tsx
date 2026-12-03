@@ -77,6 +77,13 @@ export function MomentsProvider({ meetingId, children }: { meetingId: string; ch
 }
 
 /**
+ * How a line's quiet action shows (the line is `group/line`): with a mouse only on the line's hover
+ * or keyboard focus (like "Lägg till"); on touch always. Opacity only: its place is kept, nothing shifts.
+ */
+export const REVEAL_WITH_LINE =
+  "pointer-fine:opacity-0 pointer-fine:group-hover/line:opacity-100 pointer-fine:group-focus-within/line:opacity-100";
+
+/**
  * "Visa var det sades": the line's own quiet action that opens the transcript at the moment. No
  * time on screen (Simon: time figures are rarely needed); the accessible name keeps it ("Visa var
  * det sades i transkriptionen, 41:52"). `reveal`: with a mouse it shows with its line (hover or
@@ -99,8 +106,7 @@ export function MomentLink({ itemId, saidAtMs, className, reveal = false }: { it
         "inline-flex h-6 flex-none items-center rounded-sm px-1.5 align-baseline text-sm font-normal whitespace-nowrap text-ink-3",
         "transition-[background-color,color,opacity,scale] duration-150 ease-out hover:bg-sunk hover:text-ink active:scale-[0.96] motion-reduce:transition-none",
         "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink",
-        // A mouse: only on its line's hover or focus (like "Lägg till"); touch: always, quiet.
-        reveal && "pointer-fine:opacity-0 pointer-fine:group-hover/line:opacity-100 pointer-fine:group-focus-within/line:opacity-100",
+        reveal && REVEAL_WITH_LINE,
         className,
       )}
     >

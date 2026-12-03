@@ -7,7 +7,7 @@ import type { MeetingTask } from "@/lib/home/meeting";
 import { isOverdue } from "@/lib/home/tasks";
 import { cn } from "@/lib/utils";
 import { AgentStatus } from "./AgentStatus";
-import { MomentLink } from "./Moments";
+import { MomentLink, REVEAL_WITH_LINE } from "./Moments";
 import { postTick, RowStatus, useTicks, whenLabel, type SaveTick, type TickState } from "./MyTasks";
 
 /** The tasks of one meeting: who, when, klart när; a checkbox where the user may tick it. */
@@ -58,7 +58,7 @@ function Row({
   const when = whenLabel(t, { ...task, done: checked }, today, locale);
   const tickable = task.canTick && (!state || state.kind === "pending" || state.kind === "error");
   return (
-    <li className="border-t border-line px-6 py-3 first:border-t-0 max-[30rem]:px-4">
+    <li className="group/line border-t border-line px-6 py-3 first:border-t-0 max-[30rem]:px-4">
       <div className="grid grid-cols-[auto_1fr] gap-x-3">
         {task.canTick || task.done ? (
           <label htmlFor={id} className="-m-3 flex size-11 cursor-pointer items-start justify-center p-3">
@@ -100,10 +100,11 @@ function Row({
               )
             )}
             {typeof task.saidAtMs === "number" && (
-              <>
+              // The line's quiet action, shown like the protocol's (with its "·").
+              <span className={cn("inline-flex items-center gap-x-2 transition-opacity duration-150 motion-reduce:transition-none", REVEAL_WITH_LINE)}>
                 <span aria-hidden="true">·</span>
                 <MomentLink itemId={task.itemId} saidAtMs={task.saidAtMs} className="-my-0.5 -ml-1.5" />
-              </>
+              </span>
             )}
           </p>
           {task.doneWhen && <p className="text-sm text-ink-2 wrap-anywhere">{t("doneWhen", { text: task.doneWhen })}</p>}
