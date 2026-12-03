@@ -134,8 +134,9 @@ test("the live page is the document: a member edits a line, it reaches the Doc a
   await expectAccessible(page);
   await page.keyboard.press("Enter");
   await expect(notes.getByRole("listitem").filter({ hasText: words })).toContainText("Beslut:");
-  // Focus is back on the line.
-  await expect(notes.getByRole("button", { name: new RegExp(`${words}, Ändra$`) })).toBeFocused();
+  // Focus is back on the line. (Chromium's name has a space before the comma: the sr-only ", Ändra"
+  // is absolutely positioned, so it counts as a block. Speech ignores it.)
+  await expect(notes.getByRole("button", { name: new RegExp(`^${words}\\s*, Ändra$`) })).toBeFocused();
 
   // Into the Google Doc through the notes writer, as a ✓ line.
   await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain(`✓ ${words}`);
