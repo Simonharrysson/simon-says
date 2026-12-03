@@ -107,7 +107,16 @@ export const OPS_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-/** OPS_JSON_SCHEMA with `topic` on each op (topic Docs). Kept byte-stable: part of the cached prefix. */
+/**
+ * OPS_JSON_SCHEMA with `topic` on each op (topic Docs). Kept byte-stable: part of the cached prefix.
+ *
+ * `topic` sits right after `section`, where the prompt's examples put it. Structured outputs emit
+ * properties in schema order (required first, then optional in schema order), so with `topic`
+ * last, an op that wrote `topic` early could never write `text` again: the grammar masked `","`,
+ * and the model looped inside the string (`Sommarbemanning','','',…`) until refusal or max_tokens
+ * (2026-12-03, every topic run). Do not move it.
+ */
+const { op, id, section, ...afterSection } = OPS_JSON_SCHEMA.properties.ops.items.properties;
 export const TOPIC_OPS_JSON_SCHEMA = {
   ...OPS_JSON_SCHEMA,
   properties: {
@@ -117,9 +126,12 @@ export const TOPIC_OPS_JSON_SCHEMA = {
       items: {
         ...OPS_JSON_SCHEMA.properties.ops.items,
         properties: {
-          ...OPS_JSON_SCHEMA.properties.ops.items.properties,
+          op,
+          id,
+          section,
           // The talking point: a key from <topics> ("ag-2") or a new short heading.
           topic: { type: "string" },
+          ...afterSection,
         },
       },
     },

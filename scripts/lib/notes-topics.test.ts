@@ -215,3 +215,70 @@ describe("runaway guards (eval 2026-12-03)", () => {
     expect(r.log[0].raw).toContain('"text":"a a a');
   });
 });
+
+// Diagnostic run 2026-12-03 ($0.038, standard-kafe): the cause. Structured outputs emit properties in
+// schema order (required first, then optional in schema order), and `topic` was last in
+// TOPIC_OPS_JSON_SCHEMA. The model writes `topic` right after `section` (as the prompt's examples
+// do), after which `text` can no longer follow: the grammar masks `","` and the model loops inside
+// the string until refusal (reasoning_extraction) or max_tokens. The same trap made the first run's
+// "topic-only" ops (the deadlock above): `{"op":"add","id":…,"topic":…}` closed with no text.
+describe("regression: the topic loop (diagnostic run 2026-12-03)", () => {
+  /** Tick 2's raw answer, exactly as recorded (stop=refusal, 1 535 output tokens). */
+  const LOOP = '{"ops":[{"op":"add","id":"n5","section":"note","topic":"Sommarbemanning' + "'" + ",''".repeat(1498) + ",'";
+  const TICK1 = {
+    ops: [
+      { op: "add", id: "n1", section: "attendees", text: "Karin Ek" },
+      { op: "add", id: "n2", section: "attendees", text: "Samir Haddad" },
+      { op: "add", id: "n3", section: "attendees", text: "Josefin Berg" },
+      { op: "add", id: "n4", section: "now", text: "Sommarbemanning: två slutar i maj, tunt på helgerna" },
+    ],
+  };
+  const replay = async (answers: BetaMessage[]) => {
+    const lines = loadLines(join(dir, "standard-kafe.jsonl"));
+    const expected = loadExpected(join(dir, "standard-kafe.expected.json"));
+    let n = 0;
+    const client: NotesClient = {
+      beta: { messages: { stream: () => ({ finalMessage: async () => answers[n++] ?? message('{"ops":[]}') }) } },
+    };
+    return runReplay({ lines, expected, tickMs: 45_000, maxTicks: answers.length, topics: true, client, maxFailedTicks: 2 });
+  };
+
+  it("the topic schema puts `topic` right after `section`, so `text` can still follow it", async () => {
+    const { TOPIC_OPS_JSON_SCHEMA, OPS_JSON_SCHEMA } = await import("@/lib/notes/schema");
+    const items = TOPIC_OPS_JSON_SCHEMA.properties.ops.items;
+    expect(Object.keys(items.properties)).toEqual(["op", "id", "section", "topic", "text", "owner", "due", "done_when", "src"]);
+    expect(items.required).toEqual(["op", "id"]);
+    // v1's schema is untouched (no topic).
+    expect(Object.keys(OPS_JSON_SCHEMA.properties.ops.items.properties)).not.toContain("topic");
+    // The prompt's examples write the keys in the order the grammar emits them.
+    const { TOPICS_SYSTEM_PROMPT } = await import("@/lib/notes/prompt");
+    const order = Object.keys(items.properties);
+    for (const ex of TOPICS_SYSTEM_PROMPT.match(/\{"op":"add"[^}]*\}/g) ?? []) {
+      const keys = [...ex.matchAll(/"(\w+)"\??:/g)].map((m) => m[1]);
+      expect(keys).toEqual([...keys].sort((a, b) => order.indexOf(a) - order.indexOf(b)));
+    }
+  });
+
+  it("the recorded looping answer is a failed tick: no items, no topic", async () => {
+    const r = await replay([message(JSON.stringify(TICK1)), { ...message(LOOP), stop_reason: "refusal" } as BetaMessage]);
+    expect(r.log.map((t) => t.stop)).toEqual(["end_turn", "refusal"]);
+    expect(r.log[1].raw).toBe(LOOP);
+    expect(r.topics).toEqual([]);
+    expect(r.items.filter((i) => i.anchor)).toEqual([]);
+  });
+
+  it("the same garbage topic in a well-formed answer is rejected, never made a heading", async () => {
+    const garbage = "Sommarbemanning'" + ",''".repeat(20);
+    const tick2 = {
+      ops: [
+        { op: "add", id: "n5", section: "note", topic: garbage, text: "Två slutar i maj" },
+        { op: "add", id: "n6", section: "note", topic: "Ett ämne som är alldeles för långt för att vara en rubrik", text: "x" },
+        { op: "add", id: "n7", section: "decision", topic: "Sommarbemanning", text: "Josefin frågar två extra till helgerna" },
+      ],
+    };
+    const r = await replay([message(JSON.stringify(TICK1)), message(JSON.stringify(tick2))]);
+    expect(r.log[1].dropped).toBe(2);
+    expect(r.topics).toEqual([{ key: "ag-1", label: "Sommarbemanning" }]);
+    expect(r.items.filter((i) => i.anchor).map((i) => i.text)).toEqual(["Josefin frågar två extra till helgerna"]);
+  });
+});

@@ -17,7 +17,7 @@ import {
   tailText,
   transcriptBlockText,
 } from "@/lib/notes/prompt";
-import { FALLBACK_TOPIC, cleanTopicLabel, findTopic, isTopicKey, nextTopicKey, type Topic } from "@/lib/notes/topics";
+import { FALLBACK_TOPIC, cleanTopicLabel, findTopic, isBadTopic, isTopicKey, nextTopicKey, type Topic } from "@/lib/notes/topics";
 import {
   AGENDA_OPS_JSON_SCHEMA,
   AgendaOpsOutputSchema,
@@ -448,6 +448,11 @@ export function applyOps(
       const { sources: _s, saidAtMs: _a, anchor: _anchor, ...rest } = op.item;
       const fields: Omit<NotesItem, "id"> = { ...rest, ...(op.item.anchor && !topics ? { anchor: op.item.anchor } : {}) };
       if (topics && underTopic(fields.section)) {
+        // A garbage topic (too long, quote or comma runs) rejects the op: never a heading.
+        if (op.topic && isBadTopic(op.topic)) {
+          dropped++;
+          continue;
+        }
         current = topicFor(op.topic);
         fields.anchor = current.key;
       }

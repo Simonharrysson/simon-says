@@ -64,6 +64,20 @@ export function cleanTopicLabel(raw: string | null | undefined): string {
   return s;
 }
 
+/** A sane topic is at most this long (raw, outer quotes and spaces aside); longer is rejected. */
+export const TOPIC_MAX_RAW_CHARS = 40;
+
+/**
+ * A `topic` Claude gave that is not a heading: over TOPIC_MAX_RAW_CHARS, or with a run of quotes
+ * or commas (2026-12-03: a degenerate `Sommarbemanning','','',…` loop). The op is rejected, never
+ * cleaned into a heading.
+ */
+export function isBadTopic(raw: string | null | undefined): boolean {
+  const s = (raw ?? "").trim().replace(/^["'”“„«»]+|["'”“„«»]+$/gu, "").trim();
+  if (s.length > TOPIC_MAX_RAW_CHARS) return true;
+  return /["'”“„«»]\s*,|,\s*["'”“„«»]|,\s*,|["'”“„«»]{2,}/u.test(s);
+}
+
 /** How two labels are compared: case, spacing and punctuation aside. */
 export const topicMatchKey = (label: string) =>
   label
