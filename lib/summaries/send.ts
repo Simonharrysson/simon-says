@@ -233,7 +233,7 @@ export async function sendMeetingSummaries(
       "summary: items",
       await db
         .from("note_items")
-        .select("meeting_id, id, section, kind, text, owner, due, position, done, deleted_by_human, copy_of, anchor, owner_person_id, carried_from_meeting, carried_from_id, done_when, due_date, locked")
+        .select("meeting_id, id, section, kind, text, owner, due, position, done, deleted_by_human, copy_of, anchor, owner_person_id, carried_from_meeting, carried_from_id, done_when, due_date, locked, owner_inferred")
         .eq("meeting_id", m.id),
     ) as SummaryItem[];
     if (mode === "off") state = "off";

@@ -2,6 +2,7 @@ import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { PLACEHOLDER, TASK_FIELDS, isOverdue, missingFields, stripPlaceholders, type TaskField } from "@/lib/notes/tasks";
 import { resolveOwner } from "@/lib/people/roles";
+import { ownerFromSpeech } from "@/lib/notes/owner-speech";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // What a summary e-mail says, built from the meeting's stored note rows (no Claude call). Pure.
@@ -22,7 +23,7 @@ export type SummaryItem = Pick<NoteItemRow, "id" | "section" | "text" | "owner" 
   Partial<
     Pick<
       NoteItemRow,
-      "kind" | "done" | "deleted_by_human" | "copy_of" | "anchor" | "owner_person_id" | "meeting_id" | "carried_from_meeting" | "carried_from_id" | "done_when" | "due_date" | "locked"
+      "kind" | "done" | "deleted_by_human" | "copy_of" | "anchor" | "owner_person_id" | "meeting_id" | "carried_from_meeting" | "carried_from_id" | "done_when" | "due_date" | "locked" | "owner_inferred"
     >
   >;
 
@@ -38,6 +39,8 @@ export interface SummaryTask {
   missing?: TaskField[];
   /** The recipient's own task. */
   mine: boolean;
+  /** 0090: the owner was set from what they said ("jag bokar lokalen"); never shown as assigned. */
+  ownerSaid?: boolean;
 }
 
 export interface SummaryContent {
@@ -111,6 +114,7 @@ export function summaryContent(
       overdue: opts.today ? isOverdue(r.due_date, opts.today) : false,
       missing: opts.requireFields ? lacks(r) : [],
       mine: mine(r),
+      ...(ownerFromSpeech(r) ? { ownerSaid: true } : {}),
     }));
   const tasks = [...allTasks.filter((t) => t.mine), ...allTasks.filter((t) => !t.mine)];
   const other = rows

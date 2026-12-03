@@ -73,10 +73,13 @@ function taskParts(t: SummaryTask, tr: Translator): { due: string; doneWhen: str
   return { due, doneWhen, missing };
 }
 
+/** 0090: "(sa det själv)" after the owner (or the text, when the owner isn't shown). */
+const said = (t: SummaryTask, tr: Translator) => (t.ownerSaid && t.owner ? ` ${tr("tasks.summary.ownerSaid")}` : "");
+
 function taskLine(t: SummaryTask, withOwner: boolean, tr: Translator): string {
-  const owner = withOwner && t.owner ? `${t.owner}: ` : "";
+  const owner = withOwner && t.owner ? `${t.owner}${said(t, tr)}: ` : "";
   const p = taskParts(t, tr);
-  return `${owner}${t.text}${p.due ? ` ${p.due}` : ""}${p.doneWhen ? ` – ${p.doneWhen}` : ""}${p.missing ? ` – ${p.missing}` : ""}`;
+  return `${owner}${t.text}${withOwner ? "" : said(t, tr)}${p.due ? ` ${p.due}` : ""}${p.doneWhen ? ` – ${p.doneWhen}` : ""}${p.missing ? ` – ${p.missing}` : ""}`;
 }
 
 function previewText(i: SummaryEmailInput): string {
@@ -157,12 +160,13 @@ export function sectionTitle(title: string): string {
 }
 
 function taskHtml(t: SummaryTask, withOwner: boolean, tr: Translator): string {
-  const owner = withOwner && t.owner ? `<span style="font-weight:600;">${escapeHtml(t.owner)}:</span> ` : "";
+  const hint = said(t, tr) ? ` <span class="ink-3" style="font-weight:400; color:#666666;">${escapeHtml(said(t, tr).trim())}</span>` : "";
+  const owner = withOwner && t.owner ? `<span style="font-weight:600;">${escapeHtml(t.owner)}${hint}:</span> ` : "";
   const p = taskParts(t, tr);
   // Overdue is said in words ("fredag, försenad"), not by colour.
   const due = p.due ? ` <span class="ink-3" style="color:#666666;">${escapeHtml(p.due)}</span>` : "";
   const extra = [p.doneWhen, p.missing].filter(Boolean).map((x) => ` <span class="ink-3" style="color:#666666;">– ${escapeHtml(x)}</span>`).join("");
-  return `${owner}${escapeHtml(t.text)}${due}${extra}`;
+  return `${owner}${escapeHtml(t.text)}${withOwner ? "" : hint}${due}${extra}`;
 }
 
 export function renderSummaryHtml(i: SummaryEmailInput): string {

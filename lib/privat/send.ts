@@ -88,9 +88,9 @@ export function notesLines(rows: Pick<NoteItemRow, "section" | "text" | "owner" 
 export async function meetingTranscript(
   meetingId: string,
   opts: { skip?: unknown } = {},
-): Promise<import("@/lib/docs/transcript").TranscriptLine[]> {
+): Promise<import("@/lib/meetings/tick").SpokenLine[]> {
   // Loaded lazily: lib/meetings/tick imports the summary sender (end hook).
-  const { transcriptLines } = await import("@/lib/meetings/tick");
+  const { spokenLines } = await import("@/lib/meetings/tick");
   const db = supabaseAdmin();
   const hidden = legacyCheckinSpan(opts.skip);
   const segments: import("@/lib/meetings/tick").SegmentRead[] = [];
@@ -121,7 +121,7 @@ export async function meetingTranscript(
   const startedAt = (must("meeting", meeting) as { started_at: string } | null)?.started_at;
   // Röster: the recorder's own recognised voice names their lines.
   const voices = startedAt ? await loadMeetingVoices(meetingId, startedAt, segments) : NO_VOICES;
-  return transcriptLines(segments, must("sessions", sessions) as never, must("speakers", speakers) as never, voices);
+  return spokenLines(segments, must("sessions", sessions) as never, must("speakers", speakers) as never, voices);
 }
 
 /** A transcript line as the prompts read it: "[00:01:05] Anna: …". */

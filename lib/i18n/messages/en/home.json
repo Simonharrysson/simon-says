@@ -58,6 +58,7 @@
     "noDecisions": "No decisions were noted in the meeting.",
     "noTasks": "No tasks were noted in the meeting.",
     "noOwner": "No one responsible",
+    "ownerFromSpeech": "(said so themselves)",
     "openDoc": "Open the document",
     "adminTickHint": "As an admin you can tick off every task here.",
     "ended": "The meeting has ended",

@@ -58,6 +58,7 @@
     "noDecisions": "Inga beslut antecknades på mötet.",
     "noTasks": "Inga uppgifter antecknades på mötet.",
     "noOwner": "Ingen ansvarig",
+    "ownerFromSpeech": "(sa det själv)",
     "openDoc": "Öppna dokumentet",
     "adminTickHint": "Som admin kan du bocka av alla uppgifter här.",
     "ended": "Mötet är avslutat",

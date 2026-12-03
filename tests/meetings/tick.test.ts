@@ -35,7 +35,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
 });
 
 const tick = await import("@/lib/meetings/tick");
-const { nameLines } = await import("@/lib/voice/lines");
+const { nameLines, NO_VOICES } = await import("@/lib/voice/lines");
 const { renderedRows, itemRangeName, itemSpan } = await import("@/lib/docs/notes");
 const { withoutOwnLines: withoutOwn } = await import("@/lib/docs/format-render");
 const { GoogleAuthLostError } = await import("@/lib/google/client");
@@ -193,6 +193,34 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
     const lines = tick.transcriptLines(segs, sessions, [], voices);
     expect(lines.map((l) => l.speaker)).toEqual(["Simon", "Simon", "Anna", "S1-speaker_1"]);
     expect(tick.attendeesText([], segs, sessions, voices)).toBe("Simon, Anna");
+  });
+
+  it("spokenLines: names and lengths for Taltid; certain only by a person's naming, a confirmed round name or the line's own voice at ≥ 85", () => {
+    const pick = (ls: ReturnType<typeof tick.spokenLines>) => ls.map((l) => [l.speaker, l.named, l.certain, l.endMs - l.atMs]);
+    // Unnamed labels: the line's own voice at 90 and 85 is certain; speaker_1 (a 64 suggestion) is a label.
+    expect(pick(tick.spokenLines(segs, sessions, [], voices))).toEqual([
+      ["Simon", true, true, 8000],
+      ["Simon", true, true, 9000],
+      ["Anna", true, true, 8000],
+      ["S1-speaker_1", false, false, 8000],
+    ]);
+    expect(tick.spokenLines(segs, sessions, [], voices)[0]).toMatchObject({ key: "sess-a:0:0", personId: "p-simon" });
+    // The same lines as the Doc's transcript.
+    expect(tick.transcriptLines(segs, sessions, [], voices)).toEqual(tick.spokenLines(segs, sessions, [], voices).map(({ speaker, atMs, text }) => ({ speaker, atMs, text })));
+    // A 70–84 voice names the line but is never certain.
+    const at80 = nameLines(segs, T0, [
+      { userId: "u-simon", startMs: T0, endMs: T0 + 20_000, confidence: 80 },
+      { userId: "u-anna", startMs: T0 + 20_000, endMs: T0 + 30_000, confidence: 80 },
+    ], users);
+    expect(pick(tick.spokenLines(segs, sessions, [], at80)).slice(0, 3)).toEqual([["Simon", true, false, 8000], ["Simon", true, false, 9000], ["Anna", true, false, 8000]]);
+    // A person's naming is certain, but not on lines whose own recognised voice says someone else.
+    const erik = [{ el_session_id: "sess-a", speaker_label: "speaker_0", display_name: "Erik", named_by: "human" as const }];
+    expect(pick(tick.spokenLines(segs, sessions, erik, at80)).slice(0, 3)).toEqual([["Erik", true, false, 8000], ["Erik", true, false, 9000], ["Erik", true, false, 8000]]);
+    expect(pick(tick.spokenLines(segs, sessions, erik, NO_VOICES)).slice(0, 3)).toEqual([["Erik", true, true, 8000], ["Erik", true, true, 9000], ["Erik", true, true, 8000]]);
+    // The name round: certain once confirmed, never while it waits for Stämmer.
+    const round = (needs_confirm: boolean) => [{ el_session_id: "sess-a", speaker_label: "speaker_1", display_name: "Sara", named_by: "round" as const, needs_confirm }];
+    expect(pick(tick.spokenLines(segs, sessions, round(false), voices))[3]).toEqual(["Sara", true, true, 8000]);
+    expect(pick(tick.spokenLines(segs, sessions, round(true), voices))[3]).toEqual(["Sara", true, false, 8000]);
   });
 
   it("without voices, exactly as before", () => {
@@ -1790,6 +1818,45 @@ describe.skipIf(!hasLocalSupabase)("ticks in the format layout (A12)", () => {
     expect(rows.find((r) => r.id === "n1")).toMatchObject({ owner_person_id: anna, kind: "task", anchor: "ag-4" });
     expect(rows.find((r) => r.id === "n1-t")).toMatchObject({ anchor: "tasks", copy_of: "n1" });
     expect(linesOf(doc).filter((l) => l.includes("Kassör: Boka salen."))).toHaveLength(2);
+  });
+
+  it("0090: the final pass gives a task without an owner its certain speaker's own first-person line, in the Doc too, marked inferred", async () => {
+    const { id, sessionId, doc } = await formatMeeting({ status: "ending" });
+    // Fictional: Anna (named by a person) promises the hall; Erik says "vi"; an unnamed voice promises the rent.
+    const base = segCounter;
+    await sayAs(id, sessionId, "speaker_0", "Okej, jag bokar salen till fredag.", 1000);
+    await sayAs(id, sessionId, "speaker_1", "Vi skriver inbjudan sen.", 2000);
+    await sayAs(id, sessionId, "speaker_2", "Jag fixar hyran.", 3000);
+    expect((await adminClient().from("speaker_map").insert([
+      { meeting_id: id, el_session_id: sessionId, speaker_label: "speaker_0", display_name: "Anna Berg", named_by: "human" },
+      { meeting_id: id, el_session_id: sessionId, speaker_label: "speaker_1", display_name: "Erik Lund", named_by: "human" },
+    ])).error).toBeNull();
+    const src = (n: number) => [`${sessionId}:${base + n}:0`];
+    const f = fakes(doc, {
+      answer: (input) => [
+        ...input.items,
+        { id: "n1", section: "action", text: "Boka salen", anchor: "ag-4", sources: src(0) },
+        { id: "n2", section: "action", text: "Skriv inbjudan", anchor: "ag-4", sources: src(1) },
+        { id: "n3", section: "action", text: "Fixa hyran", anchor: "ag-5", sources: src(2) },
+      ],
+    });
+    expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
+    const rows = await noteRows(id);
+    const pick = (rid: string) => {
+      const r = rows.find((x) => x.id === rid)!;
+      return { owner: r.owner, owner_person_id: r.owner_person_id, owner_inferred: r.owner_inferred ?? null };
+    };
+    expect(pick("n1")).toEqual({ owner: "Anna Berg", owner_person_id: anna, owner_inferred: "Anna Berg" });
+    expect(pick("n1-t")).toEqual({ owner: "Anna Berg", owner_person_id: anna, owner_inferred: "Anna Berg" });
+    expect(pick("n2")).toMatchObject({ owner: null, owner_inferred: null });
+    expect(pick("n3")).toMatchObject({ owner: null, owner_inferred: null });
+    // The Doc's last render has the owner: on the item and on its tasks-section copy.
+    expect(linesOf(doc).filter((l) => l.includes("Kassör: Boka salen."))).toHaveLength(2);
+    // A person who changes the owner afterwards ends the hint; the mark itself stays as it was.
+    const { ownerFromSpeech } = await import("@/lib/notes/owner-speech");
+    expect(ownerFromSpeech(rows.find((x) => x.id === "n1")!)).toBe(true);
+    expect(ownerFromSpeech({ ...rows.find((x) => x.id === "n1")!, owner: "Erik Lund" })).toBe(false);
+    await adminClient().from("meetings").update({ status: "done" }).eq("id", id);
   });
 
   it("an agenda Testmöte (A13) uses the fixture's people: roles reach Claude and the Doc, no people rows, no owner ids", async () => {

@@ -38,7 +38,7 @@ import { defaultMailer, type Mailer } from "@/lib/mail";
 import { updateNotes, type NotesClient, type UpdateNotesInput, type UpdateNotesResult } from "@/lib/notes/engine";
 import type { NotesItem } from "@/lib/notes/schema";
 import { labelVoices, NO_VOICES, type MeetingVoices } from "@/lib/voice/lines";
-import { pickName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
+import { pickName, VOICE_OVER_HUMAN, type PickedName, type VoiceName } from "@/lib/voice/precedence";
 import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
 import { pendingNameRounds, runNameRound, type ExtractFn } from "@/lib/names/round";
@@ -50,6 +50,7 @@ import { heldDriftSegments } from "@/lib/segments/drift-fix";
 import { sendPendingSummaries, trySendMeetingSummaries } from "@/lib/summaries/send";
 import { summarizeMeeting, type SummarizeMeetingFn } from "@/lib/summaries/ai";
 import { applyTaskAnswers, parseTaskAnswers, taskMode, withDueDates, type TaskAnswer } from "@/lib/notes/tasks";
+import { withInferredOwners, type InferredOwner } from "@/lib/notes/owner-speech";
 import { inLegacyCheckinSpan, isLegacyCheckin, LEGACY_CHECKIN_PLACEHOLDER, legacyCheckinSpan } from "@/lib/meetings/legacy-checkin";
 
 // Server-driven notes ticks (Task 10). One tick, under a per-meeting lease:
@@ -324,6 +325,63 @@ export function transcriptWritable(segments: SegmentRead[], sessions: SessionRea
   return pending.slice(0, cut).filter((s) => !later.has(segKey(s)));
 }
 
+/** A transcript line with who said it, as far as the names are known (Taltid, task owners). */
+export interface SpokenLine extends TranscriptLine {
+  /** The segment's key (`<el_session_id>:<segment_index>:<run_index>`, lib/notes/sources.ts). */
+  key: string;
+  /** Meeting-relative end; the start when the segment has no end. */
+  endMs: number;
+  /** The line has a name (`speaker` is not a label). */
+  named: boolean;
+  personId: string | null;
+  /**
+   * Who said it is certain: a person's naming of the label, a confirmed name-round name, or the
+   * line's own voice at ≥ VOICE_OVER_HUMAN; never a whole label's voice, a 70–84 match or a
+   * suggestion, and never when the line's own recognised voice names someone else.
+   */
+  certain: boolean;
+}
+
+/**
+ * The lines of transcriptLines with who said them: the same names, by the same precedence
+ * (lib/voice/precedence.ts) as the Doc and the notes.
+ */
+export function spokenLines(
+  segments: SegmentRead[],
+  sessions: SessionRead[],
+  speakers: SpeakerRead[],
+  voices: MeetingVoices = NO_VOICES,
+  held: ReadonlySet<string> = new Set(),
+): SpokenLine[] {
+  const r = resolver(sessions, speakers, voices.enrolled);
+  const byLabel = labelVoiceMap(segments, r, voices);
+  return transcriptWritable(segments, sessions, held).map((s) => {
+    const resolved = r.resolve(s.el_session_id, s.speaker);
+    // The line's own voice first, else its label's (Röster); without voices: the label's name.
+    const own = voices.lines.get(lineKey(s));
+    const voice = own ?? byLabel.get(`${s.el_session_id}::${resolved.label}`);
+    const p = r.pick(s.el_session_id, s.speaker, voice);
+    const name = p.name !== null && p.source !== "suggest" ? p.name : null;
+    const sameAsOwn = !own || own.level !== "match" || (own.personId && p.personId ? own.personId === p.personId : own.name === name);
+    const certain =
+      name !== null &&
+      sameAsOwn &&
+      (p.source === "human" ||
+        (p.source === "round" && !p.needsConfirm) ||
+        (p.source === "voice" && own !== undefined && own.level === "match" && own.confidence >= VOICE_OVER_HUMAN));
+    return {
+      speaker: name ?? r.label(s.el_session_id, resolved.label),
+      atMs: s.start_ms,
+      text: s.text,
+      key: lineKey(s),
+      endMs: Math.max(s.start_ms, Number(s.end_ms ?? s.start_ms)),
+      named: name !== null,
+      personId: name !== null ? p.personId : null,
+      certain,
+    };
+  });
+}
+
 /** Doc transcript lines for assigned segments not written yet: display name if known, else `S<n>-<label>`. */
 export function transcriptLines(
   segments: SegmentRead[],
@@ -332,17 +390,7 @@ export function transcriptLines(
   voices: MeetingVoices = NO_VOICES,
   held: ReadonlySet<string> = new Set(),
 ): TranscriptLine[] {
-  const r = resolver(sessions, speakers, voices.enrolled);
-  const byLabel = labelVoiceMap(segments, r, voices);
-  return transcriptWritable(segments, sessions, held)
-    .map((s) => {
-      const resolved = r.resolve(s.el_session_id, s.speaker);
-      // The line's own voice first, else its label's (Röster); without voices: the label's name.
-      const voice = voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${resolved.label}`);
-      const p = r.pick(s.el_session_id, s.speaker, voice);
-      const name = p.name !== null && p.source !== "suggest" ? p.name : null;
-      return { speaker: name ?? r.label(s.el_session_id, resolved.label), atMs: s.start_ms, text: s.text };
-    });
+  return spokenLines(segments, sessions, speakers, voices, held).map((l) => ({ speaker: l.speaker, atMs: l.atMs, text: l.text }));
 }
 
 /** The blocks for one Claude call: everything already sent plus at most MAX_NEW_BLOCKS new ones. */
@@ -802,6 +850,23 @@ export function withOwnerIds(rows: NoteItemRow[], people: PersonRow[]): NoteItem
 // The tick
 
 /**
+ * 0090: mark the owners this final pass set from their own words (owner_inferred = owner), on the
+ * task and its tasks-section copy, only where the saved owner is still that name. Best effort:
+ * the owner itself is already saved; without the mark it just isn't hinted as inferred.
+ */
+async function markInferred(meetingId: string, inferred: InferredOwner[]): Promise<void> {
+  for (const x of inferred) {
+    const { error } = await db()
+      .from("note_items")
+      .update({ owner_inferred: x.owner })
+      .eq("meeting_id", meetingId)
+      .in("id", [x.id, `${x.id}-t`])
+      .eq("owner", x.owner);
+    if (error) console.error(`tick ${meetingId}: owner_inferred: ${error.message}`.slice(0, 200));
+  }
+}
+
+/**
  * One notes tick under the meeting's lease. `final` (the end pass): no interval floor, Claude
  * may tidy up, header `Avslutat HH:mm` (from ended_at). A non-final tick needs a live meeting
  * and ≥ TICK_FLOOR_SEC since the last attempt, else 'busy' (not run). Claude is skipped under
@@ -962,6 +1027,13 @@ export async function runTick(
     }
     // The Avsluta dialog's Vem / När / Klart när, after Claude's tidy-up: a person's answer wins.
     if (final) items = applyTaskAnswers(items, parseTaskAnswers(meeting.task_answers));
+    // 0090: a task still without an owner gets the certain speaker of its own first-person line
+    // ("jag bokar lokalen"), before the last render, so the Doc, the rows and the summary agree.
+    let inferred: InferredOwner[] = [];
+    if (final) {
+      const every = ctx.segments.map((s) => ({ ...s, transcript_written_at: null }));
+      ({ items, inferred } = withInferredOwners(items, spokenLines(every, ctx.sessions, ctx.speakers, ctx.voices)));
+    }
 
     // Final pass that had to skip Claude although transcript was unsent (time or spend caps).
     const finalWithoutClaude = final && out === null && send.length > sentTick;
@@ -976,6 +1048,7 @@ export async function runTick(
         console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving notes rows`);
         return "busy";
       }
+      await markInferred(meetingId, inferred);
       notes = "ok";
     } else if (!claudeFailed || final) {
       const target: MeetingRow = { ...meeting };
@@ -1040,6 +1113,7 @@ export async function runTick(
             return "busy";
           }
           if (res.headerRendered !== null) await updateMeeting(meetingId, { header_rendered: res.headerRendered });
+          await markInferred(meetingId, inferred);
           if (fmt) {
             // "Från förra veckan": a carried task done here is done at its source (same org and is_test).
             try {
