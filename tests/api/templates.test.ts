@@ -12,6 +12,8 @@ import type { DocStructure } from "@/lib/formats/structure";
 
 const m = vi.hoisted(() => ({ db: null as SupabaseClient | null, proposeFormat: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => m.db }));
+// The server's own client (storage writes and deletes): the local stack's service role.
+vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
 vi.mock("@/lib/formats/learn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/formats/learn")>()),
   proposeFormat: m.proposeFormat,
