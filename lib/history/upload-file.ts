@@ -1,7 +1,7 @@
 import "server-only";
 import { inflateRawSync } from "node:zlib";
-import mammoth from "mammoth";
-import { extractText, getDocumentProxy } from "unpdf";
+import { parseInSandbox } from "./parse-sandbox";
+import { pdfInflateOk } from "./pdf-guard";
 import { splitProtocols, type SplitResult } from "./doc-text";
 
 // "Läs in gamla protokoll" from files (0074): an admin uploads old minutes as PDF, Word (.docx)
@@ -155,17 +155,25 @@ export function decodeText(bytes: Uint8Array): string {
 
 const CP1252 = ["€", "", "‚", "ƒ", "„", "…", "†", "‡", "ˆ", "‰", "Š", "‹", "Œ", "", "Ž", "", "", "‘", "’", "“", "”", "•", "–", "—", "˜", "™", "š", "›", "œ", "", "ž", "Ÿ"];
 
-/** The file's text (sniffed first by the caller). Throws on a file the library can't read. */
+/**
+ * The file's text (sniffed first by the caller). Throws on a file the library can't read, or one
+ * that hits a limit. A .docx and a PDF are parsed in a worker that is killed on its time, heap or
+ * memory limit (lib/history/parse-sandbox.ts); a PDF's compressed streams are measured first
+ * (lib/history/pdf-guard.ts), so a decompression bomb is refused before pdf.js sees it.
+ */
 export async function extractUploadText(bytes: Uint8Array, kind: UploadKind): Promise<string> {
   let text: string;
   if (kind === "txt") text = decodeText(bytes);
-  else if (kind === "docx") text = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
-  else {
+  else if (kind === "docx") {
+    if (!docxDirectoryOk(bytes)) throw new Error("docx rejected");
+    text = await parseInSandbox({ kind: "docx-text" }, bytes, { timeoutMs: PDF_TIMEOUT_MS });
+  } else {
     // pdf.js (unpdf's serverless build): text only. Nothing in the file runs: no eval (also off
     // where this build still reads the flag), no XFA forms, no fonts or system fonts loaded. The
-    // page count is read from the document's catalogue before any page is parsed, and the whole
-    // read has a hard time limit.
-    text = await withTimeout(pdfText(bytes), PDF_TIMEOUT_MS);
+    // page count is read from the document's catalogue before any page is parsed.
+    const guard = pdfInflateOk(bytes);
+    if (!guard.ok) throw Object.assign(new Error(`pdf rejected: ${guard.reason}`), { name: "PdfBombError" });
+    text = await parseInSandbox({ kind: "pdf-text", maxPages: MAX_PDF_PAGES }, bytes, { timeoutMs: PDF_TIMEOUT_MS });
   }
   return text
     .normalize("NFC")
@@ -174,18 +182,6 @@ export async function extractUploadText(bytes: Uint8Array, kind: UploadKind): Pr
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .slice(0, MAX_FILE_CHARS);
-}
-
-async function pdfText(bytes: Uint8Array): Promise<string> {
-  const options = { enableXfa: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, isEvalSupported: false };
-  const pdf = await getDocumentProxy(new Uint8Array(bytes), options as Parameters<typeof getDocumentProxy>[1]);
-  try {
-    if (pdf.numPages > MAX_PDF_PAGES) throw new Error("too many pages");
-    const out = await extractText(pdf, { mergePages: false });
-    return (out.text as string[]).join("\n\n");
-  } finally {
-    await pdf.cleanup().catch(() => undefined);
-  }
 }
 
 /** Rejects after `ms` (the caller then answers "unreadable"; the request ends either way). */
