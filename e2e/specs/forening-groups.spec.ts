@@ -41,8 +41,12 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await treeAsList(admin);
   const section = admin.getByRole("region", { name: "Vem rapporterar till vem" });
   await expect(section.getByText("Av just nu: alla medlemmar ser alla möten.")).toBeVisible();
-  await section.getByRole("button", { name: "Organisera i ett träd" }).click();
   const dialog = admin.getByRole("dialog", { name: `Organisera ${org.name} i ett träd?` });
+  // A click that lands before the page has hydrated opens nothing (the dialog is client-only): again.
+  await expect(async () => {
+    await section.getByRole("button", { name: "Organisera i ett träd" }).click({ timeout: 2000 });
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   // The admin account has no name in the list: told before anything changes. No team names asked for.
   await expect(dialog.getByText("1 medlem är inte kopplad av en admin", { exact: false })).toBeVisible();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
