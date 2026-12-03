@@ -302,11 +302,13 @@ export async function startMeeting(
   // from the request: the Doc is ours (shareable), it runs in the prepared format unless the
   // starter chose another, and its "Från förra veckan" lines are adopted. Not for Testmöten.
   const prepared = opts.agendaDocId && eventKind === "started" ? await preparedForDoc(orgId, opts.agendaDocId) : null;
+  // Picked by the starter (the card's picker, the start screen), not inherited from a prepared agenda.
+  const pickedFormat = Boolean(opts.formatProfileId);
   if (prepared && !opts.formatProfileId && !opts.formatKind && prepared.format_profile_id) {
     opts = { ...opts, formatProfileId: prepared.format_profile_id };
   }
 
-  const format = docless ? { id: null, profile: STANDARD.enkel, ensureKind: null } : await resolveFormat(orgId, opts);
+  const format = docless ? { id: null, profile: STANDARD.enkel, ensureKind: null } : await resolveFormat(orgId, opts, pickedFormat);
   if (!format) return failed("bad_format", 400, "Mötesformatet finns inte i föreningen. Ladda om sidan och försök igen.");
 
   // The tree: the starter's own folder, never a shared one (it would bypass who may see the meeting).
@@ -629,13 +631,15 @@ function doclessSetup(title: string): DocSetup {
 // Format
 
 /**
- * The meeting's format, read only: `formatProfileId` (must be this org's) → `formatKind` (the
+ * The meeting's format, read only: `formatProfileId` (must be this org's; a deleted template's only
+ * when inherited, as the default, see below) → `formatKind` (the
  * constant; its row is ensured only once every check has passed) → the org default (Enkel when
  * none). Null: the id is not a readable profile of this org.
  */
 async function resolveFormat(
   orgId: string,
   opts: StartOptions,
+  picked = true,
 ): Promise<{ id: string | null; profile: FormatProfile; ensureKind: StandardKind | null } | null> {
   const db = supabaseAdmin();
   if (opts.formatProfileId) {
@@ -648,7 +652,18 @@ async function resolveFormat(
       .maybeSingle();
     if (error) throw new Error(`meetings: format: ${error.message}`);
     const profile = data && data.org_id === orgId ? parseProfile(data.profile) : null;
-    return profile ? { id: data!.id as string, profile, ensureKind: null } : null;
+    if (!profile) return null;
+    // A deleted template (0093) is never started with again: picked (a stale `?mall=` or start
+    // screen) → refused; inherited from a prepared agenda → the org's default instead, so the
+    // agenda still starts.
+    const { data: tpl, error: tplError } = await db.from("format_templates").select("deleted_at").eq("format_profile_id", opts.formatProfileId).maybeSingle();
+    if (tplError) throw new Error(`meetings: template: ${tplError.message}`);
+    if (tpl?.deleted_at) {
+      if (picked) return null;
+      const def = await orgDefaultFormat(db, orgId);
+      return { id: def.id, profile: def.profile, ensureKind: null };
+    }
+    return { id: data!.id as string, profile, ensureKind: null };
   }
   if (opts.formatKind) return { id: null, profile: STANDARD[opts.formatKind], ensureKind: opts.formatKind };
   const def = await orgDefaultFormat(db, orgId);

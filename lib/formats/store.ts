@@ -29,7 +29,7 @@ export async function formatById(id: string): Promise<FormatProfile | null> {
 }
 
 /**
- * The org's saved formats, newest first. `custom`: a version that is not a standard constant (a
+ * The org's saved formats, newest first (a learned one only as a live template, 0093). `custom`: a version that is not a standard constant (a
  * learned format, or a Styrelseprotokoll with the stadgar's items, R3-I2) — offered by id, since
  * choosing the bare standard would lose it. `requiredCount`: how many stadgar items it carries.
  */
@@ -43,7 +43,12 @@ export async function listOrgFormats(
     .eq("org_id", orgId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`listOrgFormats: ${error.message}`);
-  return (data ?? []).map((r) => {
+  // Templates (0093): a learned format is listed only as a live template, under its name. Older
+  // saves of the same format and deleted templates stay in the table (past meetings use them).
+  const { data: tpl, error: tplError } = await db.from("format_templates").select("format_profile_id, name").eq("org_id", orgId).is("deleted_at", null);
+  if (tplError) throw new Error(`listOrgFormats: templates: ${tplError.message}`);
+  const templateName = new Map(((tpl ?? []) as { format_profile_id: string; name: string }[]).map((t) => [t.format_profile_id, t.name]));
+  return (data ?? []).filter((r) => r.kind !== "learned" || templateName.has(r.id as string)).map((r) => {
     const kind = r.kind as FormatKind;
     const profile = parseProfile(r.profile);
     return {
@@ -53,7 +58,7 @@ export async function listOrgFormats(
       createdAt: r.created_at as string,
       custom: kind === "learned" || (profile !== null && kind in STANDARD && canonical(profile) !== canonical(STANDARD[kind as keyof typeof STANDARD])),
       requiredCount: profile?.requiredItems.length ?? 0,
-      ...(profile?.name ? { name: profile.name } : {}),
+      ...(templateName.has(r.id as string) ? { name: templateName.get(r.id as string)! } : profile?.name ? { name: profile.name } : {}),
     };
   });
 }
@@ -80,7 +85,7 @@ export async function adoptFormat(db: SupabaseClient, orgId: string, profileId: 
 }
 
 /** JSON with object keys sorted: jsonb does not keep key order, so profiles compare by this. */
-function canonical(value: unknown): string {
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)

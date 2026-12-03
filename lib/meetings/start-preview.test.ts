@@ -188,23 +188,45 @@ describe("startTemplates", () => {
     expect(list.some((t) => t.isDefault)).toBe(false);
   });
 
-  it("Standard, Tom, the förening's format, then a learned one; keys unique", () => {
+  it("Standard, Tom, the förening's format, then its templates; keys unique", () => {
     const list = startTemplates({
       standardName: "Standard",
       tomName: "Tom",
       def: { id: ID_A, profile: VECKOMOTE, name: "Veckomöte" },
-      learned: [
-        { id: ID_B, profile: learned, name: "Ert format" },
-        { id: ID_A, profile: VECKOMOTE, name: "dup" },
+      templates: [
+        { id: ID_B, profile: learned, name: "Styrelsemöte" },
+        { id: ID_B, profile: learned, name: "dup" },
       ],
     });
     expect(list.map((t) => [t.key, t.name])).toEqual([
       ["standard", "Standard"],
       [TOM_KEY, "Tom"],
       [`f-${ID_A}`, "Veckomöte"],
-      [`f-${ID_B}`, "Ert format"],
+      [`f-${ID_B}`, "Styrelsemöte"],
     ]);
     expect(list[2]).toMatchObject({ start: { formatProfileId: ID_A }, isDefault: true });
+    expect(list[3].isDefault).toBeUndefined();
+  });
+
+  it("a default that is one of the templates is listed once, under the template's name, marked default", () => {
+    const list = startTemplates({
+      standardName: "Standard",
+      tomName: "Tom",
+      def: { id: ID_B, profile: learned, name: "Ert format (inlärt 26 nov)" },
+      templates: [
+        { id: ID_A, profile: { ...learned, title: "Årsmöte" }, name: "Årsmöte 2026" },
+        { id: ID_B, profile: learned, name: "Styrelsemöte" },
+      ],
+    });
+    expect(list.map((t) => [t.key, t.name])).toEqual([
+      ["standard", "Standard"],
+      [TOM_KEY, "Tom"],
+      [`f-${ID_A}`, "Årsmöte 2026"],
+      [`f-${ID_B}`, "Styrelsemöte"],
+    ]);
+    expect(list.filter((t) => t.isDefault).map((t) => t.key)).toEqual([`f-${ID_B}`]);
+    // No two entries that look the same.
+    expect(new Set(list.map((t) => t.name)).size).toBe(list.length);
   });
 
   it("a standard default without a row starts by kind", () => {
@@ -224,7 +246,7 @@ describe("initialTemplate (the picker's default)", () => {
     standardName: "Standard",
     tomName: "Tom",
     def: { id: ID_A, profile: VECKOMOTE, name: "Veckomöte" },
-    learned: [{ id: ID_B, profile: { ...VECKOMOTE, kind: "learned" }, name: "Ert format" }],
+    templates: [{ id: ID_B, profile: { ...VECKOMOTE, kind: "learned" }, name: "Ert format" }],
   });
 
   it("the viewer's last meeting here decides", () => {

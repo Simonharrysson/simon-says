@@ -153,6 +153,11 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
             {doc.endedAt ? `–${clockTime(doc.endedAt, locale)}` : ""}
           </p>
           {doc.attendees.length > 0 && <p className="text-sm text-ink-2 wrap-anywhere">{t("attendees", { names: doc.attendees.join(", ") })}</p>}
+          {doc.fixed?.before.map((text, i) => (
+            <p key={i} className="text-sm text-ink-3 wrap-anywhere">
+              {text}
+            </p>
+          ))}
         </div>
       )}
       {empty && <p className="px-6 pb-4 text-sm text-ink-3">{live ? t("emptyLive") : t("empty")}</p>}
@@ -208,6 +213,22 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
           </div>
         );
       })}
+      {/* The template's own closing wording and signature lines, as the org wrote them (0093). */}
+      {doc.fixed && (doc.fixed.after.length > 0 || doc.fixed.signatures.length > 0) && (
+        <div className="flex flex-col gap-1 border-t border-line px-6 py-4 text-sm text-ink-3">
+          {doc.fixed.after.map((text, i) => (
+            <p key={`a${i}`} className="wrap-anywhere">
+              {text}
+            </p>
+          ))}
+          {doc.fixed.signatures.map((role) => (
+            <p key={role} className="mt-2 flex items-end gap-3">
+              <span className="flex-none">{role}</span>
+              <span aria-hidden="true" className="mb-1 h-px w-40 max-w-full bg-line" />
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

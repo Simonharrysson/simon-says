@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { ListRow } from "@/components/ui/ListRow";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Panel } from "@/components/ui/Panel";
+import { TemplatesSettings } from "@/components/settings/TemplatesSettings";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { navLinkClass, SiteHeader } from "@/components/ui/SiteHeader";
 import { AccountView } from "@/components/views/AccountView";
@@ -476,7 +477,7 @@ const prepareGoalTicked: DraftItem[] = [...prepareDraft.slice(0, 3), { ...goalLo
 const prepareEdited: DraftItem[] = [
   prepareDraft[0],
   prepareDraft[1],
-  { ...prepareDraft[2], tasks: prepareDraft[2].tasks!.map((t, i) => (i === 2 ? { ...t, on: false } : t)) },
+  { ...prepareDraft[2], tasks: (prepareDraft[2].tasks ?? []).map((t, i) => (i === 2 ? { ...t, on: false } : t)) },
   { ...prepareDraft[3], on: true },
   { id: "add:fest", label: "Fest på universitetet", role: "topic", source: "added", on: true },
   prepareDraft[4],
@@ -914,15 +915,15 @@ function HeroOrgDemo({
   );
 }
 
-/** The start card's templates (fictional): Standard, Tom, the förening's Veckomöte, one learned format. */
+/** The start card's templates (fictional): Standard, Tom, the förening's Veckomöte, one uploaded template. */
 const demoTemplates = startTemplates({
   standardName: "Standard",
   tomName: "Tom",
   def: { id: "00000000-0000-4000-8000-00000000f001", profile: VECKOMOTE, name: "Veckomöte" },
-  learned: [
+  templates: [
     {
       id: "00000000-0000-4000-8000-00000000f002",
-      name: "Ert format",
+      name: "Styrelsemöte",
       profile: {
         ...VECKOMOTE,
         kind: "learned",
@@ -1215,6 +1216,28 @@ const render: Record<string, () => ReactNode> = {
      
       formats={savedFormats}
     />
+  ),
+  // Inställningar → Möten → Mallar (0093): fictional templates, one with its kept file, one learned before uploads.
+  "org-templates": () => (
+    <Panel title="Mallar" titleId="demo-templates-title" id="mallar">
+      <TemplatesSettings
+        orgId={ORG_ID}
+        templates={[
+          { id: "00000000-0000-4000-8000-00000000a001", name: "Styrelsemöte", fileKind: "docx", createdAt: "2026-12-02T10:00:00Z" },
+          { id: "00000000-0000-4000-8000-00000000a002", name: "Ert format", fileKind: null, createdAt: "2026-11-26T10:00:00Z" },
+        ]}
+      />
+    </Panel>
+  ),
+  "org-templates-empty": () => (
+    <Panel title="Mallar" titleId="demo-templates-empty-title">
+      <TemplatesSettings orgId={ORG_ID} templates={[]} />
+    </Panel>
+  ),
+  "org-templates-docless": () => (
+    <Panel title="Mallar" titleId="demo-templates-docless-title">
+      <TemplatesSettings orgId={ORG_ID} templates={[]} docless />
+    </Panel>
   ),
   "format-learn-proposing": () => <LearnDemo view={{ phase: "proposing" }} />,
   "format-learn-editor": () => <LearnDemo view={{ phase: "editor", proposal: learnedProposal }} />,

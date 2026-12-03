@@ -42,6 +42,8 @@ const m = vi.hoisted(() => ({
   prevMeetings: [] as { id: string; org_id: string; is_test: boolean; status: string; started_at: string; agenda_doc?: boolean }[],
   profiles: [] as { id: string; org_id: string; kind: string; profile: unknown; is_default: boolean; created_at?: string }[],
   people: [] as { id: string; name: string; role: string | null; org_id: string }[],
+  /** format_templates rows (0093): a deleted one's format is never started with. */
+  templates: [] as { format_profile_id: string; deleted_at: string | null }[],
   noteRows: [] as Record<string, unknown>[],
   noteInsert: vi.fn(),
   meetingUpdate: vi.fn(),
@@ -94,6 +96,7 @@ async function adminAnswer(q: Query): Promise<{ data: unknown; error: null }> {
       ),
     );
   }
+  if (q.table === "format_templates") return ok(m.templates.filter((t) => t.format_profile_id === val(q, "format_profile_id")));
   if (q.table === "people") return ok(m.people.filter((p) => p.org_id === val(q, "org_id")));
   if (q.table === "org_drive_accounts") return ok(m.driveAccount ? [m.driveAccount] : []);
   if (q.table === "history_protocols") {
@@ -227,7 +230,7 @@ const doc = {
 };
 
 beforeEach(() => {
-  Object.assign(m, { user: { id: "u1", email: "Starter@x.se" }, active: [], killSwitch: false });
+  Object.assign(m, { user: { id: "u1", email: "Starter@x.se" }, active: [], killSwitch: false, templates: [] });
   m.getOrg.mockReset().mockResolvedValue({ id: ORG, name: "Styrelsen", share_transcript: true });
   m.myRole.mockReset().mockResolvedValue("member");
   m.memberEmails.mockReset().mockResolvedValue([
@@ -882,6 +885,21 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     expect(insertedRow().format_profile_id).toBe(PROFILE_ID);
   });
 
+  it("a deleted template's format (a stale ?mall=) → 400 bad_format, nothing written; a live template's → used", async () => {
+    const LEARNED = { ...VECKOMOTE, kind: "learned" as const, title: "Protokoll" };
+    m.profiles = [{ id: PROFILE_ID, org_id: ORG, kind: "learned", profile: LEARNED, is_default: false }];
+    m.templates = [{ format_profile_id: PROFILE_ID, deleted_at: "2026-12-01T10:00:00Z" }];
+    const res = await call({ orgId: ORG, consent: true, formatProfileId: PROFILE_ID });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("bad_format");
+    expectNoWrites();
+    m.templates = [{ format_profile_id: PROFILE_ID, deleted_at: null }];
+    expect((await call({ orgId: ORG, consent: true, formatProfileId: PROFILE_ID })).status).toBe(200);
+    expect(m.createFormatDoc.mock.calls[0][1].profile).toEqual(LEARNED);
+    expect(insertedRow().format_profile_id).toBe(PROFILE_ID);
+    m.templates = [];
+  });
+
   it("formatKind uses (or creates) a non-default standard row, without changing the org default", async () => {
     const res = await call({ orgId: ORG, consent: true, formatKind: "veckomote" });
     expect(res.status).toBe(200);
@@ -1080,6 +1098,19 @@ describe("POST /api/meetings: agenda mode and format Docs (A10)", () => {
     ]);
     expect(json.carried).toBe(1);
     expect(m.renderItems).not.toHaveBeenCalled();
+  });
+
+  it("a prepared agenda whose template was deleted since still starts, in the org's default (never bad_format)", async () => {
+    const LEARNED = { ...VECKOMOTE, kind: "learned" as const, title: "Protokoll" };
+    m.profiles = [
+      { id: "pv", org_id: ORG, kind: "learned", profile: LEARNED, is_default: false },
+      { id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true },
+    ];
+    m.templates = [{ format_profile_id: "pv", deleted_at: "2026-12-01T10:00:00Z" }];
+    m.prepared = [{ id: "p1", org_id: ORG, doc_id: AGENDA_DOC, kind: "veckomote", format_profile_id: "pv", carried: [], dropped: [], shared_with: [] }];
+    const res = await agendaCall();
+    expect(res.status).toBe(200);
+    expect(insertedRow()).toMatchObject({ format_profile_id: "pdef", agenda_doc: true });
   });
 
   it("a prepared agenda restarted after a false start keeps the ordförande's dropped tasks off", async () => {

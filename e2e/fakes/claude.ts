@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { GOALS_SYSTEM_PROMPT } from "@/lib/dashboard/goals";
 import { ROLES_SYSTEM_PROMPT } from "@/lib/agenda/roles";
 import { BRIEF_PICK_SYSTEM_PROMPT } from "@/lib/brief/pick";
+import { LEARN_SYSTEM_PROMPT } from "@/lib/formats/learn-prompt";
 import { STADGAR_SYSTEM_PROMPT } from "@/lib/formats/stadgar";
 import { BRIEF_SYSTEM_PROMPT } from "@/lib/history/briefs-input";
 import { DIGEST_SYSTEM_PROMPT } from "@/lib/history/digest";
@@ -25,7 +26,7 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips";
+export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips" | "format-learn";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
@@ -45,6 +46,7 @@ const KINDS: [string, ClaudeKind][] = [
   [MEMORY_SYSTEM_PROMPT, "memory"],
   [BRIEF_SYSTEM_PROMPT, "history-briefs"],
   [TIPS_SYSTEM_PROMPT, "tips"],
+  [LEARN_SYSTEM_PROMPT, "format-learn"],
 ];
 
 export interface ClaudeCall {
@@ -142,6 +144,8 @@ function answer(kind: ClaudeKind, text: string): unknown {
       };
     case "stadgar":
       return { items: ["Föregående protokoll", "Ekonomisk rapport"] };
+    case "format-learn":
+      return learnedFormat(text);
     case "stadgar-both":
       return { board: ["Föregående protokoll", "Ekonomisk rapport"], arsmote: ["Val av ordförande", "Verksamhetsberättelse"] };
     case "goals":
@@ -235,6 +239,41 @@ function answer(kind: ClaudeKind, text: string): unknown {
       // The fake site's board, plus one name that is NOT on the site: the app must drop it.
       return text.includes(FAKE_BOARD[0].name) ? { board: [...FAKE_BOARD, { name: "Påhittad Persson", role: "Ledamot" }] } : { board: [] };
   }
+}
+
+/**
+ * The learn step (lib/formats/learn.ts): a schema-valid profile built from the structure it was
+ * sent (title, info labels, agenda heading, items, numbering, a tasks heading), so a template's
+ * preview shows the uploaded file's own labels. An item named Övrigt/Övriga frågor goes last.
+ */
+function learnedFormat(text: string): unknown {
+  type S = { title: string | null; headings: { text: string }[]; tableLabels: string[]; topItems: string[]; numbering: "numbered" | "paragraph" | "none" };
+  const json = text.match(/<docs>\n([\s\S]*)\n<\/docs>/)?.[1];
+  const s = ((json ? (JSON.parse(json) as S[]) : [])[0] ?? { title: null, headings: [], tableLabels: [], topItems: [], numbering: "none" }) as S;
+  const heading = (re: RegExp) => s.headings.map((h) => h.text).find((h) => re.test(h)) ?? null;
+  const tasks = heading(/^(att göra|uppgifter)/i);
+  return {
+    profile: {
+      kind: "learned",
+      title: s.title ?? "Protokoll",
+      infoTable: s.tableLabels.length ? s.tableLabels : null,
+      agendaHeading: heading(/^(agenda|dagordning)/i),
+      fixedAgendaItems: s.topItems.slice(0, 12).map((label, i) => {
+        const last = /^övrig/i.test(label);
+        return { key: `item-${i + 1}`, label, role: last ? "other" : "procedural", position: last ? "last" : null };
+      }),
+      numbering: s.numbering,
+      tasksSection: tasks ? { label: tasks, groupBy: "person" } : null,
+      notesSection: null,
+      decisionPrefix: "Beslut:",
+      taskStyle: "role-first",
+      tone: "full-sentences",
+      signatures: null,
+      requiredItems: [],
+    },
+    explanation: "Er mall börjar med en titel och en numrerad dagordning.",
+    quality_note: "Simon Says skriver alltid ut ansvarig och datum på uppgifter.",
+  };
 }
 
 export class ClaudeFake {
