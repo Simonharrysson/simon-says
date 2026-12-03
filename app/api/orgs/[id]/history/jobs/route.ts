@@ -11,7 +11,7 @@ import { BATCH_SPEND_SHARE, importMode, MAX_BATCH_PROTOCOLS, neutralLabel } from
 import { googleStatus } from "@/lib/history/read-doc";
 import { readPickedDocs } from "@/lib/history/read-picked";
 import { batchClient, fail, noStore, requireAdmin } from "@/lib/history/route-kit";
-import { historySummary, importAudience, ownDocIds, transcriptTabIds } from "@/lib/history/store";
+import { importAudience, ownDocIds, transcriptTabIds } from "@/lib/history/store";
 import { checkTicket } from "@/lib/history/ticket";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -133,20 +133,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const env = getEnv();
     if (env.KILL_SWITCH) return fail("spend", 503, t("api.importSpend"));
     let spendRoom: number;
-    let ownMeetings = 0;
     try {
-      const [today, m, h] = await Promise.all([
-        dayUsd(),
-        db.from("meetings").select("id", { count: "exact", head: true }).eq("org_id", id).eq("is_test", false).in("status", ["done", "abandoned"]),
-        historySummary(db, id).catch(() => ({ count: 0 })),
-      ]);
+      const today = await dayUsd();
       spendRoom = BATCH_SPEND_SHARE * env.GLOBAL_DAILY_USD - today;
-      ownMeetings = (m.count ?? 0) + h.count;
     } catch (err) {
       console.error(`history/jobs: spend: ${(err as Error).message}`.slice(0, 200));
       return fail("error", 500, t("api.generic"));
     }
-    const e = estimateImport(chars, ownMeetings);
+    const e = estimateImport(chars);
     created = await createBatchJob(admin, batchClient(), { orgId: id, userId, viaListing, audience, estimateUsd: e.totalUsd, spendRoom, items });
   }
 

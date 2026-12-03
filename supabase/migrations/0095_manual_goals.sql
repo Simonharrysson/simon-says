@@ -14,8 +14,14 @@
 --   who can see the meeting; accepted (accept_goal_suggestion) or dismissed
 --   (dismiss_goal_suggestion) by them. Holds the goal's few words, never transcript text.
 --
--- Additive and backward compatible: three nullable columns, a new table, new functions, and a
--- replaced body for set_org_goals with the same signature, arguments, checks and return value.
+-- * Goals are never deleted by anything but an admin's own edit: removing imported protocols
+--   (clear_history_protocols, 0082) no longer removes the 'admins' / user tiers, and an admin who
+--   is demoted or leaves no longer takes their user tier with them (the 0082 trigger is dropped).
+--   Such a tier stays stored; org_goal_tier only shows a user tier to that user while an admin.
+--
+-- Backward compatible: three nullable columns, a new table, new functions, replaced bodies for
+-- set_org_goals and clear_history_protocols with the same signatures, arguments, checks and
+-- return values, and one trigger dropped (it only deleted goals).
 -- Existing goals are untouched (nothing marks them, nothing is deleted); old code reads the same.
 
 -- ---------------------------------------------------------------------------------------------
@@ -118,6 +124,28 @@ end;
 $$;
 revoke all on function public.set_org_goal_done(uuid, uuid, boolean) from public, anon, authenticated;
 grant execute on function public.set_org_goal_done(uuid, uuid, boolean) to authenticated;
+
+-- Removing every imported protocol: the protocols only, never a goal (0082 also deleted the
+-- goal tiers they fed; goals are people's now).
+create or replace function public.clear_history_protocols(p_org_id uuid)
+returns integer
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can remove imported protocols' using errcode = '42501';
+  end if;
+  delete from public.history_protocols where org_id = p_org_id;
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+-- An admin demoted or gone: their user tier's goals stay stored (never deleted).
+drop trigger org_members_drop_user_goals on public.org_members;
+drop function public.org_members_drop_user_goals();
 
 -- ---------------------------------------------------------------------------------------------
 -- goal_suggestions

@@ -19,7 +19,7 @@
   "skipped": "{count} dokument hoppas över",
   "batchNote": "Så många protokoll skickas till Claude <strong>i en omgång</strong>, till halva priset. De flesta omgångar är klara inom en timme, alla inom ett dygn. Du kan stänga sidan under tiden; resultatet väntar här.",
   "directNote": "Simon Says läser {count} protokoll åt gången, ungefär en halv minut vardera. Låt sidan vara öppen tills det är klart.",
-  "cost": "Kostnad för Simon Says: {total} (läsa protokollen {imports}{half}, läsa hela historiken {digest}).",
+  "cost": "Kostnad för Simon Says: {total} (läsa protokollen{half}).",
   "halfPrice": ", halva priset",
   "readN": "Läs in {count} protokoll",
   "noAccessTitle": "Simon Says fick ingen läsrättighet",

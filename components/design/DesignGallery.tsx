@@ -386,7 +386,7 @@ const agendaFormats: AgendaFormatOption[] = [
 ];
 const agendaGoals: GoalOption[] = [
   { id: "g2", label: "Mål: Ny lokal för styrelsen", reason: "Följ upp beslutet från förra veckan" },
-  { id: "g1", label: "Mål: Fler medlemmar till vårens event", reason: "Inget nytt sedan 12 okt" },
+  { id: "g1", label: "Mål: Fler medlemmar till vårens event", reason: "Senast nämnt 12 okt" },
 ];
 
 /** The agenda step in one state, with local state; Använd / Välj / Skapa nytt dokument work locally (no Picker). */
@@ -470,7 +470,7 @@ const prepareDraft: DraftItem[] = [
   { id: "std:other", label: "Övrigt", role: "other", source: "standing", on: true, last: true },
 ];
 // "Mål att ta upp" (todo #12): two approved goals with why Simon Says brings them up.
-const goalMedlemmar: DraftItem = { id: "goal:fler medlemmar till vårens event", label: "Mål: Fler medlemmar till vårens event", role: "topic", source: "suggested", on: false, reason: "Inget nytt sedan 12 okt" };
+const goalMedlemmar: DraftItem = { id: "goal:fler medlemmar till vårens event", label: "Mål: Fler medlemmar till vårens event", role: "topic", source: "suggested", on: false, reason: "Senast nämnt 12 okt" };
 const goalLokal: DraftItem = { id: "goal:ny lokal för styrelsen", label: "Mål: Ny lokal för styrelsen", role: "topic", source: "suggested", on: false, reason: "Följ upp beslutet från förra veckan" };
 const prepareGoals: DraftItem[] = [...prepareDraft.slice(0, -1), goalLokal, goalMedlemmar, prepareDraft[prepareDraft.length - 1]];
 const prepareGoalTicked: DraftItem[] = [...prepareDraft.slice(0, 3), { ...goalLokal, on: true }, ...prepareDraft.slice(3, -1), goalMedlemmar, prepareDraft[prepareDraft.length - 1]];
@@ -1146,7 +1146,7 @@ const render: Record<string, () => ReactNode> = {
         initial: {
           phase: "confirm",
           files: demoImportFiles.files.map((f) => ({ id: f.id, name: f.name })),
-          estimate: { docs: demoImportFiles.files.map((f) => ({ docId: f.id, sections: 24 })), protocols: 120, mode: "batch", importUsd: 1.92, digestUsd: 0.31, totalUsd: 2.23 },
+          estimate: { docs: demoImportFiles.files.map((f) => ({ docId: f.id, sections: 24 })), protocols: 120, mode: "batch", importUsd: 1.92, totalUsd: 1.92 },
           back: { phase: "picker" },
         },
       }}

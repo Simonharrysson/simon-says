@@ -8,15 +8,13 @@ import { useTestEnv } from "@/test/env";
 // Import tickets are signed with TOKEN_ENC_KEY: a valid env for getEnv().
 useTestEnv();
 
-// The protocol import and the whole-history goals proposal against the local stack as real
+// The protocol import against the local stack as real
 // signed-in users. Google and Claude are mocked; fictional förening and names.
 const m = vi.hoisted(() => ({
   db: null as SupabaseClient | null,
   readProtocolDoc: vi.fn(),
   fileCreatedDate: vi.fn(),
   extractProtocol: vi.fn(),
-  digestGoals: vi.fn(),
-  proposeGoals: vi.fn(),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => m.db }));
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => adminClient() }));
@@ -32,8 +30,6 @@ vi.mock("@/lib/history/read-doc", () => ({
   googleStatus: () => undefined,
 }));
 vi.mock("@/lib/history/extract", () => ({ extractProtocol: m.extractProtocol }));
-vi.mock("@/lib/history/digest", () => ({ digestGoals: m.digestGoals }));
-vi.mock("@/lib/dashboard/goals", () => ({ proposeGoals: m.proposeGoals }));
 
 const estimate = (await import("@/app/api/orgs/[id]/history/estimate/route")).POST;
 const importOne = (await import("@/app/api/orgs/[id]/history/import/route")).POST;
@@ -42,7 +38,6 @@ const clearDelete = historyRoute.DELETE;
 const fixDate = historyRoute.POST;
 // DELETE without a body clears; POST with { protocolId, date } corrects a date.
 const clear = (r: NextRequest, c: { params: Promise<{ id: string }> }) => (r.method === "DELETE" ? clearDelete(r, c) : fixDate(r, c));
-const propose = (await import("@/app/api/orgs/[id]/goals/propose/route")).POST;
 const req = (url: string, body?: unknown, method = "POST") =>
   new NextRequest(url, { method, body: method === "DELETE" ? undefined : JSON.stringify(body ?? {}), headers: { "content-type": "application/json" } });
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -83,7 +78,7 @@ describe.skipIf(!hasLocalSupabase)("history routes", () => {
   });
 
   beforeEach(() => {
-    for (const f of [m.readProtocolDoc, m.fileCreatedDate, m.extractProtocol, m.digestGoals, m.proposeGoals]) f.mockReset();
+    for (const f of [m.readProtocolDoc, m.fileCreatedDate, m.extractProtocol]) f.mockReset();
     m.readProtocolDoc.mockResolvedValue(oneMeeting);
     m.fileCreatedDate.mockResolvedValue("2025-10-01");
   });
@@ -199,40 +194,19 @@ describe.skipIf(!hasLocalSupabase)("history routes", () => {
     expect(billed.count).toBe((before.count ?? 0) + 2);
   });
 
-  it("propose with imported protocols: the whole-history digest, current goals to approve, the rest as suggestions", async () => {
+  it("clear: removes the imported protocols and never a goal (0095), of any tier", async () => {
     m.db = admin.db;
-    // A third protocol so there are ≥ 3 meetings.
     m.extractProtocol.mockResolvedValueOnce({ ok: true, protocol: protocol("2025-11-04"), usage });
     await importOne(req("https://x.test/i", { docId: `${DOC}3` }), ctx(orgId));
-    m.digestGoals.mockResolvedValueOnce({
-      ok: true,
-      goals: [
-        { title: "Spelkafé på biblioteket", status: "current", why: "Pågår.", earlierNames: [], firstMentioned: "2025-09-02", lastMentioned: "2025-11-04", evidence: [] },
-        { title: "Eget förråd", status: "stale", why: "Tystnat.", earlierNames: [], firstMentioned: "2025-09-02", lastMentioned: "2025-09-02", evidence: [] },
-      ],
-      explanation: "Två mål.",
-      demoted: 0,
-      droppedEvidence: 0,
-      answer: {},
-      usage,
-    });
-    const res = await propose(req("https://x.test/p"), ctx(orgId));
-    expect(res.status).toBe(200);
-    const json = await res.json();
-    expect(json.source).toBe("history");
-    expect(json.goals).toEqual([{ title: "Spelkafé på biblioteket", why: "Pågår.", evidence: [] }]);
-    expect(json.others).toEqual([{ title: "Eget förråd", why: "Tystnat.", status: "stale", lastMentioned: "2025-09-02", evidence: [] }]);
-    expect(m.proposeGoals).not.toHaveBeenCalled();
-    // Three imported protocols and the one Simon Says meeting (it holds a decision).
-    expect(m.digestGoals.mock.calls[0][0].history).toHaveLength(4);
-  });
-
-  it("clear: removes the imported protocols; propose then falls back to the meetings-only path", async () => {
-    m.db = admin.db;
+    // Goals people wrote, for everyone and for the admins only.
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Spelkafé på biblioteket" }], p_tier: "alla" })).error).toBeNull();
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Eget förråd" }], p_tier: "admins" })).error).toBeNull();
     const res = await clear(req("https://x.test/c", undefined, "DELETE"), ctx(orgId));
     expect(await res.json()).toEqual({ ok: true, removed: 3 });
-    // One ended meeting and no imports: the old path's "too few".
-    expect((await propose(req("https://x.test/p"), ctx(orgId))).status).toBe(409);
-    expect(m.digestGoals).not.toHaveBeenCalled();
+    const goals = (await adminClient().from("org_goals").select("title, tier").eq("org_id", orgId).order("tier")).data;
+    expect(goals).toEqual([
+      { title: "Eget förråd", tier: "admins" },
+      { title: "Spelkafé på biblioteket", tier: "alla" },
+    ]);
   });
 });

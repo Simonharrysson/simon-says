@@ -3,8 +3,8 @@ import type { BatchCreateParams, MessageBatch, MessageBatchIndividualResponse } 
 import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
 import { createOrg, joinOrg } from "@/lib/db/orgs";
 
-// Protocol import jobs (0036) against the local stack, with a FAKE Anthropic batch client and a
-// scripted digest. Fictional föreningar and names only; no API call.
+// Protocol import jobs (0036) against the local stack, with a FAKE Anthropic batch client. No
+// goals digest since 0095. Fictional föreningar and names only; no API call.
 
 const env = { KILL_SWITCH: false, GLOBAL_DAILY_USD: 25, ANTHROPIC_API_KEY: "test" };
 const usage: { orgId: string; usd: number }[] = [];
@@ -14,7 +14,6 @@ vi.mock("@/lib/db/claude-usage", () => ({ recordClaudeUsage: async (orgId: strin
 vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
 
 const { advanceJob, bookItemUsage, cancelJob, createBatchJob, createDirectJob, currentJobId, failStaleSubmits, jobView, loadJob, MAX_POLL_ERRORS } = await import("@/lib/history/jobs");
-const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
 
 type Result = MessageBatchIndividualResponse["result"];
 
@@ -114,7 +113,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     expect(await joinOrg(member.db, data!.invite_code as string)).toBe(orgId);
   });
 
-  it("a batch import: one batch, results saved once (cleaned, dated), one digest, the proposal stored", async () => {
+  it("a batch import: one batch, results saved once (cleaned, dated), then done: no goals digest (0095)", async () => {
     const db = adminClient();
     const fake = fakeBatches();
     const created = await createBatchJob(db, fake.client, {
@@ -165,7 +164,8 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     fake.s.results.set(ids[1], succeeded(answer("2025-10-07", "x"), "refusal"));
     expect(await advanceJob(db, jobId, { client: fake.client, force: true })).toBe("saved:3");
     view = (await jobView(db, jobId, admin.id))!;
-    expect(view.status).toBe("digesting");
+    expect(view.status).toBe("done");
+    expect(view.proposal).toBeNull();
     expect(view.items.map((i) => [i.state, i.reason])).toEqual([
       ["done", null],
       ["failed", "refusal"],
@@ -193,35 +193,6 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     // A second worker after the fact changes nothing (no second save, no second bill).
     expect(await advanceJob(db, jobId, { client: fake.client, force: true })).toBe("skip");
     expect(usage).toHaveLength(1);
-
-    // The digest runs once (cron only) and the proposal is stored on the job.
-    const digest = scriptedClient([
-      {
-        goals: [
-          {
-            title: "Höstturnering i Catan",
-            status: "achieved",
-            why: "Genomförd i november 2025.",
-            earlier_names: [],
-            first_mentioned: "2025-09-02",
-            last_mentioned: "2025-11-04",
-            evidence: [
-              { date: "2025-09-02", text: "Beslut om höstturnering" },
-              { date: "2025-11-04", text: "Turneringen genomfördes" },
-            ],
-          },
-        ],
-        explanation: "Ett mål, nått.",
-      },
-    ]);
-    expect(await advanceJob(db, jobId, { client: fake.client, digest: true, notesClient: digest })).toBe("digest:ok");
-    expect(digest.calls).toBe(1);
-    view = (await jobView(db, jobId, admin.id))!;
-    expect(view.status).toBe("done");
-    expect(view.proposal).toMatchObject({ meetings: 3, trimmed: 0, explanation: "Ett mål, nått." });
-    expect(view.proposal!.others.map((g) => g.title)).toEqual(["Höstturnering i Catan"]);
-    expect(await advanceJob(db, jobId, { client: fake.client, digest: true, notesClient: digest })).toBe("skip");
-    expect(digest.calls).toBe(1);
 
     // Admins read their jobs; members do not.
     expect((await admin.db.from("history_import_jobs").select("id").eq("org_id", orgId)).data).toHaveLength(1);
@@ -311,7 +282,7 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     ]);
   });
 
-  it("the digest runs at most once: a run that died mid-digest is closed, not paid again; a submit that never finished is failed", async () => {
+  it("a job left digesting by older code is closed without a call; a submit that never finished is failed", async () => {
     const db = adminClient();
     await db.from("history_import_jobs").update({ status: "done", finished_at: new Date().toISOString() }).eq("org_id", orgId).in("status", ["running", "canceling", "digesting"]);
     // The limits test used the förening's 500 for today: move those imports to yesterday.
@@ -327,11 +298,12 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
       items: [{ docId: "doc-rutan-jjjj", section: 0, sections: 1, label: "Dokument 1", part: part("§1 x", "2025-02-02") }],
     });
     if (!created.ok) throw new Error(created.error);
-    await db.from("history_import_jobs").update({ status: "digesting", proposal_error: "interrupted" }).eq("id", created.jobId);
-    const digest = scriptedClient([{ goals: [], explanation: "" }]);
-    expect(await advanceJob(db, created.jobId, { client: fake.client, digest: true, notesClient: digest })).toBe("digest:interrupted");
-    expect(digest.calls).toBe(0);
+    await db.from("history_import_jobs").update({ status: "digesting" }).eq("id", created.jobId);
+    const before = usage.length;
+    expect(await advanceJob(db, created.jobId, { client: fake.client })).toBe("digest:closed");
+    expect(usage).toHaveLength(before);
     expect((await loadJob(db, created.jobId))!.status).toBe("done");
+    expect(await advanceJob(db, created.jobId, { client: fake.client })).toBe("skip");
 
     // A job written but never submitted (the request died before Anthropic answered).
     const { data: orphan, error } = await db.rpc("create_history_import_job", {
@@ -423,6 +395,6 @@ describe.skipIf(!hasLocalSupabase)("protocol import jobs (0036)", () => {
     ids.forEach((id, k) => fake.s.results.set(id, succeeded(answer(`2025-0${k + 4}-01`, `Beslut ${k}`))));
     expect(await cancelJob(db, (await loadJob(db, created.jobId))!, fake.client)).toBe("ended");
     expect(fake.s.canceled).toBe(false);
-    expect((await loadJob(db, created.jobId))!.status).toBe("digesting");
+    expect((await loadJob(db, created.jobId))!.status).toBe("done");
   });
 });

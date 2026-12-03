@@ -19,7 +19,7 @@
   "skipped": "{count, plural, one {# document} other {# documents}} skipped",
   "batchNote": "This many documents are sent to Claude <strong>in one batch</strong>, at half price. Most batches are done within an hour, all within a day. You can close the page meanwhile; the result waits here.",
   "directNote": "Simon Says reads {count} sets of minutes at a time, about half a minute each. Keep the page open until it's done.",
-  "cost": "Cost for Simon Says: {total} (reading the documents {imports}{half}, reading the whole history {digest}).",
+  "cost": "Cost for Simon Says: {total} (reading the documents{half}).",
   "halfPrice": ", half price",
   "readN": "Import {count, plural, one {# set of minutes} other {# sets of minutes}}",
   "noAccessTitle": "Simon Says didn't get read access",

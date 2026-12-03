@@ -6,18 +6,15 @@ import { TEMPLATE_BUCKET } from "@/lib/templates/file";
 import { PROTOCOL_UPLOADS } from "@/lib/history/upload-file";
 
 export const dynamic = "force-dynamic";
-// The goals digest of a finished batch import can take ~4 minutes.
+// Saving an ended batch's results under its lease (no goals digest since 0095).
 export const maxDuration = 300;
 
 /** Stop starting new steps after this long. */
 const BUDGET_MS = 60_000;
-/** A digest (up to ~280 s) is only started this early in a run, so it fits maxDuration. */
-const DIGEST_START_MS = 10_000;
 
 /**
  * Vercel Cron, every 5 min (`Authorization: Bearer $CRON_SECRET`): moves each open batch import
- * one step (poll Anthropic, save the results of an ended batch, or run its goals digest once:
- * only at the start of a run, so it fits the time limit), fails batch jobs whose submit never
+ * one step (poll Anthropic, or save the results of an ended batch), fails batch jobs whose submit never
  * finished, and removes finished imports older than 7 days (0036). Also sweeps hung invite e-mails
  * (0038) and old-minutes uploads left behind (0074). Logs only counts and step names.
  */
@@ -31,8 +28,7 @@ export async function GET(request: Request) {
     if (stale) steps.push(`stale:${stale}`);
     for (const jobId of await openBatchJobIds(db)) {
       if (Date.now() - started > BUDGET_MS) break;
-      const digest = Date.now() - started < DIGEST_START_MS;
-      steps.push(await advanceJob(db, jobId, { client: batchClient(), digest, force: true }).catch((err: Error) => {
+      steps.push(await advanceJob(db, jobId, { client: batchClient(), force: true }).catch((err: Error) => {
         console.error(`cron import: ${err.message}`.slice(0, 200));
         return "error";
       }));

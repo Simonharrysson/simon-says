@@ -45,7 +45,6 @@ export interface ImportEstimate {
   /** Up to DIRECT_MAX meetings: read directly; more: one Anthropic batch at half price. */
   mode: ImportMode;
   importUsd: number;
-  digestUsd: number;
   totalUsd: number;
 }
 
@@ -331,9 +330,7 @@ export function HistoryImport({
         <p className="text-sm text-ink-3">
           {t("cost", {
             total: formatUsd(e.totalUsd, locale),
-            imports: formatUsd(e.importUsd, locale),
             half: e.mode === "batch" ? t("halfPrice") : "",
-            digest: formatUsd(e.digestUsd, locale),
           })}
         </p>
         <div className="flex flex-wrap gap-2">

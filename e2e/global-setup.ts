@@ -27,7 +27,6 @@ const WARM = [
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/estimate",
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/import",
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/jobs",
-  "/api/orgs/00000000-0000-4000-8000-000000000000/goals/propose",
   "/api/orgs/00000000-0000-4000-8000-000000000000/prepare",
   // Every other page and API route the specs reach. One compiled mid-run costs its first caller
   // seconds (8-12 s seen under four workers), on whichever spec happens to hit it first.
