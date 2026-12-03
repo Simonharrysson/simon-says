@@ -1,0 +1,170 @@
+import { randomUUID } from "node:crypto";
+import type { Locator, Page } from "@playwright/test";
+import { auditBorders, formatOffenders } from "../border-audit";
+import { expect, expectAccessible, fake, test, type SeededOrg } from "../fixtures";
+
+// Templates by upload (0093, spec 2026-12-02 §3): an admin uploads one old protocol, it becomes a
+// template, the start card offers it under its name, the preview is the Doc the start makes, and
+// the meeting runs in it. Claude is the fake (its learn step echoes the file's structure). The
+// protocol is fictional.
+
+const CONSENT = "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus";
+
+const PROTOCOL = [
+  "# Protokoll bokcirkeln 2025-03-04",
+  "",
+  "| Datum | 2025-03-04 |",
+  "|---|---|",
+  "| Plats | Biblioteket |",
+  "",
+  "## Dagordning",
+  "1. Mötets öppnande",
+  "2. Månadens bok",
+  "3. Övrigt",
+  "",
+  "## Att göra",
+  "- Sekreterare: skicka protokollet",
+].join("\n");
+
+/** Press a picker button until it sticks (a click before hydration does nothing). */
+async function pick(button: Locator) {
+  await expect(async () => {
+    await button.click({ timeout: 2000 });
+    await expect(button).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+}
+
+/** The preview's written lines (title, headings, agenda items), in order. */
+async function previewLines(page: Page): Promise<string[]> {
+  const lines = await page.locator('section[data-hero="unprepared"] figure [data-line]').allInnerTexts();
+  return lines.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+
+/** A template seeded as the upload would leave it (service role): its file, its format, its row. */
+async function seedTemplate(db: import("@supabase/supabase-js").SupabaseClient, org: SeededOrg, name: string): Promise<{ id: string; profileId: string }> {
+  const id = randomUUID();
+  const up = await db.storage.from("format-templates").upload(`${org.id}/${id}.md`, new Blob([PROTOCOL], { type: "text/markdown" }), { contentType: "text/markdown" });
+  if (up.error) throw new Error(`seed file: ${up.error.message}`);
+  const profile = {
+    kind: "learned",
+    title: "Protokoll padelklubben",
+    infoTable: ["Datum", "Tid"],
+    agendaHeading: "Dagordning",
+    fixedAgendaItems: [{ key: "open", label: "Mötets öppnande", role: "procedural" }],
+    numbering: "paragraph",
+    tasksSection: null,
+    notesSection: null,
+    decisionPrefix: "Beslut:",
+    taskStyle: "role-first",
+    tone: "full-sentences",
+    signatures: null,
+    requiredItems: [],
+  };
+  const { data: row, error } = await db.from("format_profiles").insert({ org_id: org.id, kind: "learned", profile, is_default: false }).select("id").single();
+  if (error || !row) throw new Error(`seed format: ${error?.message}`);
+  const tpl = await db.from("format_templates").insert({ id, org_id: org.id, format_profile_id: row.id, name, file_kind: "md", file_size: PROTOCOL.length });
+  if (tpl.error) throw new Error(`seed template: ${tpl.error.message}`);
+  return { id, profileId: row.id as string };
+}
+
+test("Mallar: an admin uploads an old protocol; it becomes a template, offered and previewed on the start card, and the meeting runs in it", async ({ seedOrg, signedIn, newEmail, db }) => {
+  const admin = newEmail("ordf");
+  const org = await seedOrg({ admin });
+  const { page } = await signedIn(admin, `${org.url}?flik=installningar&del=moten`);
+
+  const panel = page.locator("section#mallar");
+  await expect(panel.getByRole("heading", { name: "Mallar" })).toBeVisible();
+  await expect(panel).toContainText("Inga egna mallar än.");
+  await expectAccessible(page);
+  expect(formatOffenders("Inställningar → Möten", await auditBorders(page)), "double borders").toEqual([]);
+
+  await panel.locator('input[type="file"]').setInputFiles([{ name: "Protokoll mars.md", mimeType: "text/markdown", buffer: Buffer.from(PROTOCOL, "utf8") }]);
+  await expect(panel.getByRole("status")).toHaveText("Protokoll bokcirkeln är tillagd.", { timeout: 30_000 });
+  const list = panel.getByRole("list", { name: "Era mallar" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(list).toContainText("Protokoll bokcirkeln");
+  await expect(list).toContainText("Markdown");
+  // The learn step saw the file's structure, never its dates.
+  const learn = await fake.claudeCalls("format-learn", "Protokoll bokcirkeln");
+  expect(learn.length).toBeGreaterThan(0);
+  for (const call of learn) {
+    expect(call.text).toContain("Mötets öppnande");
+    expect(call.text).not.toContain("2025-03-04");
+    expect(call.text).not.toContain("Biblioteket");
+  }
+
+  // The start card: the template under its name, its page, its ?mall=.
+  await page.goto(org.url);
+  const card = page.locator('section[data-hero="unprepared"]');
+  const picker = card.getByRole("group", { name: "Mall" });
+  await expect(picker.getByRole("button")).toHaveText(["Standard", "Tom", "Protokoll bokcirkeln"]);
+  await pick(picker.getByRole("button", { name: "Protokoll bokcirkeln" }));
+  const preview = card.getByRole("figure", { name: "Så blir dokumentet: Protokoll bokcirkeln" });
+  for (const line of ["Protokoll bokcirkeln", "Datum", "Plats", "Dagordning", "Mötets öppnande", "Månadens bok", "Övrigt", "Att göra"]) await expect(preview).toContainText(line);
+  await expect(preview).not.toContainText("Biblioteket");
+  const { data: tpl } = await db.from("format_templates").select("format_profile_id").eq("org_id", org.id).single();
+  await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=f-${tpl!.format_profile_id}`);
+  await expect(card.getByRole("link", { name: "Ladda upp mall" })).toBeVisible();
+
+  // Start: the Doc holds every line the preview showed, and the meeting runs in the template's format.
+  const shown = await previewLines(page);
+  await card.getByRole("link", { name: "Starta mötet" }).click();
+  await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
+  const consent = page.getByRole("checkbox", { name: CONSENT });
+  await expect(async () => {
+    await consent.check({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Starta mötet" }).click();
+  await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  const { data: meeting } = await db.from("meetings").select("id, layout, format_profile_id, doc_id").eq("org_id", org.id).order("started_at", { ascending: false }).limit(1).single();
+  expect(meeting).toMatchObject({ layout: "format", format_profile_id: tpl!.format_profile_id });
+  await expect.poll(() => fake.docText(meeting!.doc_id as string), { timeout: 30_000 }).toContain("Månadens bok");
+  const text = await fake.docText(meeting!.doc_id as string);
+  expect(shown.length).toBeGreaterThan(4);
+  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+
+  // The last template used is preselected next time.
+  await db.from("meetings").update({ status: "done", end_status: "done", ended_at: new Date(Date.now() - 3 * 86_400_000).toISOString() }).eq("id", meeting!.id);
+  await page.goto(org.url);
+  await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button", { name: "Protokoll bokcirkeln" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Mallar: rename shows the new name on the start card; delete asks first and takes it away @phone", async ({ seedOrg, signedIn, newEmail, db }) => {
+  const admin = newEmail("ordf");
+  const org = await seedOrg({ admin });
+  const seeded = await seedTemplate(db, org, "Padel");
+  const { page } = await signedIn(admin, `${org.url}?flik=installningar&del=moten`);
+
+  const panel = page.locator("section#mallar");
+  const row = panel.getByRole("listitem").filter({ hasText: "Padel" });
+  await expect(async () => {
+    await row.getByRole("button", { name: "Byt namn på Padel" }).click({ timeout: 2000 });
+    await expect(panel.getByRole("textbox", { name: "Byt namn på Padel" })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  const input = panel.getByRole("textbox", { name: "Byt namn på Padel" });
+  // A built-in's name is refused, in words.
+  await input.fill("Standard");
+  await panel.getByRole("button", { name: "Spara" }).click();
+  await expect(panel.getByRole("alert")).toContainText("inte Standard eller Tom");
+  await input.fill("Padelmöte");
+  await panel.getByRole("button", { name: "Spara" }).click();
+  await expect(panel.getByRole("listitem").filter({ hasText: "Padelmöte" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Visa filen för Padelmöte" })).toHaveAttribute("href", `/api/orgs/${org.id}/templates/${seeded.id}`);
+
+  await page.goto(org.url);
+  await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button", { name: "Padelmöte" })).toBeVisible();
+
+  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  await panel.getByRole("listitem").filter({ hasText: "Padelmöte" }).getByRole("button", { name: "Ta bort" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ta bort Padelmöte?" });
+  await expect(dialog).toContainText("Möten som redan använt den ändras inte.");
+  await expectAccessible(page);
+  await dialog.getByRole("button", { name: "Ta bort" }).click();
+  await expect(panel).toContainText("Inga egna mallar än.");
+  const { data: gone } = await db.from("format_templates").select("deleted_at").eq("id", seeded.id).single();
+  expect(gone?.deleted_at).not.toBeNull();
+  expect((await db.storage.from("format-templates").download(`${org.id}/${seeded.id}.md`)).error).not.toBeNull();
+
+  await page.goto(org.url);
+  await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button")).toHaveText(["Standard", "Tom"]);
+});
