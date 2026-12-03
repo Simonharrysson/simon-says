@@ -48,6 +48,15 @@ describe("explicitGoals", () => {
     expect(grounded("Mål", "Vårt mål är att ha sextio medlemmar")).toBe(false);
   });
 
+  it("a Swedish quote in a meeting summarised in English: a Swedish title is kept; a translated one is dropped (never translate-matched)", () => {
+    const said = "Vårt mål är att ha sextio medlemmar till mars.";
+    // The summary's language is English, the goal was said in Swedish: the title stays Swedish.
+    expect(explicitGoals([{ title: "Sextio medlemmar till mars", said }], lines)).toEqual([quote("Sextio medlemmar till mars", said)]);
+    // The model translated it anyway: not grounded in what was said, dropped.
+    expect(explicitGoals([{ title: "Sixty members by March", said }], lines)).toEqual([]);
+    expect(grounded("Sixty members by March", said)).toBe(false);
+  });
+
   it("drops a quote that is not in the transcript (the model made it up or reworded it)", () => {
     expect(explicitGoals([{ title: "Hundra medlemmar", said: "Vårt mål är att ha hundra medlemmar." }], lines)).toEqual([]);
     expect(explicitGoals([{ title: "Sextio medlemmar", said: "Målet: sextio medlemmar" }], lines)).toEqual([]);

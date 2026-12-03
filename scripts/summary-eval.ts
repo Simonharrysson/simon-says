@@ -2,6 +2,8 @@
  * One real call of the meeting summary prompt (lib/summaries/ai.ts, 0085) on a FICTIONAL
  * transcript, to tune the prompt and measure the cost. Prints the cleaned answer and usage.usd.
  * usage: npx tsx --conditions=react-server scripts/summary-eval.ts
+ *        EVAL_LOCALE=en … : the summary in English over the same Swedish meeting (a goal's title
+ *        must still come back in Swedish, the language it was said in).
  * Also checks the goal suggestions (0095): one explicit "vårt mål är …", two decoys.
  * Reads ANTHROPIC_API_KEY from the environment or ~/simon-says-private/.env; never prints it.
  * Records no usage (orgId null) and skips the spend check (no database).
@@ -62,7 +64,7 @@ async function main() {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, authToken: null, baseURL: "https://api.anthropic.com", timeout: 120_000, maxRetries: 0 }) as unknown as NotesClient;
   const durationSeconds = 16 * 60 + 30;
   const input = {
-    locale: "sv" as const,
+    locale: (process.env.EVAL_LOCALE === "en" ? "en" : "sv") as "sv" | "en",
     orgName: "Exempelföreningen",
     startedAt: "2026-11-24T17:00:00Z",
     durationSeconds,
@@ -85,7 +87,8 @@ async function main() {
   if (!res.ok) throw new Error(`call failed: ${res.reason} ${res.detail}`);
   const cleaned = cleanMeetingAnswer(res.value);
   console.log(JSON.stringify(cleaned, null, 2));
-  // What would be suggested (expected: only the sixty members, never the lokal or the målgrupp).
+  // What would be suggested (expected: only the sixty members, with a Swedish title in either
+  // locale; never the lokal or the målgrupp).
   console.log("goal suggestions:", JSON.stringify(explicitGoals(cleaned.goals ?? [], input.transcript)));
   // Each line lasts until the next one starts (the last: 10 s).
   const ms = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0) * 1000;

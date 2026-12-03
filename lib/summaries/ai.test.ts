@@ -60,6 +60,9 @@ describe("meeting summary call (0085)", () => {
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain('"our goal is …"');
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/copied exactly from one transcript line/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never turn a decision, task, wish, plan, figure or target into a goal/);
+    // A goal's title is in the language of what was said, never the summary's (no translation).
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/ALWAYS in the language of the quoted line, whatever language the rest of the answer is in/);
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/never translated/);
     expect(MEETING_SUMMARY_JSON_SCHEMA.required).toContain("goals");
     expect(MEETING_SUMMARY_JSON_SCHEMA.properties.goals.items.required).toEqual(["title", "said"]);
   });

@@ -13,13 +13,13 @@ import { fitTranscript } from "@/lib/privat/summary";
 
 export const MEETING_SUMMARY_SYSTEM_PROMPT = `You write the summary that the people of an organisation get by e-mail after one of their meetings, and that is shown at the top of the meeting's page. You get the organisation's name, the people who were present (when known), the notes that were kept live during the meeting (decisions, tasks, other notes) and the transcript (automatic speech recognition: may be garbled; each line is "[HH:MM:SS] speaker: text"; the speaker is a name, or a label like S1-speaker_0 when unknown).
 
-Answer with JSON only, every text in the requested language:
+Answer with JSON only, every text in the requested language (except the goals: see "goals" below):
 - gist: ONE sentence (at most 200 characters) with the core of what the meeting was about and came to.
 - topics: the subjects discussed, in the order they came up, at most 6. "name": 1–5 words. "bullets": 2–4 terse lines with the substance of what was said about it (facts, figures, conclusions, where it stands), at most ~12 words each.
 - decisions: what the meeting decided, one terse line each (at most ~12 words), at most 10. Only what was actually decided (said as decided, or written as a decision in the notes). Empty when nothing was decided.
 - tasks: things someone will do, at most 15, including the tasks in the notes. "text" starts with a verb ("Boka lokalen", "Skicka budgeten till Erik"). "owner": the person's name as given (prefer the spelling in the list of people present) when someone took it on or was given it; null when nobody in particular took it on or it is unclear who. "due": the deadline exactly as said ("fredag", "15 januari"), else null.
 - open_questions: questions raised and not answered in the meeting, at most 5.
-- goals: ONLY what someone in the meeting explicitly called a goal of the organisation, using the word itself ("det här är ett mål", "vårt mål är …", "målet är att …", "our goal is …"). At most 3; empty in almost every meeting. "title": the goal in at most 8 words, using the words that were said ("Sextio medlemmar till mars"). "said": the words with the goal word, copied exactly from one transcript line (only its text, without time and speaker), at most 200 characters. Never turn a decision, task, wish, plan, figure or target into a goal unless someone called it a goal; never a goal word from the notes alone.
+- goals: ONLY what someone in the meeting explicitly called a goal of the organisation, using the word itself ("det här är ett mål", "vårt mål är …", "målet är att …", "our goal is …"). At most 3; empty in almost every meeting. "title": the goal in at most 8 words, using the words that were said and ALWAYS in the language of the quoted line, whatever language the rest of the answer is in (said in Swedish: a Swedish title, "Sextio medlemmar till mars"; never translated). "said": the words with the goal word, copied exactly from one transcript line (only its text, without time and speaker), at most 200 characters. Never turn a decision, task, wish, plan, figure or target into a goal unless someone called it a goal; never a goal word from the notes alone.
 
 Rules:
 - Only facts that were said in the meeting or written in the notes. Never infer status, progress or outcomes, never guess, never judge, praise or evaluate people or ideas, never add advice. When unsure whether something was said or decided, leave it out.
@@ -145,7 +145,7 @@ export function buildMeetingSummaryUserText(input: MeetingSummaryInput): string 
   const t = fitTranscript(input.transcript.map(line).filter(Boolean));
   const minutes = input.durationSeconds ? Math.max(1, Math.round(input.durationSeconds / 60)) : null;
   return [
-    `Language for every text you write: ${input.locale === "en" ? "English" : "Swedish (svenska)"}`,
+    `Language for every text you write (goal titles excepted: the language they were said in): ${input.locale === "en" ? "English" : "Swedish (svenska)"}`,
     `Organisation: ${line(input.orgName)}`,
     `Meeting started: ${input.startedAt}`,
     `Length: ${minutes ? `${minutes} minutes` : "unknown"}`,
