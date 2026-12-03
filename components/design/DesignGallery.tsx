@@ -10,7 +10,6 @@ import { LiveMeeting, type LiveMeetingProps } from "@/components/live/LiveMeetin
 import type { LiveTip } from "@/components/live/TipsPanel";
 import { MeetingLanguageSetting } from "@/components/settings/MeetingLanguageSetting";
 import type { TaskView } from "@/lib/notes/tasks";
-import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
 import type { Speaker } from "@/components/live/types";
 import type { HeardRun } from "@/lib/live/turns";
 import { Badge } from "@/components/ui/badge";
@@ -72,6 +71,8 @@ import { inviteRender } from "./invite-demo";
 import { privatRender } from "./privat-demo";
 import { briefRender } from "./brief-demo";
 import { homeRender } from "./home-demo";
+import { demoDocument, demoEdit, demoPeople, emptyDemoDocument } from "./document-demo";
+import { OrgMeetingView } from "@/components/home/OrgMeetingView";
 import { adminRender } from "./admin-demo";
 import { treeCanvasRender } from "./tree-canvas-demo";
 import { ContextPicker } from "@/components/privat/ContextPicker";
@@ -163,17 +164,8 @@ const demoTasks: TaskView[] = [
   { id: "n7", text: "Sätta upp affischer", owner: null, due: "nästa vecka", doneWhen: null, missing: ["owner", "doneWhen"], locked: false },
 ];
 
-/** The running notes of a meeting without a Google Doc (0074), fictional. */
-const demoLiveNotes: LiveNotesData = {
-  now: "Hur hackathonet ska finansieras",
-  earlier: ["Rapport från kassören", "Lokal till hackathonet"],
-  decisions: [
-    { id: "n2", text: "Hackathonet hålls 14 mars i Kårallen" },
-    { id: "n4", text: "Inträdet blir 50 kr" },
-  ],
-  points: [{ id: "n6", text: "Kåren har ett bidrag för arrangemang som kan sökas" }],
-  attendees: ["Anna Berg", "Erik Lund", "Sara Nyström"],
-};
+/** The meeting's document while it runs (PR A), fictional. */
+const demoLiveDoc = demoDocument(ago(42), null);
 
 const liveBase: LiveMeetingProps = {
   phase: "live",
@@ -205,7 +197,7 @@ const liveBase: LiveMeetingProps = {
   onEndUnfinished: noop,
   onRetry: noop,
   tasks: demoTasks,
-  liveNotes: { notes: demoLiveNotes },
+  liveNotes: { doc: demoLiveDoc, people: demoPeople, onEdit: demoEdit },
   askTasks: async () => ({ tasks: demoTasks.filter((t) => t.missing.length > 0), owners: ["Anna Berg", "Erik Lund"], setAsking: async () => true }),
 };
 
@@ -245,6 +237,30 @@ function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, 
         actions={actions}
       />
     </AppChrome>
+  );
+}
+
+/** The meeting page after the meeting, with its document (PR A), fictional. */
+function DocMeetingDemo({ editing, readOnly }: { editing?: string; readOnly?: boolean }) {
+  const startedAt = new Date(Date.now() - 26 * 3600_000).toISOString();
+  const doc = demoDocument(startedAt, new Date(Date.now() - 25 * 3600_000).toISOString());
+  return (
+    <div className="py-8">
+      <OrgMeetingView
+        today={new Date().toISOString().slice(0, 10)}
+        page={{
+          org: { id: "o2", name: "Exempelföreningen" },
+          meeting: { id: "m-doc", startedAt, endedAt: doc.endedAt, status: "done", title: "Veckomöte", isTest: false, durationSeconds: 3600 },
+          decisions: ["Dagordningen godkändes.", "Hackathonet hålls 14 mars i Kårallen.", "Inträdet blir 50 kr."],
+          attendees: doc.attendees,
+          tasks: [],
+          isAdmin: true,
+          docUrl: "#",
+        }}
+        document={{ doc, people: readOnly ? [] : demoPeople, canEdit: !readOnly, untickable: [] }}
+        documentDemo={readOnly ? undefined : { onEdit: demoEdit, initialEditing: editing }}
+      />
+    </div>
   );
 }
 
@@ -1608,7 +1624,7 @@ const render: Record<string, () => ReactNode> = {
       }}
     />
   ),
-  "live-docless": () => <LiveDemo docUrl={null} liveNotes={{ notes: demoLiveNotes }} />,
+  "live-docless": () => <LiveDemo docUrl={null} />,
   // Privat (0045): the same notes, transcript and voices; no förening people to pick from.
   "live-privat": () => (
     <LiveDemo
@@ -1619,7 +1635,7 @@ const render: Record<string, () => ReactNode> = {
     />
   ),
   "live-notes-limit": () => <LiveDemo notesFailure="usage_limit" lastUpdatedAt={ago(9)} updatedMinutesAgo={9} />,
-  "live-first-minute": () => <LiveDemo elapsedMs={40_000} heard={[]} partialText="" speakers={[]} tasks={[]} liveNotes={{ notes: undefined }} lastUpdatedAt={null} />,
+  "live-first-minute": () => <LiveDemo elapsedMs={40_000} heard={[]} partialText="" speakers={[]} tasks={[]} liveNotes={{ doc: undefined }} lastUpdatedAt={null} />,
   "live-mic-lost": () => (
     <LiveDemo notice={{ tone: "danger", title: "Inget ljud från mikrofonen", text: "Datorn kan ha somnat eller mikrofonen kopplats bort. Vi försöker starta den igen. Hjälper det inte: ladda om sidan och tryck Fortsätt mötet." }} />
   ),
@@ -1643,6 +1659,13 @@ const render: Record<string, () => ReactNode> = {
   ),
   ...Object.fromEntries(Object.entries(inviteRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   ...Object.fromEntries(Object.entries(homeRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
+  "doc-live": () => <LiveDemo />,
+  "doc-live-editing": () => <LiveDemo liveNotes={{ doc: demoLiveDoc, people: demoPeople, onEdit: demoEdit, initialEditing: "n3" }} />,
+  "doc-live-empty": () => <LiveDemo elapsedMs={40_000} heard={[]} partialText="" speakers={[]} tasks={[]} lastUpdatedAt={null} liveNotes={{ doc: emptyDemoDocument(ago(1)), people: demoPeople, onEdit: demoEdit }} />,
+  "doc-finished": () => <AppChrome><DocMeetingDemo /></AppChrome>,
+  "doc-finished-editing": () => <AppChrome><DocMeetingDemo editing="n6" /></AppChrome>,
+  "doc-adding": () => <AppChrome><DocMeetingDemo editing="add:ag-5" /></AppChrome>,
+  "doc-readonly": () => <AppChrome><DocMeetingDemo readOnly /></AppChrome>,
   ...Object.fromEntries(Object.entries(privatRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   ...Object.fromEntries(Object.entries(treeCanvasRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   ...Object.fromEntries(Object.entries(briefRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),

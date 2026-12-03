@@ -28,7 +28,7 @@ async function expectLivePage(page: Page) {
   await expect(turns).toHaveCount(0);
   // The notes region is there in Privat, and fills with the scripted notes.
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
-  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 60_000 });
+  await expect(notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first()).toContainText("Beslut:", { timeout: 60_000 });
   // An unnamed voice shows what it said, with a name field: naming it renames its turns at once.
   const voices = page.getByRole("list", { name: "Röster" });
   const field = voices.getByRole("textbox", { name: /^Namn för Talare \d+$/ }).first();

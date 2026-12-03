@@ -230,7 +230,7 @@ describe("formatLine", () => {
     expect(formatLine({ id: "n4", section: "note", text: "Budgeten håller" }, ctx)).toBe("Budgeten håller.");
   });
 
-  it("concrete tasks: never a placeholder for what is missing, Klart när when known, overdue on carried tasks", () => {
+  it("concrete tasks: never a placeholder for what is missing, Klart när when known, never \"försenad\" (only certain claims)", () => {
     const t: NotesItem = { id: "n1", section: "action", text: "Boka lokal", owner: "Anna Berg" };
     expect(formatLine(t, ctx)).toBe("☐ Kassör: Boka lokal.");
     expect(formatLine({ ...t, owner: undefined }, ctx)).toBe("☐ Boka lokal.");
@@ -243,7 +243,7 @@ describe("formatLine", () => {
     }
     expect(formatLine({ ...t, done: true }, ctx)).toBe("☐ Kassör: Boka lokal. ✓ klart");
     const carried: NotesItem = { ...t, carried: true, due: "fredag", dueDate: "2026-11-27" };
-    expect(formatLine(carried, { ...ctx, today: "2026-12-01" })).toBe("☐ Kassör: Boka lokal (fredag, försenad).");
+    expect(formatLine(carried, { ...ctx, today: "2026-12-01" })).toBe("☐ Kassör: Boka lokal (fredag).");
     expect(formatLine(carried, { ...ctx, today: "2026-11-27" })).toBe("☐ Kassör: Boka lokal (fredag).");
     expect(formatLine(carried, ctx)).toBe("☐ Kassör: Boka lokal (fredag).");
   });

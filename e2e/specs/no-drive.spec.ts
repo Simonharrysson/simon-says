@@ -95,14 +95,14 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page @
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   await expect(notes.getByText(/^Skrivs i Simon Says/)).toBeVisible();
   await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toHaveCount(0);
-  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 90_000 });
+  await expect(notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first()).toContainText("Beslut:", { timeout: 90_000 });
   await expectAccessible(page);
   await shot(page, info, "live", offenders);
 
   await page.getByRole("button", { name: "Avsluta", exact: true }).click();
   await page.getByRole("dialog", { name: "Avsluta mötet?" }).getByRole("button", { name: "Avsluta mötet" }).click();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meetingId}$`), { timeout: 90_000 });
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toHaveCount(0);
   await expectAccessible(page);
   await shot(page, info, "meeting", offenders);
@@ -125,7 +125,7 @@ test("Ladda upp: Ladda ner gives the meeting as Word and as PDF, without a Doc @
   });
   must("no doc", await db.from("meetings").update({ doc_id: null }).eq("id", meetingId));
   await page.goto(`${org.url}/mote/${meetingId}`);
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Protokoll", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toHaveCount(0);
 
   // Ladda ner: Word, then PDF, named after the date and the förening, with the decision inside.

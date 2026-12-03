@@ -58,10 +58,11 @@ describe("the Inför möten e-mail", () => {
     expect(mail.html).toContain('lang="en"');
   });
 
-  it("no title: the group's name; overdue said in words", () => {
+  it("no title: the group's name; a task past its date shows the date only, never \"försenad\"", () => {
     expect(briefSubject({ eventTitle: "", groupName: "Acme", startsAt: "2026-11-27T08:05:00Z" })).toBe("Inför Acme kl 09.05");
     const overdue = { ...content, promised: [{ ...content.promised[0], mine: false, dueDate: "2026-11-25", overdue: true }] };
-    expect(renderBriefEmail({ ...input, content: overdue }).text).toContain("- Anna: Boka Kårallen (senast ons 25 nov, försenad)");
+    expect(renderBriefEmail({ ...input, content: overdue }).text).toContain("- Anna: Boka Kårallen (senast ons 25 nov)");
+    expect(renderBriefEmail({ ...input, content: overdue }).text).not.toContain("försenad");
     expect(briefTime("2026-06-01T12:30:00Z", "sv")).toBe("14.30");
   });
 });

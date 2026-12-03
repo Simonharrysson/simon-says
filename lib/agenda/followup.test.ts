@@ -47,6 +47,15 @@ describe("openTasks", () => {
     const [r] = openTasks([row({ id: "n1", locked: true, text: "Kassör: Boka lokal (deadline?) – (klart när?).", done_when: "x", due_date: "2026-11-27" })]);
     expect(r).toMatchObject({ text: "Kassör: Boka lokal.", owner: null, due: null, done_when: null, due_date: null });
   });
+  it("a line a person edited in the app (0091) is carried with its owner, due and date: the row is the truth", () => {
+    const [r] = openTasks([
+      row({ id: "p1", locked: true, edited_at: "2026-11-25T18:00:00Z", text: "Boka Kårallen", owner: "Anna Lind", owner_person_id: "p1", due: "5 dec", due_date: "2026-12-05" }),
+    ]);
+    expect(r).toMatchObject({ text: "Boka Kårallen", owner: "Anna Lind", owner_person_id: "p1", due: "5 dec", due_date: "2026-12-05" });
+    // ...and the follow-up item says who and when, as for any task.
+    const [carried] = carriedItems("m1", [r], "ag-3", people, "person");
+    expect(carried).toMatchObject({ owner: "Anna Lind", due: "5 dec", due_date: "2026-12-05" });
+  });
   it("a locked row keeps its human text and has no owner or due", () => {
     const [r] = openTasks([
       row({
