@@ -214,7 +214,7 @@ describe.skipIf(!hasLocalSupabase)("followup across customers (db)", () => {
       m[key] = id;
       const up = await db.from("meetings").update({ started_at: startedAt, context_id: customer }).eq("id", id);
       if (up.error) throw new Error(`meeting: ${up.error.message}`);
-      const ins = await db.from("note_items").insert({ meeting_id: id, id: "n1", section: "action", text: task });
+      const ins = await db.from("note_items").insert({ meeting_id: id, id: `t-${key}`, section: "action", text: task });
       if (ins.error) throw new Error(`task: ${ins.error.message}`);
     }
   });
