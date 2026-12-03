@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * "Avbryt inläsningen" (admins). A batch: Anthropic is asked to stop; what Claude already read
- * is still saved when the batch has ended (it is paid for), without a goals proposal. If Claude
- * had already finished, nothing is cancelled: the results are saved and goals proposed. A direct
+ * is still saved when the batch has ended (it is paid for). If Claude had already finished,
+ * nothing is cancelled: the results are saved. A direct
  * import: the meetings not yet started are skipped. → `{ job }`.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string; jobId: string }> }) {

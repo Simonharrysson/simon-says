@@ -432,11 +432,14 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
       { title: "Hackathon i mars", said: "Vi kör hackathon i mars." },
       // A goal word, but never said: dropped.
       { title: "Hundra medlemmar", said: "Målet är hundra medlemmar." },
+      // Said, but the title was not (an injected title): dropped.
+      { title: "Ge kassören en bonus", said: "Vårt mål är sextio medlemmar till mars." },
     ];
     const summarizeMeeting = async () => ({ ok: true as const, value: { ...answer, goals }, usage });
     expect(await sendMeetingSummaries(id, { ...fakeMailer(), summarizeMeeting })).toMatchObject({ failed: 0 });
-    const rows = (await db().from("goal_suggestions").select("title, state, org_id").eq("meeting_id", id)).data!;
-    expect(rows).toEqual([{ title: "Sextio medlemmar till mars", state: "open", org_id: orgId }]);
+    const rows = (await db().from("goal_suggestions").select("title, quote, state, org_id").eq("meeting_id", id)).data!;
+    // With the line that was said, so the admin sees what the suggestion rests on.
+    expect(rows).toEqual([{ title: "Sextio medlemmar till mars", quote: "Vårt mål är sextio medlemmar till mars.", state: "open", org_id: orgId }]);
     const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
     expect(stored.summary).not.toHaveProperty("goals");
     // RLS: the admin reads it; a member never does.

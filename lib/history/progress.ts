@@ -92,7 +92,7 @@ export interface JobProposal {
   goals: { title: string; why: string | null; evidence?: { date: string; text: string }[] }[];
   explanation: string;
   others: GoalSuggestion[];
-  /** Meetings the digest read, and how many of the oldest were left out to fit. */
+  /** LEGACY (before 0095): meetings the old goals digest read, and how many were left out. */
   meetings: number;
   trimmed: number;
   /** The audience the goals are approved for (0082); missing on proposals from before it: 'alla'. */

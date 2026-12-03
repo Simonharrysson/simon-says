@@ -135,13 +135,13 @@ export async function richSummary(
 
 /**
  * The goals someone explicitly named in the meeting become suggestions for the org's admins
- * (0095 add_goal_suggestions: skips existing and dismissed goals). Best effort: never blocks the
+ * with the line that was said (0095 add_goal_suggestions: skips existing and dismissed goals). Best effort: never blocks the
  * e-mails, never a second call; a database without 0095 only loses the suggestions. Logs counts only.
  */
-async function suggestGoals(meetingId: string, titles: string[]): Promise<void> {
-  if (!titles.length) return;
+async function suggestGoals(meetingId: string, goals: { title: string; quote: string }[]): Promise<void> {
+  if (!goals.length) return;
   try {
-    const { data, error } = await supabaseAdmin().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_titles: titles });
+    const { data, error } = await supabaseAdmin().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_goals: goals });
     if (error) console.error(`summary ${meetingId}: goal suggestions: ${error.code ?? error.message}`.slice(0, 300));
     else console.info(`summary ${meetingId}: ${Number(data) || 0} goal suggestion(s)`);
   } catch (e) {

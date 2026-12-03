@@ -25,7 +25,7 @@ import { ImportProgress, type FinishedImport } from "./ImportProgress";
 // confirm → an import job (0036): up to 20 meetings read directly, a few at a time; more go to
 // Claude in one batch at half price and the server carries on if the page closes
 // (ImportProgress shows either from the database) → corrects dates that came from a file's
-// creation date → goals (the caller asks for them, or opens the batch's stored proposal). An admin who says no to the read access can
+// creation date → done (the caller says how many were read; goals are made by people, 0095). An admin who says no to the read access can
 // still pick Docs one by one in the Google Picker (the old flow).
 
 /** What the page knows for the import: the admin's grant and the förening's meeting folder. */

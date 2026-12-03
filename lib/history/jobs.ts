@@ -123,7 +123,7 @@ export function toView(job: JobRow, items: ItemRow[]): JobView {
 }
 
 /**
- * The job as `viewerId` (an admin of its org) sees it: a goals proposal made for another user's
+ * The job as `viewerId` (an admin of its org) sees it: a goals proposal (LEGACY, before 0095) made for another user's
  * own tier (0082, from their "Bara jag" imports) is left out.
  */
 export async function jobView(db: SupabaseClient, jobId: string, viewerId: string): Promise<JobView | null> {
@@ -444,10 +444,9 @@ async function saveResults(db: SupabaseClient, job: JobRow, client: BatchClient,
   await db.from("history_import_items").update({ state: "failed", reason: "error", finished_at: now.toISOString() }).eq("job_id", job.id).eq("state", "reading");
 
   const cost = await bookItemUsage(db, job);
-  const { count: done } = await db.from("history_import_items").select("id", { count: "exact", head: true }).eq("job_id", job.id).eq("state", "done");
   // The status as it is now (the admin may have cancelled while results were being saved).
   const current = (await loadJob(db, job.id))?.status ?? job.status;
-  // A cancelled batch keeps what was already read, without a digest (the admin stopped it).
+  // A cancelled batch keeps what was already read.
   const status: JobStatus = current === "canceling" ? "canceled" : "done";
   // Only while this worker holds the lease and the job is still at this step.
   const { data: moved } = await db
@@ -475,8 +474,8 @@ async function orgPeople(db: SupabaseClient, orgId: string): Promise<string[]> {
 
 /**
  * Batch: asks Anthropic to stop (results already done are still saved). If Anthropic has
- * already ended the batch, nothing is cancelled: its results are saved now and the goals are
- * proposed as usual ("ended"). Direct: stops at once.
+ * already ended the batch, nothing is cancelled: its results are saved now ("ended"). Direct:
+ * stops at once.
  */
 export async function cancelJob(db: SupabaseClient, job: JobRow, client: BatchClient): Promise<"canceling" | "canceled" | "ended" | false> {
   const now = new Date().toISOString();

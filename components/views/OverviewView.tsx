@@ -44,8 +44,8 @@ export type GoalsPhase =
   | { phase: "idle" }
   /** A message after an import or a failed action. */
   | { phase: "error"; message: string; tone?: "warning" | "success" }
-  /** `tier` (0082): the audience the goals are saved for (the set being edited). */
-  | { phase: "editor"; goals: OverviewGoal[]; tier?: GoalTier }
+  /** The whole org's goals ('alla', 0095): everyone sees what is saved. */
+  | { phase: "editor"; goals: OverviewGoal[] }
   /** "Läs in gamla protokoll" (todo #7). `consent`: back from Google's drive.readonly consent. */
   | { phase: "import"; initial?: ImportPhase; consent?: "ok" | "nej" | "fel" | "konto"; demoNow?: number }
   /** The same from files (PDF, Word, text; 0074): no Google account needed. */
@@ -76,13 +76,13 @@ export interface OverviewViewProps {
   customers?: ReactNode;
   /** The org uses the tree: an import starts on "Bara jag" (0082). */
   tree?: boolean;
-  /** The tier of the goal set shown (0082): "Ändra" saves it back to the same tier. */
-  goalsTier?: GoalTier;
+  /** Admins: an older narrower set they see instead of 'alla' elsewhere (0082, from imports), read-only. */
+  narrowGoals?: { tier: GoalTier; goals: OverviewGoal[] };
 }
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, goalsTier = "alla", customers, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, narrowGoals, customers, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   if (loadError) {
     return (
@@ -94,7 +94,7 @@ export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyC
   return (
     <div className="flex flex-col gap-6">
       {customers}
-      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} suggestions={isAdmin ? suggestions : []} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} goalsTier={goalsTier} now={now} />
+      <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} suggestions={isAdmin ? suggestions : []} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} narrowGoals={isAdmin ? narrowGoals : undefined} now={now} />
     </div>
   );
 }
@@ -112,7 +112,7 @@ function GoalsPanel({
   importAccess = { driveReadonly: false, email: null, meetingFolder: null },
   docless = false,
   tree = false,
-  goalsTier = "alla",
+  narrowGoals,
   now,
 }: {
   orgId: string;
@@ -124,7 +124,7 @@ function GoalsPanel({
   importAccess?: ImportAccess;
   docless?: boolean;
   tree?: boolean;
-  goalsTier?: GoalTier;
+  narrowGoals?: { tier: GoalTier; goals: OverviewGoal[] };
   now: Date;
 }) {
   const t = useTranslations("overview");
@@ -172,7 +172,7 @@ function GoalsPanel({
   };
 
   const openEditor = (add: boolean) =>
-    setView({ phase: "editor", goals: add ? [...goals, { title: "", why: null }] : goals, tier: goalsTier });
+    setView({ phase: "editor", goals: add ? [...goals, { title: "", why: null }] : goals });
   const editing = view.phase === "editor" || view.phase === "import" || view.phase === "upload";
   return (
     <Panel
@@ -234,7 +234,6 @@ function GoalsPanel({
         <GoalsEditor
           orgId={orgId}
           initial={view.goals}
-          tier={view.tier ?? "alla"}
           onCancel={() => setView({ phase: "idle" })}
           onSaved={() => setView({ phase: "idle" })}
         />
@@ -254,6 +253,18 @@ function GoalsPanel({
               <Button variant="ghost" size="sm" icon={<IconPlus size={16} />} onClick={() => openEditor(true)}>
                 {t("addGoal")}
               </Button>
+            </div>
+          )}
+          {narrowGoals && narrowGoals.goals.length > 0 && (
+            <div className="flex flex-col gap-1 border-t border-line pt-4 text-sm">
+              <h3 className="font-medium text-ink-2">{narrowGoals.tier === "admins" ? t("narrowAdmins") : t("narrowMine")}</h3>
+              <ul className="flex flex-col gap-0.5 text-ink-3">
+                {narrowGoals.goals.map((g, i) => (
+                  <li key={`${i}-${g.title}`} className="wrap-anywhere">
+                    {g.title}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           {historyCount > 0 && (
@@ -421,11 +432,13 @@ function GoalSuggestions({ orgId, suggestions, full, now, locale }: { orgId: str
                         <span className="wrap-anywhere">
                           <span className="text-ink-3">{t("suggestion")}</span> <span className="font-medium">{s.title}</span>
                         </span>
+                        {s.quote && <q className="text-sm text-ink-3 italic wrap-anywhere">{s.quote}</q>}
                         <AppLink href={`/orgs/${orgId}/mote/${s.meetingId}`} className="self-start text-sm text-ink-3 underline-offset-2 hover:underline">
                           {s.meetingAt ? t("suggestionFrom", { date: formatDay(s.meetingAt, now, locale) }) : t("fromMeeting")}
                         </AppLink>
                       </span>
-                      <span className="flex gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-ink-3">{t("suggestionSeenBy")}</span>
                         <Button variant="secondary" size="sm" loading={busy === `${s.id}:add`} disabled={busy !== null} onClick={() => decide(s, "add")}>
                           {t("suggestionAdd")}
                         </Button>
@@ -448,13 +461,11 @@ function GoalSuggestions({ orgId, suggestions, full, now, locale }: { orgId: str
 function GoalsEditor({
   orgId,
   initial,
-  tier,
   onCancel,
   onSaved,
 }: {
   orgId: string;
   initial: OverviewGoal[];
-  tier: GoalTier;
   onCancel: () => void;
   onSaved: () => void;
 }) {
@@ -495,7 +506,7 @@ function GoalsEditor({
       const res = await fetch(`/api/orgs/${orgId}/goals`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ goals: goals.map((g) => ({ title: g.title, why: g.why || null })), tier }),
+        body: JSON.stringify({ goals: goals.map((g) => ({ title: g.title, why: g.why || null })) }),
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as { message?: string } | null;

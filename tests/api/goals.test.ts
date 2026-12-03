@@ -71,11 +71,12 @@ describe.skipIf(!hasLocalSupabase)("goals routes", () => {
   it("suggestions: only the server stores them; Lägg till adds the goal with its meeting, once; Inte nu hides it for good; members can't", async () => {
     const { meetingId } = await seedMeeting(orgId, admin.id);
     // Only the service role may store suggestions.
-    expect((await admin.db.rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_titles: ["Egen hemsida"] })).error).not.toBeNull();
-    const stored = await adminClient().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_titles: ["Egen hemsida", "Egen lokal", "Ett nytt mål"] });
+    expect((await admin.db.rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_goals: [{ title: "Egen hemsida", quote: "Vårt mål är en egen hemsida." }] })).error).not.toBeNull();
+    const stored = await adminClient().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_goals: [{ title: "Egen hemsida", quote: "Vårt mål är en egen hemsida." }, { title: "Egen lokal" }, { title: "Ett nytt mål", quote: "Ett nytt mål är det." }] });
     // "Egen lokal" is already a goal: skipped.
     expect(stored.data).toBe(2);
-    const rows = (await adminClient().from("goal_suggestions").select("id, title").eq("meeting_id", meetingId)).data!;
+    const rows = (await adminClient().from("goal_suggestions").select("id, title, quote").eq("meeting_id", meetingId)).data!;
+    expect(rows.find((r) => r.title === "Egen hemsida")!.quote).toBe("Vårt mål är en egen hemsida.");
     const hemsida = rows.find((r) => r.title === "Egen hemsida")!.id as string;
     const nytt = rows.find((r) => r.title === "Ett nytt mål")!.id as string;
 
@@ -100,7 +101,7 @@ describe.skipIf(!hasLocalSupabase)("goals routes", () => {
     expect((await adminClient().from("goal_suggestions").select("state").eq("id", nytt).single()).data!.state).toBe("dismissed");
     // Dismissed: the same goal is not suggested again after a later meeting.
     const later = await seedMeeting(orgId, admin.id);
-    expect((await adminClient().rpc("add_goal_suggestions", { p_meeting_id: later.meetingId, p_titles: ["ett  nytt MÅL"] })).data).toBe(0);
+    expect((await adminClient().rpc("add_goal_suggestions", { p_meeting_id: later.meetingId, p_goals: [{ title: "ett  nytt MÅL" }] })).data).toBe(0);
     // Nothing was deleted: the goals are the three people set or added.
     const titles = (await adminClient().from("org_goals").select("title").eq("org_id", orgId)).data!.map((g) => g.title);
     expect(titles.sort()).toEqual(["Egen hemsida", "Egen lokal", "Fler spelkvällar"]);
@@ -110,11 +111,55 @@ describe.skipIf(!hasLocalSupabase)("goals routes", () => {
     m.db = admin.db;
     expect((await callApprove(orgId, { goals: ["A", "B", "C", "D", "E"].map((title) => ({ title: `Mål ${title}` })) })).status).toBe(200);
     const { meetingId } = await seedMeeting(orgId, admin.id);
-    await adminClient().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_titles: ["Ett sjätte mål"] });
+    await adminClient().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_goals: [{ title: "Ett sjätte mål" }] });
     const id = (await adminClient().from("goal_suggestions").select("id").eq("meeting_id", meetingId).single()).data!.id as string;
     const res = await callDecide(orgId, id, "add");
     expect(res.status).toBe(409);
     expect((await adminClient().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId)).count).toBe(5);
     expect((await adminClient().from("goal_suggestions").select("state").eq("id", id).single()).data!.state).toBe("open");
+  });
+
+  // 0095 (security review): goals people write are the whole org's ('alla').
+  it("manual goals always go to 'alla': saving ignores a tier, done and Lägg till act on 'alla' even for an admin with a narrower set", async () => {
+    m.db = admin.db;
+    // An older narrower set of the admin's own (from a "Bara jag" import).
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: orgId, p_goals: [{ title: "Mitt eget mål" }], p_tier: `user:${admin.id}` })).error).toBeNull();
+    expect((await callApprove(orgId, { goals: [{ title: "Gemensamt mål" }], tier: `user:${admin.id}` })).status).toBe(200);
+    const alla = (await adminClient().from("org_goals").select("id, title").eq("org_id", orgId).eq("tier", "alla")).data!;
+    expect(alla.map((g) => g.title)).toEqual(["Gemensamt mål"]);
+    expect((await adminClient().from("org_goals").select("title").eq("org_id", orgId).eq("tier", `user:${admin.id}`)).data).toEqual([{ title: "Mitt eget mål" }]);
+    // Done: on the 'alla' goal; a goal of the narrower set is not reachable.
+    expect((await callDone(orgId, alla[0].id as string, { done: true })).status).toBe(200);
+    const mine = (await adminClient().from("org_goals").select("id").eq("org_id", orgId).eq("tier", `user:${admin.id}`).single()).data!.id as string;
+    expect((await callDone(orgId, mine, { done: true })).status).toBe(404);
+    // Lägg till: into 'alla'. The duplicate check never looks at a personal tier.
+    const { meetingId } = await seedMeeting(orgId, admin.id);
+    expect((await adminClient().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_goals: [{ title: "Mitt eget mål" }, { title: "Gemensamt mål" }] })).data).toBe(1);
+    const id = (await adminClient().from("goal_suggestions").select("id").eq("meeting_id", meetingId).single()).data!.id as string;
+    expect((await callDecide(orgId, id, "add")).status).toBe(200);
+    expect((await adminClient().from("org_goals").select("title").eq("org_id", orgId).eq("tier", "alla").order("position")).data!.map((g) => g.title)).toEqual(["Gemensamt mål", "Mitt eget mål"]);
+  });
+
+  it("one-time move: an org with only 'admins' goals gets them as 'alla'; with 'alla' goals the 'admins' set stays", async () => {
+    const svc = adminClient();
+    const mk = async (name: string) => {
+      const r = await createOrg(admin.db, name);
+      if (!r.ok) throw new Error("org");
+      return r.id;
+    };
+    const onlyAdmins = await mk("Schackklubben Löparen");
+    const both = await mk("Schackklubben Tornet");
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: onlyAdmins, p_goals: [{ title: "Fler juniorer" }], p_tier: "admins" })).error).toBeNull();
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: both, p_goals: [{ title: "Ny klubblokal" }], p_tier: "admins" })).error).toBeNull();
+    expect((await admin.db.rpc("set_org_goals", { p_org_id: both, p_goals: [{ title: "Fler turneringar" }], p_tier: "alla" })).error).toBeNull();
+    // Only the service role runs it.
+    expect((await admin.db.rpc("move_admins_goals_to_alla")).error).not.toBeNull();
+    expect((await svc.rpc("move_admins_goals_to_alla")).error).toBeNull();
+    expect((await svc.from("org_goals").select("title, tier").eq("org_id", onlyAdmins)).data).toEqual([{ title: "Fler juniorer", tier: "alla" }]);
+    const kept = (await svc.from("org_goals").select("title, tier").eq("org_id", both).order("tier")).data;
+    expect(kept).toEqual([
+      { title: "Ny klubblokal", tier: "admins" },
+      { title: "Fler turneringar", tier: "alla" },
+    ]);
   });
 });

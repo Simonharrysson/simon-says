@@ -136,16 +136,21 @@ async function safeOverview(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   orgId: string,
   isAdmin: boolean,
-): Promise<{ overview: Overview; goals: OrgGoal[]; suggestions: OrgGoalSuggestion[]; historyCount: number } | null> {
+): Promise<{ overview: Overview; goals: OrgGoal[]; ownGoals: OrgGoal[]; suggestions: OrgGoalSuggestion[]; historyCount: number } | null> {
   try {
     const {
       data: { user },
     } = await db.auth.getUser();
     if (!user) return null;
     const viewer = { userId: user.id, isAdmin };
-    const [overview, goals, suggestions, historyCount] = await Promise.all([
+    const [overview, goals, own, suggestions, historyCount] = await Promise.all([
       loadOverview(db, orgId, viewer),
-      listGoals(db, orgId, viewer),
+      // The goals people write are the whole org's ('alla', 0095). RLS shows an admin only their
+      // most specific set, so an admin's 'alla' set is read with the service role (the page has
+      // checked they are an admin of this org); a member's set is 'alla' already.
+      isAdmin ? listGoals(supabaseAdmin(), orgId, null) : listGoals(db, orgId, viewer),
+      // An admin's older narrower set (Admins or Bara jag, from imports), shown read-only.
+      isAdmin ? listGoals(db, orgId, viewer) : Promise.resolve([] as OrgGoal[]),
       // Goals someone named in a meeting (0095): admins only (RLS), never throws.
       isAdmin ? listGoalSuggestions(db, orgId) : Promise.resolve([]),
       // Imported protocols (0032); a read failure only hides the line, never the overview.
@@ -157,7 +162,8 @@ async function safeOverview(
         },
       ),
     ]);
-    return { overview, goals, suggestions, historyCount };
+    const ownGoals = own.length && own[0].tier !== "alla" ? own : [];
+    return { overview, goals, ownGoals, suggestions, historyCount };
   } catch (err) {
     console.error("org page: overview unavailable", (err as Error)?.message);
     return null;
@@ -557,8 +563,8 @@ export default async function OrgPage({
               isAdmin={role === "admin"}
               overview={dashboard?.overview ?? EMPTY_OVERVIEW}
               goals={(dashboard?.goals ?? []).map((g) => ({ id: g.id, title: g.title, why: g.why, doneAt: g.done_at ?? null, fromMeetingId: g.from_meeting_id ?? null }))}
+              narrowGoals={dashboard?.ownGoals.length ? { tier: dashboard.ownGoals[0].tier, goals: dashboard.ownGoals.map((g) => ({ title: g.title, why: g.why })) } : undefined}
               suggestions={dashboard?.suggestions ?? []}
-              goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
               historyCount={dashboard?.historyCount ?? 0}
               customers={grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null}
               loadError={!dashboard}

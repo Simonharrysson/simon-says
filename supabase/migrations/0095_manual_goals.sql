@@ -12,17 +12,24 @@
 -- * goal_suggestions: one row per goal someone named in a meeting. Written only by the server
 --   (add_goal_suggestions, service role) after the meeting's summary call. Read by the org's admins
 --   who can see the meeting; accepted (accept_goal_suggestion) or dismissed
---   (dismiss_goal_suggestion) by them. Holds the goal's few words, never transcript text.
+--   (dismiss_goal_suggestion) by them. Holds the goal's few words and the one line that was said
+--   (`quote`, at most 300 characters), so the admin sees what the suggestion rests on.
 --
--- * Goals are never deleted by anything but an admin's own edit: removing imported protocols
---   (clear_history_protocols, 0082) no longer removes the 'admins' / user tiers, and an admin who
---   is demoted or leaves no longer takes their user tier with them (the 0082 trigger is dropped).
---   Such a tier stays stored; org_goal_tier only shows a user tier to that user while an admin.
+-- * Goals people write go to the whole org's tier ('alla'): set_org_goal_done and
+--   accept_goal_suggestion act on 'alla' only (the route saves 'alla' too). One-time: an org whose
+--   only goals are an 'admins' set gets them as its 'alla' set; with 'alla' goals already, the
+--   'admins' set stays, visible to admins only. 'user:' tiers stay as they are.
+-- * Goals are never deleted by anything but an admin's own edit, with one exception for personal
+--   data: removing imported protocols (clear_history_protocols, 0082) no longer removes any tier,
+--   and a demoted admin keeps their user tier (stored, shown to them only while an admin); but
+--   when a membership row is deleted (they leave, or their account is deleted) their personal
+--   'user:<id>' tier is deleted with it (GDPR). The 0082 trigger is replaced by a delete-only one.
 --
 -- Backward compatible: three nullable columns, a new table, new functions, replaced bodies for
--- set_org_goals and clear_history_protocols with the same signatures, arguments, checks and
--- return values, and one trigger dropped (it only deleted goals).
--- Existing goals are untouched (nothing marks them, nothing is deleted); old code reads the same.
+-- set_org_goals, clear_history_protocols and org_members_drop_user_goals with the same
+-- signatures, arguments, checks and return values, the 0082 trigger now on delete only, and the
+-- one-time 'admins' → 'alla' move below.
+-- No existing goal is deleted or marked; old code reads the same columns.
 
 -- ---------------------------------------------------------------------------------------------
 -- org_goals
@@ -102,8 +109,8 @@ $$;
 revoke all on function public.set_org_goals(uuid, jsonb, text) from public, anon, authenticated;
 grant execute on function public.set_org_goals(uuid, jsonb, text) to authenticated;
 
--- Admins only: marks one goal of the tier they see done (p_done) or not done. False when there is
--- no such goal.
+-- Admins only: marks one goal of the whole org's set ('alla') done (p_done) or not done. False
+-- when there is no such goal.
 create function public.set_org_goal_done(p_org_id uuid, p_goal_id uuid, p_done boolean)
 returns boolean
 language plpgsql volatile security definer set search_path = ''
@@ -118,7 +125,7 @@ begin
   update public.org_goals
      set done_at = case when p_done then coalesce(done_at, now()) else null end,
          done_by = case when p_done then coalesce(done_by, auth.uid()) else null end
-   where id = p_goal_id and org_id = p_org_id and tier = public.org_goal_tier(p_org_id);
+   where id = p_goal_id and org_id = p_org_id and tier = 'alla';
   return found;
 end;
 $$;
@@ -143,9 +150,45 @@ begin
 end;
 $$;
 
--- An admin demoted or gone: their user tier's goals stay stored (never deleted).
+-- A demoted admin keeps their user tier (stored; org_goal_tier shows it to them only while an
+-- admin). A membership deleted (they leave, or their account is deleted: org_members cascades from
+-- auth.users): their personal tier goes with it (personal data, GDPR).
 drop trigger org_members_drop_user_goals on public.org_members;
-drop function public.org_members_drop_user_goals();
+create or replace function public.org_members_drop_user_goals()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from public.org_goals where org_id = old.org_id and tier = 'user:' || old.user_id::text;
+  return null;
+end;
+$$;
+revoke all on function public.org_members_drop_user_goals() from public, anon, authenticated;
+create trigger org_members_drop_user_goals
+  after delete on public.org_members
+  for each row execute function public.org_members_drop_user_goals();
+
+-- One-time: goals people write live in 'alla' now. An org whose only goals are an 'admins' set
+-- gets them as its 'alla' set (positions are unique per tier, and 'alla' is empty there). With
+-- 'alla' goals already, the 'admins' set stays as it is (admins only). A function so the rule is
+-- tested (tests/db); service role only; run once here. Returns how many goals moved.
+create function public.move_admins_goals_to_alla()
+returns integer
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  update public.org_goals g set tier = 'alla'
+   where g.tier = 'admins'
+     and not exists (select 1 from public.org_goals a where a.org_id = g.org_id and a.tier = 'alla');
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke all on function public.move_admins_goals_to_alla() from public, anon, authenticated;
+grant execute on function public.move_admins_goals_to_alla() to service_role;
+select public.move_admins_goals_to_alla();
 
 -- ---------------------------------------------------------------------------------------------
 -- goal_suggestions
@@ -157,6 +200,8 @@ create table public.goal_suggestions (
   title text not null check (length(btrim(title)) between 1 and 80),
   -- The title trimmed, spaces collapsed, lower case: one suggestion per goal and meeting.
   key text not null check (length(key) between 1 and 80),
+  -- The line that was said (the guard found it word for word in the transcript).
+  quote text check (quote is null or length(quote) <= 300),
   state text not null default 'open' check (state in ('open', 'added', 'dismissed')),
   created_at timestamptz not null default now(),
   decided_by uuid references auth.users on delete set null,
@@ -175,37 +220,44 @@ create policy goal_suggestions_select on public.goal_suggestions for select to a
   using (public.is_org_admin(org_id) and public.can_see_meeting(meeting_id));
 
 -- Service role only (the server, after the meeting's summary call): stores the goals someone named
--- in the meeting (`p_titles`: at most 3 strings). Skips a title the org already has as a goal (any
--- tier) or has dismissed before, and one already suggested for this meeting. Returns how many
--- were stored.
-create function public.add_goal_suggestions(p_meeting_id uuid, p_titles jsonb)
+-- in the meeting (`p_goals`: at most 3 of { title, quote }). Skips a title the org already has as
+-- a goal in 'alla' or 'admins' (never compared with anyone's personal tier) or has dismissed
+-- before, and one already suggested for this meeting. Returns how many were stored.
+create function public.add_goal_suggestions(p_meeting_id uuid, p_goals jsonb)
 returns integer
 language plpgsql volatile security definer set search_path = ''
 as $$
 declare
   v_org uuid;
+  v_goal jsonb;
   v_title text;
+  v_quote text;
   v_key text;
   v_count integer := 0;
 begin
-  if p_titles is null or jsonb_typeof(p_titles) <> 'array' or jsonb_array_length(p_titles) > 3 then
-    raise exception 'titles must be an array of at most 3' using errcode = '22023';
+  if p_goals is null or jsonb_typeof(p_goals) <> 'array' or jsonb_array_length(p_goals) > 3 then
+    raise exception 'goals must be an array of at most 3' using errcode = '22023';
   end if;
   select m.org_id into v_org from public.meetings m where m.id = p_meeting_id;
   if v_org is null then
     return 0;
   end if;
-  for v_title in select btrim(value) from jsonb_array_elements_text(p_titles) loop
+  for v_goal in select value from jsonb_array_elements(p_goals) loop
+    if jsonb_typeof(v_goal) <> 'object' or jsonb_typeof(v_goal -> 'title') is distinct from 'string' then
+      continue;
+    end if;
+    v_title := btrim(v_goal ->> 'title');
+    v_quote := nullif(left(btrim(coalesce(v_goal ->> 'quote', '')), 300), '');
     v_key := lower(regexp_replace(v_title, '\s+', ' ', 'g'));
     if length(v_title) < 1 or length(v_title) > 80 then
       continue;
     end if;
-    if exists (select 1 from public.org_goals g where g.org_id = v_org and lower(regexp_replace(btrim(g.title), '\s+', ' ', 'g')) = v_key)
+    if exists (select 1 from public.org_goals g where g.org_id = v_org and g.tier in ('alla', 'admins') and lower(regexp_replace(btrim(g.title), '\s+', ' ', 'g')) = v_key)
        or exists (select 1 from public.goal_suggestions s where s.org_id = v_org and s.key = v_key and s.state = 'dismissed') then
       continue;
     end if;
-    insert into public.goal_suggestions (org_id, meeting_id, title, key)
-    values (v_org, p_meeting_id, v_title, v_key)
+    insert into public.goal_suggestions (org_id, meeting_id, title, key, quote)
+    values (v_org, p_meeting_id, v_title, v_key, v_quote)
     on conflict (org_id, meeting_id, key) do nothing;
     if found then
       v_count := v_count + 1;
@@ -217,8 +269,8 @@ $$;
 revoke all on function public.add_goal_suggestions(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.add_goal_suggestions(uuid, jsonb) to service_role;
 
--- Admins who can see the meeting: "Lägg till". Adds the suggestion as the last goal of the tier
--- they see (with the meeting as its source) and marks it added, in one step. Returns the goal's
+-- Admins who can see the meeting: "Lägg till". Adds the suggestion as the last goal of the whole
+-- org's set ('alla', with the meeting as its source) and marks it added, in one step. Returns the goal's
 -- id; null when the tier already has 5 goals (nothing changes). A goal with the same title already
 -- there: that goal's id, and the suggestion is marked added. Only an open suggestion (22023 else).
 create function public.accept_goal_suggestion(p_suggestion_id uuid)
@@ -241,7 +293,7 @@ begin
   if (select s.state from public.goal_suggestions s where s.id = v_s.id) <> 'open' then
     raise exception 'suggestion already decided' using errcode = '22023';
   end if;
-  v_tier := public.org_goal_tier(v_s.org_id);
+  v_tier := 'alla';
   select g.id into v_id from public.org_goals g
    where g.org_id = v_s.org_id and g.tier = v_tier and lower(regexp_replace(btrim(g.title), '\s+', ' ', 'g')) = v_s.key
    limit 1;

@@ -20,7 +20,7 @@ export const demoGoals: OverviewGoal[] = [
 
 /** A goal someone named in a meeting (0095): "Förslag: … · Lägg till · Inte nu". */
 export const demoSuggestions: OrgGoalSuggestion[] = [
-  { id: "00000000-0000-4000-8000-0000000000c1", title: "Fasta spelkvällar varje vecka", meetingId: "00000000-0000-4000-8000-0000000000b2", meetingAt: "2026-11-18T17:00:00Z" },
+  { id: "00000000-0000-4000-8000-0000000000c1", title: "Fasta spelkvällar varje vecka", meetingId: "00000000-0000-4000-8000-0000000000b2", meetingAt: "2026-11-18T17:00:00Z", quote: "Vårt mål är fasta spelkvällar varje vecka, det är det viktigaste." },
 ];
 
 export const emptyOverview: Overview = {

@@ -120,6 +120,8 @@ export interface OrgGoalSuggestion {
   meetingId: string;
   /** The meeting's start, for "Från mötet 3 dec". */
   meetingAt: string | null;
+  /** The line that was said (shown under the suggestion). */
+  quote: string | null;
 }
 
 /**
@@ -130,7 +132,7 @@ export interface OrgGoalSuggestion {
 export async function listGoalSuggestions(db: SupabaseClient, orgId: string, limit = 3): Promise<OrgGoalSuggestion[]> {
   const { data, error } = await db
     .from("goal_suggestions")
-    .select("id, title, meeting_id, meetings(started_at)")
+    .select("id, title, quote, meeting_id, meetings(started_at)")
     .eq("org_id", orgId)
     .eq("state", "open")
     .order("created_at", { ascending: false })
@@ -139,8 +141,8 @@ export async function listGoalSuggestions(db: SupabaseClient, orgId: string, lim
     if (error.code !== "42P01") console.error(`overview: goal suggestions: ${error.code ?? error.message}`.slice(0, 200));
     return [];
   }
-  return ((data ?? []) as unknown as { id: string; title: string; meeting_id: string; meetings: { started_at: string | null } | { started_at: string | null }[] | null }[]).map((r) => {
+  return ((data ?? []) as unknown as { id: string; title: string; quote: string | null; meeting_id: string; meetings: { started_at: string | null } | { started_at: string | null }[] | null }[]).map((r) => {
     const m = Array.isArray(r.meetings) ? r.meetings[0] : r.meetings;
-    return { id: r.id, title: r.title, meetingId: r.meeting_id, meetingAt: m?.started_at ?? null };
+    return { id: r.id, title: r.title, meetingId: r.meeting_id, meetingAt: m?.started_at ?? null, quote: r.quote ?? null };
   });
 }

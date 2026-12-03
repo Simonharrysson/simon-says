@@ -42,11 +42,14 @@ test("Översikt: a goal named in a meeting is a suggestion: Lägg till adds it, 
   const org = await seedOrg({ people: ["Anna Berg"] });
   const meeting = await seedMeeting(db, org, { daysAgo: 2 });
   // What the summary step stores when someone said "vårt mål är …" (service role only).
-  must("suggest", await db.rpc("add_goal_suggestions", { p_meeting_id: meeting.id, p_titles: ["Sextio medlemmar till mars", "Egen lokal"] }));
+  must("suggest", await db.rpc("add_goal_suggestions", { p_meeting_id: meeting.id, p_goals: [{ title: "Sextio medlemmar till mars", quote: "Vårt mål är sextio medlemmar till mars." }, { title: "Egen lokal", quote: "Det här är ett mål: en egen lokal." }] }));
   await page.goto(`${org.url}?flik=oversikt`);
   const suggestions = page.getByRole("list", { name: "Förslag på mål" });
   await expect(suggestions.getByRole("listitem")).toHaveCount(2);
   await expect(suggestions).toContainText("Förslag: Sextio medlemmar till mars");
+  // What was said, and who will see the goal.
+  await expect(suggestions).toContainText("Vårt mål är sextio medlemmar till mars.");
+  await expect(suggestions.getByText("Alla i föreningen ser målet").first()).toBeVisible();
   // Nothing is added without a click.
   await expect(page.getByText("Inga mål än")).toBeVisible();
   await expectAccessible(page);

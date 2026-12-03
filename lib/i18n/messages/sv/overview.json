@@ -1,11 +1,6 @@
 {
   "loadErrorTitle": "Översikten kunde inte laddas",
   "loadErrorText": "Ladda om sidan om en liten stund. Mötena och dokumenten påverkas inte.",
-  "basisNone": "Mål kan föreslås efter de första mötena.",
-  "since": " sedan {date}",
-  "basisOwn": "Målen bygger på {own, plural, one {# avslutat möte} other {# avslutade möten}}{since}. Testmöten räknas inte.",
-  "basisImported": "Målen bygger på {imported, plural, one {# importerat protokoll} other {# importerade protokoll}}{since}. Möten med Simon Says räknas in efter det första mötet.",
-  "basisBoth": "Målen bygger på {imported, plural, one {# importerat protokoll} other {# importerade protokoll}} och {own, plural, one {# möte med Simon Says} other {# möten med Simon Says}}{since}. Testmöten räknas inte.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
   "importedCount": "{count} protokoll inlästa.",
   "failedCount": "{count} protokoll gick inte att läsa.",
@@ -63,5 +58,8 @@
   "suggestion": "Förslag:",
   "suggestionFrom": "Sagt som mål på mötet {date}",
   "suggestionAdd": "Lägg till",
-  "suggestionDismiss": "Inte nu"
+  "suggestionDismiss": "Inte nu",
+  "narrowAdmins": "Äldre mål som bara admins ser",
+  "narrowMine": "Äldre mål som bara du ser",
+  "suggestionSeenBy": "Alla i föreningen ser målet"
 }
