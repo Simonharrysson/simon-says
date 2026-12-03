@@ -25,7 +25,8 @@ create table public.meeting_preps (
   id uuid primary key default gen_random_uuid(),
   org_id uuid not null references public.orgs on delete cascade,
   -- `event:<calendar event id>` or `date:YYYY-MM-DD`: which upcoming meeting this is.
-  slot text not null check (slot ~ '^(event:.{1,1024}|date:[0-9]{4}-[0-9]{2}-[0-9]{2})$'),
+  -- (Postgres caps a regex repetition at 255: the event id's length is bounded apart.)
+  slot text not null check (char_length(slot) <= 1030 and slot ~ '^(event:[A-Za-z0-9_-]+|date:[0-9]{4}-[0-9]{2}-[0-9]{2})$'),
   meeting_date date not null,
   meeting_time text check (meeting_time is null or meeting_time ~ '^[0-2][0-9]:[0-5][0-9]$'),
   -- The calendar event's title, when prepared from one (the förening's text: shown, never logged).
