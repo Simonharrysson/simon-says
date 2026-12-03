@@ -31,5 +31,31 @@
   "errorOther": "Couldn't save. Try again.",
   "edited": "Changed by a person",
   "loading": "Reading the notes…",
-  "doneBy": "✓ by {name}"
+  "doneBy": "✓ by {name}",
+  "share": {
+    "button": "Share",
+    "intro": "Anyone with the link can read the notes. Not the transcript.",
+    "create": "Share read-only link",
+    "creating": "Creating the link…",
+    "linkLabel": "Read-only link to the notes",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copiedText": "The link is copied.",
+    "copyFailed": "Couldn't copy. Select the link and copy it.",
+    "stop": "Stop sharing",
+    "stopping": "Stopping…",
+    "stopped": "The link no longer works.",
+    "error": "That didn't work just now. Try again.",
+    "publicMetaTitle": "Notes",
+    "publicKicker": "Shared notes",
+    "publicFooter": "Shared from Simon Says. Read only.",
+    "publicGone": "This link no longer works",
+    "publicGoneText": "It's no longer shared, or it's mistyped.",
+    "publicSlow": "Too many tries right now",
+    "publicSlowText": "Wait a minute and reload the page.",
+    "hiddenLink": "The meeting is shared, but the link can't be shown here. A new link replaces the old one.",
+    "newLink": "New link",
+    "restrictedShared": "The meeting is shared. Only whoever started it or an admin can show the link.",
+    "restricted": "Only whoever started the meeting or an admin can share it."
+  }
 }

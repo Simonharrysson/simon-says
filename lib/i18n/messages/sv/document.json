@@ -31,5 +31,31 @@
   "errorOther": "Kunde inte spara. Försök igen.",
   "edited": "Ändrad av en person",
   "loading": "Läser protokollet…",
-  "doneBy": "✓ av {name}"
+  "doneBy": "✓ av {name}",
+  "share": {
+    "button": "Dela",
+    "intro": "Alla med länken kan läsa protokollet. Inte transkriptionen.",
+    "create": "Dela läsbar länk",
+    "creating": "Skapar länken…",
+    "linkLabel": "Läsbar länk till protokollet",
+    "copy": "Kopiera",
+    "copied": "Kopierad",
+    "copiedText": "Länken är kopierad.",
+    "copyFailed": "Kunde inte kopiera. Markera länken och kopiera den.",
+    "stop": "Sluta dela",
+    "stopping": "Slutar dela…",
+    "stopped": "Länken fungerar inte längre.",
+    "error": "Det gick inte just nu. Försök igen.",
+    "publicMetaTitle": "Protokoll",
+    "publicKicker": "Delat protokoll",
+    "publicFooter": "Delat från Simon Says. Bara läsning.",
+    "publicGone": "Länken fungerar inte längre",
+    "publicGoneText": "Den har slutat delas, eller så är den fel.",
+    "publicSlow": "För många försök just nu",
+    "publicSlowText": "Vänta en minut och ladda om sidan.",
+    "hiddenLink": "Mötet delas, men länken kan inte visas här. En ny länk ersätter den gamla.",
+    "newLink": "Ny länk",
+    "restrictedShared": "Mötet delas. Bara den som startade mötet eller en admin kan visa länken.",
+    "restricted": "Bara den som startade mötet eller en admin kan dela det."
+  }
 }
