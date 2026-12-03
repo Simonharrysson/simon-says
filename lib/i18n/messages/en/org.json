@@ -192,7 +192,8 @@
       "asks": "Google asks for access to Drive when you turn it on.",
       "toGoogle": "Taking you to Google…",
       "cancelled": "Not turned on. Google gave no access to Drive.",
-      "failed": "Not turned on. Something went wrong at Google. Try again."
+      "failed": "Not turned on. Something went wrong at Google. Try again.",
+      "unavailable": "Not available when groups are used."
     }
   },
   "websiteBoard": {

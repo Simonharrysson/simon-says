@@ -31,8 +31,8 @@
   "stored": {
     "audio": "<strong>Ljud:</strong> ja, i upp till 90 dagar, i en privat lagring i EU. Ljudet går från webbläsaren till ElevenLabs och blir text under mötet, och samma ljud sparas i filer på 30 sekunder för kvalitetsarbete. Bara Simon Says-teamet kan lyssna och läsa transkriptionen bredvid; inga föreningsmedlemmar eller admins. Pausa stoppar inspelningen, och raderar ni mötet raderas ljudet direkt.",
     "transcript": "<strong>Transkription med talarnamn:</strong> ja, i vår databas.",
-    "notes": "<strong>Anteckningar</strong> (beslut, uppgifter och vad som diskuteras): ja, i vår databas och i ert Google-dokument.",
-    "doc": "<strong>Google-dokumentet:</strong> i föreningens mötesmapp, annars i Drive hos den som startade mötet. Admin väljer om hela transkriptionen ska finnas med i dokumentet eller bara anteckningarna. En förening kan också välja bort Google Drive; då finns anteckningarna bara i Simon Says.",
+    "notes": "<strong>Anteckningar</strong> (beslut, uppgifter och vad som diskuteras): ja, i vår databas. Med Spara i Google Docs också som en kopia i ert Google-dokument.",
+    "doc": "<strong>Protokollet</strong> finns i Simon Says. Slår en admin på Spara i Google Docs sparas det en gång per möte som ett Google-dokument i föreningens mötesmapp. Äldre möten kan ha ett eget Google-dokument.",
     "people": "<strong>Konton och personer:</strong> namn och e-post från Google-inloggningen, och föreningens personlista.",
     "usage": "<strong>Användning:</strong> sekunder ljud och kostnad per förening och dag, för att hålla gränserna.",
     "more": "Hela listan, även för kalender, inbjudningar och inlästa gamla protokoll, finns under <link>Integritet</link>.",
@@ -41,7 +41,7 @@
   "where": {
     "db": "<strong>Databasen och filerna</strong> (som logotyper, uppladdade protokoll och mötesljudet) ligger hos Supabase i Irland (AWS eu-west-1).",
     "server": "<strong>Servern</strong> körs hos Vercel i Stockholm (arn1). Sidorna levereras via Vercels globala nät.",
-    "docs": "<strong>Google-dokumenten</strong> ligger i er egen Google Drive, inte hos oss.",
+    "docs": "<strong>Google-dokumenten</strong> (om ni sparar i Google Docs) ligger i er egen Google Drive, inte hos oss.",
     "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU, och röstigenkänningen hos pyannoteAI (se nästa avsnitt)."
   },
   "processors": {
@@ -89,7 +89,7 @@
     }
   },
   "who": {
-    "forening": "<strong>I en förening</strong> ser alla medlemmar föreningens möten. Dokumentet delas med medlemmarna, som kan redigera men inte dela det vidare.",
+    "forening": "<strong>I en förening</strong> ser alla medlemmar föreningens möten och protokoll i Simon Says.",
     "private": "<strong>Ett privat möte</strong> ser bara den som startade det, de som var med och föreningens admins.",
     "tree": "<strong>Med trädet</strong> (alltid i Företag, valbart i en förening) ser du din egen grupps möten och mötena i grupperna under dig, aldrig grupper bredvid. Den som startade ett möte och de som var med ser det alltid. Den som saknar plats i trädet ser bara det hen startat eller var med på.",
     "admins": "<strong>Admins</strong> ser alla möten i föreningen, även privata.",
@@ -131,7 +131,7 @@
   "encryption": {
     "transit": "All trafik är krypterad: HTTPS till webbplatsen och de tjänster vi använder (även när ljudfilerna laddas upp), och en krypterad WebSocket för ljudet till ElevenLabs.",
     "rest": "Supabase krypterar all lagrad data med AES-256, enligt Supabase.",
-    "tokens": "Nycklarna som låter oss skriva i era Google-dokument, och röstavtrycken, krypterar vi själva (AES-256-GCM) innan de sparas.",
+    "tokens": "Nycklarna till Google (Drive och kalender) och röstavtrycken krypterar vi själva (AES-256-GCM) innan de sparas.",
     "rls": "När appen frågar databasen som den inloggade användaren kontrollerar databasen varje fråga mot vem du är och vad du får se (radnivåskydd).",
     "honest": "Transkription, anteckningar och ljud är inte krypterade med en nyckel som bara ni har. Tjänsten måste kunna läsa dem för att skriva anteckningarna, och teamet för kvalitetsarbetet."
   },

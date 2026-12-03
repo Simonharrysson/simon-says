@@ -20,14 +20,14 @@
   },
   "short": {
     "audio": "Ljudet går från laptopen till transkriberingen och blir text medan ni pratar. Vi sparar också ljudet i upp till 90 dagar för att förbättra tjänsten. Bara Simon Says-teamet kan lyssna på det.",
-    "doc": "Anteckningarna hamnar i ett Google-dokument i föreningens mötesmapp (annars i Drive hos den som startade mötet). Alla föreningens medlemmar får redigeringsåtkomst till dokumentet (men kan inte dela det vidare).",
+    "doc": "Protokollet finns i Simon Says, och alla föreningens medlemmar ser det. Med Spara i Google Docs sparas en kopia i föreningens mötesmapp när mötet är slut.",
     "kept": "Transkriptionen och anteckningarna finns också hos oss tills ni raderar mötet eller föreningen.",
     "accounts": "Föreningens medlemmar som loggar in har ett konto. Alla andra som deltar i mötet finns bara som ett namn i föreningens personlista.",
     "controller": "Personuppgiftsansvarig är <strong>Harrysson & Company AB</strong>."
   },
   "room": {
     "consent": "Innan ett möte kan starta bekräftar den som håller i det att alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus. Bekräftelsen sparas med mötet. Paus-knappen stoppar ljudet och inspelningen direkt; inget skickas eller sparas förrän någon trycker Fortsätt.",
-    "transcript": "Föreningens admin väljer om hela transkriptionen ska delas i dokumentet (en egen flik) eller bara anteckningarna."
+    "transcript": "Föreningens admin väljer om medlemmarna ser hela transkriptionen eller bara anteckningarna."
   },
   "stored": {
     "signedInTitle": "För den som loggar in",
@@ -40,7 +40,7 @@
     "usage": "Användningsposter: hur många sekunder ljud, hur mycket text till Claude och vad det kostade, per förening och dag. De används för gränsen på 20 timmar i månaden och för att stoppa missbruk.",
     "createdLog": "En logg över vilket konto som skapat vilka föreningar (för gränsen på två per person).",
     "summary": "Sammanfattning efter mötet: när ett möte är klart mejlar Simon Says besluten och uppgifterna till personer i föreningens personlista som har en e-postadress, som standard bara till dem som inte var med (admin kan välja alla, utvalda eller ingen). Aldrig till någon utanför personlistan, aldrig efter testmöten. Varje mejl har en länk för att avsluta prenumerationen. Vi sparar vem som fått sammanfattningen för vilket möte (inte innehållet); det försvinner med mötet, personen eller föreningen.",
-    "privat": "Privat: det du spelar in i Privat ser bara du (ljudet sparas i 90 dagar som för alla möten, och bara Simon Says-teamet kan lyssna). Transkription, anteckningar, sammanfattningen (skriven av Claude efter inspelningen) och uppgifterna sparas hos oss på samma sätt som en förenings möten, tills du raderar inspelningen eller sammanhanget. Sammanfattningen mejlas bara till dig. Ett Google-dokument skapas bara om du kryssar i det.",
+    "privat": "Privat: det du spelar in i Privat ser bara du (ljudet sparas i 90 dagar som för alla möten, och bara Simon Says-teamet kan lyssna). Transkription, anteckningar, sammanfattningen (skriven av Claude efter inspelningen) och uppgifterna sparas hos oss på samma sätt som en förenings möten, tills du raderar inspelningen eller sammanhanget. Sammanfattningen mejlas bara till dig.",
     "overview": "För fliken Översikt: korta rader om beslut, uppgifter och läget per kund eller ämne, med namn, och de mål som en admin har godkänt. De försvinner med mötet eller organisationen.",
     "history": "Gamla protokoll som admin väljer att läsa in: texten skickas till Anthropic (Claude), som plockar ut datum, beslut, uppgifter (med roll, inte namn) och korta lägesrader. Bara de raderna sparas, aldrig dokumentets text; admin kan ta bort dem när som helst och de försvinner med föreningen.",
     "drive": "Frivilligt, bara för admin och bara för att läsa in gamla protokoll: admin kan ge Simon Says läsrättighet till sin Google Drive. Den används för att visa adminens mappar och namnen på dokumenten i de mappar admin väljer; bara de protokoll admin kryssar i öppnas. Mappar och dokumentnamn sparas inte. Nyckeln för läsrättigheten sparas krypterad och separat från andra nycklar, används bara för inläsningen och raderas automatiskt efter 24 timmar; admin kan också ta bort den direkt.",

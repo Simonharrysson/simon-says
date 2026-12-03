@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/db/ids";
 import { myRole, setSummarySettings, updateOrgSettings } from "@/lib/db/orgs";
 import type { SummaryMode } from "@/lib/db/types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { hasTree } from "@/lib/foretag/tree";
 import { isDocMode, type DocMode } from "@/lib/orgs/doc-mode";
 import { isMeetingLanguage, type MeetingLanguage } from "@/lib/elevenlabs/language";
 
@@ -78,6 +79,11 @@ export async function setGoogleExportAction(orgId: string, on: boolean): Promise
   if (typeof on !== "boolean") return failed();
   const db = await adminDb(orgId);
   if (!db) return failed();
+  // Never turned on where nothing is ever exported (groups on: exportable()). Turning off always works.
+  if (on) {
+    const { data: org } = await db.from("orgs").select("kind, groups_enabled").eq("id", orgId).maybeSingle();
+    if (!org || hasTree(org as { kind?: string | null; groups_enabled?: boolean | null })) return failed();
+  }
   const { data, error } = await db.from("orgs").update({ google_export: on }).eq("id", orgId).select("id");
   if (error || !(data ?? []).length) {
     if (error) console.error(`settings: google export: ${error.code ?? error.message}`);

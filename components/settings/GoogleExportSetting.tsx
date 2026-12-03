@@ -30,6 +30,7 @@ export function GoogleExportSetting({
   accountUsable = true,
   connectable = false,
   driveResult = null,
+  unavailable = false,
 }: {
   orgId: string;
   on: boolean;
@@ -39,6 +40,8 @@ export function GoogleExportSetting({
   accountUsable?: boolean;
   connectable?: boolean;
   driveResult?: "ok" | "nej" | "fel" | "bort" | null;
+  /** The org can never export (groups on: lib/export/google.ts exportable()): one quiet line, no switch. */
+  unavailable?: boolean;
 }) {
   const t = useTranslations("org.settings.googleExport");
   const router = useRouter();
@@ -66,6 +69,17 @@ export function GoogleExportSetting({
     saved.change(value);
   };
   const checked = saved.value || toGoogle;
+  if (unavailable) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="font-medium">{t("title")}</span>
+          <span className="max-w-[60ch] text-sm text-ink-3">{t("unavailable")}</span>
+        </div>
+        {extra}
+      </div>
+    );
+  }
   // Back from a consent that didn't give access: still off, one quiet line.
   const notOn = !checked && (driveResult === "nej" || driveResult === "fel") ? driveResult : null;
   return (

@@ -192,7 +192,8 @@
       "asks": "Google frågar om åtkomst till Drive när du slår på det.",
       "toGoogle": "Skickar dig till Google…",
       "cancelled": "Inte påslaget. Google gav ingen åtkomst till Drive.",
-      "failed": "Inte påslaget. Något gick fel hos Google. Försök igen."
+      "failed": "Inte påslaget. Något gick fel hos Google. Försök igen.",
+      "unavailable": "Inte tillgängligt när grupper används."
     }
   },
   "websiteBoard": {

@@ -31,8 +31,8 @@
   "stored": {
     "audio": "<strong>Audio:</strong> yes, for up to 90 days, in private storage in the EU. The audio goes from the browser to ElevenLabs and becomes text during the meeting, and the same audio is saved in 30-second files for quality work. Only the Simon Says team can listen and read the transcript beside it; no association members or admins. Pause stops the recording, and deleting the meeting deletes the audio at once.",
     "transcript": "<strong>Transcript with speaker names:</strong> yes, in our database.",
-    "notes": "<strong>Notes</strong> (decisions, tasks and what is being discussed): yes, in our database and in your Google Doc.",
-    "doc": "<strong>The Google Doc:</strong> in the association's meeting folder, otherwise in the Drive of the person who started the meeting. An admin chooses whether the full transcript goes into the document or just the notes. An association can also opt out of Google Drive; the notes then live only in Simon Says.",
+    "notes": "<strong>Notes</strong> (decisions, tasks and what is being discussed): yes, in our database. With Save to Google Docs also as a copy in your Google Doc.",
+    "doc": "<strong>The protocol</strong> lives in Simon Says. If an admin turns on Save to Google Docs, it is saved once per meeting as a Google Doc in the association's meeting folder. Older meetings may have a Google Doc of their own.",
     "people": "<strong>Accounts and people:</strong> name and e-mail from the Google sign-in, and the association's people list.",
     "usage": "<strong>Usage:</strong> seconds of audio and cost per association and day, to keep the limits.",
     "more": "The full list, including calendar, invitations and imported old meeting notes, is under <link>Privacy</link>.",
@@ -41,7 +41,7 @@
   "where": {
     "db": "<strong>The database and files</strong> (such as logos, uploaded old meeting notes and the meeting audio) are at Supabase in Ireland (AWS eu-west-1).",
     "server": "<strong>The server</strong> runs at Vercel in Stockholm (arn1). Pages are delivered through Vercel's global network.",
-    "docs": "<strong>The Google Docs</strong> are in your own Google Drive, not with us.",
+    "docs": "<strong>The Google Docs</strong> (if you save to Google Docs) are in your own Google Drive, not with us.",
     "ai": "<strong>Transcription and AI</strong> happen at ElevenLabs and Anthropic, outside the EU, and voice recognition at pyannoteAI (see the next section)."
   },
   "processors": {
@@ -89,7 +89,7 @@
     }
   },
   "who": {
-    "forening": "<strong>In an association</strong> every member sees the association's meetings. The document is shared with the members, who can edit it but not share it further.",
+    "forening": "<strong>In an association</strong> every member sees the association's meetings and protocols in Simon Says.",
     "private": "<strong>A private meeting</strong> is seen only by the person who started it, those who attended and the association's admins.",
     "tree": "<strong>With the tree</strong> (always in a Company, optional in an association) you see your own group's meetings and the meetings of the groups below you, never groups beside you. The person who started a meeting and those who attended always see it. Someone without a place in the tree sees only what they started or attended.",
     "admins": "<strong>Admins</strong> see every meeting in the association, private ones too.",
@@ -131,7 +131,7 @@
   "encryption": {
     "transit": "All traffic is encrypted: HTTPS to the website and the services we use (also when the audio files are uploaded), and an encrypted WebSocket for the audio to ElevenLabs.",
     "rest": "Supabase encrypts all stored data with AES-256, according to Supabase.",
-    "tokens": "The keys that let us write in your Google Docs, and the voiceprints, we encrypt ourselves (AES-256-GCM) before storing them.",
+    "tokens": "The keys to Google (Drive and calendar) and the voiceprints we encrypt ourselves (AES-256-GCM) before storing them.",
     "rls": "When the app queries the database as the signed-in user, the database checks every query against who you are and what you may see (row-level security).",
     "honest": "Transcripts, notes and audio are not encrypted with a key only you hold. The service must be able to read them to write the notes, and the team for the quality work."
   },

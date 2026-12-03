@@ -10,7 +10,7 @@ useTestEnv();
 const m = vi.hoisted(() => ({
   user: { id: "u-admin" } as { id: string } | null,
   role: "admin" as string | null,
-  org: { id: "", kind: "forening", name: "Ekdala IF" } as { id: string; kind?: string; name?: string } | null,
+  org: { id: "", kind: "forening", name: "Ekdala IF" } as { id: string; kind?: string; name?: string; groups_enabled?: boolean } | null,
   foretag: false,
   exchange: vi.fn(),
   store: vi.fn(),
@@ -158,6 +158,12 @@ describe("GET /api/google/drive-account/callback", () => {
       m.orgUpdateError = { code: "42501" };
       vi.spyOn(console, "error").mockImplementation(() => {});
       expect(location(await answer({ code: "c1" }, { intent: "export", from: "installningar" }))).toBe(`${SETTINGS}&drivekonto=fel`);
+    });
+
+    it("a förening with groups (nothing is ever exported there): the account is stored, the export stays off", async () => {
+      m.org = { id: ORG, kind: "forening", name: "Ekdala IF", groups_enabled: true };
+      expect(location(await answer({ code: "c1" }, { intent: "export", from: "installningar" }))).toBe(`${SETTINGS}&drivekonto=ok`);
+      expect(m.orgUpdates).toEqual([]);
     });
 
     it("no intent (connect or switch the account): the export setting is never touched", async () => {

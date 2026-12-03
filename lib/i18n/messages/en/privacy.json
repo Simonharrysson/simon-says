@@ -20,14 +20,14 @@
   },
   "short": {
     "audio": "The audio goes from the laptop to the transcription and becomes text while you talk. We also keep the audio for up to 90 days to improve the service. Only the Simon Says team can listen to it.",
-    "doc": "The notes end up in a Google Doc in the association's meeting folder (otherwise in the Drive of the person who started the meeting). All of the association's members get edit access to the document (but can't share it further).",
+    "doc": "The protocol lives in Simon Says, and every member of the association sees it. With Save to Google Docs, a copy is saved in the association's meeting folder when the meeting ends.",
     "kept": "The transcript and the notes are also stored with us until you delete the meeting or the association.",
     "accounts": "Members of the association who sign in have an account. Everyone else taking part in the meeting is just a name on the association's people list.",
     "controller": "The data controller is <strong>Harrysson & Company AB</strong>."
   },
   "room": {
     "consent": "Before a meeting can start, the person running it confirms that everyone in the room knows the meeting is recorded and transcribed, that the audio is kept for up to 90 days, and that they can ask for a pause. The confirmation is stored with the meeting. The Pause button stops the audio and the recording at once; nothing is sent or kept until someone presses Resume.",
-    "transcript": "The association's admin chooses whether the full transcript is shared in the document (in a tab of its own) or only the notes."
+    "transcript": "The association's admin chooses whether members see the full transcript or only the notes."
   },
   "stored": {
     "signedInTitle": "For those who sign in",
@@ -40,7 +40,7 @@
     "usage": "Usage records: how many seconds of audio, how much text to Claude and what it cost, per association and day. They are used for the limit of 20 hours a month and to stop abuse.",
     "createdLog": "A log of which account created which associations (for the limit of two per person).",
     "summary": "Summary after the meeting: when a meeting is over, Simon Says e-mails the decisions and tasks to people on the association's people list who have an e-mail address, by default only to those who weren't there (the admin can choose everyone, selected people or no one). Never to anyone outside the people list, never after test meetings. Every e-mail has a link to unsubscribe. We store who received the summary for which meeting (not the content); it disappears with the meeting, the person or the association.",
-    "privat": "Personal: what you record in Personal is visible only to you (the audio is kept for 90 days as for every meeting, and only the Simon Says team can listen). The transcript, notes, the summary (written by Claude after the recording) and the tasks are stored with us the same way as an association's meetings, until you delete the recording or the context. The summary is e-mailed only to you. A Google Doc is created only if you tick it.",
+    "privat": "Personal: what you record in Personal is visible only to you (the audio is kept for 90 days as for every meeting, and only the Simon Says team can listen). The transcript, notes, the summary (written by Claude after the recording) and the tasks are stored with us the same way as an association's meetings, until you delete the recording or the context. The summary is e-mailed only to you.",
     "overview": "For the Overview tab: short lines about decisions, tasks and where things stand per customer or subject, with names, and the goals an admin has approved. They go with the meeting or the organisation.",
     "history": "Old minutes the admin chooses to import: the text is sent to Anthropic (Claude), which picks out dates, decisions, tasks (with role, not name) and short status lines. Only those lines are stored, never the document's text; the admin can remove them at any time and they disappear with the association.",
     "drive": "Optional, only for admins and only to import old minutes: the admin can give Simon Says read access to their Google Drive. It is used to show the admin's folders and the names of the documents in the folders the admin chooses; only the minutes the admin ticks are opened. Folders and document names are not stored. The key for the read access is stored encrypted and separately from other keys, is used only for the import and is deleted automatically after 24 hours; the admin can also remove it right away.",

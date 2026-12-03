@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { listPeople, myRole, getOrg } from "@/lib/db/orgs";
 import { notifyDriveAccountReplaced } from "@/lib/google/drive-account-notify";
 import { isForetagOrg } from "@/lib/foretag/guard";
+import { hasTree } from "@/lib/foretag/tree";
 import { storeOrgDriveAccount } from "@/lib/google/drive-account";
 import {
   checkDriveAccountState,
@@ -81,7 +82,8 @@ export async function GET(request: NextRequest) {
       }
     }
     console.info(`drive account callback: ${check.orgId} connected by ${user!.id}`);
-    if (check.intent === "export") {
+    // Never where nothing is ever exported (groups on: exportable()); the account stays connected.
+    if (check.intent === "export" && !hasTree(org)) {
       const { data, error } = await db.from("orgs").update({ google_export: true }).eq("id", check.orgId).select("id");
       if (error || !(data ?? []).length) {
         console.error(`drive account callback: ${check.orgId}: turning on the export: ${error?.code ?? "no row"}`);
