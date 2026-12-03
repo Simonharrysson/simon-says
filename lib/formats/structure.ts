@@ -39,7 +39,7 @@ const cut = (s: string) => collapse(s).slice(0, MAX).trim();
 const words = (s: string) => collapse(s).split(" ").filter(Boolean);
 
 /** Two or more words that all start with a capital: likely a person's name ("Elin Berglund"). */
-const looksLikeName = (s: string) => {
+export const looksLikeName = (s: string) => {
   const w = words(s);
   return w.length >= 2 && w.every((x) => /^\p{Lu}/u.test(x));
 };
@@ -50,7 +50,7 @@ export function firstNames(names: string[]): Set<string> {
 }
 
 /** A label that holds one of `names` as a whole word, also in the genitive ("Majas"), case-insensitive. */
-const hasName = (s: string, names: Set<string>) =>
+export const hasName = (s: string, names: Set<string>) =>
   names.size > 0 &&
   collapse(s)
     .toLowerCase()
@@ -76,7 +76,7 @@ export function linePrefix(line: string): string | null {
 }
 
 /** A date or weekday in a task line: 2026-11-25, 25/11, 25.11, 25 nov, "fre", "v. 48". */
-const DATE =
+export const DATE =
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}\b|\b\d{1,2}\s*(?:jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec)\p{L}*|\b(?:mån|tis|ons|tors|tor|fre|lör|sön)(?:dag)?\b|\bv(?:ecka|\.)?\s?\d{1,2}\b/iu;
 
 /** Union of the standard profiles' labels, so every standard shape scans (never returned). */
@@ -90,7 +90,7 @@ const SCAN_PROFILE: FormatProfile = {
 };
 
 /** A typed item number at the start of a line: "§1 ", "§ 2. ", "3. ", "4) ". */
-const TYPED = /^(?:§\s*\d+[.)]?|\d+[.)])\s+/;
+export const TYPED = /^(?:§\s*\d+[.)]?|\d+[.)])\s+/;
 const isHeadingOnlyNumber = (line: string) => line.replace(TYPED, "").trim() === "";
 
 const isHeading = (p: Paragraph) => /^(HEADING_[1-6]|TITLE|SUBTITLE)$/.test(paraStyle(p));
@@ -104,7 +104,7 @@ function firstTabId(doc: docs_v1.Schema$Document): string | null {
 }
 
 /** Known info-table field labels (normalised): a 2-column table's labels leave the Doc only when it holds one. */
-const INFO_FIELDS = new Set(
+export const INFO_FIELDS = new Set(
   [...(SCAN_PROFILE.infoTable ?? []), "Datum", "Tid", "Närvarande", "Plats", "Sekreterare", "Ordförande", "Frånvarande", "Justerare"].map(
     (f) => normLabel(f),
   ),
