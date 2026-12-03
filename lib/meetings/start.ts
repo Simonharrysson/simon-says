@@ -87,7 +87,7 @@ export interface StartOptions {
   /**
    * The tree only (a Företag 0050, a förening with groups 0054): the group the meeting is for (null
    * = the whole org) and "Privat möte" (only attendees and admins see it). A new Doc is shared with
-   * exactly the viewers (a Företag: always Enkel; a förening keeps its format, and its own agenda
+   * exactly the viewers (a Företag: Enkel, or the card's template; a förening keeps its format, and its own agenda
    * Doc only for a meeting of the whole förening).
    */
   groupId?: string | null;
@@ -258,12 +258,18 @@ export async function startMeeting(
     });
     if (!planned.ok) return failed("bad_group", 400, "Gruppen finns inte längre. Ladda om sidan och välj igen.");
     foretag = planned.plan;
-    if (company) opts = { formatKind: "enkel", isTest: opts.isTest };
-    else if ((foretag.groupId || foretag.private) && opts.agendaDocId) {
+    if (!company && (foretag.groupId || foretag.private) && opts.agendaDocId) {
       return failed("agenda_restricted", 400, "Ett möte för en grupp eller ett privat möte får ett nytt dokument. Välj ”Skapa nytt dokument”, eller ”Hela föreningen”.");
     }
   } else if (customersOn && readEvent && opts.calendarEventId && opts.private !== true) {
     customerId = await customerForEvent({ orgId, userId: user.id, calendarEventId: opts.calendarEventId });
+  }
+  // A Företag (tree on or off): a new Doc, in the template picked on the Nästa möte card (`?mall=`,
+  // re-checked by resolveFormat), else Enkel. Nothing else about a Doc (agenda Doc, goals,
+  // transcript tab) is kept. A Testmöte stays Enkel, as before.
+  if (company) {
+    const picked = eventKind === "started" ? (opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : opts.formatKind ? { formatKind: opts.formatKind } : null) : null;
+    opts = { isTest: opts.isTest, ...(picked ?? { formatKind: "enkel" as const }) };
   }
 
   // F14: the org's live meeting and the starter's limits are checked before any Doc is touched.
@@ -533,7 +539,14 @@ export async function startMeeting(
         startedAt,
         prepared,
         // The tree: only the same group's (or the whole förening's) earlier meetings, never into or out of a Privat möte.
-        scope: foretag ? (foretag.private ? "none" : { groupId: foretag.groupId }) : null,
+        // A Företag: also the same customer only (or none), never across customers.
+        scope: foretag
+          ? foretag.private
+            ? "none"
+            : { groupId: foretag.groupId, ...(company ? { customerId: foretag.customerId } : {}) }
+          : company
+            ? { customerId }
+            : null,
         tree: hasTree(org),
         log,
       });
@@ -939,7 +952,8 @@ async function prefill(input: {
     // the import. Real meetings for the whole org only (the protocols are the whole org's), and
     // only protocols every member reads: the Doc is shared (0082).
     let imported: { id: string; date: string; rows: NoteItemRow[] } | null = null;
-    if (!input.isTest && (!scope || scope.groupId === null) && !(prepared && preparedSkipsMeetings(prepared))) {
+    // Never into a customer's meeting: the protocols are the org's own.
+    if (!input.isTest && (!scope || (!scope.groupId && !scope.customerId)) && !(prepared && preparedSkipsMeetings(prepared))) {
       const startDate = localDate(input.startedAt);
       const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree);
       const src = startImportSource({

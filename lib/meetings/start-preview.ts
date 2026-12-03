@@ -206,3 +206,30 @@ export function parseTemplateParam(raw: string | undefined | null): TemplateStar
   const kind = raw.startsWith("k-") ? raw.slice(2) : null;
   return kind === "enkel" || kind === "veckomote" || kind === "styrelseprotokoll" || kind === "arsmote" || kind === "tom" ? { formatKind: kind } : null;
 }
+
+/**
+ * Whether the Nästa möte card shows the page and its template picker to this viewer: only when
+ * their start really makes a new Doc in the picked template, so the page can't promise what the
+ * start won't make. A förening's admin, and anyone in a Företag (every start there makes a Doc, in
+ * the card's template). Never a docless org ("Ladda upp": no Doc at all), and never a
+ * förening member: their start begins with "Skriv inte i protokollet" on (lib/meetings/protocol.ts),
+ * so it writes no Doc unless they turn it off. They keep the plain buttons.
+ */
+export function cardShowsTemplates(viewer: { isAdmin: boolean; company: boolean; docless: boolean }): boolean {
+  if (viewer.docless) return false;
+  return viewer.isAdmin || viewer.company;
+}
+
+/**
+ * How the card offers a new start in each state, given whether it has templates (`cardShowsTemplates`):
+ * - "page": the page and picker are the card (not prepared);
+ * - "expand": the just ended meeting stays the card; "Starta möte" opens the page and picker under it;
+ * - "link": a plain "Starta möte" link (no templates, or a Företag without Förbered);
+ * - "none": a meeting is running.
+ * A prepared agenda shows its own page (fixed), decided by its format, not here.
+ */
+export function startOffer(state: "live" | "ending" | "ended" | "prepared" | "unprepared" | "start", hasTemplates: boolean): "page" | "expand" | "link" | "none" {
+  if (state === "live" || state === "ending") return "none";
+  if (!hasTemplates || state === "start" || state === "prepared") return "link";
+  return state === "ended" ? "expand" : "page";
+}

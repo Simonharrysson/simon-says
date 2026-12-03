@@ -53,6 +53,7 @@
     "nowShort": "happening now",
     "atStart": "when you start",
     "expected": "Expected: {names}",
+    "startPanel": "New meeting",
     "templateLabel": "Template",
     "previewLabel": "The document it creates: {name}",
     "standardTemplate": "Standard",

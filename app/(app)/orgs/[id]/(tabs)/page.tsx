@@ -31,7 +31,7 @@ import { orgMemberList, type OrgMember } from "@/lib/db/members";
 import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
 import { formatLabel, formatName } from "@/lib/formats/standard";
 import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
-import { initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
+import { cardShowsTemplates, initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { hasImportAccess } from "@/lib/google/client";
@@ -438,11 +438,10 @@ export default async function OrgPage({
 
   // The Möten tab's Nästa möte card (the weekly loop), from the lists read above as the viewer.
   let hero: ReactNode = null;
-  // Its templates and the page each makes (lib/meetings/start-preview.ts): a förening with Docs,
-  // and an admin only: a member's start begins with "Skriv inte i protokollet" on (no Doc,
-  // lib/meetings/protocol.ts), so a Doc preview would promise what the start won't make.
+  // Its templates and the page each makes (lib/meetings/start-preview.ts), only for a viewer whose
+  // start makes that Doc (`cardShowsTemplates`): any admin, anyone in a Företag; never a docless org.
   const cardFormats =
-    tab === "moten" && isAdmin && !company && !startsDocless(org)
+    tab === "moten" && cardShowsTemplates({ isAdmin, company, docless: startsDocless(org) })
       ? await loadCardTemplates(db, id, me, format, formats, prepared.flatMap((p) => (p.format_profile_id ? [p.format_profile_id] : [])), locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
       : { templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() };
   if (tab === "moten") {
@@ -454,7 +453,8 @@ export default async function OrgPage({
         time: p.meeting_time,
         kind: p.kind,
         docUrl: docUrl(p.doc_id),
-        profile: p.format_profile_id ? (cardFormats.profiles.get(p.format_profile_id) ?? null) : null,
+        // A Företag's start makes a new Doc, never the prepared one: no agenda page that would differ.
+        profile: p.format_profile_id && !company ? (cardFormats.profiles.get(p.format_profile_id) ?? null) : null,
         items: (p.items ?? []).filter((i) => i.on).map((i) => i.label),
       })),
       now,
