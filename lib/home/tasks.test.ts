@@ -18,6 +18,9 @@ import {
   type HomeSpace,
 } from "./tasks";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const ME = "user-me";
 const OTHER = "user-other";
 
@@ -116,7 +119,7 @@ describe("myForeningTasks", () => {
     row("test", "n1", { owner: "Simon" }),
     row("x1", "n1", { owner_person_id: "p-simon" }),
   ];
-  const withRoles = meetings.map((m) => (m.id === "m2" ? { ...m, agenda_roles: { maruna: "checkin" as const } } : m));
+  const withRoles = meetings.map((m) => (m.id === "m2" ? { ...m, agenda_roles: { maruna: LEGACY_CHECKIN } } : m));
   const tasks = myForeningTasks({ userId: ME, spaces, meetings: withRoles, rows, people });
 
   it("lists only my tasks, each once, open and done", () => {
@@ -216,7 +219,7 @@ describe("meetingCounts", () => {
       row("m", "n2", { anchor: "maruna" }),
       row("m", "note", { section: "note", kind: "note" }),
     ];
-    expect(meetingCounts(rows, { maruna: "checkin" })).toEqual({ decisions: 1, tasks: 1 });
+    expect(meetingCounts(rows, { maruna: LEGACY_CHECKIN })).toEqual({ decisions: 1, tasks: 1 });
   });
 });
 

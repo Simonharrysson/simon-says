@@ -8,7 +8,6 @@ import { DIGEST_SYSTEM_PROMPT } from "@/lib/history/digest";
 import { EXTRACT_SYSTEM_PROMPT } from "@/lib/history/extract-prompt";
 import { NAMES_SYSTEM_PROMPT } from "@/lib/names/extract";
 import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
-import { CHECKIN_SYSTEM_PROMPT } from "@/lib/notes/checkin";
 import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
 import { PRIVAT_SUMMARY_SYSTEM_PROMPT } from "@/lib/privat/summary";
 import { MEETING_SUMMARY_SYSTEM_PROMPT } from "@/lib/summaries/ai";
@@ -26,7 +25,7 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "checkin" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips";
+export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
@@ -34,7 +33,6 @@ const KINDS: [string, ClaudeKind][] = [
   [AGENDA_SYSTEM_PROMPT, "agenda-notes"],
   [SYSTEM_PROMPT, "notes"],
   [NAMES_SYSTEM_PROMPT, "names"],
-  [CHECKIN_SYSTEM_PROMPT, "checkin"],
   [STADGAR_SYSTEM_PROMPT, "stadgar"],
   [GOALS_SYSTEM_PROMPT, "goals"],
   [EXTRACT_SYSTEM_PROMPT, "extract"],
@@ -138,8 +136,6 @@ function answer(kind: ClaudeKind, text: string): unknown {
         tasks: [{ owner: SCRIPTED.actionOwner, text: "Följa upp planeringen", due: null }],
         open_questions: [],
       };
-    case "checkin":
-      return { start_at: null, end_at: null };
     case "stadgar":
       return { items: ["Föregående protokoll", "Ekonomisk rapport"] };
     case "stadgar-both":

@@ -31,7 +31,6 @@ Where items go (the "anchor"):
 - Every agenda item has a key ("ag-1", "ag-2", …), a label and a role, listed in <agenda>. Place every point under the agenda item being discussed when it was said. Follow the transcript's flow (the meeting usually goes through the agenda in order, and people often name the item they move on to) and the item labels.
 - Loose remarks that matter but fit no agenda item go under the anchor "notes".
 - Never invent agenda items: use only the keys in <agenda> and "notes". An item marked "gone" was removed from the document: never add new items under it.
-- Lines "[Må-runda — utelämnad]" in the transcript are deliberately removed: that part of the meeting was left out on purpose. Never guess what was said there, and never use an anchor whose role is "checkin". Everything else in the transcript is noted as usual, including what is said under an agenda item called "Må-runda" when it has no "checkin" role.
 - Never add items under the item whose role is "followup" (e.g. "Från förra veckan"): it is filled before the meeting. Its items have ids starting with "c" and are last meeting's tasks. When someone reports one of them done, change it with {"op":"change","id":"c…","done": true}. Never reword, re-assign or remove them.
 
 Kinds:
@@ -45,7 +44,7 @@ Operations (the only output):
 - {"op":"change","id":"<existing id>","text"?:...,"owner"?:...,"due"?:...,"done_when"?:...,"done"?:...,"src"?:[...]}  (only the fields that change; "" clears owner, due or done_when; an item never moves to another anchor)
 - {"op":"remove","id":"<existing id>"}
 Return {"ops":[]} when nothing needs to change. That is the normal answer for many ticks.
-"src" says where in the meeting a decision or task was said: the times of the 1 to 3 transcript lines that say it, copied exactly from the start of those lines (e.g. ["00:41:52"]). Give it with every "add" of a decision or task, and with a "change" only when the meeting changed the item in a later line (then cite that line). Leave it out for notes, for last meeting's "c" items, for "[Må-runda — utelämnad]" lines, and when you are not sure which line it was. "src" only records where something was said: it never changes what counts as a decision, a task or anything else.
+"src" says where in the meeting a decision or task was said: the times of the 1 to 3 transcript lines that say it, copied exactly from the start of those lines (e.g. ["00:41:52"]). Give it with every "add" of a decision or task, and with a "change" only when the meeting changed the item in a later line (then cite that line). Leave it out for notes, for last meeting's "c" items, and when you are not sure which line it was. "src" only records where something was said: it never changes what counts as a decision, a task or anything else.
 
 Rules:
 1. Write in the meeting's main language (the language most of the transcript is in), even if some people speak another language. Keep names, dates and amounts exactly as said.

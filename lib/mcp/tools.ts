@@ -174,7 +174,7 @@ export async function searchMeetings(
     }
     const roles = new Map(meetings.map((m) => [m.id, (m.agenda_roles ?? {}) as Record<string, ItemRole>]));
     for (const r of await ctx.reader.noteItems(meetings.map((m) => m.id), likePattern(q))) {
-      // The app's own rule: never a Må-runda row, an info cell or a line a human deleted.
+      // The app's own rule: never an info cell or a line a human deleted.
       if (found.has(r.meeting_id) || !visible(r, roles.get(r.meeting_id) ?? {})) continue;
       found.set(r.meeting_id, r.text);
     }

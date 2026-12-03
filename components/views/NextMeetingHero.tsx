@@ -18,8 +18,9 @@ import type { SummaryStatus } from "@/lib/meetings/recap";
 import { cn } from "@/lib/utils";
 import { RefreshWhile } from "./RefreshWhile";
 import { PAGE_HEIGHT } from "./doc-page";
+import { StartDisclosure } from "./StartDisclosure";
 import { StartPreview, type PreviewTemplate } from "./StartPreview";
-import { previewBlocks, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
+import { previewBlocks, startOffer, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
 
 /** "ons 2 dec" (+ " 12.00"); English "Wed 2 Dec" (+ " 12:00"). */
 export function nextMeetingWhen(date: string, time: string | null, locale: Locale = "sv"): string {
@@ -137,6 +138,16 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   let actions: ReactNode = null;
   let preview: ReactNode = null;
   const today = props.today ?? stockholmDay(new Date());
+  // The templates as the card shows them: the Doc gets the day and time it is started
+  // (anchorAgenda), whatever the calendar says.
+  const templates: PreviewTemplate[] = (props.templates ?? []).map((tpl) => ({
+    key: tpl.key,
+    name: tpl.name,
+    param: templateParam(tpl),
+    blocks: previewBlocks({ profile: tpl.profile, date: today }),
+  }));
+  const offer = startOffer(state.kind, templates.length > 0);
+  const initialKey = props.initialTemplate ?? templates[0]?.key ?? "";
   /** "Väntas: Anna, Erik" from the calendar invite, when known; else nothing. */
   const expectedLine = (names: string[] | undefined): ReactNode => (names?.length ? t("expected", { names: names.join(", ") }) : null);
 
@@ -218,7 +229,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
             {s.state === "sent" ? t("summarySent", { count: s.sent }) : s.state === "pending" ? t("summaryPending") : t("summaryOff")}
           </p>
         ) : null;
-      actions = (
+      const recent = (
         <>
           {m && (
             <ButtonLink href={`/orgs/${orgId}/mote/${m.id}`} variant="primary" size="lg" icon={<IconArrowRight size={18} />} className="max-sm:w-full">
@@ -230,7 +241,19 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
               {t("prepareNext")}
             </ButtonLink>
           )}
-          {/* Another meeting can always start (a Företag runs several a day). */}
+        </>
+      );
+      // Another meeting can always start (a Företag runs several a day). With templates, through
+      // the same page and picker as the next meeting's card, opened under the recent meeting.
+      if (offer === "expand") {
+        preview = (
+          <StartDisclosure actions={recent} templates={templates} initialKey={initialKey} startHref={`/meetings/ny/${orgId}`} variant={props.foretag ? "secondary" : "ghost"} />
+        );
+        break;
+      }
+      actions = (
+        <>
+          {recent}
           <ButtonLink href={`/meetings/ny/${orgId}`} variant={props.foretag ? "secondary" : "ghost"} size="lg" icon={<IconMic />} className="max-sm:w-full">
             {t("start")}
           </ButtonLink>
@@ -299,16 +322,8 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       const prepareHref = ev ? `/orgs/${orgId}/forbered?datum=${ev.date}&event=${encodeURIComponent(ev.id)}` : `/orgs/${orgId}/forbered`;
       const startHref = `/meetings/ny/${orgId}${ev?.now ? `?event=${encodeURIComponent(ev.id)}` : ""}`;
       const prepareLabel = state.day?.type === "date" ? t("prepareDate", { date: nextMeetingWhen(state.day.date, null, locale) }) : t(`prepare.${dayKey(state.day)}`);
-      const templates: PreviewTemplate[] = (props.templates ?? []).map((tpl) => ({
-        key: tpl.key,
-        name: tpl.name,
-        param: templateParam(tpl),
-        // The Doc gets the day and time it is started (anchorAgenda), whatever the calendar says.
-        blocks: previewBlocks({ profile: tpl.profile, date: today }),
-      }));
-      preview = templates.length ? (
-        <StartPreview templates={templates} initialKey={props.initialTemplate ?? templates[0].key} startHref={startHref} prepare={{ href: prepareHref, label: prepareLabel }} />
-      ) : null;
+      preview =
+        offer === "page" ? <StartPreview templates={templates} initialKey={initialKey} startHref={startHref} prepare={{ href: prepareHref, label: prepareLabel }} /> : null;
       actions = preview ? null : (
         <>
           <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">

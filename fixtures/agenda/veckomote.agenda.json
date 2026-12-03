@@ -3,7 +3,6 @@
   "sekreterare": "Elin Sjöberg",
   "items": [
     { "label": "Godkänn dagordning" },
-    { "label": "Må-runda" },
     { "label": "Från förra veckan" },
     { "label": "Kommande event", "sub": ["Prova-på-kväll för nybörjare", "Klubbmästerskapet i maj"] },
     { "label": "Ekonomi" },

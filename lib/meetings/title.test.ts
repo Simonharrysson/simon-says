@@ -27,10 +27,10 @@ describe("cleanMeetingTitle", () => {
 });
 
 describe("agendaTitle", () => {
-  it("joins the first two topics in agenda order, leaving out Må-runda and procedure", () => {
+  it("joins the first two topics in agenda order, leaving out procedure and follow-up", () => {
     const m = {
-      agenda_labels: { "ag-10": "Övrigt", "ag-2": "Ekonomi", "ag-1": "Må-runda", "ag-3": "Spelkväll", "ag-0": "Mötets öppnande" },
-      agenda_roles: { "ag-1": "checkin", "ag-0": "procedural", "ag-10": "topic" } as const,
+      agenda_labels: { "ag-10": "Övrigt", "ag-2": "Ekonomi", "ag-1": "Från förra veckan", "ag-3": "Spelkväll", "ag-0": "Mötets öppnande" },
+      agenda_roles: { "ag-1": "followup", "ag-0": "procedural", "ag-10": "topic" } as const,
     };
     expect(agendaTitle(m, "och")).toBe("Ekonomi och spelkväll");
     expect(agendaTitle(m, "and")).toBe("Ekonomi and spelkväll");
@@ -46,7 +46,7 @@ describe("agendaTitle", () => {
   });
 
   it("is null without topics", () => {
-    expect(agendaTitle({ agenda_labels: { "ag-1": "Må-runda" }, agenda_roles: { "ag-1": "checkin" } }, "och")).toBeNull();
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning" }, agenda_roles: { "ag-1": "procedural" } }, "och")).toBeNull();
     expect(agendaTitle({}, "och")).toBeNull();
   });
 });

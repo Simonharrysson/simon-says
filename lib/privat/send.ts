@@ -16,6 +16,7 @@ import { isUserOwner } from "./owner";
 import type { PrivatLocale } from "./format";
 import { doneTaskIds, sinceLast, taskKeys, type OpenTask, type SinceLastItem } from "./since-last";
 import { summarizePrivat, type PrivatSummaryAnswer, type SummarizeFn } from "./summary";
+import { inLegacyCheckinSpan, legacyCheckinSpan } from "@/lib/meetings/legacy-checkin";
 
 // After a Privat recording is done: one Claude summary, stored (private_summaries + the context's
 // tasks, "Sedan sist" ticks), then one e-mail to the recorder through the e-mail gate (category
@@ -80,20 +81,18 @@ export function notesLines(rows: Pick<NoteItemRow, "section" | "text" | "owner" 
 
 /**
  * A meeting's transcript lines, every line sent to the notes engine (written to a Doc or not), named
- * by Röster and the speaker map. `skip`: a window of the meeting (ms from its start) left out, the
- * Må-runda (checkin_window) for a förening's summary. Also used by lib/summaries/rich.ts.
+ * by Röster and the speaker map. Also used by lib/summaries/rich.ts. `skip` (LEGACY): an old
+ * meeting's stored Må-runda window (`checkin_window`, lib/meetings/legacy-checkin.ts); a line that
+ * starts inside it is left out, like transcript_moment_lines (0069).
  */
 export async function meetingTranscript(
   meetingId: string,
-  opts: { skip?: { startMs: number | null; endMs: number | null } | null } = {},
+  opts: { skip?: unknown } = {},
 ): Promise<import("@/lib/meetings/tick").SpokenLine[]> {
   // Loaded lazily: lib/meetings/tick imports the summary sender (end hook).
   const { spokenLines } = await import("@/lib/meetings/tick");
   const db = supabaseAdmin();
-  const skipFrom = opts.skip?.startMs ?? null;
-  const skipTo = opts.skip?.endMs ?? null;
-  // Like transcript_moment_lines (0069): a line that starts inside the window is left out.
-  const inWindow = (ms: number) => skipFrom !== null && ms >= skipFrom && (skipTo === null || ms < skipTo);
+  const hidden = legacyCheckinSpan(opts.skip);
   const segments: import("@/lib/meetings/tick").SegmentRead[] = [];
   for (let from = 0; ; from += 1000) {
     const page = must(
@@ -110,7 +109,7 @@ export async function meetingTranscript(
         .range(from, from + 999),
     ) as import("@/lib/meetings/tick").SegmentRead[];
     // Every line, written to the Doc or not (a Privat meeting has none).
-    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })).filter((s) => !inWindow(s.start_ms)));
+    segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })).filter((s) => !inLegacyCheckinSpan(hidden, s.start_ms)));
     if (page.length < 1000) break;
   }
   if (!segments.length) return [];

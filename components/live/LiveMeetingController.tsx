@@ -138,7 +138,7 @@ export interface LiveMeetingControllerProps {
   missedMeetingFolder?: boolean;
   /** New meeting: the formats the start screen offers (default first). */
   formats?: AgendaFormatOption[];
-  /** New meeting: the template picked on the Nästa möte card (`?mall=`), preselected; absent: the default. */
+  /** New meeting: the template picked on the Nästa möte card (`?mall=`), preselected (a Företag: the Doc's format); absent: the default. */
   initialFormat?: Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null;
   /** The Google Picker is configured; off: only a new Doc (as before A11). */
   pickerEnabled?: boolean;
@@ -723,7 +723,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           body: JSON.stringify({
             // Which consent was given: a video call (0058) is recorded as such.
             ...(source === "call" ? { captureSource: "call" } : {}),
-            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}) } : noDocStart ? {
+            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(keptFormat?.formatProfileId ? { formatProfileId: keptFormat.formatProfileId } : keptFormat?.formatKind ? { formatKind: keptFormat.formatKind } : {}), ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}) } : noDocStart ? {
             // "Skriv inte i protokollet": nothing about a Doc is sent; who the meeting is for stays.
             orgId: props.orgId,
             consent: true,

@@ -46,7 +46,8 @@ export interface RichSummaryContext {
 interface Row {
   summary_attempts: number | null;
   summary_lease_until: string | null;
-  checkin_window: { startMs: number | null; endMs: number | null } | null;
+  /** LEGACY (0023): an old meeting's Må-runda window, left out of the transcript. */
+  checkin_window: unknown;
   ended_at: string | null;
 }
 
