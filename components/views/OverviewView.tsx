@@ -294,6 +294,8 @@ function GoalList({ orgId, goals, isAdmin, now, locale }: { orgId: string; goals
   // Optimistic: the tick shows at once; a failure puts it back and says so.
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [message, setMessage] = useState<string | null>(null);
+  // Fresh goals from the server (router.refresh): they say what is done now.
+  useEffect(() => setPending({}), [goals]);
 
   const toggle = async (g: OverviewGoal, done: boolean) => {
     if (!g.id) return;

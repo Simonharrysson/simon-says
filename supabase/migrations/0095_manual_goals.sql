@@ -192,7 +192,7 @@ grant execute on function public.add_goal_suggestions(uuid, jsonb) to service_ro
 -- Admins who can see the meeting: "Lägg till". Adds the suggestion as the last goal of the tier
 -- they see (with the meeting as its source) and marks it added, in one step. Returns the goal's
 -- id; null when the tier already has 5 goals (nothing changes). A goal with the same title already
--- there: that goal's id, and the suggestion is marked added.
+-- there: that goal's id, and the suggestion is marked added. Only an open suggestion (22023 else).
 create function public.accept_goal_suggestion(p_suggestion_id uuid)
 returns uuid
 language plpgsql volatile security definer set search_path = ''
@@ -209,6 +209,10 @@ begin
     raise exception 'only org admins can add goals' using errcode = '42501';
   end if;
   perform 1 from public.orgs o where o.id = v_s.org_id for update;
+  -- Decided already (added, or dismissed with "Inte nu"): never added (again) here.
+  if (select s.state from public.goal_suggestions s where s.id = v_s.id) <> 'open' then
+    raise exception 'suggestion already decided' using errcode = '22023';
+  end if;
   v_tier := public.org_goal_tier(v_s.org_id);
   select g.id into v_id from public.org_goals g
    where g.org_id = v_s.org_id and g.tier = v_tier and lower(regexp_replace(btrim(g.title), '\s+', ' ', 'g')) = v_s.key

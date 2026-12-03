@@ -40,7 +40,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     console.error(`goals: suggestion: ${readError.code ?? readError.message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
   }
-  if (!row) return fail("not_found", 404, t("api.suggestionNotFound"));
+  // Decided already (another admin, another tab): nothing to do.
+  if (!row || (row as { state: string }).state !== "open") return fail("not_found", 404, t("api.suggestionNotFound"));
 
   if (action === "dismiss") {
     const { error } = await db.rpc("dismiss_goal_suggestion", { p_suggestion_id: suggestionId });
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { data, error } = await db.rpc("accept_goal_suggestion", { p_suggestion_id: suggestionId });
   if (error) {
     if (error.code === "42501") return fail("forbidden", 403, t("api.goalsAdminsOnly"));
+    if (error.code === "22023") return fail("not_found", 404, t("api.suggestionNotFound"));
     console.error(`goals: accept: ${error.code ?? error.message}`.slice(0, 200));
     return fail("save_failed", 500, t("api.goalsSaveFailed"));
   }

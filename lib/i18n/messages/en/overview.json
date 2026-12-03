@@ -19,7 +19,7 @@
   "noGoalsMember": "When an admin has added goals, they show up here.",
   "historyBasis": "{count, plural, one {# imported old document} other {# imported old documents}}.",
   "removeThem": "Remove them",
-  "removeAllConfirm": "Remove all imported documents? The goals stay.",
+  "removeAllConfirm": "Remove all imported documents?",
   "remove": "Remove",
   "goalNeedsTitle": "Each goal needs a title. Remove the goals you don't want.",
   "saveFailed": "The goals couldn't be saved. Try again.",

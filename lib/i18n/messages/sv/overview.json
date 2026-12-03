@@ -19,7 +19,7 @@
   "noGoalsMember": "När en admin har lagt till mål syns de här.",
   "historyBasis": "{count, plural, one {# inläst gammalt protokoll} other {# inlästa gamla protokoll}}.",
   "removeThem": "Ta bort dem",
-  "removeAllConfirm": "Ta bort alla inlästa protokoll? Målen ligger kvar.",
+  "removeAllConfirm": "Ta bort alla inlästa protokoll?",
   "remove": "Ta bort",
   "goalNeedsTitle": "Varje mål behöver en titel. Ta bort de mål du inte vill ha.",
   "saveFailed": "Målen kunde inte sparas. Försök igen.",

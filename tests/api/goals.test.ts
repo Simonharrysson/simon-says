@@ -131,7 +131,11 @@ describe.skipIf(!hasLocalSupabase)("goals routes", () => {
     expect(goal).toEqual({ title: "Egen hemsida", from_meeting_id: meetingId, done_at: null });
     expect((await adminClient().from("goal_suggestions").select("state").eq("id", hemsida).single()).data!.state).toBe("added");
 
+    // Decided: never added again.
+    expect((await callDecide(orgId, hemsida, "add")).status).toBe(404);
+    expect((await admin.db.rpc("accept_goal_suggestion", { p_suggestion_id: hemsida })).error?.code).toBe("22023");
     expect((await callDecide(orgId, nytt, "dismiss")).status).toBe(200);
+    expect((await callDecide(orgId, nytt, "add")).status).toBe(404);
     expect((await adminClient().from("goal_suggestions").select("state").eq("id", nytt).single()).data!.state).toBe("dismissed");
     // Dismissed: the same goal is not suggested again after a later meeting.
     const later = await seedMeeting(orgId, admin.id);
