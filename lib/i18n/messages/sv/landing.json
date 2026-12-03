@@ -1,6 +1,6 @@
 {
   "metaTitle": "Simon Says — mötesanteckningar som skriver sig själva",
-  "metaDescription": "Simon Says lyssnar på mötet, i rummet eller i Google Meet, och skriver beslut och uppgifter live i ditt eget Google-dokument. Gratis under beta.",
+  "metaDescription": "Simon Says lyssnar på mötet, i rummet eller i Google Meet, och skriver beslut och uppgifter live. Anteckningarna finns i Simon Says, att ladda ner som Word eller PDF eller spara i Google Docs. Gratis under beta.",
   "nav": {
     "label": "Huvudmeny",
     "features": "Funktioner",
@@ -15,7 +15,7 @@
     "organisationer": "Organisationer"
   },
   "heroTitle": "Mötet är slut. Anteckningarna är klara.",
-  "heroText": "Simon Says lyssnar på mötet, runt bordet eller i Google Meet, och skriver beslut och uppgifter i ditt eget Google-dokument medan ni pratar. När ni reser er vet alla vad de ska göra.",
+  "heroText": "Simon Says lyssnar på mötet, runt bordet eller i Google Meet, och skriver beslut och uppgifter medan ni pratar. Anteckningarna finns i Simon Says, och ni tar dem vidare som Word, PDF eller Google Docs.",
   "start": "Kom igång gratis",
   "toApp": "Till appen",
   "seeHow": "Se hur det funkar",
@@ -201,8 +201,8 @@
     "title": "Ditt möte, dina ord",
     "audioTitle": "Ljudet sparas i 90 dagar",
     "audioText": "Vi sparar ljudet i upp till 90 dagar för att förbättra kvaliteten. Bara Simon Says-teamet kan lyssna. Pausa stoppar inspelningen direkt, och raderar du mötet raderas ljudet också.",
-    "docTitle": "Dokumentet är ditt",
-    "docText": "Det ligger i din egen Google Drive eller i föreningens mötesmapp. Simon Says öppnar bara dokument den själv har skapat eller som du har valt.",
+    "docTitle": "Anteckningarna är era",
+    "docText": "De finns i Simon Says och följer med ut som Word, PDF eller Google Docs. Sparar ni i Google Docs hamnar dokumentet i er egen mötesmapp.",
     "aiTitle": "Du ser vad AI:n ser",
     "aiText": "En kopplad AI kommer bara åt det du själv kan se. Under Konto ser du de senaste anropen och kan koppla bort den.",
     "gdprTitle": "Integritet och GDPR",
@@ -223,11 +223,11 @@
   },
   "pricing": {
     "title": "Gratis medan vi är i beta",
-    "text": "Inget kort och ingen provperiod. Anteckningarna ligger i din egen Google Drive, så de är dina vad som än händer.",
+    "text": "Inget kort och ingen provperiod. Ladda ner anteckningarna som Word eller PDF när ni vill, så är de era vad som än händer.",
     "betaName": "Beta",
     "betaPrice": "0 kr",
     "betaFor": "För dig, din förening och ditt team",
-    "betaPoint1": "Live-anteckningar i Google Docs",
+    "betaPoint1": "Live-anteckningar, att ladda ner eller spara i Google Docs",
     "betaPoint2": "I rummet och i Google Meet",
     "betaPoint3": "Sammanfattning på mejlen och Mina uppgifter",
     "betaPoint4": "Koppla din AI-assistent",
@@ -242,7 +242,7 @@
   "faq": {
     "title": "Vanliga frågor",
     "q1": "Vad kostar det?",
-    "a1": "Inget just nu. Simon Says är gratis medan det är i beta. Anteckningarna ligger i din egen Google Drive, så de är dina vad som än händer.",
+    "a1": "Inget just nu. Simon Says är gratis medan det är i beta. Anteckningarna laddar ni ner som Word eller PDF när ni vill, så de är era vad som än händer.",
     "q2": "Vad händer med ljudet och det vi säger?",
     "a2": "Ljudet blir text medan ni pratar. Vi sparar också ljudet i upp till 90 dagar för att förbättra kvaliteten på anteckningarna. Bara Simon Says-teamet kan lyssna på det, inte föreningen. Pausa stoppar inspelningen, och raderar du mötet raderas ljudet direkt. Texten och anteckningarna sparas tills du raderar mötet. Vem som behandlar vad står i <link>integritetsinformationen</link>.",
     "q3": "Vilka språk fungerar?",
@@ -256,7 +256,7 @@
     "q7": "Hur stoppar jag det?",
     "a7": "Tryck Pausa, så skickas och sparas inget ljud förrän du trycker Fortsätt. Tryck Avsluta när ni är klara. Ett möte stannar också av sig självt efter fyra timmar. Du kan radera ett möte och koppla bort din AI när du vill.",
     "q8": "Ser Simon Says resten av min Google Drive?",
-    "a8": "Nej. Simon Says öppnar bara dokument den själv har skapat eller som du har valt. Resten av din Drive ser vi inte."
+    "a8": "Nej. Simon Says öppnar bara dokument den själv har skapat, som ett sparat protokoll, eller som du har valt. Resten av din Drive ser vi inte."
   },
   "close": {
     "title": "Låt nästa möte skriva sig självt",

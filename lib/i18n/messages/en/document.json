@@ -57,5 +57,12 @@
     "newLink": "New link",
     "restrictedShared": "The meeting is shared. Only whoever started it or an admin can show the link.",
     "restricted": "Only whoever started the meeting or an admin can share it."
+  },
+  "googleExport": {
+    "failed": "Couldn't save to Google Docs",
+    "retry": "Try again",
+    "retrying": "Saving…",
+    "open": "Open in Google Docs",
+    "stillFailed": "That didn't work either. Try again in a while."
   }
 }

@@ -93,7 +93,7 @@
   "deleteMeetingTitle": "Radera mötet?",
   "deleteMeetingText": "Transkriptionen, anteckningarna och loggen tas bort. Google-dokumentet flyttas till papperskorgen i Drive (kan återställas i 30 dagar).",
   "deleteMeetingConfirm": "Radera mötet",
-  "meetingsFootEmail": "Mötesdokumenten delas till {email}. Öppna dem i Google med den adressen.",
+  "meetingsFootEmail": "Äldre mötens Google-dokument är delade till {email}. Nya anteckningar finns här i Simon Says.",
   "hasAccount": "Har konto",
   "hasAccountEmail": "Har konto · {email}",
   "invited": "Inbjuden · {email}",
@@ -174,7 +174,7 @@
           "hint": "Inget Google-konto behövs. Ladda ner som Word eller PDF."
         }
       },
-      "limits": "Eget format och Förbered möte kräver Google Drive. Möten körs i formatet Enkel."
+      "limits": "Anteckningarna finns i Simon Says. Google Docs är en valfri export under Inställningar › Möten."
     },
     "language": {
       "label": "Mötesspråk",
@@ -184,6 +184,11 @@
         "en": "Bara engelska",
         "auto": "Automatiskt (rekommenderas)"
       }
+    },
+    "googleExport": {
+      "title": "Spara i Google Docs",
+      "text": "När ett möte är slut sparas protokollet en gång som ett Google-dokument i mötesmappen.",
+      "needsDrive": "Välj mötesmappen och koppla organisationens Google-konto nedan. Annars sparas inget."
     }
   },
   "websiteBoard": {

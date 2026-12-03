@@ -310,21 +310,9 @@ describe("lastTemplateMeeting", () => {
   });
 });
 
-describe("cardShowsTemplates: the page only when the start makes that Doc", () => {
-  it("a company admin gets the templates (no förening/företag difference)", () => {
-    expect(cardShowsTemplates({ isAdmin: true, company: true, docless: false })).toBe(true);
-  });
-  it("a förening admin gets them", () => {
-    expect(cardShowsTemplates({ isAdmin: true, company: false, docless: false })).toBe(true);
-  });
-  it("a company member gets them: every Företag start makes a Doc in the card's template", () => {
-    expect(cardShowsTemplates({ isAdmin: false, company: true, docless: false })).toBe(true);
-  });
-  it("a förening member doesn't: their start writes no Doc (Skriv inte i protokollet is on)", () => {
-    expect(cardShowsTemplates({ isAdmin: false, company: false, docless: false })).toBe(false);
-  });
-  it("a docless org never does, admin or not, förening or company", () => {
-    for (const isAdmin of [true, false]) for (const company of [true, false]) expect(cardShowsTemplates({ isAdmin, company, docless: true })).toBe(false);
+describe("cardShowsTemplates: every viewer who may start (PR D: the template shapes the Simon Says document)", () => {
+  it("admins and members, förening and company alike", () => {
+    for (const isAdmin of [true, false]) for (const company of [true, false]) expect(cardShowsTemplates({ isAdmin, company })).toBe(true);
   });
 });
 

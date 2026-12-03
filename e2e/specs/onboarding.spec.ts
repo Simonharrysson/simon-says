@@ -2,10 +2,10 @@ import { expect, expectAccessible, test } from "../fixtures";
 
 // Landing → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
 // → the förening page. A brand-new user each time (a user may create at most two föreningar).
-// The short guide (walkthrough 2026-11-29): Namn och ikon → Styrelsen → Kalender → Mötesdokument
-// → Era tidigare möten → Nu är ni redo. The creator is on the board by name from the start, the
-// documents need no folder, and Klar ends the guide for good (kom-igang.spec.ts: företag, annat,
-// Ladda upp).
+// The short guide (walkthrough 2026-11-29; PR D retired "Mötesdokument": the notes live in Simon
+// Says, Google is only the optional export): Namn och ikon → Styrelsen → Kalender → Era tidigare
+// möten → Nu är ni redo. The creator is on the board by name from the start, and Klar ends the
+// guide for good (kom-igang.spec.ts: företag, annat, old notes as files).
 
 // The whole guide, step by step, each saved on the server: longer than one page's default.
 test.describe.configure({ timeout: 180_000 });
@@ -31,7 +31,7 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
 
   // 1. Namn och ikon ("Vad är ni?" was the create form's question; never asked again).
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
-  await expect(page.getByText("Steg 1 av 5")).toBeAttached();
+  await expect(page.getByText("Steg 1 av 4")).toBeAttached();
   await expect(page.getByRole("heading", { name: "Vad är ni?" })).toHaveCount(0);
   await expect(page.getByLabel("Föreningens namn")).toHaveValue(orgName);
   await expectAccessible(page);
@@ -55,45 +55,19 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // 4. Mötesdokument: three tiles (Google Drive chosen; Ladda upp works, OneDrive coming). Nothing
-  // to set up outside the app: automatic documents, a shared folder only if the board has one, all
-  // behind "Hur funkar det?". Picking Google Drive is the step's moment: a check, one line, klart.
-  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toBeVisible();
-  const places = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
-  await expect(places.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
-  await expect(places.getByRole("radio", { name: /OneDrive/ })).toHaveAttribute("aria-disabled", "true");
-  await expect(places.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "false");
-  // The detail is one tap away, not a wall of text.
-  await expect(page.getByText("Automatiskt i Google Drive")).toBeHidden();
-  const how = page.getByRole("button", { name: "Hur funkar det?" });
-  await expect(how).toHaveAttribute("aria-expanded", "false");
-  await how.click();
-  await expect(how).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("Automatiskt i Google Drive")).toBeVisible();
-  await expect(page.getByText(/delas med föreningens medlemmar som får se mötet/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
-  await expect(page.getByText(/skapa en ny i Drive först/)).toHaveCount(0);
-  await expectAccessible(page);
-  // Not klart before it is chosen and saved.
-  const rail = page.getByRole("list", { name: "Kom igång" });
-  await expect(rail.getByText("Steg 4, Mötesdokument: nu", { exact: true })).toBeAttached();
-  await places.getByRole("radio", { name: /Google Drive/ }).click();
-  await expect(page.locator("[data-place-line]")).toHaveText("Klart. Varje möte får ett Google-dokument.");
-  await expect(page.locator("[data-done-fill]")).toHaveCount(3);
-  await expectAccessible(page);
-  await page.getByRole("button", { name: "Fortsätt" }).click();
+  // No Mötesdokument step (PR D): nothing about Google Drive in the guide.
+  await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toHaveCount(0);
 
-  // 5. Era tidigare möten (valfritt): no cost while the beta is free; Klar ends the guide.
+  // 4. Era tidigare möten (valfritt): files, not Google Drive; no cost while the beta is free; Klar ends the guide.
   await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toBeVisible();
-  await expect(page.getByText("Se hur många möten det blir")).toBeVisible();
+  await expect(page.getByText("Välj filer eller dra hit dem")).toBeVisible();
   await expect(page.getByText(/Se vad det kostar/)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Välj gamla protokoll" })).toBeVisible();
   await page.getByRole("button", { name: "Klar", exact: true }).click();
 
   // Klart: what's set up; the format and the AI as quiet lines, not steps.
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByText("Styrelsen: klart", { exact: true })).toBeAttached();
-  await expect(page.getByText("Mötesdokument: klart", { exact: true })).toBeAttached();
+  await expect(page.getByText(/^Mötesdokument:/)).toHaveCount(0);
   await expect(page.getByText("Kalender: hoppades över", { exact: true })).toBeAttached();
   await expect(page.getByText("Era tidigare möten: hoppades över", { exact: true })).toBeAttached();
   await expect(page.getByText(/Protokollen skrivs som Veckomöte/)).toBeVisible();

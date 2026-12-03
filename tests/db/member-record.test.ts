@@ -3,8 +3,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { testEnv } from "@/test/env";
 import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
 
-// "Skriv inte i protokollet" against the real database: any member who may see a förening
-// meeting starts it, without a Google Doc (docMode none), and the meeting follows the audience
+// A member records a förening meeting against the real database (the old "Skriv inte i
+// protokollet" flag is still sent by stale pages and ignored: since PR D no new meeting gets a
+// Google Doc): any member who may see a förening meeting starts it, and the meeting follows the audience
 // rules every meeting follows (0054/0072). A Privat möte stays its starter's and the admins'; a
 // member outside it can neither see, continue nor start over it. Every Google entry point is
 // counted and refuses, so "no Doc" means no Google call at all. Fictional data.
@@ -92,9 +93,11 @@ describe.skipIf(!hasLocalSupabase)("Skriv inte i protokollet: a member records a
     expect(res.docUrl).toBe("");
     expect(g.calls).toEqual([]);
     const { data: row } = await adminClient().from("meetings").select("doc_id, notes_tab_id, started_by, status, private, agenda_doc, layout").eq("id", res.meetingId).single();
-    expect(row).toEqual({ doc_id: null, notes_tab_id: null, started_by: member.id, status: "live", private: false, agenda_doc: false, layout: "v1" });
+    // PR D: the template (Veckomöte) shapes the Simon Says document; the agenda Doc is dropped.
+    expect(row).toEqual({ doc_id: null, notes_tab_id: null, started_by: member.id, status: "live", private: false, agenda_doc: false, layout: "format" });
     const { data: events } = await adminClient().from("meeting_events").select("detail").eq("meeting_id", res.meetingId).eq("kind", "started");
-    expect(events?.[0]?.detail).toMatchObject({ docMode: "none", by: member.id });
+    expect(events?.[0]?.detail).toMatchObject({ by: member.id });
+    expect(events?.[0]?.detail).not.toHaveProperty("docMode");
     // Nothing was shared: there is no Doc.
     expect(((await adminClient().from("meeting_doc_shares").select("user_id").eq("meeting_id", res.meetingId)).data ?? []).length).toBe(0);
 
@@ -139,12 +142,14 @@ describe.skipIf(!hasLocalSupabase)("Skriv inte i protokollet: a member records a
     await end(res.meetingId);
   });
 
-  it("without the switch a member's start asks Google for a Doc, as before (the choice is per meeting)", async () => {
+  it("without the switch the start is the same since PR D: no Google call, no Doc (no new meeting gets one)", async () => {
     g.calls = [];
     const res = await startMeeting(member.db, as(member), orgId, "started", {});
-    expect(res).toMatchObject({ ok: false, error: "google_auth_lost" });
-    expect(g.calls).toEqual(["creationAuth"]);
-    expect(((await adminClient().from("meetings").select("id").eq("org_id", orgId).eq("status", "live")).data ?? []).length).toBe(0);
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    if (!res.ok) return;
+    expect(g.calls).toEqual([]);
+    expect((await adminClient().from("meetings").select("doc_id").eq("id", res.meetingId).single()).data).toEqual({ doc_id: null });
+    await end(res.meetingId);
   });
 
   it("someone outside the förening can't start its meetings, with or without the switch", async () => {

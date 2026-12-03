@@ -40,7 +40,7 @@
     "attended": "Närvarande: {names}",
     "startTitle": "Anteckningarna skrivs i Simon Says",
     "startText": "Anteckningarna syns här, och efteråt som Word eller PDF.",
-    "startFormat": "Ert eget format och er dagordning kräver Google Drive just nu.",
+    "startFormat": "Mallen ni valde formar protokollet. Efteråt kan ni ladda ner det som Word eller PDF.",
     "title": "Anteckningar",
     "whereDoc": "Skrivs i Google-dokumentet",
     "openDoc": "Öppna dokumentet",

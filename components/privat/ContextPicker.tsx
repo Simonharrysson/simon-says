@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
-import { Check, fieldErrorClass, hintClass } from "@/components/ui/Field";
+import { fieldErrorClass, hintClass } from "@/components/ui/Field";
 import { IconPlus } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,11 +44,10 @@ export function ContextPicker({
   const [name, setName] = useState(initial.length ? "" : t("defaultName"));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [withDoc, setWithDoc] = useState(false);
-
   useEffect(() => {
-    onChange(selected !== NEW ? { contextId: selected, withDoc } : null);
-  }, [selected, withDoc, onChange]);
+    // PR D: a recording never writes a Google Doc (the notes live in Simon Says).
+    onChange(selected !== NEW ? { contextId: selected, withDoc: false } : null);
+  }, [selected, onChange]);
 
   const add = async () => {
     setSaving(true);
@@ -113,15 +112,6 @@ export function ContextPicker({
           </p>
         )}
       </div>
-      <Check
-        id={`${id}-doc`}
-        title={t("withDoc")}
-        checked={withDoc}
-        onCheckedChange={(on) => setWithDoc(on === true)}
-        disabled={disabled}
-      >
-        {t("withDocText")}
-      </Check>
     </div>
   );
 }

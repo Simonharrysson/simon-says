@@ -38,12 +38,13 @@ export const AGENDA_TEST_PEOPLE: { name: string; role: string }[] = agendaExpect
 
 /**
  * Does this meeting take its people from the agenda fixture instead of the förening's people
- * rows? Only agenda-mode Testmöten (is_test and agenda_doc): their speakers are the fixture's
- * fictional people, and test sessions never read or write real people (Ruling 38). The old
- * Testmöte (a new Doc) keeps the förening's people.
+ * rows? Only agenda-mode Testmöten: their speakers are the fixture's fictional people, and test
+ * sessions never read or write real people (Ruling 38). Since PR D marked by `test_fixture` (0094;
+ * no agenda Doc any more); before it by `agenda_doc` on a Testmöte. The plain Testmöte keeps the
+ * förening's people.
  */
-export function usesTestPeople(meeting: { is_test?: boolean | null; agenda_doc?: boolean | null }): boolean {
-  return meeting.is_test === true && meeting.agenda_doc === true;
+export function usesTestPeople(meeting: { is_test?: boolean | null; agenda_doc?: boolean | null; test_fixture?: boolean | null }): boolean {
+  return meeting.is_test === true && (meeting.agenda_doc === true || meeting.test_fixture === true);
 }
 
 /**

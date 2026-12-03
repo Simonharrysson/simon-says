@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { ADMIN_EMAIL } from "../env";
-import { ensureUser, expect, expectAccessible, fake, test, treeAsList } from "../fixtures";
+import { ensureUser, expect, expectAccessible, test, treeAsList } from "../fixtures";
 
 // A förening with the tree (0054, people first since 0062): the admin turns it on in Inställningar
 // and draws who reports to whom with the same editor as a Företag: Dev reports to Hedda, Kim to
@@ -83,13 +83,9 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await expect(dev.getByLabel("Möte för")).toHaveValue(await teamOf("Hedda Head"));
   await expect(dev.getByText("Ser mötet: Heddas team, cheferna ovanför och admins.")).toBeVisible();
   await expect(dev.getByRole("option", { name: "Hela föreningen" })).toHaveCount(1);
-  // A member who isn't an admin: "Skriv inte i protokollet" is on by default. This meeting is run
-  // in a Doc, as before, so the developer turns it off.
-  const noDoc = dev.getByRole("switch", { name: "Skriv inte i protokollet" });
-  await expect(noDoc).toBeChecked();
-  await noDoc.click();
-  await expect(noDoc).not.toBeChecked();
-  await expect(dev.locator("p").filter({ hasText: /^Nytt dokument i / })).toBeVisible();
+  // PR D: no Doc and no "Skriv inte i protokollet"; the notes are written in Simon Says.
+  await expect(dev.getByRole("switch", { name: "Skriv inte i protokollet" })).toHaveCount(0);
+  await expect(dev.getByRole("heading", { name: "Anteckningarna skrivs i Simon Says" })).toBeVisible();
   const consent = dev.getByRole("checkbox", { name: "Alla i rummet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" });
   await expect(async () => {
     await consent.check({ timeout: 2000 });
@@ -101,12 +97,9 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await expect(dev).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/);
   const meetingId = dev.url().split("/").at(-1)!;
 
-  const row = must("meeting", await db.from("meetings").select("group_id, private, doc_id").eq("id", meetingId).single()) as { group_id: string; private: boolean; doc_id: string };
-  expect(row).toMatchObject({ group_id: await teamOf("Hedda Head"), private: false });
-  // The Doc went only to those who see the meeting: the head and the admin, never the cousin.
-  const shared = (await fake.doc(row.doc_id))?.permissions ?? [];
-  expect(shared).toEqual(expect.arrayContaining([people.head, ADMIN_EMAIL]));
-  expect(shared).not.toContain(people.com);
+  const row = must("meeting", await db.from("meetings").select("group_id, private, doc_id").eq("id", meetingId).single()) as { group_id: string; private: boolean; doc_id: string | null };
+  // No Doc to share (PR D): who sees the meeting is the app's rule alone (below).
+  expect(row).toMatchObject({ group_id: await teamOf("Hedda Head"), private: false, doc_id: null });
   await dev.close();
   must("end", await db.from("meetings").update({ status: "done", end_status: "done", ended_at: new Date().toISOString() }).eq("id", meetingId));
 

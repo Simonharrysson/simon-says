@@ -55,6 +55,24 @@ describe("agenda replay", () => {
   });
 });
 
+describe("docless replay (PR D: the in-app document path)", () => {
+  it("no Doc text: the agenda keeps its items and roles, but no human text under them and no notes tab", async () => {
+    const sub = (expected.agenda?.items ?? []).flatMap((a) => a.sub ?? []).find((t) => t.trim().length > 3);
+    const withDoc = fake();
+    await runReplay({ lines, expected, tickMs: 45_000, agenda: true, client: withDoc.client, maxTicks: 1 });
+    const docless = fake();
+    const r = await runReplay({ lines, expected, tickMs: 45_000, agenda: true, docless: true, client: docless.client, maxTicks: 1 });
+    const all = docless.notes.flat().join("\n");
+    expect(all).toContain("Från förra veckan · followup");
+    if (sub) {
+      expect(withDoc.notes.flat().join("\n")).toContain(sub);
+      expect(all).not.toContain(sub);
+    }
+    // The carried tasks are still the items they start from.
+    expect(r.items.filter((i) => i.carried).map((i) => i.id)).toEqual(["c1", "c2", "c3", "c4"]);
+  });
+});
+
 describe("agendaTabText", () => {
   it("lists the agenda lines, then our items as the renderer writes them (owner as role)", () => {
     const { text, ownLines } = agendaTabText(expected, [

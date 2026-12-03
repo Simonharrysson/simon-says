@@ -16,7 +16,7 @@
   "orgsText": "People, invitations and transcription are set per association.",
   "orgsLink": "Your associations",
   "privacyTitle": "Privacy",
-  "privacyText": "Documents live in Google Drive. <link>How we handle your data</link>.",
+  "privacyText": "The notes live in Simon Says. <link>How we handle your data</link>.",
   "summaryMailOn": "{on} of {total} on",
   "summaryMailAllOff": "All e-mail off",
   "summaryMailError": "Couldn't be loaded",

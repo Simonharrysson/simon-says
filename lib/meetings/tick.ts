@@ -32,7 +32,8 @@ import { appendTranscript, formatTimestamp, type TranscriptLine } from "@/lib/do
 import { getEnv } from "@/lib/env";
 import { getGoogleAuth, GoogleAuthLostError } from "@/lib/google/client";
 import { orgDriveAccount, orgDriveClient } from "@/lib/google/drive-account";
-import { doclessRows, doclessState, isDocless } from "@/lib/privat/docless";
+import { exportMeetingToGoogle } from "@/lib/export/google";
+import { doclessRows, doclessState, isDocless, outlineAnchors } from "@/lib/privat/docless";
 import { retryDelayMs, sleep } from "@/lib/google/docs";
 import { defaultMailer, type Mailer } from "@/lib/mail";
 import { updateNotes, type NotesClient, type UpdateNotesInput, type UpdateNotesResult } from "@/lib/notes/engine";
@@ -40,7 +41,7 @@ import type { NotesItem } from "@/lib/notes/schema";
 import { labelVoices, NO_VOICES, type MeetingVoices } from "@/lib/voice/lines";
 import { planTopicRender, topicsFromDoc, virtualRows, type TopicRenderPlan } from "@/lib/docs/topic-render";
 import { ENKEL } from "@/lib/formats/standard";
-import { isTopicDoc, type Topic } from "@/lib/notes/topics";
+import { TOPIC_LABELS_KEY, isAppTopicMeeting, isTopicDoc, nextTopicLabels, storedTopicLabels, storedTopics, type Topic } from "@/lib/notes/topics";
 import { knownTopics, saveTopicOutline, topicDesired, topicHeader, topicOwnLines, topicRangesAfterRender } from "@/lib/meetings/topic-tick";
 import { pickName, VOICE_OVER_HUMAN, type PickedName, type VoiceName } from "@/lib/voice/precedence";
 import { loadMeetingVoices } from "@/lib/voice/read";
@@ -111,6 +112,8 @@ export interface TickDeps {
   saveAgendaLabels: typeof saveAgendaLabels;
   /** The structured summary's Claude call at the end (0085, lib/summaries/ai.ts). */
   summarizeMeeting?: SummarizeMeetingFn;
+  /** "Spara i Google Docs" (0094): the one export at the end (lib/export/google.ts); never throws for Google. */
+  exportToGoogle?(meetingId: string, opts?: { deadlineAt?: Date }): Promise<unknown>;
 }
 
 function defaultDeps(): TickDeps {
@@ -135,6 +138,7 @@ function defaultDeps(): TickDeps {
     random: Math.random,
     saveAgendaLabels,
     summarizeMeeting: summarizeMeeting(),
+    exportToGoogle: (meetingId, opts) => exportMeetingToGoogle(meetingId, undefined, opts),
   };
 }
 
@@ -941,21 +945,37 @@ export async function runTick(
     // Name rounds first, so this tick's transcript lines and speakerNames already have the names.
     const holdTranscript = spendOk ? await nameRounds(meeting, deps, final, opts.deadlineAt) : false;
     const ctx = await loadContext(meeting);
-    const layout = docless ? "v1" : (meeting.layout ?? "v1");
+    // A docless meeting is flat v1 (a Privat recording, an org meeting from before PR D), topic-led
+    // (Standard since PR D: isAppTopicMeeting) or in a template's format (layout "format").
+    const layout = meeting.layout ?? "v1";
+    const appTopics = isAppTopicMeeting(meeting);
     const left = () => (opts.deadlineAt ? opts.deadlineAt.getTime() - deps.now().getTime() : Infinity);
 
     // Format layout (A12): read the Doc first; the agenda shapes the input.
     let fmt: {
       profile: FormatProfile;
       people: PersonRow[];
-      tab: NotesTab;
+      /** Null: no Doc (PR D), the outline is the agenda. */
+      tab: NotesTab | null;
       agenda: AgendaContext;
       fresh: { key: string; start: number; end: number; label: string }[];
       /** Primaries whose (unlocked) tasks copy Claude edits under the primary's id (R-A6). */
       proxied: Set<string>;
     } | null = null;
     const sentTick = meeting.notes_sent_tick ?? 0;
-    if (layout === "format") {
+    if (layout === "format" && docless) {
+      // No Doc (PR D): the template's items as set at the start, never scanned or anchored.
+      const { profile, people } = await loadFormat(meeting);
+      const agenda: AgendaContext = {
+        formatName: FORMAT_NAMES[profile.kind],
+        decisionPrefix: profile.decisionPrefix,
+        groupBy: profile.tasksSection?.groupBy ?? "person",
+        numbering: profile.numbering,
+        anchors: outlineAnchors(meeting),
+        people: people.map((p) => ({ name: p.name, role: p.role ?? null })),
+      };
+      fmt = { profile, people, tab: null, agenda, fresh: [], proxied: new Set() };
+    } else if (layout === "format") {
       const { profile, people } = await loadFormat(meeting);
       const tab = await deps.readNotes(auth, meeting);
       // Our ag-* ranges the map lost (a render went through, storing the map did not): adopt them.
@@ -996,12 +1016,15 @@ export async function runTick(
       }
       topics = topicsFromDoc(v1Tab, meeting.section_ranges ?? {}, ctx.rows);
     }
-    const first = fmt
-      ? readState(fmt.tab, ctx.rows)
-      : docless
-        ? doclessState(ctx.rows)
+    // An app topic meeting (PR D): its topics are stored, not read from headings.
+    if (appTopics) topics = storedTopics(meeting.section_ranges, ctx.rows);
+    const topicMode = topicDoc || appTopics;
+    const first = docless
+      ? doclessState(ctx.rows)
+      : fmt
+        ? readState(fmt.tab!, ctx.rows)
         : readState(v1Tab!, ctx.rows, { cells: false });
-    let items = topicDoc ? claudeItems(first.items) : first.items;
+    let items = topicMode ? claudeItems(first.items) : first.items;
     if (fmt) {
       const proxies = copyProxies(first.diff.rows);
       fmt.proxied = proxies.proxied;
@@ -1040,13 +1063,13 @@ export async function runTick(
         transcriptBlocks: send,
         speakerNames,
         notesTabText: first.text,
-        items: topicDoc ? items : first.items,
-        locked: topicDoc ? claudeItems(first.diff.locked) : first.diff.locked,
+        items: topicMode ? items : first.items,
+        locked: topicMode ? claudeItems(first.diff.locked) : first.diff.locked,
         deletedIds: first.diff.deletedIds,
         final,
         nextId: meeting.notes_next_id ?? undefined,
         sources: sourceIndex,
-        ...(topicDoc ? { topics, ownLines: topicOwnLines(first.diff.rows, topics ?? []) } : {}),
+        ...(topicMode ? { topics: topics ?? [], ownLines: topicOwnLines(first.diff.rows, topics ?? []) } : {}),
         },
         Number.isFinite(timeLeft) ? { timeoutMs: Math.min(CLAUDE_TIMEOUT_MS, timeLeft - 20_000) } : undefined,
       );
@@ -1063,7 +1086,7 @@ export async function runTick(
       // The final pass names the meeting (0048); a retry without a title keeps the stored one.
       if (final && out.title) await saveTitle(meetingId, out.title);
       if (answered) items = out.items;
-      if (answered && topicDoc && out.topics) topics = out.topics;
+      if (answered && topicMode && out.topics) topics = out.topics;
     }
     // The Avsluta dialog's Vem / När / Klart när, after Claude's tidy-up: a person's answer wins.
     if (final) items = applyTaskAnswers(items, parseTaskAnswers(meeting.task_answers));
@@ -1084,11 +1107,56 @@ export async function runTick(
     let anchorsAdded = 0;
     if (docless && (!claudeFailed || final)) {
       // The database is the "Doc": store the items, no conflicts possible.
-      if (!(await saveRows(meetingId, leaseId, doclessRows(meetingId, first.diff.rows, desiredItems(items, first.diff))))) {
+      let rows: NoteItemRow[];
+      if (fmt) {
+        // A template's format without a Doc (PR D): the same render list as the Doc writer's
+        // (Claude's items, Närvarande, the tasks-section copies), stored as the format writer stores them.
+        const server = serverItems({
+          attendees: attendeesText(ctx.speakers, ctx.segments, ctx.sessions, ctx.voices),
+          tidRow: ctx.rows.some((r) => r.id === TID_ROW),
+          final,
+          startedAt: new Date(meeting.started_at),
+          endedAt: meeting.ended_at ? new Date(meeting.ended_at) : deps.now(),
+        });
+        const desired = formatDesired(unproxy(items, fmt.proxied), first.diff, server, fmt.profile);
+        rows = withDueDates(doclessRows(meetingId, first.diff.rows, desired, { format: true }), meeting.started_at);
+        rows = withOwnerIds(rows, usesTestPeople(meeting) ? [] : fmt.people);
+      } else if (appTopics) {
+        // Standard without a Doc (PR D): as a topic Doc's render list, every line under its topic.
+        rows = withDueDates(doclessRows(meetingId, first.diff.rows, topicDesired(items, first.diff), { format: true }), meeting.started_at);
+      } else {
+        rows = doclessRows(meetingId, first.diff.rows, desiredItems(items, first.diff));
+      }
+      if (appTopics) {
+        // The topics' labels first (the rows point at their keys), under our lease.
+        const labels = nextTopicLabels(storedTopicLabels(meeting.section_ranges), topics ?? []);
+        if (labels) {
+          const section_ranges = { ...(meeting.section_ranges ?? {}), [TOPIC_LABELS_KEY]: labels };
+          if (!(await updateMeetingLeased(meetingId, leaseId, { section_ranges }))) {
+            console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving topics or notes rows`);
+            return "busy";
+          }
+          meeting.section_ranges = section_ranges as MeetingRow["section_ranges"];
+        }
+      }
+      if (!(await saveRows(meetingId, leaseId, rows))) {
         console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving notes rows`);
         return "busy";
       }
+      if (appTopics) {
+        await saveTopicOutline(meeting as MeetingRow & { agenda_outline?: unknown }, (topics ?? []).filter((t) => !t.gone), rows, (agenda_outline) =>
+          db().from("meetings").update({ agenda_outline }).eq("id", meetingId),
+        );
+      }
       await markInferred(meetingId, inferred);
+      if (fmt) {
+        // "Från förra veckan": a carried task done here is done at its source (same org and is_test).
+        try {
+          await propagateDone(rows, meeting.org_id, meeting.is_test ?? false);
+        } catch (e) {
+          console.error(`tick ${meetingId}: propagate done: ${errorText(e)}`);
+        }
+      }
       notes = "ok";
     } else if (!claudeFailed || final) {
       const target: MeetingRow = { ...meeting };
@@ -1449,6 +1517,15 @@ export async function finishMeeting(
         console.error(`end ${meetingId}: alarm mail failed: ${(e as Error).message}`);
       }
       await logEvent(meetingId, "alarm", { reason: "no_final_pass", attempts: attempt, finalTick: result, sent });
+    }
+    // "Spara i Google Docs" (0094), best effort: only when the org has it on (lib/export/google.ts
+    // decides); a failure is stored for the page's "Försök igen" and never changes how it ended.
+    if (finalStatus === "done" && deps.exportToGoogle) {
+      try {
+        await deps.exportToGoogle(meetingId, { deadlineAt: deadline });
+      } catch (e) {
+        console.error(`end ${meetingId}: google export: ${errorText(e)}`);
+      }
     }
     // The summary e-mails (0037), best effort: never changes how the meeting ended. A Doc paused
     // at the end is skipped here; the cron sends once its final pass is written.

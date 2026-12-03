@@ -7,10 +7,10 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { SCRIPTED } from "../fakes/scripted";
 import { expect, expectAccessible, fake, seedMeeting, test } from "../fixtures";
 
-// "Ladda upp" (0074): a förening that keeps its documents in Simon Says, not Google Drive.
-// Inställningar › Möten switches it → Starta möte (no agenda step, no Doc) → the live page shows
-// the running notes → Avsluta → the meeting page → Ladda ner as Word and as PDF (the scripted
-// decision inside, the Swedish name) → Översikt: two old minutes uploaded as files → goals.
+// The protocol lives in Simon Says (PR D, every org): Inställningar › Möten has no place to choose,
+// only "Spara i Google Docs" (off) → Starta möte (no agenda step, no Doc, no Google call) → the live
+// page shows the running notes → Avsluta → the meeting page → Ladda ner as Word and as PDF (the
+// scripted decision inside, the Swedish name) → Översikt: two old minutes uploaded as files → goals.
 // Screenshots (light, dark) are attached; every screen is audited for double borders.
 
 async function shot(page: Page, info: TestInfo, name: string, offenders: string[]) {
@@ -44,31 +44,25 @@ async function setUp({ seedOrg, newEmail, signedIn }: Pick<Parameters<Parameters
 // One flow in three tests, each on a förening of its own (none near its timeout): the mode, a
 // meeting and its page; Ladda ner; old minutes as files → read, goals written by the admin.
 
-test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("Simon Says document: no Google in the settings or the start → live notes without a Doc → meeting page @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
   const { org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
   const offenders: string[] = [];
 
-  // Inställningar › Möten: the tiles → Ladda upp (saved on change).
+  // Inställningar › Möten: no place to choose; Google only as the export, off by default, and no
+  // folder or Drive account until it is turned on.
   await page.goto(`${org.url}?flik=installningar&del=moten`);
-  const choice = page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" });
-  await expect(choice.getByRole("radio", { name: /Google Drive/ })).toHaveAttribute("aria-checked", "true");
-  await expect(async () => {
-    await choice.getByRole("radio", { name: /Ladda upp/ }).click({ timeout: 2000 });
-    await expect(choice.getByRole("radio", { name: /Ladda upp/ })).toHaveAttribute("aria-checked", "true", { timeout: 2000 });
-  }).toPass({ timeout: 30_000 });
-  await expect(page.getByText("Sparat")).toBeVisible();
-  await expect.poll(async () => (await db.from("orgs").select("doc_mode").eq("id", org.id).single()).data?.doc_mode).toBe("simon_says");
-  await expect(page.getByText("Eget format och Förbered möte kräver Google Drive. Möten körs i formatet Enkel.")).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Var mötesdokumenten ligger" })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Spara i Google Docs" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Använd ett annat Google-konto" })).toHaveCount(0);
   await expectAccessible(page);
   await shot(page, info, "settings", offenders);
 
-  // Möten: no Förbered, only Starta, and why.
+  // Möten: no Förbered (it wrote an agenda Doc), only Starta.
   await page.goto(org.url);
-  await expect(page.getByText("Förbered möte kräver Google Drive.", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
-  await page.getByRole("link", { name: "Starta möte" }).click();
+  await page.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
 
   // The start screen: no agenda step, says where the notes go.
   await expect(page.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
@@ -87,7 +81,7 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page @
   const meetingId = page.url().split("/").at(-1)!;
   const { data: row } = await db.from("meetings").select("doc_id, layout").eq("id", meetingId).single();
   expect(row?.doc_id).toBeNull();
-  expect(await fake.files(`Mötesprotokoll – ${org.name}`)).toHaveLength(0);
+  expect(await fake.files(org.name)).toHaveLength(0);
   await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
 
@@ -110,10 +104,9 @@ test("Ladda upp: Simon Says mode → live notes without a Doc → meeting page @
   expect(offenders, offenders.join("\n")).toEqual([]);
 });
 
-test("Ladda upp: Ladda ner gives the meeting as Word and as PDF, without a Doc @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("Ladda ner gives the meeting as Word and as PDF, without a Doc @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(120_000);
   const { admin, org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
-  must("mode", await db.from("orgs").update({ doc_mode: "simon_says" }).eq("id", org.id));
   // An ended meeting without a Doc, with the decision and the task the live test's meeting gets.
   const { id: meetingId } = await seedMeeting(db, org, {
     startedBy: admin,
@@ -148,10 +141,9 @@ test("Ladda upp: Ladda ner gives the meeting as Word and as PDF, without a Doc @
 
 });
 
-test("Ladda upp: old minutes uploaded as files → read; the admin writes the goals @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("old protocols uploaded as files → read; the admin writes the goals @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
   const { org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
-  must("mode", await db.from("orgs").update({ doc_mode: "simon_says" }).eq("id", org.id));
   const offenders: string[] = [];
 
   // Översikt: old minutes as files (no Drive): one text file with two meetings, one Word file.

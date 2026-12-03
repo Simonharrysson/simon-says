@@ -1,6 +1,6 @@
 {
   "metaTitle": "Simon Says — meeting notes that write themselves",
-  "metaDescription": "Simon Says listens to your meeting, in the room or in Google Meet, and writes decisions and tasks live into your own Google Doc. Free during the beta.",
+  "metaDescription": "Simon Says listens to your meeting, in the room or in Google Meet, and writes decisions and tasks live. The notes live in Simon Says, to download as Word or PDF or save to Google Docs. Free during the beta.",
   "nav": {
     "label": "Main menu",
     "features": "Features",
@@ -15,7 +15,7 @@
     "organisationer": "Organisations"
   },
   "heroTitle": "The meeting ends. The notes are done.",
-  "heroText": "Simon Says listens to your meeting, around the table or in Google Meet, and writes decisions and tasks into your own Google Doc while you talk. By the time you stand up, everyone knows what to do.",
+  "heroText": "Simon Says listens to your meeting, around the table or in Google Meet, and writes decisions and tasks while you talk. The notes live in Simon Says, and you take them along as Word, PDF or Google Docs.",
   "start": "Get started free",
   "toApp": "Go to the app",
   "seeHow": "See how it works",
@@ -201,8 +201,8 @@
     "title": "Your meeting, your words",
     "audioTitle": "Audio is kept for 90 days",
     "audioText": "We keep the audio for up to 90 days to improve quality. Only the Simon Says team can listen. Pause stops the recording at once, and deleting the meeting deletes the audio too.",
-    "docTitle": "The Doc is yours",
-    "docText": "It lives in your own Google Drive or in the association's meeting folder. Simon Says only opens documents it created itself or that you picked.",
+    "docTitle": "The notes are yours",
+    "docText": "They live in Simon Says and go out as Word, PDF or Google Docs. Save to Google Docs and the document lands in your own meeting folder.",
     "aiTitle": "You see what the AI sees",
     "aiText": "A connected AI can only reach what you can see yourself. Under Account you see its latest calls and can disconnect it.",
     "gdprTitle": "Privacy and GDPR",
@@ -223,11 +223,11 @@
   },
   "pricing": {
     "title": "Free while we're in beta",
-    "text": "No card and no trial period. The notes live in your own Google Drive, so they're yours whatever happens.",
+    "text": "No card and no trial period. Download the notes as Word or PDF whenever you like, so they're yours whatever happens.",
     "betaName": "Beta",
     "betaPrice": "SEK 0",
     "betaFor": "For you, your association and your team",
-    "betaPoint1": "Live notes in Google Docs",
+    "betaPoint1": "Live notes, to download or save to Google Docs",
     "betaPoint2": "In the room and in Google Meet",
     "betaPoint3": "Summary by e-mail and My tasks",
     "betaPoint4": "Connect your AI assistant",
@@ -242,7 +242,7 @@
   "faq": {
     "title": "Frequently asked questions",
     "q1": "What does it cost?",
-    "a1": "Nothing right now. Simon Says is free while it's in beta. The notes live in your own Google Drive, so they're yours whatever happens.",
+    "a1": "Nothing right now. Simon Says is free while it's in beta. Download the notes as Word or PDF whenever you like, so they're yours whatever happens.",
     "q2": "What happens to the audio and what we say?",
     "a2": "The audio becomes text while you talk. We also keep the audio for up to 90 days to improve the quality of the notes. Only the Simon Says team can listen to it, not the association. Pause stops the recording, and deleting the meeting deletes the audio at once. The text and the notes are kept until you delete the meeting. Who processes what is in the <link>privacy information</link>.",
     "q3": "Which languages work?",
@@ -256,7 +256,7 @@
     "q7": "How do I stop it?",
     "a7": "Press Pause, and no audio is sent or kept until you press Resume. Press End when you're done. A meeting also stops by itself after four hours. You can delete a meeting and disconnect your AI whenever you like.",
     "q8": "Does Simon Says see the rest of my Google Drive?",
-    "a8": "No. Simon Says only opens documents it created itself or that you picked. We don't see the rest of your Drive."
+    "a8": "No. Simon Says only opens documents it created itself, like a saved protocol, or that you picked. We don't see the rest of your Drive."
   },
   "close": {
     "title": "Let your next meeting write itself",

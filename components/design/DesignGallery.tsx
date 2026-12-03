@@ -1232,11 +1232,6 @@ const render: Record<string, () => ReactNode> = {
       <TemplatesSettings orgId={ORG_ID} templates={[]} />
     </Panel>
   ),
-  "org-templates-docless": () => (
-    <Panel title="Mallar" titleId="demo-templates-docless-title">
-      <TemplatesSettings orgId={ORG_ID} templates={[]} docless />
-    </Panel>
-  ),
   "format-learn-proposing": () => <LearnDemo view={{ phase: "proposing" }} />,
   "format-learn-editor": () => <LearnDemo view={{ phase: "editor", proposal: learnedProposal }} />,
   "format-learn-error": () => (

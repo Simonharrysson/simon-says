@@ -43,7 +43,7 @@
     "youAre": "You're on the list as <strong>{name}</strong>.",
     "nextMeeting": "Next meeting: <strong>{when}</strong>",
     "tasks": "Your tasks from meetings show up under <link>Home</link>.",
-    "docs": "Meeting notes are shared with your Google account and live under the Meetings tab.",
+    "docs": "Meeting notes live under the Meetings tab.",
     "close": "Close the welcome"
   },
   "meetingInvite": {

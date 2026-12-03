@@ -2,7 +2,7 @@
   "skipToContent": "Hoppa till innehållet",
   "loading": "Laddar…",
   "metaTitle": "Simon Says — mötesanteckningar som skriver sig själva",
-  "metaDescription": "Simon Says lyssnar på mötet, i rummet eller i Google Meet, och skriver beslut och uppgifter live i ditt eget Google-dokument. Gratis under beta.",
+  "metaDescription": "Simon Says lyssnar på mötet, i rummet eller i Google Meet, och skriver beslut och uppgifter live. Anteckningarna finns i Simon Says, att ladda ner som Word eller PDF eller spara i Google Docs. Gratis under beta.",
   "footerTagline": "Simon Says · mötesanteckningar · Harrysson & Company AB",
   "footerNav": "Sidfot",
   "status": "Status",
@@ -41,7 +41,12 @@
     "folderTitle": "Välj mötesmappen",
     "folderSaveFailed": "Mötesmappen kunde inte sparas. Försök igen.",
     "folderSaved": "Mötesmappen är sparad.",
-    "tabs": { "myDrive": "Min enhet", "sharedWithMe": "Delade med mig", "sharedDrives": "Delade enheter", "folder": "Mappen" }
+    "tabs": {
+      "myDrive": "Min enhet",
+      "sharedWithMe": "Delade med mig",
+      "sharedDrives": "Delade enheter",
+      "folder": "Mappen"
+    }
   },
   "metaPrepare": "Förbered möte",
   "metaNewMeeting": "Nytt möte",

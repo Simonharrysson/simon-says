@@ -155,14 +155,14 @@ async function sees(page: Page, company: Company, meetingId: string, yes: boolea
 }
 
 /**
- * The developer starts a meeting; "Möte för" is their own group. It ends, and its Doc goes only to
- * the people who can see it: the head and the CEO, never the cousin.
+ * The developer starts a meeting; "Möte för" is their own group. It ends; PR D: no Google Doc is
+ * made (who sees the notes is the app's rule alone, `sees`).
  */
 async function devMeeting(dev: Page, db: SupabaseClient, company: Company, people: { dev: string; head: string; com: string }) {
   const headsTeam = `${ownerOf(company.names.head, "sv")} team`;
   await expect(dev.getByText(`Du ser möten för ${headsTeam}, alla team under det och hela företaget.`)).toBeVisible();
   // One org page for every kind (0072): the Nästa möte card's "Starta mötet".
-  await dev.getByRole("link", { name: "Starta mötet", exact: true }).click();
+  await dev.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
   await expect(dev.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
   await expect(dev.getByLabel("Möte för")).toHaveValue(company.groups.dev);
   await expect(dev.getByText(`Ser mötet: ${headsTeam}, cheferna ovanför och admins.`)).toBeVisible();
@@ -184,20 +184,17 @@ async function devMeeting(dev: Page, db: SupabaseClient, company: Company, peopl
   const row = must("meeting", await db.from("meetings").select("group_id, private, doc_id, status").eq("id", meetingId).single()) as {
     group_id: string;
     private: boolean;
-    doc_id: string;
+    doc_id: string | null;
     status: string;
   };
-  expect(row).toMatchObject({ group_id: company.groups.dev, private: false, status: "done" });
-  // The Doc went only to people who can see the meeting: the head and the CEO, never the cousin.
-  const shared = (await fake.doc(row.doc_id))?.permissions ?? [];
-  expect(shared).toEqual(expect.arrayContaining([people.head, ADMIN_EMAIL]));
-  expect(shared).not.toContain(people.com);
-  return { meetingId, docId: row.doc_id };
+  expect(row).toMatchObject({ group_id: company.groups.dev, private: false, status: "done", doc_id: null });
+  void people;
+  return { meetingId };
 }
 
 // One flow in four tests, each on a company of its own (parallel, and none near its timeout): the
 // tree built in the UI; a meeting and who sees it; Kunder and the customer page; a move that takes
-// the Doc access away again.
+// the meeting away from someone again.
 
 test("Företag: create the company and build the tree in the UI @phone", async ({ db, signedIn, newEmail }) => {
   test.setTimeout(120_000);
@@ -284,17 +281,17 @@ test("Företag: Kunder is off until an admin turns it on; no Kunder tab; the cus
   await expect(dev.getByLabel("Kundens namn")).toHaveCount(0);
 });
 
-test("Företag: moving people in the tree takes away the Doc access a meeting gave @phone", async ({ db, signedIn, newEmail }) => {
+test("Företag: moving people in the tree takes the meeting away from who no longer sees it @phone", async ({ db, signedIn, newEmail }) => {
   test.setTimeout(180_000);
   const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
   const company = await seedCompany(db, people);
   const { page: dev } = await signedIn(people.dev, company.url);
-  const { meetingId, docId } = await devMeeting(dev, db, company, people);
+  const { meetingId } = await devMeeting(dev, db, company, people);
   const { page: head } = await signedIn(people.head, company.url);
   await sees(head, company, meetingId, true);
 
   // The CEO moves the developer to Kim and takes the head out of the tree: the head no longer sees
-  // the meeting, so the Doc access Simon Says gave them is taken away (reconciled after the move).
+  // the meeting (PR D: no Doc to take access away from; that reconcile is for older meetings' Docs).
   const { page: ceo } = await signedIn(ADMIN_EMAIL, "/hem");
   await treeAsList(ceo);
   const headId = await ensureUser(db, people.head);
@@ -306,8 +303,6 @@ test("Företag: moving people in the tree takes away the Doc access a meeting ga
   await ceo.getByLabel(`${company.names.head} rapporterar till`).selectOption("none");
   await expect.poll(async () => (await db.from("people").select("group_id").eq("org_id", company.id).eq("member_user_id", headId).single()).data?.group_id, { timeout: 15_000 }).toBeNull();
   await sees(head, company, meetingId, false);
-  await expect.poll(async () => (await fake.doc(docId))?.permissions ?? [], { timeout: 30_000 }).not.toContain(people.head);
-  expect((await fake.doc(docId))?.permissions ?? []).toContain(ADMIN_EMAIL);
 });
 
 test("Företag: a task from a CEO meeting waits for approval, then reaches its owner as the task only @phone", async ({ db, signedIn, newEmail }) => {

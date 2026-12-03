@@ -1,4 +1,5 @@
 import "server-only";
+import { startsDocless } from "@/lib/orgs/doc-mode";
 import { cleanTitle } from "@/lib/calendar/events";
 import { randomUUID } from "node:crypto";
 import type { OAuth2Client } from "google-auth-library";
@@ -228,6 +229,9 @@ export async function savePrepared(
 ): Promise<SaveResult> {
   const org = await member(userDb, orgId);
   if (!org) return failed("not_found", 404, "Föreningen finns inte.");
+  // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here, so every
+  // caller (the page's route, MCP's prepare_agenda) is covered, not only the route's guard.
+  if (startsDocless(org)) return failed("needs_drive", 409, "Förbered möte finns inte längre. Välj mall när du startar mötet.");
   if (!validDate(body.date)) return failed("bad_request", 400, "Datumet är ogiltigt.");
   if (body.date < localDate(now)) return failed("past_date", 400, "Datumet har redan varit. Välj dagens datum eller ett senare.");
 
