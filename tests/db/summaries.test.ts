@@ -395,7 +395,9 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     const toAdmin = f.sent.find((m) => m.to === admin.email)!;
     expect(toAdmin.text).toMatch(/^Styrelsemöte – hackathon och lokal\n/);
     expect(toAdmin.text).toContain("ATT GÖRA\nErik Lund\n- Boka lokal (fredag)");
-    expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon · 2 min\n- Hålls i mars.");
+    // A topic is its name alone in the e-mail (no "· N min"; the stored minutes stay).
+    expect(toAdmin.text).toContain("DISKUSSION\n\nHackathon\n- Hålls i mars.");
+    expect(toAdmin.text).not.toContain("2 min");
     // By speaking time (Anna 7 s, Erik 6 s; the check-in line left out), no longer by letters.
     expect(toAdmin.text).toContain("TALTID\n- Anna Berg 54 %\n- Erik Lund 46 %");
     expect(toAdmin.text).toContain(answer.gist);
