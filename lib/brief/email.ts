@@ -48,7 +48,8 @@ function taskWords(t: BriefTask, i: BriefEmailInput): { who: string; when: strin
   const locale = i.locale ?? defaultLocale;
   const who = t.mine ? x("emails.brief.you") : (t.owner ?? x("emails.brief.unassigned"));
   const day = t.dueDate ? x("emails.brief.dueOn", { day: dueDayLabel(t.dueDate, locale) }) : t.due;
-  const when = [day, t.overdue ? x("emails.brief.overdue") : null].filter(Boolean).join(", ");
+  // The date only, never "försenad": a task past its date may well be done (only certain claims).
+  const when = day ?? "";
   return { who, when };
 }
 

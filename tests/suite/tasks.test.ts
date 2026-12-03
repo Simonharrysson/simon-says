@@ -126,7 +126,7 @@ describe("feature: concrete tasks (Vem, När, Klart när)", () => {
     ]);
   });
 
-  it("Från förra veckan next week: deadline and klart när carried, a passed deadline marked försenad", async () => {
+  it("Från förra veckan next week: deadline and klart när carried, a passed deadline as said, never \"försenad\" (only certain claims)", async () => {
     const prev = [
       {
         meeting_id: "m-prev",
@@ -149,7 +149,8 @@ describe("feature: concrete tasks (Vem, När, Klart när)", () => {
     expect(carried[0]).toMatchObject({ due: "fredag", due_date: "2026-11-21", done_when: "kontraktet är påskrivet" });
     const sim = FormatSim.start({ id: "m-next", doc: fixtureDoc(), profile: VECKOMOTE, people: PEOPLE, script: { notes: notesTicks([]) }, carried });
     sim.taskMode = "require";
-    expect(linesOf(sim.doc)).toContain("☐ Kassör: Boka Kårallen (fredag, försenad) – klart när: kontraktet är påskrivet.");
+    expect(linesOf(sim.doc)).toContain("☐ Kassör: Boka Kårallen (fredag) – klart när: kontraktet är påskrivet.");
+    expect(linesOf(sim.doc).join("\n")).not.toContain("försenad");
   });
 
   it("v1 layout (Enkel): no placeholders on the ☐ line either", async () => {

@@ -79,6 +79,8 @@ import svConnect from "./sv/connect.json";
 import svTasks from "./sv/tasks.json";
 import enAgent from "./en/agent.json";
 import svAgent from "./sv/agent.json";
+import enDocument from "./en/document.json";
+import svDocument from "./sv/document.json";
 
 export const sv = {
   admin: svAdmin,
@@ -118,6 +120,7 @@ export const sv = {
   tasks: svTasks,
   agent: svAgent,
   connect: svConnect,
+  document: svDocument,
 };
 
 export type Messages = typeof sv;
@@ -160,6 +163,7 @@ export const en: Messages = {
   tasks: enTasks,
   agent: enAgent,
   connect: enConnect,
+  document: enDocument,
 };
 
 export const messages: Record<Locale, Messages> = { sv, en };

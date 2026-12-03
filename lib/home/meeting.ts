@@ -10,7 +10,8 @@ import { docUrl, meetingDeleteState } from "@/lib/ui/meetings";
 import type { MeetingStatus } from "@/lib/db/types";
 import type { StoredSummary } from "@/lib/summaries/ai";
 import { transcriptVisible } from "@/lib/summaries/visibility";
-import { canTick, countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
+import { mayTickTask } from "@/lib/document/rules";
+import { countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
@@ -232,16 +233,18 @@ export function buildOrgMeeting(input: {
         meetingId,
         itemId: r.id,
         text: text(r.text)!,
-        owner: r.locked ? null : text(r.owner),
-        due: r.locked ? null : text(r.due),
+        // A line a person edited in the Doc: its words are the truth, no fields. Edited in the app (0091): the row is.
+        owner: r.locked && !r.edited_at ? null : text(r.owner),
+        due: r.locked && !r.edited_at ? null : text(r.due),
         dueDate: r.due_date ?? null,
-        doneWhen: r.locked ? null : text(r.done_when),
+        doneWhen: r.locked && !r.edited_at ? null : text(r.done_when),
         contextName: null,
         done,
         meetingAt: m.started_at,
         position: r.position,
         mine,
-        canTick: open && !done && canTick({ mine: mine || assigner, isAdmin }),
+        // The one tick rule (lib/document/rules.ts): a member of the org (never a guest).
+        canTick: open && !done && mayTickTask({ mayEdit: role !== "guest", live: false, mine, assigner, isAdmin }),
         saidAtMs: saidAt(r.id),
         ...(!r.locked && r.owner_inferred && text(r.owner) === text(r.owner_inferred) ? { ownerFromSpeech: true } : {}),
         ...(agent ? { agent } : {}),

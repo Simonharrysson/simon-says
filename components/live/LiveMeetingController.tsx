@@ -27,7 +27,7 @@ import type { AssignResult, ConnectionState, LivePhase, PersonOption, Speaker, S
 import { speakerKeys } from "./types";
 import type { LiveTip, LiveTipKind } from "./TipsPanel";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
-import type { LiveNotes as LiveNotesData } from "@/lib/meetings/live-notes";
+import { useMeetingDocument } from "@/components/document/useMeetingDocument";
 import type { EndAsk } from "./EndTasksDialog";
 
 /** Notes count as stale when runs posted this long ago have not reached the Doc yet. */
@@ -949,8 +949,6 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   // "Uppgifter" (concrete tasks) follows the server like the speaker list, more calmly.
   const [tasks, setTasks] = useState<TaskView[] | undefined>(undefined);
-  // The running notes (every meeting, Privat too), read with the tasks.
-  const [notes, setNotes] = useState<LiveNotesData | undefined>(undefined);
   const tasksUrl = meeting ? `/api/meetings/${meeting.id}/tasks` : null;
   const fetchTasks = useCallback(
     async (timeoutMs?: number): Promise<{ mode: TaskMode; tasks: TaskView[]; admin?: boolean } | null> => {
@@ -958,9 +956,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       try {
         const res = await fetch(tasksUrl, { cache: "no-store", ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}) });
         if (!res.ok) return null;
-        const v = (await res.json()) as { mode: TaskMode; tasks: TaskView[]; admin?: boolean; notes?: LiveNotesData };
+        const v = (await res.json()) as { mode: TaskMode; tasks: TaskView[]; admin?: boolean };
         setTasks(v.tasks);
-        if (v.notes) setNotes(v.notes);
         return v;
       } catch {
         return null; // next poll
@@ -999,6 +996,9 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     if (!tasksPolling || !lastTickOkAt) return;
     void fetchTasks();
   }, [lastTickOkAt, tasksPolling, fetchTasks]);
+  // The meeting's document (every meeting, Privat too): read now, every few seconds while the
+  // meeting runs and at once when a notes write lands; editable for members (PR A).
+  const meetingDoc = useMeetingDocument(meeting?.id ?? null, { poll: tasksPolling, nudge: lastTickOkAt });
   /** Avsluta: the incomplete tasks to ask about, fresh; none when the förening doesn't require them or the read fails. */
   const meetingId = meeting?.id;
   const orgId = props.orgId;
@@ -1460,7 +1460,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           ? { on: tipsOn, onToggle: setTipsOn, tips, onDismiss: (id: string) => setTips((all) => all.filter((x) => x.id !== id)) }
           : undefined
       }
-      liveNotes={meeting ? { notes } : undefined}
+      liveNotes={meeting ? { doc: meetingDoc.doc, people: meetingDoc.people, onEdit: meetingDoc.onEdit, untickable: meetingDoc.untickable } : undefined}
       protocolUntouched={protocolUntouched}
       askTasks={askTasks}
       onReLogin={reLogin}

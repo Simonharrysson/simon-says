@@ -69,7 +69,7 @@ test("Skriv inte i protokollet: a member records without any Doc; the notes foll
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
   await expect(notes.getByText(/^Protokollet lämnas orört – anteckningarna finns här i Simon Says/)).toBeVisible();
   await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toHaveCount(0);
-  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 90_000 });
+  await expect(notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first()).toContainText("Beslut:", { timeout: 90_000 });
   await expectAccessible(page);
   await shot(page, info, "live", offenders);
 

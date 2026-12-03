@@ -68,7 +68,8 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await expectNotesInDoc(docId);
   // One calm surface: the running notes (with the way to the Doc) beside the tasks.
   const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
-  await expect(notes.getByRole("list", { name: "Beslut" })).toContainText(SCRIPTED.decision, { timeout: 60_000 });
+  // The decision as a ✓ line of the document (its accessible "Beslut:" with it).
+  await expect(notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first()).toContainText("Beslut:", { timeout: 60_000 });
   await expect(notes.getByRole("link", { name: /Öppna dokumentet/ })).toBeVisible();
   await expectAccessible(page);
 
@@ -83,7 +84,7 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   const recap = page.getByRole("region", { name: "Mötet är avslutat" });
   await expect(recap).toBeVisible();
   await expect(recap.getByRole("definition").first()).toHaveText("1");
-  await expect(page.getByRole("heading", { name: "Beslut" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Protokoll", exact: true })).toContainText(SCRIPTED.decision);
   await expect(page.getByRole("link", { name: "Öppna dokumentet" })).toBeVisible();
   await expectAccessible(page);
   await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toMatch(/Avslutat \d{2}:\d{2}/);
@@ -109,6 +110,45 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   const row = meetings.getByRole("listitem").first();
   await expect(row.getByRole("link", { name: "Styrelsemöte – planering" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${meetingId}`);
   await expect(row.locator("[data-takeaway]")).toHaveText(["Beslut: Planeringen godkändes.", "Sammanfattning: Mötet gick igenom planeringen.", "Diskussion: Planeringen togs upp."]);
+});
+
+test("the live page is the document: a member edits a line, it reaches the Doc and the notes engine leaves it alone", async ({ seedOrg, signedIn, newEmail, db }) => {
+  test.setTimeout(150_000);
+  const { org, page } = await freshStarter(seedOrg, signedIn, newEmail, ["Anna Berg", "Erik Lund"]);
+  const { meetingId, docId } = await startMeeting(page, org);
+  await page.getByRole("button", { name: "Klar, alla har sagt sitt namn" }).click();
+  await expect(page.getByRole("heading", { name: "Namnrunda" })).toHaveCount(0, { timeout: 30_000 });
+  await expectNotesInDoc(docId);
+
+  const notes = page.getByRole("region", { name: "Anteckningar", exact: true });
+  const line = notes.getByRole("listitem").filter({ hasText: SCRIPTED.decision }).first();
+  await expect(line).toContainText("Beslut:", { timeout: 60_000 });
+  // Keyboard only: focus the line, Enter opens it in place, new words, Enter saves.
+  const edit = line.getByRole("button", { name: /, Ändra$/ });
+  await edit.focus();
+  await page.keyboard.press("Enter");
+  const field = notes.getByRole("textbox", { name: "Text" });
+  await expect(field).toBeFocused();
+  const words = "Hackathonet blir den 21 februari i Kårallen";
+  await field.fill(words);
+  await expectAccessible(page);
+  await page.keyboard.press("Enter");
+  await expect(notes.getByRole("listitem").filter({ hasText: words })).toContainText("Beslut:");
+  // Focus is back on the line.
+  await expect(notes.getByRole("button", { name: new RegExp(`${words}, Ändra$`) })).toBeFocused();
+
+  // Into the Google Doc through the notes writer, as a ✓ line.
+  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain(`✓ ${words}`);
+  // A person's line: marked as edited, and the next notes writes never rewrite it.
+  const { data } = await db.from("note_items").select("text, locked, edited_at").eq("meeting_id", meetingId).eq("text", words);
+  expect(data).toHaveLength(1);
+  expect(data![0]).toMatchObject({ locked: true });
+  expect(data![0].edited_at).toBeTruthy();
+  const ticks = async () => (await db.from("meeting_events").select("id", { count: "exact", head: true }).eq("meeting_id", meetingId).eq("kind", "tick_ok")).count ?? 0;
+  const after = await ticks();
+  await expect.poll(ticks, { timeout: 60_000, message: "another notes write" }).toBeGreaterThan(after);
+  expect(await fake.docText(docId)).toContain(`✓ ${words}`);
+  await expect(notes.getByRole("listitem").filter({ hasText: words })).toBeVisible();
 });
 
 test("auto-end like Meet: no tab heard from, the cron ends the meeting", async ({ seedOrg, signedIn, newEmail, db, request }) => {

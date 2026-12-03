@@ -30,9 +30,6 @@ export function taskMode(org: { require_task_fields?: boolean | null; kind?: str
 export const PLACEHOLDER = { owner: "(vem?)", due: "(deadline?)", doneWhen: "(klart när?)" } as const;
 /** The words in front of a known "Klart när" in a Doc line. */
 export const DONE_WHEN_LABEL = "klart när:";
-/** Added to a carried task's deadline when it has passed. */
-export const OVERDUE_MARK = "försenad";
-
 export type TaskField = "owner" | "due" | "doneWhen";
 export const TASK_FIELDS: TaskField[] = ["owner", "due", "doneWhen"];
 

@@ -13,6 +13,7 @@ import { summaryViews } from "./summary-views";
 import { inviteViews } from "./invite-views";
 import { privatLiveViews, privatViews } from "./privat-views";
 import { homeViews } from "./home-demo";
+import { documentViews } from "./document-demo";
 import { treeCanvasViews } from "./tree-canvas-demo";
 import { briefViews } from "./brief-demo";
 import { adminViews } from "./admin-demo";
@@ -124,6 +125,7 @@ export const designViews: DesignView[] = [
   ...summaryViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...inviteViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...homeViews.map((v) => ({ ...v, group: "Sidor" as const })),
+  ...documentViews.map((v) => ({ ...v, group: "Mötet live" as const })),
   ...privatViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...treeCanvasViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...briefViews.map((v) => ({ ...v, group: "Sidor" as const })),

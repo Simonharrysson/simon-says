@@ -43,7 +43,7 @@ test("the meeting page shows the summary above Beslut; without the transcript no
   await expect(panel.getByRole("region", { name: "Öppna frågor" })).toContainText(SUMMARY.openQuestions[0]);
   await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeVisible();
   // Above the notes' decisions.
-  const [summaryBox, decisionsBox] = await Promise.all([panel.boundingBox(), page.getByRole("heading", { name: "Beslut" }).boundingBox()]);
+  const [summaryBox, decisionsBox] = await Promise.all([panel.boundingBox(), page.getByRole("heading", { name: "Protokoll", exact: true }).boundingBox()]);
   expect(summaryBox!.y).toBeLessThan(decisionsBox!.y);
   await expectAccessible(page);
   expect(formatOffenders("meeting summary", await auditBorders(page)), "double borders (box in a box, or lines that touch)").toEqual([]);
