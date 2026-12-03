@@ -47,6 +47,8 @@ async function main() {
     realtime: process.argv.includes("--realtime"),
     speed: Number(arg("speed") ?? 1),
     ...(expected.agenda ? { agenda: true as const } : {}),
+    ...(expected.topics ? { topics: true as const } : {}),
+    maxFailedTicks: 2,
     onTick: (t) => {
       const u = t.usage;
       const spent = ledgerAdd(u.usd);
@@ -58,6 +60,8 @@ async function main() {
       );
       for (const op of t.ops) console.log(`   ${opLine(op)}`);
       if (!t.ops.length) console.log("   (no ops)");
+      // A dropped op or a non-answer: show what Claude actually wrote (cut, never a key).
+      if (t.dropped || (t.stop && t.stop !== "end_turn")) console.log(`   raw: ${(t.raw ?? "").slice(0, 2000)}`);
     },
   });
 
@@ -68,7 +72,8 @@ async function main() {
   console.log(`churn per tick (plan metric, text, 'now' incl.): ${pct(r.churns)}  median ${(r.medianChurn * 100).toFixed(1)}%`);
   console.log(`strict churn per tick (text/owner/due/removals, 'now' excl.): ${pct(r.strictChurns)}  median ${(r.medianStrictChurn * 100).toFixed(1)}%`);
   console.log(`cache hit rate per tick: ${pct(r.log.map((l) => l.hit))}`);
-  const s = score(r.items, expected, ticksOf(r));
+  const s = score(r.items, expected, ticksOf(r), r.topics ?? []);
+  if (r.topics) console.log(`topics: ${r.topics.map((t) => `${t.key} ${t.label}`).join(" · ")}`);
   console.log(`recall: ${s.found}/${s.total}`);
   for (const line of s.recall) console.log(`  ${line}`);
   console.log(`must_not hits (final): ${s.mustNot.length}/${expected.must_not?.length ?? 0}`);

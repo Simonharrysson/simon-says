@@ -6,6 +6,7 @@ import { docsApi, isRevisionConflict, replaceRange, type DocsRequest } from "@/l
 import type { NotesItem } from "@/lib/notes/schema";
 import { stripSaidAt } from "@/lib/notes/sources";
 import { DONE_WHEN_LABEL } from "@/lib/notes/tasks";
+import { isTopicDoc } from "@/lib/notes/topics";
 
 // Notes items in the notes tab: one paragraph per item, one named range `ss-<meetingId>-<itemId>`
 // over the item's text. What Task 2 measured on a real Doc decides the rules here:
@@ -606,7 +607,8 @@ export async function renderItems(
   desired = dedupeById(desired);
   // A format meeting rendered by code that does not know formats (e.g. a tick deployed before
   // A12): write nothing rather than v1 lines at the end of a human's Doc.
-  if (meeting.layout === "format" && !format) {
+  // A topic Doc (Standard, lib/notes/topics.ts) too: planRender would write v1 lines into it.
+  if ((meeting.layout === "format" || isTopicDoc(meeting)) && !format) {
     if (!warnedPlannerMissing) {
       warnedPlannerMissing = true;
       console.error(`renderItems: format meeting ${meeting.id} rendered without a format planner; nothing written`);
@@ -618,7 +620,8 @@ export async function renderItems(
     (await fetchTab(auth, meeting.doc_id, meeting.notes_tab_id));
   if (tab.revisionId !== revisionId) return { status: "conflict" };
   const plan =
-    meeting.layout === "format" && format
+    // A format meeting's planner, or a topic Doc's (a v1 meeting, lib/docs/topic-render.ts).
+    format
       ? format.plan(meeting, tab, rows, desired, {
           profile: format.profile,
           ownerLabel: format.ownerLabel,

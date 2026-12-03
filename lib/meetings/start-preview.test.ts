@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { SECTIONS } from "@/lib/docs/create";
-import { formatItem } from "@/lib/docs/notes";
+import { DASH, formatLine } from "@/lib/docs/format-render";
+import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
 import { skeletonBlocks } from "@/lib/formats/skeleton";
 import { ARSMOTE, ENKEL, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "@/lib/formats/standard";
 import type { FormatProfile } from "@/lib/formats/schema";
 import {
   DECISION_MARK,
+  FACT_MARK,
   NOTES_LAYOUT,
   TASK_MARK,
   TOM_KEY,
@@ -26,27 +27,54 @@ const texts = (blocks: PreviewBlock[], type: PreviewBlock["type"]) =>
 const ID_A = "00000000-0000-4000-8000-00000000000a";
 const ID_B = "00000000-0000-4000-8000-00000000000b";
 
-describe("previewBlocks: Standard (the v1 Doc)", () => {
+describe("previewBlocks: Standard (the topic Doc)", () => {
   const blocks = previewBlocks({ profile: ENKEL, date: "2026-12-02" });
 
-  it("has exactly the headings createMeetingDoc writes, in order", () => {
-    expect(texts(blocks, "heading")).toEqual(SECTIONS.map((s) => s.title));
+  it("starts with a small header: the date and who was there", () => {
+    expect(blocks.slice(0, 2)).toEqual([
+      { type: "field", label: "Datum", value: "2026-12-02" },
+      { type: "field", label: "Närvarande", value: "" },
+    ]);
   });
 
-  it("puts the notes writer's own marks on the decision and task placeholders", () => {
-    // The marks formatItem writes in front of a decision and a task (what the Doc will show).
-    const decision = formatItem({ section: "decision", text: "x" } as Parameters<typeof formatItem>[0]).split(" ")[0];
-    const task = formatItem({ section: "action", text: "x" } as Parameters<typeof formatItem>[0]).split(" ")[0];
-    expect(DECISION_MARK).toBe(decision);
-    expect(TASK_MARK).toBe(task);
-    const after = (title: string) => blocks[blocks.findIndex((b) => b.type === "heading" && b.text === title) + 1];
-    expect(after("Beslut")).toMatchObject({ type: "placeholder", mark: DECISION_MARK });
-    expect(after("Att göra")).toMatchObject({ type: "placeholder", mark: TASK_MARK });
-    expect(after("Diskuterat")).toMatchObject({ type: "placeholder", mark: null });
+  it("shows placeholder topic headings, each with a line or two under it", () => {
+    const topicAt = blocks.flatMap((b, i) => (b.type === "topic" ? [i] : []));
+    expect(topicAt.length).toBeGreaterThanOrEqual(2);
+    for (const at of topicAt) {
+      const under: PreviewBlock[] = [];
+      for (const b of blocks.slice(at + 1)) {
+        if (b.type !== "placeholder") break;
+        under.push(b);
+      }
+      expect(under.length).toBeGreaterThanOrEqual(1);
+      expect(under.length).toBeLessThanOrEqual(4);
+      // Facts first (≤ 3), then ✓ decisions, then ☐ tasks: the Doc's order under a topic.
+      const rank = (b: PreviewBlock) => (b.type === "placeholder" ? (b.mark === FACT_MARK ? 0 : b.mark === DECISION_MARK ? 1 : 2) : -1);
+      expect(under.map(rank)).toEqual([...under.map(rank)].sort());
+      expect(under.filter((b) => rank(b) === 0).length).toBeLessThanOrEqual(3);
+    }
   });
 
-  it("never shows a format's agenda", () => {
-    expect(blocks.some((b) => b.type === "item" || b.type === "title" || b.type === "field")).toBe(false);
+  it("closes with Att göra only because a talking point holds a task, and it holds exactly those tasks (the Doc's lazy rule)", () => {
+    const at = blocks.findIndex((b) => b.type === "heading");
+    const tasksUnderTopics = blocks.slice(0, at).filter((b) => b.type === "placeholder" && b.mark === TASK_MARK);
+    expect(tasksUnderTopics.length).toBeGreaterThan(0);
+    expect(texts(blocks, "heading")).toEqual([TOPIC_TASKS_TITLE]);
+    expect(blocks.slice(at + 1)).toEqual(tasksUnderTopics);
+    expect(at).toBeGreaterThan(blocks.findLastIndex((b) => b.type === "topic"));
+  });
+
+  it("has no fixed v1 section and no format agenda (no Beslut, Diskuterat, Pågår nu)", () => {
+    const words = blocks.flatMap((b) => ("text" in b ? [b.text] : "label" in b ? [b.label] : []));
+    for (const gone of ["Beslut", "Diskuterat", "Pågår nu"]) expect(words).not.toContain(gone);
+    expect(blocks.some((b) => b.type === "item" || b.type === "title")).toBe(false);
+  });
+
+  it("uses the Doc writer's own marks (formatLine and the fact dash)", () => {
+    const ctx = { profile: ENKEL, ownerLabel: (o: string) => o };
+    expect(formatLine({ section: "decision", text: "x" }, ctx).startsWith(DECISION_MARK)).toBe(true);
+    expect(formatLine({ section: "action", text: "x" }, ctx).startsWith(TASK_MARK)).toBe(true);
+    expect(DASH.trim()).toBe(FACT_MARK);
   });
 });
 

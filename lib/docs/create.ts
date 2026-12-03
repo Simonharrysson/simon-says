@@ -29,6 +29,11 @@ export interface CreateMeetingDocInput {
   memberEmails: string[];
   /** Whether the transcript tab is added (the transcript is stored in the database either way). */
   shareTranscript: boolean;
+  /**
+   * Standard, topic-led (lib/notes/topics.ts): the notes tab holds the header line and "Att göra"
+   * (key `tasks`) only; topic headings are written as the meeting goes. Else v1's five sections.
+   */
+  topics?: boolean;
 }
 
 /**
@@ -45,7 +50,8 @@ export interface MeetingDoc {
   headerRange: string;
   /** The exact header text written (store as header_rendered). */
   headerRendered: string;
-  sectionRanges: Record<NoteSection, string>;
+  /** v1: one per section; a topic Doc: `{ tasks }`. */
+  sectionRanges: Partial<Record<NoteSection | "tasks", string>>;
   place: DocPlace;
   /** Emails the Doc was shared with (writer). */
   shared: string[];
@@ -268,19 +274,23 @@ export async function createMeetingDoc(auth: OAuth2Client, input: CreateMeetingD
   const { docId, tabId: notesTabId, place } = await createDocFile(auth, input);
 
   const headerRange = `ss-${meetingId}-header`;
-  const sectionRanges = Object.fromEntries(
-    SECTIONS.map((s) => [s.section, `ss-${meetingId}-sec-${s.section}`]),
-  ) as Record<NoteSection, string>;
+  // A topic Doc (Standard) starts with the header line only: "Att göra" is written with the first
+  // task (lib/docs/topic-render.ts), never an empty fixed section. Its range name is reserved here,
+  // so the meeting is a topic Doc (isTopicDoc) from the start.
+  const headings: { key: NoteSection; title: string }[] = input.topics ? [] : SECTIONS.map((s) => ({ key: s.section, title: s.title }));
+  const sectionRanges = (
+    input.topics ? { tasks: `ss-${meetingId}-sec-tasks` } : Object.fromEntries(headings.map((s) => [s.key, `ss-${meetingId}-sec-${s.key}`]))
+  ) as MeetingDoc["sectionRanges"];
   const paragraphs = [
     { name: headerRange, text: INITIAL_HEADER },
-    ...SECTIONS.map((s) => ({ name: sectionRanges[s.section], text: s.title })),
+    ...headings.map((s) => ({ name: sectionRanges[s.key]!, text: s.title })),
   ];
   const requests: DocsRequest[] = [
     { updateDocumentTabProperties: { tabProperties: { tabId: notesTabId, title: "Anteckningar" }, fields: "title" } },
     ...paragraphsWithRanges(notesTabId, 1, paragraphs),
   ];
   let at = 1 + INITIAL_HEADER.length + 1;
-  for (const s of SECTIONS) {
+  for (const s of headings) {
     requests.push({
       updateParagraphStyle: {
         range: { tabId: notesTabId, startIndex: at, endIndex: at + s.title.length },

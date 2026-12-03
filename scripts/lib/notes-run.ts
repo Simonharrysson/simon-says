@@ -15,6 +15,9 @@ import { FORMAT_NAMES, STANDARD } from "@/lib/formats/standard";
 import type { AgendaContext } from "@/lib/notes/agenda-prompt";
 import { churn, churnStrict, updateNotes, type NotesClient, type NotesUsage } from "@/lib/notes/engine";
 import type { NotesItem, NotesOp, NotesSection } from "@/lib/notes/schema";
+import { groupByTopic, type Topic } from "@/lib/notes/topics";
+import { attendeesItem, topicLine } from "@/lib/docs/topic-render";
+import { ENKEL } from "@/lib/formats/standard";
 import { ownerLabel, resolveOwner } from "@/lib/people/roles";
 import { rolePeople, type Expected, type TickItems } from "./notes-score";
 
@@ -42,6 +45,10 @@ export interface TickLog {
   /** 0069: the times Claude cited ("src") this tick, and how many named a line it was sent. */
   cites?: { refs: number; valid: number };
   items: NotesItem[];
+  /** Claude's answer text as returned (before validation), so dropped ops can be read afterwards. */
+  raw?: string;
+  /** Topic mode: the talking points after this tick. */
+  topics?: Topic[];
   /** Agenda mode: no notes call this tick: "idle" (no new lines). */
   skipped?: "idle";
 }
@@ -61,6 +68,8 @@ export interface ReplayResult {
   medianStrictChurn: number;
   items: NotesItem[];
   log: TickLog[];
+  /** Topic mode: the talking points at the end (key → heading). */
+  topics?: Topic[];
 }
 
 export function apiKey(): string {
@@ -169,6 +178,27 @@ const HEADINGS: [NotesSection, string][] = [
   ["now", "Pågår nu"],
 ];
 
+/**
+ * Topic mode: the notes tab as a topic Doc has it (lib/docs/topic-render.ts): the header line, the
+ * Närvarande line, each topic's heading and lines, then "Att göra" with every task; and the lines
+ * that are ours (`ownLines`, as the tick sends them). Human lines go at the end.
+ */
+export function topicTabText(items: NotesItem[], topics: Topic[], humanLines: { line: string }[] = []): { text: string; ownLines: string[] } {
+  const ctx = { profile: ENKEL, ownerLabel: (o: string) => o };
+  const own: string[] = [];
+  const out = ["LIVE · uppdaterad –"];
+  const attendees = attendeesItem(items);
+  if (attendees) own.push(topicLine(attendees, ctx));
+  const { groups, tasks } = groupByTopic(topics, items);
+  for (const g of groups) {
+    own.push(g.topic.label, ...[...g.facts, ...g.decisions, ...g.tasks].map((i) => topicLine(i, ctx)));
+  }
+  const copies = tasks.map((i) => topicLine({ ...i, anchor: "tasks" }, ctx));
+  own.push(...copies);
+  out.push(...own.slice(0, attendees ? 1 : 0), ...own.slice(attendees ? 1 : 0, own.length - copies.length), "Att göra", ...copies, ...humanLines.map((h) => h.line));
+  return { text: out.join("\n"), ownLines: own };
+}
+
 /** The notes tab as Task 9 renders it (header + headings + one line per item), plus human-typed lines. */
 export function tabText(items: NotesItem[], humanLines: { section: NotesSection; line: string }[] = []): string {
   const out = ["● LIVE · uppdaterad –"];
@@ -244,9 +274,16 @@ export async function runReplay(opts: {
   realtime?: boolean;
   speed?: number;
   agenda?: true;
+  /** Topic mode (`expected.topics`): the engine gets topics (a Standard topic Doc), as the tick sends them. */
+  topics?: true;
   /** Tests: a fake client in place of the SDK. */
   client?: NotesClient;
   onTick?: (t: TickLog) => void;
+  /**
+   * Stop the replay after this many ticks without a usable answer (max_tokens, refusal, malformed):
+   * a runaway prompt must not keep spending. Default: never.
+   */
+  maxFailedTicks?: number;
 }): Promise<ReplayResult> {
   const { lines, expected, tickMs } = opts;
   const agenda = opts.agenda && expected.agenda ? agendaContextOf(expected) : null;
@@ -255,9 +292,22 @@ export async function runReplay(opts: {
   const tickCount = chunks.length;
   // Holder (not a plain `let`): TypeScript does not see the callback assign it.
   const seen: { last?: BetaMessage } = {};
-  const client = opts.client ?? makeClient((m) => (seen.last = m));
+  // Every answer is seen (also a test's fake client), so the log keeps its raw text.
+  const base = opts.client ?? makeClient(() => undefined);
+  const client: NotesClient = {
+    beta: {
+      messages: {
+        stream: (body) => {
+          const call = base.beta.messages.stream(body);
+          return { finalMessage: async () => (seen.last = await call.finalMessage()) };
+        },
+      },
+    },
+  };
 
   let items: NotesItem[] = agenda ? carriedItems(expected) : [];
+  // Topic mode: the talking points so far (the tick reads them back from the Doc's headings).
+  let topics: Topic[] | undefined = opts.topics && !agenda ? [] : undefined;
   let nextId: string | undefined;
   // Agenda mode: how many ticks the notes engine has read.
   let sentTick = 0;
@@ -273,7 +323,9 @@ export async function runReplay(opts: {
   const zero: NotesUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 };
   const names = expected.speakerNames ?? {};
   let sourceIndex: SourceIndex = new Map();
+  let failedTicks = 0;
   for (const step of plan) {
+    if (failedTicks >= (opts.maxFailedTicks ?? Infinity)) break;
     if (opts.realtime && step.n > 1 && !step.final) await new Promise((r) => setTimeout(r, tickMs / (opts.speed ?? 1)));
     const upTo = Math.min(step.n, tickCount);
     const atMs = upTo * tickMs;
@@ -288,7 +340,7 @@ export async function runReplay(opts: {
     let out: Awaited<ReturnType<typeof updateNotes>> | null = null;
     if (!skipped) {
       const blocks = blocksAll.slice(0, upTo);
-      const tab = agenda ? agendaTabText(expected, items, human) : null;
+      const tab = agenda ? agendaTabText(expected, items, human) : topics ? topicTabText(items, topics, human) : null;
       // 0069: the lines sent, as the tick indexes them.
       const sent = chunks.slice(0, upTo);
       sourceIndex = sent.reduce<SourceIndex>(
@@ -308,11 +360,13 @@ export async function runReplay(opts: {
           nextId,
           sources: sourceIndex,
           ...(agenda && tab ? { agenda, ownLines: tab.ownLines } : {}),
+          ...(topics && tab ? { topics, ownLines: tab.ownLines } : {}),
         },
         { client },
       );
       if (agenda && out.stopReason !== "error") sentTick = upTo;
       items = out.items;
+      if (topics && out.topics) topics = out.topics;
       nextId = out.nextId;
     }
     const msg = seen.last as BetaMessage | undefined;
@@ -339,10 +393,13 @@ export async function runReplay(opts: {
       servedBy: msg?.model ?? null,
       ...(cites ? { cites } : {}),
       items,
+      ...(msg ? { raw: msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("") } : {}),
+      ...(topics ? { topics } : {}),
       ...(skipped ? { skipped } : {}),
     };
     log.push(t);
     opts.onTick?.(t);
+    if (out?.failure && out.failure !== "all_dropped") failedTicks++;
   }
 
   const meetingHours = (ranTicks * tickMs) / 3_600_000;
@@ -361,6 +418,7 @@ export async function runReplay(opts: {
     medianStrictChurn: median(strictChurns),
     items,
     log,
+    ...(topics ? { topics } : {}),
   };
 }
 

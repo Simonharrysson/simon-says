@@ -99,7 +99,7 @@ test("Nästa möte: the förening's format is preselected, its page is the Doc t
   for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
 });
 
-test("Nästa möte: picking Standard shows its sections, and the start makes that Doc", async ({ seedOrg, signedIn, newEmail, db }) => {
+test("Nästa möte: picking Standard shows the topic-led page (date, who was there, topics, Att göra), and the start makes that Doc", async ({ seedOrg, signedIn, newEmail, db }) => {
   const admin = newEmail("ordf");
   const org = await veckomoteOrg(seedOrg, db, admin);
   const { page } = await signedIn(admin, org.url);
@@ -112,17 +112,20 @@ test("Nästa möte: picking Standard shows its sections, and the start makes tha
     await expect(standard).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass({ timeout: 30_000 });
   const preview = card.getByRole("figure", { name: "Så blir dokumentet: Standard" });
-  for (const heading of ["Närvarande", "Beslut", "Att göra", "Diskuterat", "Pågår nu"]) await expect(preview).toContainText(heading);
-  await expect(preview).not.toContainText("Godkänn dagordning");
+  for (const label of ["Datum", "Närvarande", "Att göra"]) await expect(preview).toContainText(label);
+  // No fixed v1 sections: the topics are written as the meeting goes.
+  for (const gone of ["Beslut", "Diskuterat", "Pågår nu", "Godkänn dagordning"]) await expect(preview).not.toContainText(gone);
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-enkel`);
 
   const shown = await previewLines(page);
   const docId = await startFromCard(page, org);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Beslut");
+  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("LIVE");
   const text = await fake.docText(docId);
-  expect(shown).toEqual(["Närvarande", "Beslut", "Att göra", "Diskuterat", "Pågår nu"]);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
-  expect(text).not.toContain("Godkänn dagordning");
+  // The preview's one text line is "Att göra", shown because its talking points hold a task: the Doc
+  // writes that heading with the first task (no empty fixed section), so a new Doc has no heading yet.
+  expect(shown).toEqual(["Att göra"]);
+  expect(text).not.toContain("Att göra");
+  for (const gone of ["Beslut", "Diskuterat", "Pågår nu", "Godkänn dagordning"]) expect(text).not.toContain(gone);
 });
 
 test("Nästa möte: picking Tom starts a near-blank Doc in that format, and Tom is preselected next time", async ({ seedOrg, signedIn, newEmail, db }) => {

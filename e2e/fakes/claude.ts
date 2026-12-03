@@ -8,7 +8,7 @@ import { DIGEST_SYSTEM_PROMPT } from "@/lib/history/digest";
 import { EXTRACT_SYSTEM_PROMPT } from "@/lib/history/extract-prompt";
 import { NAMES_SYSTEM_PROMPT } from "@/lib/names/extract";
 import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
-import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
+import { SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT } from "@/lib/notes/prompt";
 import { PRIVAT_SUMMARY_SYSTEM_PROMPT } from "@/lib/privat/summary";
 import { MEETING_SUMMARY_SYSTEM_PROMPT } from "@/lib/summaries/ai";
 import { BOARD_SYSTEM_PROMPT } from "@/lib/website/board";
@@ -32,6 +32,8 @@ const KINDS: [string, ClaudeKind][] = [
   [MEETING_SUMMARY_SYSTEM_PROMPT, "meeting-summary"],
   [AGENDA_SYSTEM_PROMPT, "agenda-notes"],
   [SYSTEM_PROMPT, "notes"],
+  // Standard's topic Doc: the same scripted notes, each under the scripted topic (v1 ignores "topic").
+  [TOPICS_SYSTEM_PROMPT, "notes"],
   [NAMES_SYSTEM_PROMPT, "names"],
   [STADGAR_SYSTEM_PROMPT, "stadgar"],
   [GOALS_SYSTEM_PROMPT, "goals"],
@@ -76,10 +78,12 @@ function answer(kind: ClaudeKind, text: string): unknown {
       if (text.includes(SCRIPTED.decision)) return withTitle(text, { ops: [] });
       return withTitle(text, {
         ops: [
-          { op: "add", id: "a", section: "decision", text: SCRIPTED.decision },
-          { op: "add", id: "b", section: "action", text: SCRIPTED.action, ...complete },
+          { op: "add", id: "a", section: "decision", topic: SCRIPTED.topic, text: SCRIPTED.decision },
+          { op: "add", id: "b", section: "action", topic: SCRIPTED.topic, text: SCRIPTED.action, ...complete },
           { op: "add", id: "c", section: "now", text: SCRIPTED.now },
-          ...(text.includes(SCRIPTED.tasksOrg) ? SCRIPTED.incomplete.map((t, i) => ({ op: "add", id: `t${i}`, section: "action", text: t, owner: "Erik Lund" })) : []),
+          ...(text.includes(SCRIPTED.tasksOrg)
+            ? SCRIPTED.incomplete.map((t, i) => ({ op: "add", id: `t${i}`, section: "action", topic: SCRIPTED.topic, text: t, owner: "Erik Lund" }))
+            : []),
         ],
       });
     case "agenda-notes":

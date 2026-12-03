@@ -803,7 +803,7 @@ async function earlierInfo(docId: string): Promise<Record<string, string>> {
   return out;
 }
 
-/** Fallback, Enkel: today's v1 Doc. */
+/** Standard (Enkel): a topic Doc (lib/notes/topics.ts), layout v1. */
 async function v1Setup(ctx: SetupCtx, profile: FormatProfile, shareTranscript: boolean): Promise<DocSetup | Failure> {
   try {
     const members = await otherMembers(ctx);
@@ -816,6 +816,8 @@ async function v1Setup(ctx: SetupCtx, profile: FormatProfile, shareTranscript: b
       meetingFolderId: ctx.meetingFolderId,
       memberEmails: members.map((m) => m.email),
       shareTranscript,
+      // Standard is topic-led (lib/notes/topics.ts): a header and "Att göra"; topics as the meeting goes.
+      topics: true,
     });
     return {
       docId: doc.docId,
@@ -823,7 +825,7 @@ async function v1Setup(ctx: SetupCtx, profile: FormatProfile, shareTranscript: b
       transcriptTabId: doc.transcriptTabId,
       headerRange: doc.headerRange,
       headerRendered: doc.headerRendered,
-      sectionRanges: doc.sectionRanges,
+      sectionRanges: doc.sectionRanges as Record<string, string>,
       shareFailed: doc.shareFailed.length,
       sharedWith: sharedIds(members, doc.shared),
       shareDetails: shareDetails(members, doc.grants),
