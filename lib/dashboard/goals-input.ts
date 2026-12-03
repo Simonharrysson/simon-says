@@ -5,8 +5,8 @@ import { countedMeetings, itemLabel, openTasks, recurringTopics, underCheckin, t
 
 // What "Föreslå mål" sends Claude (pure, so the privacy rules are tested without a call): the
 // structure Simon Says already stored about the förening's real meetings. No owners, no
-// attendance, no Doc text, no Testmöte, nothing under a Må-runda item; people's names in the
-// texts become "en person".
+// attendance, no Doc text, no Testmöte, nothing under an old meeting's hidden Må-runda; people's
+// names in the texts become "en person".
 
 export const MIN_MEETINGS = 3;
 /** "Föreslå mål" at most 3 times per förening per 24 h (0028 claim_goal_proposal); the reply is api.goalsRateLimited. */

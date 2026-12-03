@@ -14,6 +14,9 @@ const { scrubHistory } = await import("./digest-input");
 const { buildBriefs } = await import("./briefs");
 const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const ORG = "00000000-0000-4000-8000-000000000001";
 const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): DashMeeting => ({
   id,
@@ -22,7 +25,7 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic" },
+  agenda_roles: { "ag-1": LEGACY_CHECKIN, "ag-2": "topic" },
   agenda_labels: { "ag-1": "Incheckning", "ag-2": "Offert" },
   ...over,
 });

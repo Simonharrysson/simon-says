@@ -85,6 +85,7 @@ function Row({
           )}
           <p id={`${id}-meta`} className="flex flex-wrap gap-x-2 text-sm text-ink-2">
             <span className={cn("font-medium", task.owner ? "text-ink" : "text-ink-3")}>{task.owner ?? t("meeting.noOwner")}</span>
+            {task.owner && task.ownerFromSpeech && <span className="text-ink-3">{t("meeting.ownerFromSpeech")}</span>}
             {task.done ? (
               <>
                 <span aria-hidden="true">·</span>

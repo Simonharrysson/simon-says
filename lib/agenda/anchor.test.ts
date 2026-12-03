@@ -550,8 +550,8 @@ describe("anchorAgenda", () => {
   it("given roles are used as is (no Claude call)", async () => {
     api.get.mockResolvedValue({ data: fixtureDoc() });
     api.batchUpdate.mockResolvedValue({ data: { writeControl: { requiredRevisionId: "REV_2" } } });
-    const res = await anchorAgenda(auth, { ...input, roles: { "ag-2": "checkin" } });
-    expect(res.agendaRoles).toEqual({ "ag-2": "checkin" });
+    const res = await anchorAgenda(auth, { ...input, roles: { "ag-2": "followup" } });
+    expect(res.agendaRoles).toEqual({ "ag-2": "followup" });
     expect(api.match).not.toHaveBeenCalled();
   });
 });

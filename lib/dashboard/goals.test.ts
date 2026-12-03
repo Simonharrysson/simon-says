@@ -18,6 +18,9 @@ const { goalsInput, scrubNames, GoalsSchema, MAX_DECISIONS } = await import("./g
 const { safeAgendaLabels, storableLabel, hasInnerName } = await import("./safe-labels");
 const { safeItemLabel, firstNames } = await import("@/lib/formats/structure");
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 const ORG = "00000000-0000-4000-8000-000000000001";
 const NOW = new Date("2026-11-26T18:00:00Z");
 
@@ -28,7 +31,7 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic" },
+  agenda_roles: { "ag-1": LEGACY_CHECKIN, "ag-2": "topic" },
   agenda_labels: { "ag-1": "Må-runda", "ag-2": "Medlemsvärvning" },
   ...over,
 });

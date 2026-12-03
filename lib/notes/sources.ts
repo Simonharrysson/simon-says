@@ -4,7 +4,7 @@
 // Claude cites a transcript line by the bracket time it already starts with (`[00:41:52] S1-…`),
 // so the transcript blocks (the cached prefix) stay byte-identical and the citation costs a few
 // output tokens only. The server resolves each cited time against the lines it actually sent in
-// this call (never a Må-runda placeholder): a time no sent line has is dropped, so a stored source
+// this call: a time no sent line has is dropped, so a stored source
 // always points at a real segment of THIS meeting. What is stored is the segment's own key
 // (`<el_session_id>:<segment_index>:<run_index>`, the segments primary key) and its start time.
 

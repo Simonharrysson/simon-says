@@ -14,9 +14,13 @@ const cmp = (a: string, b: string) => a.localeCompare(b, "sv", { numeric: true }
 /**
  * The tree (Företag 0050, a förening with groups 0054): tasks carry only between meetings with the
  * same audience, i.e. the same group (or the whole org, `groupId` null), never from a Privat möte.
- * Null: no tree, every meeting of the org (as before).
+ * A Företag also narrows by customer (`customerId`, meetings.context_id): only earlier meetings
+ * with the same customer, or only ones without a customer when this one has none; one customer's
+ * tasks never reach another's Doc (it may be shared with the customer). Absent: no customer check.
+ * `groupId` absent: no group check (a Företag with the tree off). Null: no tree, every meeting of
+ * the org (as before).
  */
-export type CarryScope = { groupId: string | null } | null;
+export type CarryScope = { groupId?: string | null; customerId?: string | null } | null;
 
 /** `query` narrowed to `scope` (unchanged without one). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,7 +29,9 @@ function inScope<Q>(query: Q, scope: CarryScope | undefined): Q {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const q = (query as any).eq("private", false);
   if (!scope) return q as Q;
-  return (scope.groupId ? q.eq("group_id", scope.groupId) : q.is("group_id", null)) as Q;
+  const byGroup = scope.groupId === undefined ? q : scope.groupId ? q.eq("group_id", scope.groupId) : q.is("group_id", null);
+  if (scope.customerId === undefined) return byGroup as Q;
+  return (scope.customerId ? byGroup.eq("context_id", scope.customerId) : byGroup.is("context_id", null)) as Q;
 }
 
 /**

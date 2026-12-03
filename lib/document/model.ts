@@ -3,6 +3,7 @@ import { formatLine, kindRank, type LineCtx } from "@/lib/docs/format-render";
 import { clean, toNotesItem } from "@/lib/docs/notes";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { ownerLabel, resolveOwner, type RolePerson } from "@/lib/people/roles";
+import { isLegacyCheckin, isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
 import { stockholmDay } from "@/lib/notes/tasks";
 
 // The meeting's protocol as the app shows it (spec 2026-12-02 "The protocol lives in Simon Says",
@@ -90,7 +91,7 @@ export function lineKind(row: Pick<NoteItemRow, "section" | "kind">): LineKind {
 /** A row the document shows at all. */
 export function shownRow(r: NoteItemRow, roles: Record<string, ItemRole>): boolean {
   if (r.deleted_by_human || r.section === "now" || r.section === "attendees") return false;
-  if (r.anchor && (r.anchor.startsWith("info.") || roles[r.anchor] === "checkin")) return false;
+  if (r.anchor && (r.anchor.startsWith("info.") || isLegacyCheckin(roles, r.anchor))) return false;
   return stripMarks(r.text) !== "";
 }
 
@@ -156,7 +157,7 @@ export function buildDocument(input: DocInput): MeetingDocument {
   const ctx = lineCtx(meeting, profile, people);
   const rows = input.rows.filter((r) => shownRow(r, roles)).sort(byDocOrder);
 
-  const order = agendaOrder(meeting, input.rows).filter((o) => o.role !== "checkin");
+  const order = agendaOrder(meeting, input.rows).filter((o) => !isLegacyCheckinRole(o.role));
   const groups: DocGroup[] = order.map((o) => ({ key: o.key, label: o.label, role: o.role, lines: [] }));
   const byKey = new Map(groups.map((g) => [g.key, g]));
   const notes: DocGroup = { key: "notes", label: profile.notesSection?.label ?? null, role: null, lines: [] };

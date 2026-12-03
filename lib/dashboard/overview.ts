@@ -3,6 +3,7 @@ import { normLabel } from "@/lib/agenda/scan";
 import { isCopy, isDecision, isTask, type ChainItem } from "@/lib/meetings/summary";
 import type { HistoryItem, HistoryMeeting } from "@/lib/history/types";
 import { synonymRole } from "@/lib/agenda/role-words";
+import { isCheckinLabel, isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // The org dashboard's pure helpers, over rows (decisions in
 // docs/superpowers/specs/2026-11-26-org-dashboard-proposal.md, "Builder decisions"). The Översikt
@@ -92,7 +93,7 @@ const WEEK_MS = 7 * 24 * 3600 * 1000;
 export const NO_OWNER = "Utan ansvarig";
 const key = (meetingId: string, id: string) => `${meetingId}\u0000${id}`;
 /** Roles that sit on every agenda and say nothing as topics. */
-const NOT_TOPICS = new Set<ItemRole>(["procedural", "checkin", "followup", "other"]);
+const NOT_TOPICS = new Set<ItemRole>(["procedural", "followup", "other"]);
 
 /** The org's meetings the dashboard counts, oldest first. */
 export function countedMeetings(orgId: string, meetings: DashMeeting[]): DashMeeting[] {
@@ -101,17 +102,19 @@ export function countedMeetings(orgId: string, meetings: DashMeeting[]): DashMee
     .sort((a, b) => a.started_at.localeCompare(b.started_at) || a.id.localeCompare(b.id));
 }
 
-/** The stored label of an item's anchor, unless the anchor is a Må-runda (or unknown). */
+/** The stored label of an item's anchor, unless it is an old meeting's hidden Må-runda (or unknown). */
 export function itemLabel(meeting: DashMeeting, anchor: string | null | undefined): string | null {
   if (!anchor) return null;
-  if (meeting.agenda_roles?.[anchor] === "checkin") return null;
+  if (isLegacyCheckin(meeting.agenda_roles, anchor)) return null;
   const label = meeting.agenda_labels?.[anchor];
   return typeof label === "string" && label.trim() ? label.trim() : null;
 }
 
-/** An item under the Må-runda: never shown, never sent anywhere (private part of the meeting). */
-export const underCheckin = (meeting: DashMeeting, item: Pick<DashItem, "anchor">) =>
-  Boolean(item.anchor && meeting.agenda_roles?.[item.anchor] === "checkin");
+/**
+ * An item under an old meeting's hidden Må-runda (lib/meetings/legacy-checkin.ts): never shown,
+ * never sent anywhere. Every surface built on DashInput skips it.
+ */
+export const underCheckin = (meeting: DashMeeting, item: Pick<DashItem, "anchor">) => isLegacyCheckin(meeting.agenda_roles, item.anchor);
 
 function scoped(orgId: string, input: DashInput) {
   const meetings = countedMeetings(orgId, input.meetings);
@@ -197,10 +200,10 @@ const cleanLabel = (s: string | null | undefined) => (typeof s === "string" && s
 /** Imported protocols carry no roles: a label's words say whether it is a formality or a check-in. */
 const importedTopic = (label: string | null | undefined) => {
   const l = cleanLabel(label);
-  return l && !synonymRole(l) ? l : null;
+  return l && !synonymRole(l) && !isCheckinLabel(normLabel(l)) ? l : null;
 };
-/** An imported line under a Må-runda: never shown, like the own meetings' (`underCheckin`). */
-const importedUnderCheckin = (i: Pick<HistoryItem, "topic">) => Boolean(i.topic && synonymRole(i.topic) === "checkin");
+/** An imported line under a Må-runda label: never shown, like an old meeting's (`underCheckin`). */
+const importedUnderCheckin = (i: Pick<HistoryItem, "topic">) => Boolean(i.topic && isCheckinLabel(normLabel(i.topic)));
 
 /**
  * Topic labels on the agenda of ≥ 2 meetings, own and imported (an imported protocol's topics: its
@@ -214,7 +217,7 @@ export function recurringTopics(orgId: string, input: DashInput, imported: Histo
   const decisionsOf = new Map<string, Source["decisions"]>();
   for (const m of meetings) {
     const labels = Object.entries(m.agenda_labels ?? {})
-      .filter(([anchor, raw]) => !NOT_TOPICS.has(m.agenda_roles?.[anchor] ?? "topic") && typeof raw === "string")
+      .filter(([anchor, raw]) => !NOT_TOPICS.has(m.agenda_roles?.[anchor] ?? "topic") && !isLegacyCheckin(m.agenda_roles, anchor) && typeof raw === "string")
       .map(([, raw]) => raw as string);
     const src: Source = { id: m.id, at: m.started_at, labels, decisions: [] };
     decisionsOf.set(m.id, src.decisions);

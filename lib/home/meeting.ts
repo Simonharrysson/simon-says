@@ -2,7 +2,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readAgentStatuses } from "@/lib/agent/status";
 import { agentState, isAgentTask, statusKey, type AgentStatusRow } from "@/lib/agent/tasks";
-import type { ItemRole } from "@/lib/db/types";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { firstSourceMs, readMoments, type MomentLine } from "@/lib/meetings/moments";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -13,6 +12,7 @@ import type { StoredSummary } from "@/lib/summaries/ai";
 import { transcriptVisible } from "@/lib/summaries/visibility";
 import { mayTickTask } from "@/lib/document/rules";
 import { countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
+import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
 // from the stored notes, read with the user's own client (members only: RLS), and which tasks the
@@ -24,6 +24,8 @@ export interface MeetingTask extends MyTask {
   mine: boolean;
   /** 0069: where in the meeting it was said (meeting-relative ms), only when the viewer may read that transcript. */
   saidAtMs?: number | null;
+  /** 0090: the owner was set from what they said ("jag skickar den"), and nobody changed it since. */
+  ownerFromSpeech?: boolean;
 }
 
 /** A decision with its moment (0069): `saidAtMs` only when the viewer may read that transcript. */
@@ -204,9 +206,8 @@ export function buildOrgMeeting(input: {
   const meetingId = m.id;
   const member = { role };
   const all = input.rows;
-  const roles = (m.agenda_roles ?? {}) as Record<string, ItemRole>;
   const shown = all.filter(
-    (r) => !r.deleted_by_human && text(r.text) && !(r.anchor && (roles[r.anchor] === "checkin" || r.anchor.startsWith("info."))),
+    (r) => !r.deleted_by_human && text(r.text) && !r.anchor?.startsWith("info.") && !isLegacyCheckin(m.agenda_roles, r.anchor),
   );
   const chain = (r: HomeNoteRow) => ({ ...r, kind: r.kind ?? null, done: r.done ?? false, copy_of: r.copy_of ?? null, carried_from_meeting: r.carried_from_meeting ?? null, carried_from_id: r.carried_from_id ?? null });
   const doneCopies = new Set(all.filter((r) => isCopy(r) && r.done).map((r) => r.copy_of ?? r.id.slice(0, -2)));
@@ -245,6 +246,7 @@ export function buildOrgMeeting(input: {
         // The one tick rule (lib/document/rules.ts): a member of the org (never a guest).
         canTick: open && !done && mayTickTask({ mayEdit: role !== "guest", live: false, mine, assigner, isAdmin }),
         saidAtMs: saidAt(r.id),
+        ...(!r.locked && r.owner_inferred && text(r.owner) === text(r.owner_inferred) ? { ownerFromSpeech: true } : {}),
         ...(agent ? { agent } : {}),
       };
     });

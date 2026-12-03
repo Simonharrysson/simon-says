@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { buildOverview, countedMeetings, importedSummary, recurringTopics, type DashInput, type DashItem, type DashMeeting } from "./overview";
 import type { HistoryItem, HistoryMeeting } from "@/lib/history/types";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 // Fictional förening: "Brädspelsföreningen Tärningen". No real people or content.
 
 const ORG = "org-1";
@@ -13,7 +16,7 @@ const meeting = (id: string, date: string, over: Partial<DashMeeting> = {}): Das
   status: "done",
   is_test: false,
   layout: "format",
-  agenda_roles: { "ag-1": "checkin", "ag-2": "topic", "ag-3": "topic", "ag-4": "other" },
+  agenda_roles: { "ag-1": LEGACY_CHECKIN, "ag-2": "topic", "ag-3": "topic", "ag-4": "other" },
   agenda_labels: { "ag-1": "Må-runda", "ag-2": "Ekonomi", "ag-3": "Spelkväll", "ag-4": "Övrigt" },
   ...over,
 });

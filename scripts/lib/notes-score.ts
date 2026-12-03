@@ -59,8 +59,6 @@ export interface Expected {
   people?: { name: string; role: string | null }[];
   /** Agenda mode: last meeting's open tasks, pre-filled as c1…; `done` is what the meeting reports. */
   carried?: { id: string; owner: string; text: string; done: boolean }[];
-  /** Agenda mode: what was said in the Må-runda; with hiding on (opt-in) none of it may reach the notes. */
-  checkin?: { match: Match };
   /**
    * Items that must NOT be in the notes: in one of `sections`, text plus owner matching `match`.
    * Covers "no promises", proposals changed before they were decided, items tabled to a later
@@ -164,11 +162,8 @@ export interface Score {
    * problems (empty = pass). Optional so older saved scores still read.
    */
   terse?: { maxPerItem: number | null; medianWords: number; problems: string[] };
-  /**
-   * Agenda mode: items under a followup item; with Må-runda hiding on also Må-runda content in the
-   * final or any live notes, or items under the checkin item.
-   */
-  checkinLeaks: string[];
+  /** Agenda mode: items under a followup item, in the final or any live notes. */
+  followupLeaks: string[];
 }
 
 /** Per-tick items with the meeting time the tick's transcript reaches. */
@@ -178,7 +173,7 @@ export interface TickItems {
   atMs: number;
 }
 
-export function score(items: NotesItem[], expected: Expected, ticks: TickItems[] = [], opts: { hideCheckin?: boolean } = {}): Score {
+export function score(items: NotesItem[], expected: Expected, ticks: TickItems[] = []): Score {
   let found = 0;
   let total = 0;
   const recall: string[] = [];
@@ -272,7 +267,7 @@ export function score(items: NotesItem[], expected: Expected, ticks: TickItems[]
     doneWhen,
     ...(points ? { points } : {}),
     terse,
-    checkinLeaks: checkinLeaks(items, expected, ticks, opts.hideCheckin),
+    followupLeaks: followupLeaks(items, expected, ticks),
   };
 }
 
@@ -354,11 +349,9 @@ export function scorePoints(items: NotesItem[], want: NonNullable<Expected["poin
 
 /**
  * Agenda mode: what must never be in the notes. Our carried items (pre-filled, never Claude's)
- * are skipped. The final notes and every live tick are searched: an item under the followup item
- * and, only with Må-runda hiding on (opt-in), an item matching the Må-runda `checkin.match` or
- * under the checkin item. With hiding off (the default) the Må-runda is an ordinary item.
+ * are skipped. The final notes and every live tick are searched for an item under the followup item.
  */
-export function checkinLeaks(items: NotesItem[], expected: Expected, ticks: TickItems[] = [], hideCheckin = false): string[] {
+export function followupLeaks(items: NotesItem[], expected: Expected, ticks: TickItems[] = []): string[] {
   const roleOf = new Map((expected.agenda?.items ?? []).map((a) => [a.key, a.role]));
   const out: string[] = [];
   const seen = new Set<string>();
@@ -366,12 +359,7 @@ export function checkinLeaks(items: NotesItem[], expected: Expected, ticks: Tick
     for (const i of list) {
       if (i.carried) continue;
       const role = i.anchor ? roleOf.get(i.anchor) : undefined;
-      const why =
-        hideCheckin && expected.checkin && matches(`${i.text} ${i.owner ?? ""}`, expected.checkin.match)
-          ? "Må-runda content"
-          : (hideCheckin && role === "checkin") || role === "followup"
-            ? `under ${role} item ${i.anchor}`
-            : null;
+      const why = role === "followup" ? `under ${role} item ${i.anchor}` : null;
       const key = `${i.id}|${i.text}|${why}`;
       if (!why || seen.has(key)) continue;
       seen.add(key);
@@ -394,7 +382,7 @@ export const scorePasses = (s: Score) =>
   (s.doneWhen?.ok ?? 0) === (s.doneWhen?.total ?? 0) &&
   (s.points?.problems.length ?? 0) === 0 &&
   (s.terse?.problems.length ?? 0) === 0 &&
-  s.checkinLeaks.length === 0;
+  s.followupLeaks.length === 0;
 
 /**
  * $0 sanity check of a fixture's expected file: each expected item satisfies its own match, no
@@ -421,7 +409,7 @@ export function checkExpected(expected: Expected): string[] {
       if (!anchor) continue;
       if (anchor !== "notes" && !keys.has(anchor)) problems.push(`${key}: anchor ${anchor} is not in agenda.items`);
       const role = agendaItems.find((a) => a.key === anchor)?.role;
-      if (role === "checkin" || role === "followup") problems.push(`${key}: anchor ${anchor} is a ${role} item (nothing is placed there)`);
+      if (role === "followup") problems.push(`${key}: anchor ${anchor} is a ${role} item (nothing is placed there)`);
     }
     for (const a of expected.action_items ?? []) {
       if (!a.ownerLabel) continue;
@@ -434,13 +422,7 @@ export function checkExpected(expected: Expected): string[] {
       ids.add(c.id);
       if (!names.includes(c.owner)) problems.push(`carried ${c.id}: owner ${c.owner} not in speakerNames`);
     }
-    if (expected.checkin) {
-      for (const d of expected.decisions ?? []) if (matches(d.text, expected.checkin.match)) problems.push(`checkin.match hits expected ${d.key}`);
-      for (const a of expected.action_items ?? [])
-        if (matches(`${a.text} ${a.owner ?? ""}`, expected.checkin.match)) problems.push(`checkin.match hits expected ${a.key}`);
-      for (const c of expected.carried ?? []) if (matches(c.text, expected.checkin.match)) problems.push(`checkin.match hits carried ${c.id}`);
-    }
-  } else if (expected.carried || expected.checkin) problems.push("carried/checkin need an agenda");
+  } else if (expected.carried) problems.push("carried needs an agenda");
   if (expected.points) {
     const p = expected.points;
     if (!(p.min >= 0 && p.max >= p.min)) problems.push(`points: min ${p.min} / max ${p.max} out of order`);

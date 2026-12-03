@@ -43,7 +43,7 @@ const ctx = (over: Partial<ApplyCtx> = {}): ApplyCtx => ({
   userId: "u1",
   now: "2026-11-25T17:30:00.000Z",
   people,
-  anchors: { "ag-1": "procedural", "ag-2": "checkin", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" },
+  anchors: { "ag-1": "procedural", "ag-2": "checkin" as unknown as "topic", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" },
   tasksSection: true,
   format: true,
   newId: () => "pnew1",

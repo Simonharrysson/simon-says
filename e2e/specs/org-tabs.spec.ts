@@ -118,7 +118,7 @@ test("meeting list: titles, takeaways, five shown, Testmöten folded @phone", as
   await db.from("meetings").update({ title: "Budget och prova-på-kväll" }).eq("id", ids[0]);
   // The calendar event's title wins over a generated one; an agenda gives a fallback title.
   await db.from("meetings").update({ title: "Något annat", calendar_event: { title: "Styrelsemöte november", expected: [], declined: [] } }).eq("id", ids[1]);
-  await db.from("meetings").update({ agenda_labels: { "ag-1": "Må-runda", "ag-2": "Ekonomi", "ag-3": "Spelkväll" }, agenda_roles: { "ag-1": "checkin", "ag-2": "topic", "ag-3": "topic" } }).eq("id", ids[2]);
+  await db.from("meetings").update({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Ekonomi", "ag-3": "Spelkväll" }, agenda_roles: { "ag-1": "procedural", "ag-2": "topic", "ag-3": "topic" } }).eq("id", ids[2]);
 
   await page.goto(org.url);
   const list = page.getByRole("list", { name: "Möten" });

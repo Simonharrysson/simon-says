@@ -53,6 +53,7 @@
     "nowShort": "pågår nu",
     "atStart": "när ni startar",
     "expected": "Väntas: {names}",
+    "startPanel": "Nytt möte",
     "templateLabel": "Mall",
     "previewLabel": "Så blir dokumentet: {name}",
     "standardTemplate": "Standard",

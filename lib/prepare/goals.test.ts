@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { DashInput } from "@/lib/dashboard/overview";
 import { goalMeetings, goalStems, mentions, suggestGoals, type GoalMeeting, type GoalRow } from "./goals";
 
+/** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
+const LEGACY_CHECKIN = "checkin" as never;
+
 // "Mål att ta upp" (todo #12): the selection rule. Fictional förening and goals.
 
 const NOW = new Date("2026-11-26T12:00:00Z");
@@ -87,7 +90,7 @@ describe("goalMeetings", () => {
     const base = { section: "action" as const, owner: null, due: null, done: false, deleted_by_human: false, copy_of: null, carried_from_meeting: null, carried_from_id: null, position: 0 };
     const input: DashInput = {
       meetings: [
-        { id: "m1", org_id: "o", started_at: daysAgo(10), status: "done", agenda_labels: { "ag-1": "Må-runda", "ag-2": "Lokalen" }, agenda_roles: { "ag-1": "checkin", "ag-2": "topic" } },
+        { id: "m1", org_id: "o", started_at: daysAgo(10), status: "done", agenda_labels: { "ag-1": "Må-runda", "ag-2": "Lokalen" }, agenda_roles: { "ag-1": LEGACY_CHECKIN, "ag-2": "topic" } },
         { id: "t1", org_id: "o", started_at: daysAgo(5), status: "done", is_test: true },
       ],
       items: [

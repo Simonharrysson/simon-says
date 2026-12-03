@@ -324,9 +324,10 @@ describe("scanAgenda: real Doc shapes (R-A5)", () => {
     ]);
     expect(s.items[2].humanText).toBe("Kassören skickade fakturan.");
     expect(s.items[3].humanText).toBe("Detalj om A");
+    // "Må-runda" is a plain topic since the check-in round was removed.
     expect(fuzzyRoles(s.items, VECKOMOTE.fixedAgendaItems)).toEqual({
       "ag-1": "procedural",
-      "ag-2": "checkin",
+      "ag-2": "topic",
       "ag-3": "followup",
       "ag-4": "topic",
       "ag-5": "topic",

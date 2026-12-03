@@ -9,17 +9,13 @@ export type SummaryState = "sending" | "sent" | "partial" | "none" | "uncertain"
 export type MeetingStatus = "live" | "ending" | "done" | "abandoned";
 export type NoteSection = "decision" | "action" | "now" | "attendees" | "note";
 export type NoteKind = "decision" | "task" | "note" | "attendee" | "now";
-export type ItemRole = "procedural" | "checkin" | "followup" | "other" | "topic";
-export type CheckinWindow = {
-  startMs: number | null;
-  endMs: number | null;
-  closed: boolean;
-  failures: number;
-  /** Detector calls made so far; absent = 0. */
-  calls?: number;
-  /** Ticks with new lines the detector schedule skipped since its last call (R-F1); absent = 0. */
-  waited?: number;
-};
+/**
+ * The Må-runda (check-in round) was removed (2026-12): nothing writes a "checkin" role any more.
+ * Old meetings started with Må-runda hiding on may still store "checkin" in `agenda_roles`: rows
+ * and labels under that item stay hidden everywhere (lib/meetings/legacy-checkin.ts). A saved
+ * format or agenda with a "Må-runda" item is a plain agenda item.
+ */
+export type ItemRole = "procedural" | "followup" | "other" | "topic";
 
 export function kindOfSection(section: NoteSection): NoteKind {
   if (section === "action") return "task";
@@ -52,7 +48,6 @@ export type MeetingEventKind =
   | "agenda_anchored"
   | "format_learned"
   | "followup_prefilled"
-  | "checkin"
   | "summary"
   | "end_tasks"
   | "task_setting"
@@ -187,7 +182,12 @@ export interface MeetingRow {
   layout?: "v1" | "format";
   is_test?: boolean;
   agenda_roles?: Record<string, ItemRole>;
-  checkin_window?: CheckinWindow | null;
+  /**
+   * LEGACY (0023): no longer written. An old meeting's stored window is still skipped in what the
+   * notes engine and the summary read, and by the 0069 transcript_moment_lines RPC, so lines once
+   * hidden as Må-runda stay hidden (lib/meetings/legacy-checkin.ts).
+   */
+  checkin_window?: unknown;
   /** `ag-<n>` → the agenda item's label, safe labels only (migration 0028, org dashboard). */
   agenda_labels?: Record<string, string>;
   /** 0037: null = summary not handled yet; else why it is done. */
@@ -277,6 +277,8 @@ export interface NoteItemRow {
   edited_by?: string | null;
   /** 0091: who ticked the task done in the app (null: not ticked there, or unticked). */
   done_by?: string | null;
+  /** 0090: the owner the server set from the owner's own words; inferred while owner equals it. */
+  owner_inferred?: string | null;
 }
 
 export interface UsageDailyRow {

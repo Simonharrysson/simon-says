@@ -43,7 +43,7 @@ export const TAGGED_FILES: Record<string, string[]> = {
   transcription: ["lib/people/roles.test.ts", "lib/docs/transcript.test.ts", "scripts/lib/notes-score.test.ts"],
   voices: ["lib/names/extract.test.ts", "tests/meetings/name-round.test.ts", "tests/api/speakers.test.ts"],
   chain: ["lib/agenda/followup.test.ts", "tests/db/followup.test.ts", "lib/meetings/summary.test.ts", "lib/prepare/goals.test.ts"],
-  safety: ["lib/docs/notes.test.ts", "lib/notes/checkin.test.ts", "lib/limits.test.ts", "tests/meetings/tick.test.ts", "tests/db/rls.test.ts"],
+  safety: ["lib/docs/notes.test.ts", "lib/limits.test.ts", "tests/meetings/tick.test.ts", "tests/db/rls.test.ts"],
 };
 
 export const SUITE_DIR = "tests/suite";
@@ -155,7 +155,7 @@ export function withPaid(rows: FeatureRow[], runs: EvalRun[]): FeatureRow[] {
         ...(s.roles.total ? [`roles ${pct(s.roles)}`] : []),
         ...(s.followup.total ? [`followup ${pct(s.followup)}`] : []),
         `must_not ${s.mustNot.length + s.mustNotPersistent.length}`,
-        ...(s.checkinLeaks.length ? [`leaks ${s.checkinLeaks.length}`] : []),
+        ...(s.followupLeaks.length ? [`leaks ${s.followupLeaks.length}`] : []),
         `churn ${worst.medianChurn === null ? "–" : `${(worst.medianChurn * 100).toFixed(0)}%`}`,
         `$${worst.perHour.toFixed(2)}/h`,
       ].join(", ");

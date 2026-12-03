@@ -96,8 +96,16 @@ test("Nästa möte: live → notes being finished → just ended, recap and the 
   await expect(ended).toContainText("1 beslut · 1 uppgift");
   await expect(ended).toContainText("Sammanfattning skickad till 2 personer");
   await expect(ended.getByRole("link", { name: "Förbered nästa möte" })).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
-  // A new meeting can still start from here.
-  await expect(ended.getByRole("link", { name: "Starta möte" })).toHaveAttribute("href", `/meetings/ny/${org.id}`);
+  // A new meeting can still start from here: through the page it will create, opened under the
+  // recent meeting (which stays the card), with the same "Starta mötet" (start-preview.spec.ts).
+  const startHere = ended.getByRole("button", { name: "Starta möte" });
+  await expect(startHere).toHaveAttribute("aria-expanded", "false");
+  await expect(ended.getByRole("figure")).toHaveCount(0);
+  await expect(async () => {
+    await startHere.click({ timeout: 2000 });
+    await expect(ended.getByRole("region", { name: "Nytt möte" })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(ended.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", new RegExp(`^/meetings/ny/${org.id}\\?mall=`));
   await expectNoOverflow(page);
   await expectAccessible(page);
 

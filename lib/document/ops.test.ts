@@ -40,7 +40,7 @@ describe("applyLineOp", () => {
     { ...base, id: "n3", section: "action", text: "Boka", anchor: "ag-1" },
     { ...base, id: "n4", section: "note", text: "Må bra", anchor: "ag-2" },
   ];
-  const ctx = { meetingId: "m", userId: "u", now: "2026-11-25T17:30:00Z", people: [{ id: "p1", name: "Anna" }], anchors: { "ag-1": "topic" as const, "ag-2": "checkin" as const }, tasksSection: true, format: true };
+  const ctx = { meetingId: "m", userId: "u", now: "2026-11-25T17:30:00Z", people: [{ id: "p1", name: "Anna" }], anchors: { "ag-1": "topic" as const, "ag-2": "checkin" as unknown as "topic" }, tasksSection: true, format: true };
   it("never the now line, a Må-runda line or an unknown id; owner only from the org's people; tasks only", () => {
     expect(applyLineOp(rows, { op: "text", id: "n2", text: "x" }, ctx)).toEqual({ ok: false, error: "not_found" });
     expect(applyLineOp(rows, { op: "text", id: "n4", text: "x" }, ctx)).toEqual({ ok: false, error: "not_found" });

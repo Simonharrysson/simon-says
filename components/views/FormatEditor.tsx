@@ -30,7 +30,7 @@ export interface Proposal {
   folderId?: string | null;
 }
 
-const ROLES: ItemRole[] = ["procedural", "checkin", "followup", "topic", "other"];
+const ROLES: ItemRole[] = ["procedural", "followup", "topic", "other"];
 const MAX_DOCS = 5;
 
 /** The skeleton of a profile on Doc paper. */
@@ -174,7 +174,6 @@ export function FormatEditor({ orgId, proposal, approveKind = "learned", showReq
     set({ items: state.items.filter((_, j) => j !== i) });
     focusSoon(state.items.length> 1 ? itemId(Math.min(i, state.items.length - 2), "label") : `${uid}-add-item`);
   };
-  const hasCheckin = state.items.some((it) => it.role === "checkin");
 
   const approve = async () => {
     if (!result.ok) return;
@@ -255,7 +254,6 @@ export function FormatEditor({ orgId, proposal, approveKind = "learned", showReq
           </div>
           <fieldset className="grid gap-2">
             <legend className="text-sm font-medium text-ink">{t("itemsLegend")}</legend>
-            {hasCheckin && <p className="text-xs text-ink-3">{t("noCheckin")}</p>}
             {state.items.map((item, i) => (
               <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,11rem)] items-center gap-2 border-b border-line pb-2">
                 <Input
@@ -305,16 +303,6 @@ export function FormatEditor({ orgId, proposal, approveKind = "learned", showReq
               </Button>
             </div>
           </fieldset>
-          {hasCheckin && (
-            <Check
-              id="fe-hide-checkin"
-              title={t("hideCheckin")}
-              checked={state.hideCheckin}
-              onCheckedChange={(on) => set({ hideCheckin: on === true })}
-            >
-              {t("hideCheckinText")}
-            </Check>
-          )}
           {(showRequired || proposal.profile.requiredItems.length> 0) && (
             <TextList
               id="fe-required"

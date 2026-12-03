@@ -16,7 +16,7 @@ import {
 // Inför möten (0059): what one brief says, from rows the caller already narrowed to the
 // RECIPIENT's visibility (meetings: visible_meeting_ids, the RLS predicate; rows: only those
 // meetings'). Pure. Every rule is the app's own (lib/home/tasks.ts): finished real meetings only,
-// no Må-runda or info rows, nothing a human deleted, a carried task shown once as its latest copy,
+// no info rows, nothing a human deleted, a carried task shown once as its latest copy,
 // done on the row or its tasks copy, and a row a human edited (locked) keeps only its text.
 // Never task_handoffs: a reviewed task from a meeting the recipient can't see must never be tied
 // to a group or a customer (the handoff rule), so it has no place in a brief.

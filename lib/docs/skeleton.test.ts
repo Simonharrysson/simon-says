@@ -26,7 +26,7 @@ describe("skeletonRequests", () => {
     for (const r of reqs) expect(JSON.stringify(r)).toContain(TAB);
   });
 
-  it("Veckomöte skeleton scans as 5 list items whose keys match rolesFromSkeleton", () => {
+  it("Veckomöte skeleton scans as 4 list items whose keys match rolesFromSkeleton", () => {
     const tab = build(skeletonBlocks(VECKOMOTE), "numbered");
     const body = tab.paragraphs.filter((p) => !paraInTable(p));
     expect(paraStyle(body[0])).toBe("HEADING_1");
@@ -34,10 +34,9 @@ describe("skeletonRequests", () => {
     const scan = scanAgenda(tab, VECKOMOTE);
     expect(scan.items.map((i) => [i.key, i.label, i.kind, i.level])).toEqual([
       ["ag-1", "Godkänn dagordning", "list", 0],
-      ["ag-2", "Må-runda", "list", 0],
-      ["ag-3", "Från förra veckan", "list", 0],
-      ["ag-4", "Övriga punkter", "list", 0],
-      ["ag-5", "Övrigt", "list", 0],
+      ["ag-2", "Från förra veckan", "list", 0],
+      ["ag-3", "Övriga punkter", "list", 0],
+      ["ag-4", "Övrigt", "list", 0],
     ]);
     expect(Object.keys(rolesFromSkeleton(VECKOMOTE))).toEqual(scan.items.map((i) => i.key));
     expect(new Set(scan.items.map((i) => paraBullet(body.find((p) => p.start === i.paraStart)!)!.listId)).size).toBe(1);
@@ -53,12 +52,12 @@ describe("skeletonRequests", () => {
 
   it("sub-items: tabs removed, level 1 of the same new list, read as sub-points", () => {
     const blocks = skeletonBlocks(VECKOMOTE, {
-      items: [{ label: "Må-runda" }, { label: "Kommande event", sub: ["Sommarfest", "Workshop"] }, { label: "Övrigt" }],
+      items: [{ label: "Ekonomi" }, { label: "Kommande event", sub: ["Sommarfest", "Workshop"] }, { label: "Övrigt" }],
       filled: { Datum: "2026-11-25" },
     });
     const tab = build(blocks, "numbered");
     const scan = scanAgenda(tab, VECKOMOTE);
-    expect(scan.items.map((i) => i.label)).toEqual(["Må-runda", "Kommande event", "Övrigt"]);
+    expect(scan.items.map((i) => i.label)).toEqual(["Ekonomi", "Kommande event", "Övrigt"]);
     expect(scan.items[1].humanText).toBe("Sommarfest\nWorkshop");
     const sub = tab.paragraphs.find((p) => paraLine(p) === "Sommarfest")!;
     expect(paraBullet(sub)?.level).toBe(1);

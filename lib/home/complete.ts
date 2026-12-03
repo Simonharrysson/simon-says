@@ -86,7 +86,7 @@ export async function completeNoteTask(
   if (!member) return { ok: false, error: "not_found" };
   const all = (rows ?? []) as NoteItemRow[];
   const row = all.find((r) => r.id === itemId);
-  // The same rows the list shows: never one a human deleted, a Må-runda row or an info cell.
+  // The same rows the list shows: never one a human deleted or an info cell.
   if (!row || !isTask(chainOf(row)) || !visible(row, (meeting.agenda_roles ?? {}) as Record<string, ItemRole>)) return { ok: false, error: "not_found" };
   const orgPeople = (people ?? []) as HomePerson[];
   const mine = isMine(row, orgPeople, myPersonIds(orgPeople, meeting.org_id, userId));

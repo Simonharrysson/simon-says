@@ -30,8 +30,6 @@ export interface EditorState {
   signatures: string[];
   /** Agenda items the stadgar require (C1). */
   requiredItems: string[];
-  /** Hide the Må-runda from the notes (opt-in, experimental; default off). */
-  hideCheckin: boolean;
   /** Optional name of the format ("" = default name). */
   name: string;
 }
@@ -59,7 +57,6 @@ export function profileToEditor(p: FormatProfile): EditorState {
     notes: p.notesSection ? { on: true, label: p.notesSection.label } : { on: false, label: "Anteckningar" },
     signatures: [...(p.signatures ?? [])],
     requiredItems: [...p.requiredItems],
-    hideCheckin: p.hideCheckin === true,
     name: p.name ?? "",
   };
 }
@@ -111,7 +108,6 @@ export function editorToProfile(s: EditorState, locale: Locale = defaultLocale):
   if (s.items.some((i) => !clean(i.label))) errors.push(e("formatEditor.errors.itemEmpty"));
   if (s.items.some((i) => clean(i.label).length > MAX)) errors.push(e("formatEditor.errors.itemLong", { max: MAX }));
   if (s.items.length > MAX_ITEMS) errors.push(e("formatEditor.errors.items", { max: MAX_ITEMS }));
-  if (s.items.filter((i) => i.role === "checkin").length > 1) errors.push(e("formatEditor.errors.oneCheckin"));
   if (s.items.filter((i) => i.role === "followup").length > 1) errors.push(e("formatEditor.errors.oneFollowup"));
 
   const tasksLabel = clean(s.tasks.label);
@@ -146,8 +142,6 @@ export function editorToProfile(s: EditorState, locale: Locale = defaultLocale):
     signatures: signatures.length ? signatures : null,
     requiredItems,
     ...(name ? { name } : {}),
-    // Only stored when on, and only with a Må-runda item to hide.
-    ...(s.hideCheckin && s.items.some((i) => i.role === "checkin") ? { hideCheckin: true } : {}),
   });
   if (!parsed.success) return { ok: false, errors: [e("formatEditor.errors.invalid")] };
   return { ok: true, profile: parsed.data as FormatProfile };

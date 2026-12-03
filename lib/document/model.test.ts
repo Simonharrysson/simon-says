@@ -15,7 +15,7 @@ const people = [
 ];
 const outline = [
   { key: "ag-1", label: "Godkänn dagordning", role: "procedural" as const },
-  { key: "ag-2", label: "Må-runda", role: "checkin" as const },
+  { key: "ag-2", label: "Må-runda", role: "checkin" as unknown as "topic" }, // an old meeting's stored Må-runda (legacy)
   { key: "ag-3", label: "Från förra veckan", role: "followup" as const },
   { key: "ag-4", label: "Kommande event", role: "topic" as const },
   { key: "ag-5", label: "Ekonomi", role: "topic" as const },
@@ -39,7 +39,9 @@ function rendered() {
   const ownerLabel = (o: string) => people.find((p) => p.name === o)?.role ?? o;
   const desired = expandCopies(items, [], VECKOMOTE);
   const r = renderInto(doc, meeting, [], desired, { ownerLabel });
-  return { doc, meeting: { ...meeting, agenda_outline: outline, title: "Styrelsemöte" }, rows: r.rows, lines: r.plan.lines! };
+  // An old meeting's stored Må-runda (legacy, lib/meetings/legacy-checkin): its role is in agenda_roles.
+  const agenda_roles = { ...(meeting.agenda_roles ?? {}), "ag-2": "checkin" as unknown as "topic" };
+  return { doc, meeting: { ...meeting, agenda_roles, agenda_outline: outline, title: "Styrelsemöte" }, rows: r.rows, lines: r.plan.lines! };
 }
 
 describe("buildDocument: the Doc writer's structure", () => {

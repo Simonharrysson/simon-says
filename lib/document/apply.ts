@@ -1,5 +1,6 @@
 import type { ItemRole, NoteItemRow, NoteSection } from "@/lib/db/types";
 import { kindOfSection } from "@/lib/db/types";
+import { isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
 import { isCopy } from "@/lib/meetings/summary";
 import { lineKind, shownRow, type LineKind } from "./model";
 import { newLineId, shortDue, type LineOp, type LineOpError } from "./ops";
@@ -59,7 +60,7 @@ export function applyLineOp(rows: NoteItemRow[], op: LineOp, ctx: ApplyCtx): App
 
   if (op.op === "add") {
     if (op.anchor.startsWith("ag-")) {
-      if (!ctx.format || !(op.anchor in ctx.anchors) || ctx.anchors[op.anchor] === "checkin") return { ok: false, error: "not_found" };
+      if (!ctx.format || !(op.anchor in ctx.anchors) || isLegacyCheckinRole(ctx.anchors[op.anchor])) return { ok: false, error: "not_found" };
     }
     const section = SECTION[op.kind];
     const id = op.id ?? (ctx.newId ?? newLineId)();

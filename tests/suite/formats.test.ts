@@ -64,7 +64,6 @@ const PEOPLE = [
   { name: "Erik Lund", role: null },
   { name: "Maja Holm", role: "Ordförande" },
 ];
-const CLOSED = { startMs: 2000, endMs: 60_000, closed: true, failures: 0 };
 
 // Fictional Veckomöte of a fictional förening: three ticks, then the final pass.
 const VECKOMOTE_SCRIPT = notesTicks([
@@ -85,14 +84,15 @@ describe("feature: formats (document formats)", () => {
     offline.on = false;
   });
 
-  it("Veckomöte in the förening's agenda Doc (Må-runda hiding opted in): items under their agenda item, tasks by role, info table, avslutat; human text untouched", async () => {
+  it("Veckomöte in the förening's agenda Doc: items under their agenda item, tasks by role, info table, avslutat; human text untouched", async () => {
     const human = linesOf(fixtureDoc()).filter((l) => l !== "");
-    const sim = FormatSim.start({ id: "m-vecko", doc: fixtureDoc(), profile: { ...VECKOMOTE, hideCheckin: true }, script: { notes: VECKOMOTE_SCRIPT }, people: PEOPLE });
-    expect(sim.meeting.agenda_roles).toEqual({ "ag-1": "procedural", "ag-2": "checkin", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" });
+    const sim = FormatSim.start({ id: "m-vecko", doc: fixtureDoc(), profile: VECKOMOTE, script: { notes: VECKOMOTE_SCRIPT }, people: PEOPLE });
+    // The fixture Doc still has a "Må-runda" item: a plain topic now (the check-in round was removed).
+    expect(sim.meeting.agenda_roles).toEqual({ "ag-1": "procedural", "ag-2": "topic", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" });
     await sim.tick(block([{ at: 1000, speaker: 0, text: "Sommarfesten blir lördag den 14 juni. Anna bokar Kårallen till fredag." }]));
-    await sim.tick(block([{ at: 50_000, speaker: 1, text: "Kassan är tolv tusen. Erik skickar kallelsen." }]), { attendees: "Maja Holm, Anna Berg, Erik Lund", window: CLOSED });
-    await sim.tick(block([{ at: 95_000, speaker: 2, text: "Nästa gång kör vi på distans." }]), { attendees: "Maja Holm, Anna Berg, Erik Lund", window: CLOSED });
-    await sim.tick(null, { final: true, attendees: "Maja Holm, Anna Berg, Erik Lund", window: CLOSED });
+    await sim.tick(block([{ at: 50_000, speaker: 1, text: "Kassan är tolv tusen. Erik skickar kallelsen." }]), { attendees: "Maja Holm, Anna Berg, Erik Lund" });
+    await sim.tick(block([{ at: 95_000, speaker: 2, text: "Nästa gång kör vi på distans." }]), { attendees: "Maja Holm, Anna Berg, Erik Lund" });
+    await sim.tick(null, { final: true, attendees: "Maja Holm, Anna Berg, Erik Lund" });
 
     expect(linesOf(sim.doc)).toEqual([
       "Mötesprotokoll:",
@@ -109,7 +109,6 @@ describe("feature: formats (document formats)", () => {
       "Agenda:",
       "Godkänn dagordning",
       "Må-runda",
-      "– Må-runda genomförd.",
       "Från förra veckan",
       "Kommande event",
       "Sommarfest på Kårallen",
@@ -136,7 +135,7 @@ describe("feature: formats (document formats)", () => {
     expect(sim.rows.find((r) => r.id === "n2-t")).toMatchObject({ anchor: "tasks", copy_of: "n2" });
   });
 
-  it("Veckomöte by default (Må-runda hiding off): the Må-runda is an ordinary item, notes land under it, no Må-runda line", async () => {
+  it("an org's own agenda with a Må-runda item (saved before the removal): a plain item, notes land under it", async () => {
     const sim = FormatSim.start({
       id: "m-vecko-off",
       doc: fixtureDoc(),
@@ -144,22 +143,19 @@ describe("feature: formats (document formats)", () => {
       people: PEOPLE,
       script: { notes: notesTicks([[{ op: "add", id: "x1", kind: "note", anchor: "ag-2", text: "Alla är på plats och laddade inför terminen" }]]) },
     });
-    expect(sim.meeting.agenda_roles).toEqual({ "ag-1": "procedural", "ag-2": "procedural", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" });
-    expect(tick.checkinAnchor(sim.meeting)).toBeNull();
+    expect(sim.meeting.agenda_roles).toEqual({ "ag-1": "procedural", "ag-2": "topic", "ag-3": "followup", "ag-4": "topic", "ag-5": "topic", "ag-6": "other" });
     await sim.tick(block([{ at: 1000, speaker: 0, text: "Alla är på plats och laddade inför terminen." }]));
-    // The engine reads the Må-runda as a plain item: no checkin role anywhere in its agenda.
-    expect(sim.inputs[0].agenda?.anchors.find((a) => a.key === "ag-2")).toMatchObject({ label: "Må-runda", role: "procedural" });
+    // The engine reads the Må-runda as a plain item.
+    expect(sim.inputs[0].agenda?.anchors.find((a) => a.key === "ag-2")).toMatchObject({ label: "Må-runda", role: "topic" });
     await sim.tick(null, { final: true });
     const lines = linesOf(sim.doc);
     expect(lines.slice(lines.indexOf("Må-runda"), lines.indexOf("Må-runda") + 3)).toEqual(["Må-runda", "– Alla är på plats och laddade inför terminen.", "Från förra veckan"]);
-    expect(lines).not.toContain("– Må-runda genomförd.");
   });
 
-  it("Veckomöte without Må-runda (Anpassa format): a new Doc without the item, no Må-runda line, notes under Övriga punkter", async () => {
-    const profile = { ...VECKOMOTE, fixedAgendaItems: VECKOMOTE.fixedAgendaItems.filter((i) => i.role !== "checkin") };
+  it("Veckomöte in a new Doc: no Må-runda item, notes under Övriga punkter", async () => {
     const sim = FormatSim.skeleton({
       id: "m-nocheck",
-      profile,
+      profile: VECKOMOTE,
       people: PEOPLE,
       script: {
         notes: notesTicks([
@@ -170,10 +166,8 @@ describe("feature: formats (document formats)", () => {
         ]),
       },
     });
-    expect(Object.values(sim.meeting.agenda_roles ?? {})).not.toContain("checkin");
-    expect(tick.checkinAnchor(sim.meeting)).toBeNull();
-    await sim.tick(block([{ at: 1000, speaker: 0, text: "Vi köper en projektor, kassören beställer." }]), { window: CLOSED });
-    await sim.tick(null, { final: true, window: CLOSED });
+    await sim.tick(block([{ at: 1000, speaker: 0, text: "Vi köper en projektor, kassören beställer." }]));
+    await sim.tick(null, { final: true });
     expect(linesOf(sim.doc)).toEqual([
       "Mötesprotokoll",
       "",
