@@ -97,20 +97,21 @@ test("Starta möte → namnrunda → live notes in the Doc → Avsluta → liste
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${meetingId}$`));
 
   // Back on the förening: the Nästa möte card is the recap, with the way to the meeting's page. One
-  // meeting, one title: the AI summary's (the fake's), the same as its card below (lib/meetings/title.ts).
-  const card = page.getByRole("region", { name: "Styrelsemöte – planering" });
+  // meeting, one title: its own (lib/meetings/title.ts), the same as its card below.
+  const card = page.getByRole("region", { name: SCRIPTED.title });
   await expect.poll(async () => (await db.from("meetings").select("title").eq("id", meetingId).single()).data?.title).toBe(SCRIPTED.title);
   await page.goto(org.url);
   await expect(card).toContainText("Senaste mötet");
   await expect(card).toContainText("1 beslut · 1 uppgift");
   await expect(card.getByRole("link", { name: "Se beslut och uppgifter" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${meetingId}`);
   // Below it the meeting cards. The admin may read the transcript, so the card shows the AI
-  // summary (0085, the fake's own strings): its title, then its decision, gist and point.
+  // summary's lines (0085, the fake's own strings) under the meeting's own title (never the AI's).
   const meetings = page.getByRole("list", { name: "Möten" });
   await expect(meetings.getByRole("listitem")).toHaveCount(1);
   const row = meetings.getByRole("listitem").first();
-  await expect(row.getByRole("link", { name: "Styrelsemöte – planering" })).toHaveAttribute("href", `/orgs/${org.id}/mote/${meetingId}`);
+  await expect(row.getByRole("link", { name: SCRIPTED.title })).toHaveAttribute("href", `/orgs/${org.id}/mote/${meetingId}`);
   await expect(row.locator("[data-takeaway]")).toHaveText(["Beslut: Planeringen godkändes.", "Sammanfattning: Mötet gick igenom planeringen.", "Diskussion: Planeringen togs upp."]);
+  await expect(page.getByText("Styrelsemöte – planering")).toHaveCount(0);
 });
 
 test("the live page is the document: a member edits a line, it reaches the Doc and the notes engine leaves it alone", async ({ seedOrg, signedIn, newEmail, db }) => {

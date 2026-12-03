@@ -1,7 +1,9 @@
 import { cleanTitle, parseMeetingEvent } from "@/lib/calendar/events";
 import type { ItemRole } from "@/lib/db/types";
 
-// A meeting's short title on the förening page (the meeting list's main line). Pure.
+// A meeting's title: THE one title, the same for every viewer and everywhere it is shown (the Möten
+// cards, the Nästa möte card, the meeting page and its download, Hem "Senaste mötena", both summary
+// e-mails). Never the AI summary's (0085): one meeting, one title. Pure.
 //
 // Precedence (one place, so the list and anything else agree):
 // 1. the calendar event the meeting matched at start (meetings.calendar_event, 0046): the förening named it;
@@ -29,7 +31,9 @@ export function cleanMeetingTitle(raw: unknown): string | null {
     .trim();
   const words = t.split(" ");
   if (words.length > MAX_WORDS) t = words.slice(0, MAX_WORDS).join(" ");
-  if (t.length > MEETING_TITLE_MAX) t = `${t.slice(0, MEETING_TITLE_MAX - 1).trimEnd()}…`;
+  // Cut by code points (never half an emoji or a surrogate pair).
+  const chars = Array.from(t);
+  if (chars.length > MEETING_TITLE_MAX) t = `${chars.slice(0, MEETING_TITLE_MAX - 1).join("").trimEnd()}…`;
   return t ? t : null;
 }
 
@@ -70,18 +74,3 @@ export function meetingTitle(m: TitleSource, and: string): string | null {
   return cleanMeetingTitle(m.title) ?? agendaTitle(m, and);
 }
 
-/**
- * THE title of a meeting, the same everywhere a viewer sees it (the Möten cards, the Nästa möte
- * card, the meeting page, Hem "Senaste mötena", the summary e-mail): the AI summary's title (0085)
- * when there is one, else the app's own (`meetingTitle`: calendar event, notes title, agenda).
- * One line, at most MEETING_TITLE_MAX characters. The AI title is drawn from the transcript: pass
- * it ONLY for a viewer who may read it (transcript_visible, 0069); everyone else gets `appTitle`.
- */
-export function canonicalMeetingTitle(aiTitle: string | null | undefined, appTitle: string | null): string | null {
-  if (typeof aiTitle === "string") {
-    // eslint-disable-next-line no-control-regex
-    const t = aiTitle.normalize("NFC").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\s+/g, " ").trim();
-    if (t) return t.length > MEETING_TITLE_MAX ? `${t.slice(0, MEETING_TITLE_MAX - 1).trimEnd()}…` : t;
-  }
-  return appTitle;
-}

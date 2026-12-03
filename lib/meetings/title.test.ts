@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { meetingCard } from "./takeaways";
-import { agendaTitle, canonicalMeetingTitle, cleanMeetingTitle, meetingTitle } from "./title";
+import { agendaTitle, cleanMeetingTitle, meetingTitle } from "./title";
 
 describe("cleanMeetingTitle", () => {
   it("keeps a short title as it is", () => {
@@ -74,32 +74,12 @@ describe("meetingTitle", () => {
   });
 });
 
-describe("canonicalMeetingTitle: one meeting, one title", () => {
-  const ai = "Rekryteringsmöte – intervjuer vecka 50, affischer och kickoff";
-  const app = "Rekrytering och intervjuplanering";
-
-  it("the AI summary's title when there is one, else the app's own", () => {
-    expect(canonicalMeetingTitle(ai, app)).toBe(ai);
-    expect(canonicalMeetingTitle(null, app)).toBe(app);
-    expect(canonicalMeetingTitle("  \n ", app)).toBe(app);
-    expect(canonicalMeetingTitle(undefined, null)).toBeNull();
-  });
-
-  it("one line, at most 80 characters (the e-mail, the card and the page agree)", () => {
-    expect(canonicalMeetingTitle("Styrelsemöte –\nbudget", null)).toBe("Styrelsemöte – budget");
-    const long = canonicalMeetingTitle("Möte ".repeat(30), null)!;
-    expect(long.length).toBeLessThanOrEqual(80);
-    expect(long.endsWith("…")).toBe(true);
-  });
-
-  it("the Möten card says the same title as the page (same rule)", () => {
-    const card = meetingCard({
-      ai: { title: ai, gist: "", decisions: [], topics: [], talk: [], tasks: [] },
-      notesTitle: app,
-      decisions: [],
-      tasks: [],
-      attendees: [],
-    });
-    expect(card.title).toBe(canonicalMeetingTitle(ai, meetingTitle({ title: app }, "och")));
+describe("cleanMeetingTitle cuts by code points", () => {
+  it("never half an emoji at the 80-character cut", () => {
+    // One word, so only the character cap applies: 79 emoji and "…", no lone surrogate.
+    const t = cleanMeetingTitle("🎉".repeat(100))!;
+    expect(Array.from(t)).toHaveLength(80);
+    expect(t.endsWith("🎉…")).toBe(true);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(t)).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ const base: RichEmailInput = {
   locale: "sv",
   orgName: "Exempelföreningen",
   startedAt: "2026-11-24T17:05:00Z",
+  meetingTitle: "Styrelsemöte – budget och lokal",
   summary: fixtureSummary,
   recipient: { id: "p-anna" },
   people: fixturePeople,
@@ -32,7 +33,8 @@ describe("structured summary e-mail (0085)", () => {
     // The card only (the <title> and the inbox preview come before it).
     const html = page.slice(page.indexOf("<h1"));
     const pos = at(html, [
-      "Styrelsemöte – budget 2027, vårens hackathon och ny lokal",
+      // The meeting's own title, never the AI summary's (one meeting, one title).
+      ">Styrelsemöte – budget och lokal</h1>",
       "Exempelföreningen · tisdag 24 november · 42 min",
       "Styrelsen beslutade om budgeten",
       ">Diskussion<",
@@ -154,10 +156,38 @@ describe("renderForRecipient: the fallback", () => {
     const without = renderForRecipient({ ...common, rich: fixtureSummary, canSeeTranscript: false, recipient: { ...common.recipient, userId: null } });
     expect(without).toEqual(renderForRecipient({ ...common, rich: null, canSeeTranscript: false, recipient: { ...common.recipient, userId: null } }));
     const all = without.text + without.html + without.subject + without.preview;
-    for (const part of [fixtureSummary.title, fixtureSummary.gist, "Budget 2027", fixtureSummary.decisions[0], fixtureSummary.openQuestions[0], fixtureSummary.tasks[0].text]) {
+    for (const part of [fixtureSummary.title!, fixtureSummary.gist, "Budget 2027", fixtureSummary.decisions[0], fixtureSummary.openQuestions[0], fixtureSummary.tasks[0].text]) {
       expect(all).not.toContain(part);
     }
     expect(without.text).toMatch(/^Mötet 24 november\n/);
+  });
+
+  it("one title: both e-mails head with the meeting's own title (as its page), never the AI summary's", () => {
+    const meeting = { ...common.meeting, title: "Lokal och budget" };
+    const rich = renderForRecipient({ ...common, meeting, rich: fixtureSummary });
+    const notesOnly = renderForRecipient({ ...common, meeting, rich: fixtureSummary, canSeeTranscript: false });
+    const missed = renderForRecipient({ ...common, meeting, rich: null, recipient: { ...common.recipient, missed: true } });
+    for (const mail of [rich, notesOnly, missed]) {
+      expect(mail.text).toMatch(/^Lokal och budget\n/);
+      expect(mail.html).toContain(">Lokal och budget</h1>");
+      expect(mail.text + mail.html).not.toContain(fixtureSummary.title!);
+    }
+    // A calendar event's title goes first, as everywhere (lib/meetings/title.ts).
+    const cal = renderForRecipient({ ...common, meeting: { ...meeting, calendar_event: { id: "e1", title: "Styrelsemöte december" } }, rich: fixtureSummary });
+    expect(cal.text).toMatch(/^Styrelsemöte december\n/);
+  });
+
+  it("an empty or blank title never gives an empty heading: the dated one", () => {
+    for (const title of ["", "   ", null]) {
+      const rich = renderRichSummaryEmail({ ...base, meetingTitle: title });
+      expect(rich.text).toMatch(/^Mötet 24 november\n/);
+      expect(rich.html).toContain(">Mötet 24 november</h1>");
+      expect(rich.html).not.toMatch(/<h1[^>]*><\/h1>/);
+      const plain = renderForRecipient({ ...common, meeting: { ...common.meeting, title }, rich: null });
+      expect(plain.text).toMatch(/^Mötet 24 november\n/);
+    }
+    // Even a stored AI summary with an empty title (older rows) changes nothing.
+    expect(renderRichSummaryEmail({ ...base, meetingTitle: null, summary: { ...fixtureSummary, title: "" } }).html).toContain(">Mötet 24 november</h1>");
   });
 
   it("never a clickable web address from the model's text", () => {

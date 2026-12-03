@@ -13,7 +13,7 @@ import { transcriptVisible } from "@/lib/summaries/visibility";
 import { mayTickTask } from "@/lib/document/rules";
 import { countsMeeting, isMine, myPersonIds, type HomeMeeting, type HomeNoteRow, type HomePerson, type MyTask } from "./tasks";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
-import { canonicalMeetingTitle, meetingTitle, type TitleSource } from "@/lib/meetings/title";
+import { meetingTitle, type TitleSource } from "@/lib/meetings/title";
 
 // A förening meeting's page in the app (/orgs/<id>/mote/<meetingId>): its decisions and tasks
 // from the stored notes, read with the user's own client (members only: RLS), and which tasks the
@@ -123,9 +123,7 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
     }));
   }
   const aiSummary = await viewerSummary(userId, meetingId);
-  // The meeting's one title (lib/meetings/title.ts): the AI summary's only for who may read it.
-  const title = canonicalMeetingTitle(aiSummary?.title, page.meeting.title);
-  return { ...page, aiSummary, meeting: { ...page.meeting, title, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
+  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
 }
 
 /**
@@ -185,8 +183,7 @@ async function loadGuestMeeting(
   const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [], and });
   const durationSeconds = await readMeetingSeconds(meeting);
   const aiSummary = await viewerSummary(userId, meeting.id);
-  const title = canonicalMeetingTitle(aiSummary?.title, page.meeting.title);
-  return { ...page, aiSummary, meeting: { ...page.meeting, title, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
+  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
 }
 
 /**
@@ -264,8 +261,7 @@ export function buildOrgMeeting(input: {
       id: m.id,
       startedAt: m.started_at,
       status: m.status,
-      // The title the Möten list shows (calendar event, notes title, agenda); the loader puts the
-      // AI summary's title over it for who may read it (canonicalMeetingTitle).
+      // THE title (lib/meetings/title.ts), as the Möten list shows it, for every viewer and the guest.
       title: meetingTitle(m as HomeMeeting & TitleSource, input.and ?? "och"),
       isTest: Boolean(m.is_test),
       endedAt: m.ended_at ?? null,

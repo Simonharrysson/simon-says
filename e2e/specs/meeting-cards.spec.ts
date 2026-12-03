@@ -1,12 +1,13 @@
 import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
-// The Möten tab as meeting cards (lib/meetings/takeaways.ts): the AI summary's title (0085) for a
-// viewer who may read the transcript, else the notes' title; who was there; at most three
+// The Möten tab as meeting cards (lib/meetings/takeaways.ts): the meeting's own title for every
+// viewer (never the AI summary's); the AI summary's lines (0085) for a viewer who may read the
+// transcript, else the notes'; who was there; at most three
 // takeaways, decisions first; the card opens the meeting page. The old Kunder tab's link lands
 // here. Fictional data only.
 
-test("meeting cards: the AI title and takeaways, who was there, the card opens the meeting; ?flik=kunder lands on Möten @phone", async ({ page, seedOrg, db }) => {
+test("meeting cards: the meeting's own title, the AI takeaways, who was there, the card opens the meeting; ?flik=kunder lands on Möten @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
   // An older meeting with notes only.
   const old = await seedMeeting(db, org, {
@@ -19,6 +20,7 @@ test("meeting cards: the AI title and takeaways, who was there, the card opens t
   await db.from("meetings").update({ title: "Lokalen och höstfesten" }).eq("id", old.id);
   // A newer one with the AI summary (the admin may read the transcript: the förening shares it).
   const recent = await seedMeeting(db, org, { daysAgo: 2, items: [{ section: "decision", text: "Ett beslut i anteckningarna" }] });
+  await db.from("meetings").update({ title: "Budget och kassa" }).eq("id", recent.id);
   await db.from("note_items").insert({ meeting_id: recent.id, id: "a1", section: "attendees", kind: "attendee", text: "Anna Berg, Erik Lund, Sara Holm, Nils Ek, Lo Dahl", position: 9 });
   const summary = {
     v: 1,
@@ -44,7 +46,9 @@ test("meeting cards: the AI title and takeaways, who was there, the card opens t
 
   const list = page.getByRole("list", { name: "Möten" });
   await expect(list.getByRole("article")).toHaveCount(2);
-  const card = list.getByRole("article", { name: summary.title });
+  // One meeting, one title: its own, never the stored AI title.
+  const card = list.getByRole("article", { name: "Budget och kassa" });
+  await expect(page.getByText(summary.title)).toHaveCount(0);
   await expect(card).toBeVisible();
   await expect(card.locator("[data-takeaway]")).toHaveText([
     "Beslut: Budgeten för våren är 18 000 kr",
@@ -67,7 +71,9 @@ test("meeting cards: the AI title and takeaways, who was there, the card opens t
   expect(formatOffenders("moten-kort", await auditBorders(page))).toEqual([]);
 
   // The card opens the meeting page.
-  await card.getByRole("link", { name: summary.title }).click();
+  await card.getByRole("link", { name: "Budget och kassa" }).click();
+  // The meeting page says the same title.
+  await expect(page.getByRole("heading", { level: 1, name: "Budget och kassa" })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/mote/${recent.id}$`));
 });
 

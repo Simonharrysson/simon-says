@@ -475,8 +475,7 @@ export default async function OrgPage({
       meeting: about
         ? {
             id: about.id,
-            // The meeting's one title, as its card below says it (the AI summary's for who may read it).
-            title: (meetingCards?.ok ? meetingCards.cards[about.id]?.title : undefined) ?? meetingInfo[about.id]?.title ?? null,
+            title: meetingInfo[about.id]?.title ?? null,
             startedAt: about.started_at,
             endedAt: about.ended_at,
             durationSeconds: await readMeetingSeconds(about),

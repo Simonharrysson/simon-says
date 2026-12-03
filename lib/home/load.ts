@@ -3,8 +3,7 @@ import { hasTree } from "@/lib/foretag/tree";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemRole } from "@/lib/db/types";
 import { docUrl } from "@/lib/ui/meetings";
-import { aiTitlesFor } from "@/lib/meetings/cards";
-import { canonicalMeetingTitle, meetingTitle, type TitleSource } from "@/lib/meetings/title";
+import { meetingTitle, type TitleSource } from "@/lib/meetings/title";
 import { readAgentStatuses } from "@/lib/agent/status";
 import {
   countsMeeting,
@@ -28,9 +27,6 @@ import {
 
 // What the home page (/hem) reads, all with the user's own client: RLS returns only the spaces the
 // user is a member of and what is in them, so the page can never show more than membership does.
-// One exception: "Senaste mötena" titles from the AI summary (0085, server-only) are read with the
-// service role in aiTitlesFor (lib/meetings/cards.ts), only for the meetings the user may already
-// see here AND whose transcript transcript_visible_ids (0069) lets them read; only the title leaves.
 
 /** Meetings read per förening (newest first): enough for a year of weekly meetings. */
 export const MEETINGS_PER_SPACE = 60;
@@ -71,8 +67,6 @@ export interface HomeData {
 export interface LoadHomeOptions {
   /** "och" / "and", for a title made from the agenda (`meetingTitle`). */
   and?: string;
-  /** The AI summary titles the user may read (lib/meetings/cards.ts aiTitlesFor); tests pass their own. */
-  aiTitles?: (userId: string, ids: string[]) => Promise<Map<string, string>>;
 }
 
 export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHomeOptions = {}): Promise<HomeData> {
@@ -189,15 +183,6 @@ export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHom
     .filter(countsMeeting)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))
     .slice(0, RECENT_MEETINGS);
-  // Each meeting's one title (lib/meetings/title.ts), as its card and page say it: the AI summary's
-  // only for meetings whose transcript this user may read (checked in aiTitlesFor). A failed read: none.
-  const shared = latest.filter((m) => spaceOf.get(m.org_id)?.kind !== "privat").map((m) => m.id);
-  const aiTitles = shared.length
-    ? await (opts.aiTitles ?? ((u, ids) => aiTitlesFor(u, ids)))(userId, shared).catch((err: Error) => {
-        console.error(`loadHome: ai titles: ${err.message}`.slice(0, 200));
-        return new Map<string, string>();
-      })
-    : new Map<string, string>();
   const recent: RecentMeeting[] = latest
     .map((m) => {
       const space = spaceOf.get(m.org_id)!;
@@ -207,7 +192,8 @@ export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHom
         : meetingCounts(rows.filter((r) => r.meeting_id === m.id), (m.agenda_roles ?? {}) as Record<string, ItemRole>);
       const title = isPrivat
         ? (typeof m.title === "string" && m.title.trim()) || (m.context_id ? (contextNames.get(m.context_id) ?? null) : null)
-        : canonicalMeetingTitle(aiTitles.get(m.id), meetingTitle(m as HomeMeeting & TitleSource, opts.and ?? "och"));
+        : // THE title (lib/meetings/title.ts), as the meeting's card and page say it.
+          meetingTitle(m as HomeMeeting & TitleSource, opts.and ?? "och");
       return {
         id: m.id,
         spaceId: space.id,

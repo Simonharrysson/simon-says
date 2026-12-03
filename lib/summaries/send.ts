@@ -12,6 +12,7 @@ import { stockholmDay, taskMode } from "@/lib/notes/tasks";
 import { hasOwnNotes, summaryContent, type SummaryItem } from "./content";
 import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import { translator } from "@/lib/i18n/translator";
+import { meetingTitle, type TitleSource } from "@/lib/meetings/title";
 import { localeForEmail, localesForUsers } from "@/lib/i18n/user-locale";
 import { renderSummaryEmail } from "./email";
 import { renderRichSummaryEmail } from "./rich-email";
@@ -82,6 +83,10 @@ interface MeetingForSummary {
   started_at: string;
   started_by: string | null;
   agenda_roles: Record<string, ItemRole> | null;
+  /** Its title sources (0028, 0048; calendar_event read on its own): THE title, lib/meetings/title.ts. */
+  agenda_labels?: Record<string, string> | null;
+  title?: string | null;
+  calendar_event?: unknown;
   summary_state: SummaryState | null;
   /** 0050: a Privat möte (starter + attendees + admins), in any org with or once with groups. */
   private?: boolean | null;
@@ -97,7 +102,8 @@ export function renderForRecipient(o: {
   canSeeTranscript: boolean;
   locale: Locale;
   orgName: string;
-  meeting: { id: string; org_id: string; started_at: string; agenda_roles: Record<string, ItemRole> | null };
+  /** With its title sources (title, calendar_event, agenda_labels) when read: THE title (lib/meetings/title.ts). */
+  meeting: { id: string; org_id: string; started_at: string; agenda_roles: Record<string, ItemRole> | null } & Omit<TitleSource, "agenda_roles">;
   recipient: Pick<Recipient, "userId" | "missed"> & { person: SummaryPerson };
   people: SummaryPerson[];
   items: SummaryItem[];
@@ -109,6 +115,8 @@ export function renderForRecipient(o: {
   requireFields: boolean;
 }) {
   const settingsHref = o.isAdmin ? `${o.origin}/orgs/${o.meeting.org_id}/installningar#sammanfattning` : null;
+  // The meeting's one title, the same in both e-mails as on its page (never the AI summary's).
+  const title = meetingTitle(o.meeting, translator(o.locale)("org.titleAnd"));
   // Everything in the structured summary comes from what was said: only for who may read the
   // transcript (transcript_visible, 0069). Everyone else gets the notes-only e-mail.
   if (o.rich && o.canSeeTranscript) {
@@ -117,6 +125,7 @@ export function renderForRecipient(o: {
       locale: o.locale,
       orgName: o.orgName,
       startedAt: o.meeting.started_at,
+      meetingTitle: title,
       summary: o.rich,
       recipient: o.recipient.person,
       people: o.people,
@@ -132,6 +141,7 @@ export function renderForRecipient(o: {
     locale: o.locale,
     orgName: o.orgName,
     startedAt: o.meeting.started_at,
+    meetingTitle: title,
     recipientName: o.recipient.person.name,
     missed: o.recipient.missed,
     content: summaryContent(o.items, {
@@ -190,7 +200,7 @@ export async function sendMeetingSummaries(
     "summary: meeting",
     await db
       .from("meetings")
-      .select("id, org_id, status, is_test, doc_id, doc_paused_at, started_at, started_by, agenda_roles, summary_state, private")
+      .select("id, org_id, status, is_test, doc_id, doc_paused_at, started_at, started_by, agenda_roles, agenda_labels, title, summary_state, private")
       .eq("id", meetingId)
       .maybeSingle(),
   ) as MeetingForSummary | null;
@@ -249,7 +259,9 @@ export async function sendMeetingSummaries(
         // 0046, read on its own: a database without the column only loses the calendar's help.
         db.from("meetings").select("calendar_event").eq("id", m.id).maybeSingle(),
       ]);
-      const calendar = calendarRow.error ? null : parseMeetingEvent((calendarRow.data as { calendar_event?: unknown } | null)?.calendar_event);
+      const calendarEvent = calendarRow.error ? null : (calendarRow.data as { calendar_event?: unknown } | null)?.calendar_event;
+      m.calendar_event = calendarEvent;
+      const calendar = parseMeetingEvent(calendarEvent);
       people = must("summary: people", peopleRows) as SummaryPerson[];
       const attendance = presentPeople({
         people,
