@@ -1,0 +1,301 @@
+-- Templates by upload (spec 2026-12-02 "The protocol lives in Simon Says" §3, PR B).
+--
+-- A template is one uploaded protocol, kept, plus the format learned from it once (a
+-- format_profiles row, kind 'learned'). Each meeting reuses that format; its variable parts (date,
+-- time, attendees, agenda items, the notes) are filled per meeting, the rest stays as the org wrote it.
+--
+-- * format_templates: an org's templates (several per org), each pointing at its format_profiles
+--   row. Every member reads the list (names, which format); admins only create, rename and delete,
+--   and only through the functions below (no write grants). Delete is soft: past meetings keep
+--   their format row, the stored file is removed by the server.
+-- * a private storage bucket `format-templates`: one file per template at
+--   `<org id>/<template id>.<pdf|docx|txt|md>` (both ids, never a file name), at most 5 MB.
+--   Only the org's admins read, write or delete them; members never see the file. Nothing is
+--   served from the bucket but a short-lived signed URL the server makes for an admin.
+-- * backfill: each distinct learned format of an org becomes one template (its newest row, the
+--   default one when it is the default), so nothing is lost and no two entries look the same.
+--
+-- Additive and backward compatible: a new table, a new bucket, new functions, one new unique
+-- index on format_profiles (id is already unique). Old code never reads any of it.
+
+-- ---------------------------------------------------------------------------------------------
+-- format_templates
+
+-- The composite key the template's foreign key needs: a template's format is its own org's.
+create unique index format_profiles_id_org_idx on public.format_profiles (id, org_id);
+
+create table public.format_templates (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid not null references public.orgs on delete cascade,
+  format_profile_id uuid not null,
+  name text not null check (
+    length(btrim(name)) between 1 and 60
+    -- The built-ins' names (sv and en): a template never looks like one of them.
+    and lower(btrim(name)) not in ('standard', 'tom', 'blank')
+  ),
+  -- The kept file: its kind and size. Null for a template without a file (a backfilled learned
+  -- format, or a deleted template whose file was removed).
+  file_kind text check (file_kind in ('pdf', 'docx', 'txt', 'md')),
+  file_size integer check (file_size is null or file_size between 1 and 5242880),
+  created_by uuid references auth.users on delete set null,
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  foreign key (format_profile_id, org_id) references public.format_profiles (id, org_id) on delete cascade
+);
+create unique index format_templates_profile_idx on public.format_templates (format_profile_id);
+-- No two live templates of an org share a name (case and outer spaces ignored).
+create unique index format_templates_name_idx on public.format_templates (org_id, lower(btrim(name))) where deleted_at is null;
+create index format_templates_org_idx on public.format_templates (org_id, created_at desc);
+
+alter table public.format_templates enable row level security;
+revoke all on table public.format_templates from anon, authenticated, service_role;
+grant select on table public.format_templates to authenticated;
+grant select, insert, update, delete on table public.format_templates to service_role;
+create policy format_templates_select on public.format_templates for select to authenticated
+  using (public.is_org_member(org_id));
+
+-- A free name for a new template in this org: the name tidied (spaces collapsed, at most 56
+-- characters), "Mall" when empty, then " 2", " 3"… until no live template and no built-in has it.
+create function public.free_template_name(p_org_id uuid, p_name text)
+returns text
+language plpgsql stable set search_path = ''
+as $$
+declare
+  v_base text := left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 56);
+  v_name text;
+  v_n int := 1;
+begin
+  if v_base = '' then v_base := 'Mall'; end if;
+  loop
+    v_name := case when v_n = 1 then v_base else v_base || ' ' || v_n end;
+    exit when lower(v_name) not in ('standard', 'tom', 'blank')
+      and not exists (
+        select 1 from public.format_templates t
+        where t.org_id = p_org_id and t.deleted_at is null and lower(btrim(t.name)) = lower(v_name)
+      );
+    v_n := v_n + 1;
+  end loop;
+  return v_name;
+end;
+$$;
+revoke all on function public.free_template_name(uuid, text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Storage: the kept files
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'format-templates',
+  'format-templates',
+  false,
+  5242880,
+  array['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain', 'text/markdown']
+)
+on conflict (id) do update
+  set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+-- The org a template file belongs to: `<uuid>/<uuid>.(pdf|docx|txt|md)` only; anything else is
+-- null (a bad name is refused by every policy, never a cast error). No "..", no sub-folders.
+create function public.format_template_org(p_name text)
+returns uuid
+language sql immutable set search_path = ''
+as $$
+  select case
+    when p_name ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|docx|txt|md)$'
+    then split_part(p_name, '/', 1)::uuid
+  end;
+$$;
+revoke all on function public.format_template_org(text) from public, anon;
+grant execute on function public.format_template_org(text) to authenticated, service_role;
+
+-- Admins of the org only, for every operation (members never see an org's uploaded protocol).
+-- No update policy: a kept file is never replaced in place.
+create policy format_templates_files_select on storage.objects for select to authenticated
+  using (bucket_id = 'format-templates' and public.is_org_admin(public.format_template_org(name)));
+create policy format_templates_files_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'format-templates' and public.is_org_admin(public.format_template_org(name)));
+create policy format_templates_files_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'format-templates' and public.is_org_admin(public.format_template_org(name)));
+
+-- Files no live template keeps (an upload the page never finished, a failed learn, a deleted
+-- template whose removal failed): the daily cron removes them once they are two hours old.
+-- Service role only; names only, never the content.
+create function public.stale_template_files()
+returns setof text
+language sql stable security definer set search_path = ''
+as $$
+  select o.name from storage.objects o
+  where o.bucket_id = 'format-templates'
+    and o.created_at < now() - interval '2 hours'
+    and not exists (
+      select 1 from public.format_templates t
+      where t.deleted_at is null and t.file_kind is not null
+        and o.name = t.org_id::text || '/' || t.id::text || '.' || t.file_kind
+    )
+  order by o.created_at
+  limit 500;
+$$;
+revoke all on function public.stale_template_files() from public, anon, authenticated;
+grant execute on function public.stale_template_files() to service_role;
+
+-- ---------------------------------------------------------------------------------------------
+-- Admin functions (as the signed-in admin; every one checks is_org_admin)
+
+-- An uploaded file's template: the learned format (a new, non-default format_profiles row) and the
+-- template row under the id the file was stored with. The file must be in the bucket under exactly
+-- that name. At most 20 live templates per org. Returns the format_profiles id.
+create function public.add_format_template(
+  p_org_id uuid,
+  p_template_id uuid,
+  p_profile jsonb,
+  p_name text,
+  p_file_kind text,
+  p_file_size integer
+)
+returns uuid
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_profile_id uuid;
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can add templates' using errcode = '42501';
+  end if;
+  if p_template_id is null or p_profile is null or jsonb_typeof(p_profile) <> 'object' or p_profile->>'kind' is distinct from 'learned'
+    or p_file_kind is null or p_file_kind not in ('pdf', 'docx', 'txt', 'md') then
+    raise exception 'bad template' using errcode = '22023';
+  end if;
+  perform 1 from storage.objects o
+  where o.bucket_id = 'format-templates' and o.name = p_org_id::text || '/' || p_template_id::text || '.' || p_file_kind;
+  if not found then
+    raise exception 'template file not found' using errcode = 'P0002';
+  end if;
+  -- One at a time per org: the cap and the free name hold under two concurrent uploads.
+  perform 1 from public.orgs o where o.id = p_org_id for update;
+  if (select count(*) from public.format_templates t where t.org_id = p_org_id and t.deleted_at is null) >= 20 then
+    raise exception 'too many templates' using errcode = 'P0001';
+  end if;
+  insert into public.format_profiles (org_id, kind, profile, approved_by, approved_at, is_default)
+  values (p_org_id, 'learned', p_profile, auth.uid(), now(), false)
+  returning id into v_profile_id;
+  insert into public.format_templates (id, org_id, format_profile_id, name, file_kind, file_size, created_by)
+  values (p_template_id, p_org_id, v_profile_id, public.free_template_name(p_org_id, p_name), p_file_kind, p_file_size, auth.uid());
+  return v_profile_id;
+end;
+$$;
+
+-- Rename a live template. A name another live template has: 23505; a built-in's or a blank one: 23514.
+create function public.rename_format_template(p_org_id uuid, p_template_id uuid, p_name text)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can rename templates' using errcode = '42501';
+  end if;
+  update public.format_templates t
+  set name = btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'))
+  where t.id = p_template_id and t.org_id = p_org_id and t.deleted_at is null;
+  if not found then
+    raise exception 'template not found' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+-- Delete a template (soft): it leaves every list and can no longer be started with; past meetings
+-- keep their format row. When its format is the org's default, the org falls back to Standard.
+-- Returns the kept file's object name (the server removes it), or null when it had none.
+create function public.delete_format_template(p_org_id uuid, p_template_id uuid)
+returns text
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_row public.format_templates;
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can delete templates' using errcode = '42501';
+  end if;
+  select * into v_row from public.format_templates t
+  where t.id = p_template_id and t.org_id = p_org_id and t.deleted_at is null
+  for update;
+  if not found then
+    raise exception 'template not found' using errcode = 'P0002';
+  end if;
+  update public.format_templates set deleted_at = now(), file_kind = null, file_size = null where id = v_row.id;
+  update public.format_profiles set is_default = false where id = v_row.format_profile_id and is_default;
+  return case when v_row.file_kind is null then null else p_org_id::text || '/' || v_row.id::text || '.' || v_row.file_kind end;
+end;
+$$;
+
+-- A learned format approved in Mötesformat (POST /formats, kind 'learned') joins the templates:
+-- the live template with the same format moves to this newest row (no second, same-looking
+-- entry); otherwise a new template, named after the format (or "Ert format"). Returns its id.
+create function public.ensure_format_template(p_org_id uuid, p_profile_id uuid)
+returns uuid
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_profile jsonb;
+  v_id uuid;
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can add templates' using errcode = '42501';
+  end if;
+  select f.profile into v_profile from public.format_profiles f
+  where f.id = p_profile_id and f.org_id = p_org_id and f.kind = 'learned';
+  if not found then
+    raise exception 'format profile not found in this org' using errcode = '42501';
+  end if;
+  perform 1 from public.orgs o where o.id = p_org_id for update;
+  select t.id into v_id from public.format_templates t where t.format_profile_id = p_profile_id;
+  if found then return v_id; end if;
+  select t.id into v_id from public.format_templates t
+  join public.format_profiles f on f.id = t.format_profile_id
+  where t.org_id = p_org_id and t.deleted_at is null and f.profile = v_profile
+  order by t.created_at desc
+  limit 1;
+  if found then
+    update public.format_templates set format_profile_id = p_profile_id where id = v_id;
+    return v_id;
+  end if;
+  insert into public.format_templates (org_id, format_profile_id, name, created_by)
+  values (p_org_id, p_profile_id, public.free_template_name(p_org_id, coalesce(nullif(btrim(v_profile->>'name'), ''), 'Ert format')), auth.uid())
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+revoke all on function public.add_format_template(uuid, uuid, jsonb, text, text, integer) from public, anon, authenticated;
+revoke all on function public.rename_format_template(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function public.delete_format_template(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.ensure_format_template(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.add_format_template(uuid, uuid, jsonb, text, text, integer) to authenticated;
+grant execute on function public.rename_format_template(uuid, uuid, text) to authenticated;
+grant execute on function public.delete_format_template(uuid, uuid) to authenticated;
+grant execute on function public.ensure_format_template(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- Backfill: every org's distinct learned formats become templates (oldest first, so the first
+-- keeps the plain name). Per distinct profile the default row when it is one, else the newest.
+-- Every format_profiles row stays as it is.
+
+do $$
+declare
+  r record;
+begin
+  for r in
+    select x.id, x.org_id, x.profile, x.created_at
+    from (
+      select f.id, f.org_id, f.profile, f.created_at,
+        row_number() over (partition by f.org_id, f.profile order by f.is_default desc, f.created_at desc) as rn
+      from public.format_profiles f
+      where f.kind = 'learned'
+    ) x
+    where x.rn = 1
+    order by x.org_id, x.created_at
+  loop
+    insert into public.format_templates (org_id, format_profile_id, name, created_at)
+    values (r.org_id, r.id, public.free_template_name(r.org_id, coalesce(nullif(btrim(r.profile->>'name'), ''), 'Ert format')), r.created_at);
+  end loop;
+end;
+$$;
