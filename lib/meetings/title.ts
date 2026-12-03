@@ -6,8 +6,10 @@ import type { ItemRole } from "@/lib/db/types";
 // e-mails). Never the AI summary's (0085): one meeting, one title. Pure.
 //
 // Precedence (one place, so the list and anything else agree):
-// 1. the calendar event the meeting matched at start (meetings.calendar_event, 0046): the förening named it;
-// 2. the title Claude gave in the final notes pass (meetings.title, 0048);
+// 1. the title Claude gave in the final notes pass (meetings.title, 0048): descriptive, so recurring
+//    meetings ("Lunchmöte" every week) each get their own;
+// 2. the calendar event the meeting matched at start (meetings.calendar_event, 0046): the förening named it
+//    (the only title before the final pass, so a meeting that has not happened yet shows this);
 // 3. the agenda's first topics (meetings.agenda_labels with role topic, 0028): "Ekonomi och spelkväll";
 // 4. nothing: the list shows the date as the main line (old meetings, no Claude call to backfill).
 
@@ -68,9 +70,11 @@ export function agendaTitle(m: Pick<TitleSource, "agenda_labels" | "agenda_roles
 
 /** The title the list shows, or null (then the date is the main line). `and`: the locale's "och"/"and". */
 export function meetingTitle(m: TitleSource, and: string): string | null {
+  const notes = cleanMeetingTitle(m.title);
+  if (notes) return notes;
   // The event's title as the förening wrote it (already one line and capped, parseMeetingEvent).
   const event = parseMeetingEvent(m.calendar_event)?.title;
   if (event) return event;
-  return cleanMeetingTitle(m.title) ?? agendaTitle(m, and);
+  return agendaTitle(m, and);
 }
 

@@ -1,6 +1,5 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { parseMeetingEvent } from "@/lib/calendar/events";
 import { logEvent } from "@/lib/db/events";
 import { orgMemberList } from "@/lib/db/members";
 import type { ItemRole, SummaryMode } from "@/lib/db/types";
@@ -247,13 +246,12 @@ async function meetingContext(db: SupabaseClient, meetingId: string): Promise<Me
   const peopleRows = must("people", people) as { id: string; name: string; role: string | null; member_user_id: string | null }[];
   const starterEmail = members.find((x) => x.userId === m.started_by)?.email ?? "";
   const starterName = peopleRows.find((p) => m.started_by && p.member_user_id === m.started_by)?.name ?? (starterEmail.split("@")[0] || "Simon Says");
-  const event = parseMeetingEvent(m.calendar_event);
   return {
     ok,
     orgName: org?.name ?? "",
     starterName,
-    // The calendar's title first (the förening named it), else the notes' title; null: "Mötet 24 november".
-    title: event?.title || meetingTitle(m, "och"),
+    // THE title (lib/meetings/title.ts): notes title, calendar event, agenda; null: "Mötet 24 november".
+    title: meetingTitle(m, "och"),
     startedAt: m.started_at,
     items: must("items", items) as SummaryItem[],
     agendaRoles: m.agenda_roles,
