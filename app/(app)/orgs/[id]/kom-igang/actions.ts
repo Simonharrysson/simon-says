@@ -12,7 +12,6 @@ import { safeCalendarConnected } from "@/lib/calendar/load";
 import { historySummary } from "@/lib/history/store";
 import { chooseStandardFormat, orgDefaultFormat } from "@/lib/formats/store";
 import { orgModules } from "@/lib/orgs/modules";
-import { docModeOf } from "@/lib/orgs/doc-mode";
 import { parseProfile, type OrgProfile, type ProfileErrors, type ProfileInput } from "@/lib/orgs/profile";
 import { cleanEmail } from "@/lib/people/board";
 import { validRole } from "@/lib/people/roles";
@@ -78,7 +77,8 @@ export async function stepAction(orgId: string, step: string, how: "done" | "ski
   const outcome = how === "done" ? stepOutcome(step, await factsFor(db, orgId, step)) : "skipped";
   // A missing row (förening from before onboarding, opened from Inställningar) is fine: nothing to save.
   await recordStep(db, orgId, step, outcome, ctx, { finish: opts.finish === true });
-  if (opts.finish === true && org && orgModules(org).stadgar && docModeOf(org) === "drive") {
+  // The format shapes the Simon Says document (PR D): no Google Docs needed for it.
+  if (opts.finish === true && org && orgModules(org).stadgar) {
     try {
       if (!(await orgDefaultFormat(db, orgId)).id) await chooseStandardFormat(db, orgId, "veckomote");
     } catch (err) {

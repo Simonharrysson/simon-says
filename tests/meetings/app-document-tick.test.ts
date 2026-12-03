@@ -1,0 +1,242 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
+import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
+import type { UpdateNotesInput, UpdateNotesResult } from "@/lib/notes/engine";
+import type { NotesItem } from "@/lib/notes/schema";
+import type { Topic } from "@/lib/notes/topics";
+
+// PR D (spec 2026-12-02 "The protocol lives in Simon Says"): a meeting started after the switch has
+// no Google Doc. runTick end to end against the local stack with a fake Claude: the engine's input
+// comes from the stored rows (a person's app edit reaches it as a locked line, never rewritten), the
+// output is stored as the in-app document (topics for Standard, the template's items for a format),
+// and nothing ever reads or writes a Doc (those deps throw). Fictional people only.
+
+type EnvOverride = { KILL_SWITCH?: boolean; GLOBAL_DAILY_HOURS?: number; GLOBAL_DAILY_USD?: number };
+const envOverride = vi.hoisted(() => ({}) as EnvOverride);
+vi.mock("@/lib/env", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/lib/env")>();
+  const { testEnv } = await import("@/test/env");
+  const base = mod.parseEnv({
+    ...testEnv,
+    SUPABASE_URL: process.env.LOCAL_SUPABASE_API_URL ?? "http://127.0.0.1:54321",
+    SUPABASE_ANON_KEY: process.env.LOCAL_SUPABASE_ANON_KEY ?? "anon",
+    SUPABASE_SERVICE_ROLE_KEY: process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY ?? "service",
+  });
+  return { ...mod, getEnv: () => ({ ...base, ...envOverride }) };
+});
+
+const tick = await import("@/lib/meetings/tick");
+const { createOrg } = await import("@/lib/db/orgs");
+const { ingestSegments } = await import("@/lib/segments/ingest");
+const { TOPICS_SYSTEM_PROMPT } = await import("@/lib/notes/prompt");
+const { AGENDA_SYSTEM_PROMPT } = await import("@/lib/notes/agenda-prompt");
+const { buildRequest } = await import("@/lib/notes/engine");
+
+const STARTED = new Date("2026-12-03T17:05:00Z");
+
+describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
+  let starter: TestUser;
+  let orgId: string;
+
+  beforeAll(async () => {
+    starter = await createTestUser("appdocticker");
+    const r = await createOrg(starter.db, "Kafé Lärkan");
+    if (!r.ok) throw new Error("org");
+    orgId = r.id;
+    await adminClient().from("orgs").update({ require_task_fields: false }).eq("id", orgId);
+  });
+
+  beforeEach(() => {
+    for (const k of Object.keys(envOverride)) delete envOverride[k as keyof EnvOverride];
+    envOverride.GLOBAL_DAILY_HOURS = 1_000_000;
+    envOverride.GLOBAL_DAILY_USD = 1_000_000;
+  });
+
+  /** A meeting as startMeeting leaves it since PR D: no Doc fields at all. */
+  async function appMeeting(extra: Record<string, unknown>) {
+    const id = randomUUID();
+    const { error } = await adminClient()
+      .from("meetings")
+      .insert({
+        id,
+        org_id: orgId,
+        started_by: starter.id,
+        doc_id: null,
+        notes_tab_id: null,
+        transcript_tab_id: null,
+        header_range: null,
+        header_rendered: null,
+        status: "live",
+        consent_confirmed_at: STARTED.toISOString(),
+        started_at: STARTED.toISOString(),
+        last_heartbeat_at: new Date().toISOString(),
+        ...extra,
+      });
+    if (error) throw new Error(error.message);
+    const sessionId = `el-${randomUUID()}`;
+    const { error: se } = await adminClient()
+      .from("el_sessions")
+      .insert({ id: sessionId, meeting_id: id, max_seconds: 3600, started_at: STARTED.toISOString(), name_round_at: new Date().toISOString() });
+    if (se) throw new Error(se.message);
+    return { id, sessionId };
+  }
+
+  let segCounter = 0;
+  const say = (meetingId: string, sessionId: string, text: string, startMs: number) =>
+    ingestSegments(meetingId, [{ elSessionId: sessionId, segmentIndex: segCounter++, runIndex: 0, speaker: "speaker_0", text, startMs, endMs: startMs + 500 }]);
+
+  const noGoogle = () => {
+    throw new Error("PR D: a meeting without a Doc never talks to Google");
+  };
+
+  function fakes(answer: (input: UpdateNotesInput) => { items: NotesItem[]; topics?: Topic[] }) {
+    const calls: UpdateNotesInput[] = [];
+    const deps: Partial<import("@/lib/meetings/tick").TickDeps> = {
+      summarizeMeeting: async () => ({ ok: false, reason: "request", detail: "fake", usage: null }),
+      getAuth: noGoogle,
+      getOrgAuth: noGoogle,
+      readNotes: noGoogle,
+      render: noGoogle,
+      appendTranscript: noGoogle,
+      extractNames: async () => [],
+      updateNotes: async (input): Promise<UpdateNotesResult> => {
+        calls.push(input);
+        const out = answer(input);
+        return {
+          ops: [],
+          items: out.items,
+          ...(out.topics ? { topics: out.topics } : {}),
+          usage: { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, usd: 0.0001 },
+          stopReason: "end_turn",
+          dropped: 0,
+          nextId: "n9",
+          failure: null,
+        };
+      },
+      mailer: { send: async () => false },
+      sleep: async () => undefined,
+      now: () => new Date("2026-12-03T17:31:00Z"),
+    };
+    return { deps, calls };
+  }
+
+  const read = async (id: string) => (await adminClient().from("meetings").select("*").eq("id", id).single()).data as MeetingRow;
+  const noteRows = async (id: string) => ((await adminClient().from("note_items").select("*").eq("meeting_id", id)).data ?? []) as NoteItemRow[];
+  const backdate = (id: string) => adminClient().from("meetings").update({ last_tick_at: new Date(Date.now() - 46_000).toISOString() }).eq("id", id);
+
+  it("Standard: topic-led from the stored topics; lines under their topic, tasks copied to Att göra, the outline for the page", async () => {
+    const { id, sessionId } = await appMeeting({ layout: "v1", section_ranges: { app_topics: true } });
+    await say(id, sessionId, "Hyran för lokalen är fyratusen i månaden", 1000);
+    const lokalen: Topic = { key: "ag-1", label: "Lokalen" };
+    const fest: Topic = { key: "ag-2", label: "Sommarfesten" };
+    const f = fakes((input) =>
+      input.items.length === 0
+        ? {
+            items: [
+              { id: "n3", section: "note", text: "Hyran 4 000 kr i månaden", anchor: "ag-1" },
+              { id: "n4", section: "decision", text: "Vi hyr lokalen från mars", anchor: "ag-1" },
+            ],
+            topics: [lokalen],
+          }
+        : {
+            items: [...input.items, { id: "n5", section: "action", text: "Boka parken", owner: "Samir Haddad", anchor: "ag-2" }],
+            topics: [...(input.topics ?? []), fest],
+          },
+    );
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    expect(f.calls[0].topics).toEqual([]);
+    expect(f.calls[0].notesTabText).toBe("");
+    expect(buildRequest(f.calls[0]).system).toBe(TOPICS_SYSTEM_PROMPT);
+    let m = await read(id);
+    expect(m.doc_id).toBeNull();
+    expect(m.section_ranges).toMatchObject({ app_topics: true, topic_labels: { "ag-1": "Lokalen" } });
+    expect(m.agenda_outline).toEqual([{ key: "ag-1", label: "Lokalen", role: "topic" }]);
+    let rows = await noteRows(id);
+    expect(rows.find((r) => r.id === "n3")).toMatchObject({ anchor: "ag-1", kind: "note", locked: false });
+    expect(rows.find((r) => r.id === "n4")).toMatchObject({ anchor: "ag-1", kind: "decision" });
+
+    await say(id, sessionId, "Samir bokar parken till sommarfesten", 2000);
+    await backdate(id);
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    // The topics come back from storage (no headings to read).
+    expect(f.calls[1].topics).toEqual([lokalen]);
+    rows = await noteRows(id);
+    expect(rows.find((r) => r.id === "n5")).toMatchObject({ anchor: "ag-2", kind: "task" });
+    expect(rows.find((r) => r.id === "n5-t")).toMatchObject({ anchor: "tasks", copy_of: "n5" });
+    m = await read(id);
+    expect(m.section_ranges).toMatchObject({ topic_labels: { "ag-1": "Lokalen", "ag-2": "Sommarfesten" } });
+  });
+
+  it("a person's app edit reaches the engine as a locked line and is never rewritten or removed", async () => {
+    const { id, sessionId } = await appMeeting({ layout: "v1", section_ranges: { app_topics: true } });
+    await say(id, sessionId, "Hyran är fyratusen", 1000);
+    const lokalen: Topic = { key: "ag-1", label: "Lokalen" };
+    let second = false;
+    const f = fakes((input) =>
+      !second
+        ? { items: [{ id: "n3", section: "note", text: "Hyran 4 000 kr", anchor: "ag-1" }], topics: [lokalen] }
+        : // Claude tries to reword the line and to drop it: neither may land.
+          { items: [{ id: "n3", section: "note", text: "Hyran är 5 000 kr", anchor: "ag-1" }], topics: input.topics },
+    );
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    // The app edit (lib/document/apply.ts): locked, edited_at, edited_by.
+    const editedAt = new Date().toISOString();
+    const { error } = await adminClient()
+      .from("note_items")
+      .update({ text: "Hyran 4 200 kr i månaden", locked: true, edited_at: editedAt, edited_by: starter.id })
+      .eq("meeting_id", id)
+      .eq("id", "n3");
+    if (error) throw new Error(error.message);
+    second = true;
+    await say(id, sessionId, "Och el ingår", 2000);
+    await backdate(id);
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    const input = f.calls[1];
+    expect(input.locked.map((i) => [i.id, i.text])).toEqual([["n3", "Hyran 4 200 kr i månaden"]]);
+    expect(input.items.map((i) => i.id)).not.toContain("n3");
+    const n3 = (await noteRows(id)).find((r) => r.id === "n3")!;
+    expect(n3).toMatchObject({ text: "Hyran 4 200 kr i månaden", locked: true, deleted_by_human: false });
+    expect(Date.parse(n3.edited_at!)).toBe(Date.parse(editedAt));
+  });
+
+  it("a template's format: the agenda is the outline set at the start, lines land under its items, tasks are copied", async () => {
+    const outline = [
+      { key: "ag-1", label: "Godkänn dagordning", role: "procedural" },
+      { key: "ag-2", label: "Övriga punkter", role: "topic" },
+      { key: "ag-3", label: "Övrigt", role: "other" },
+    ];
+    const { id, sessionId } = await appMeeting({
+      layout: "format",
+      section_ranges: {},
+      agenda_outline: outline,
+      agenda_roles: Object.fromEntries(outline.map((o) => [o.key, o.role])),
+    });
+    await say(id, sessionId, "Karin bokar lokalen till fredag", 1000);
+    const f = fakes(() => ({
+      items: [
+        { id: "n1", section: "decision", text: "Dagordningen godkänns", anchor: "ag-1" },
+        { id: "n2", section: "action", text: "Boka lokalen", owner: "Karin Ek", due: "fredag", anchor: "ag-2" },
+      ],
+    }));
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    const input = f.calls[0];
+    expect(buildRequest(input).system).toBe(AGENDA_SYSTEM_PROMPT);
+    expect(input.agenda?.anchors).toEqual(outline.map((o) => ({ ...o, humanText: "" })));
+    expect(input.notesTabText).toBe("");
+    const rows = await noteRows(id);
+    expect(rows.find((r) => r.id === "n1")).toMatchObject({ anchor: "ag-1", kind: "decision" });
+    expect(rows.find((r) => r.id === "n2")).toMatchObject({ anchor: "ag-2", kind: "task", owner: "Karin Ek", due: "fredag" });
+    expect(rows.find((r) => r.id === "n2-t")).toMatchObject({ anchor: "tasks", copy_of: "n2" });
+    // The outline stays what the start set (no Doc to scan).
+    expect((await read(id)).agenda_outline).toEqual(outline);
+  });
+
+  it("a meeting started before PR D (a Doc) still goes through the Doc path: the deps that read it are called", async () => {
+    const { id, sessionId } = await appMeeting({ layout: "v1", doc_id: `doc-${randomUUID()}`, notes_tab_id: "t.0", header_range: "h", header_rendered: "LIVE", section_ranges: {} });
+    await say(id, sessionId, "Hej", 1000);
+    const f = fakes(() => ({ items: [] }));
+    // readNotes throws here (noGoogle): the tick fails on the Doc read, it never treats it as docless.
+    await expect(tick.runTick(id, { final: false }, f.deps)).rejects.toThrow(/never talks to Google/);
+  });
+});

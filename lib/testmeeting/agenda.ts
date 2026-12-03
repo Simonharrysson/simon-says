@@ -85,7 +85,6 @@ export async function testRun(orgId: string): Promise<"a" | "b"> {
     .eq("status", "done")
     .eq("is_test", true)
     .eq("layout", "format")
-    .eq("agenda_doc", true)
     .limit(1);
   if (error) throw new Error(`testRun: ${error.message}`);
   return (data ?? []).length > 0 ? "b" : "a";

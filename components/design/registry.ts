@@ -53,7 +53,6 @@ export const designViews: DesignView[] = [
   { id: "org-start-learned", title: "Förening · Nästa möte: inlärd mall vald", group: "Sidor" },
   { id: "org-templates", title: "Inställningar · Mallar (två mallar)", group: "Sidor" },
   { id: "org-templates-empty", title: "Inställningar · Mallar (inga egna)", group: "Sidor" },
-  { id: "org-templates-docless", title: "Inställningar · Mallar (Ladda upp-läget)", group: "Sidor" },
   { id: "org-calendar", title: "Förening · Nästa möte: från kalendern, inte förberett", group: "Sidor" },
   { id: "org-calendar-loading", title: "Förening · Nästa möte: kalendern läses", group: "Sidor" },
   { id: "org-calendar-prepared", title: "Förening · Nästa möte: förberett, sedan i kalendern", group: "Sidor" },

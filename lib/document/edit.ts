@@ -80,7 +80,8 @@ export async function editLine(db: SupabaseClient, userId: string, meetingId: st
   const rows = (rowData ?? []) as NoteItemRow[];
   const people = (peopleData ?? []) as HomePerson[];
   const docless = isDocless(meeting);
-  const format = !docless && meeting.layout === "format";
+  // A template's format, with or without a Doc (PR D: the outline's items are the anchors).
+  const format = meeting.layout === "format";
   const profile = await profileFor(meeting);
   const now = (deps.now ?? (() => new Date()))().toISOString();
 

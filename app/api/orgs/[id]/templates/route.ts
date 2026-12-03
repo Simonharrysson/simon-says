@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { getOrg } from "@/lib/db/orgs";
 import { SandboxBusyError } from "@/lib/history/parse-sandbox";
 import { forceLearned, proposeFormat } from "@/lib/formats/learn";
 import { UPLOADED_TEMPLATE_NOTE } from "@/lib/formats/learn-prompt";
@@ -8,7 +7,6 @@ import { firstNames } from "@/lib/formats/structure";
 import { apiT } from "@/lib/i18n/api";
 import { previewBlocks } from "@/lib/meetings/start-preview";
 import { stockholmDay } from "@/lib/notes/tasks";
-import { startsDocless } from "@/lib/orgs/doc-mode";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { claimedTemplateKind, MAX_TEMPLATE_BYTES, sniffTemplate, TEMPLATE_BUCKET, TEMPLATE_MIME, templateKey, templateOutline, type TemplateKind } from "@/lib/templates/file";
 import { outlineFixedText, outlineStructure } from "@/lib/templates/outline";
@@ -47,11 +45,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if ("response" in guard) return guard.response;
   const { db } = guard;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-
-  // "Ladda upp" orgs (0074) start every meeting in Enkel until the native document (PR D): no
-  // upload (and no paid learn step) for a template nobody could start with.
-  const org = await getOrg(db, id);
-  if (!org || startsDocless(org)) return fail("docless", 409, t("api.templateDocless"));
 
   if (body?.action === "start") {
     const kind = claimedTemplateKind(body.name);

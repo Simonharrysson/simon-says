@@ -152,24 +152,19 @@ describe("POST /api/meetings/test", () => {
 });
 
 describe("POST /api/meetings/test, mode agenda (A13)", () => {
-  it("creates the fictional agenda Doc, then starts a test meeting in it in agenda mode, then replays run A", async () => {
+  it("starts a Veckomöte test meeting in the Simon Says document (no Doc, no Google call), then replays run A", async () => {
     const res = await call({ orgId: ORG, mode: "agenda" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ meetingId: "m1", docUrl: "https://doc" });
-    expect(m.order).toEqual(["doc", "start"]);
-    expect(m.getGoogleAuth).toHaveBeenCalledWith("u1");
-    expect(m.createTestAgendaDoc).toHaveBeenCalledWith(
-      { auth: true },
-      { orgName: "Testföreningen", folderId: "folderX", startedAt: expect.any(Date) },
-    );
+    expect(m.getGoogleAuth).not.toHaveBeenCalled();
+    expect(m.createTestAgendaDoc).not.toHaveBeenCalled();
     const [, user, orgId, kind, opts] = m.startMeeting.mock.calls[0];
     expect([user.id, orgId, kind]).toEqual(["u1", ORG, "test_started"]);
-    expect(opts).toEqual({ agendaDocId: "tdoc", formatKind: "veckomote", transcriptInDoc: false, isTest: true, agendaCreatedByApp: true });
+    expect(opts).toEqual({ formatKind: "veckomote", isTest: true });
     expect(m.seed).toHaveBeenCalledWith("m1");
     expect(m.runFeed).not.toHaveBeenCalled();
     await m.after.mock.calls[0][0]();
     expect(m.runFeed).toHaveBeenCalledWith("m1", "test-s1", expect.any(Number), undefined, AGENDA_FIXTURE_LINES.a);
-    expect(m.trashTestDoc).not.toHaveBeenCalled();
   });
 
   it("after a done agenda Testmöte the next one replays run B", async () => {
@@ -180,41 +175,27 @@ describe("POST /api/meetings/test, mode agenda (A13)", () => {
     expect(m.runFeed.mock.calls[0][4]).toBe(AGENDA_FIXTURE_LINES.b);
   });
 
-  it("no meeting folder: folderId null", async () => {
-    m.getOrg.mockResolvedValue({ id: ORG, name: "Testföreningen", meeting_folder_id: null });
-    await call({ orgId: ORG, mode: "agenda" });
-    expect(m.createTestAgendaDoc.mock.calls[0][1].folderId).toBeNull();
-  });
-
-  it("a refused start passes through and the fresh test Doc is trashed (best effort)", async () => {
+  it("a refused start passes through; nothing is seeded", async () => {
     m.startMeeting.mockResolvedValue({ ok: false, error: "already_live", status: 409, message: "Ett möte pågår redan" });
-    m.trashTestDoc.mockRejectedValue(new Error("drive down"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await call({ orgId: ORG, mode: "agenda" });
     expect(res.status).toBe(409);
-    expect(m.trashTestDoc).toHaveBeenCalledWith({ auth: true }, "tdoc");
+    expect(m.trashTestDoc).not.toHaveBeenCalled();
     expect(m.seed).not.toHaveBeenCalled();
     expect(m.after).not.toHaveBeenCalled();
   });
 
-  it("404 for an org the user cannot see; 401 when the Google grant is gone; 502 when the Doc cannot be made", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
+  it("404 for an org the user cannot see, before anything is started", async () => {
     m.getOrg.mockResolvedValueOnce(null);
     expect((await call({ orgId: ORG, mode: "agenda" })).status).toBe(404);
-    m.getGoogleAuth.mockRejectedValueOnce(new GoogleAuthLostError("u1", "revoked"));
-    expect((await call({ orgId: ORG, mode: "agenda" })).status).toBe(401);
-    m.createTestAgendaDoc.mockRejectedValueOnce(new Error("docs down"));
-    expect((await call({ orgId: ORG, mode: "agenda" })).status).toBe(502);
     expect(m.startMeeting).not.toHaveBeenCalled();
   });
 
-  it("a DB error in testRun gives the Swedish error shape (502), and no Doc", async () => {
+  it("a DB error in testRun gives the Swedish error shape (500), and nothing is started", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     m.testRun.mockRejectedValueOnce(new Error("testRun: db"));
     const res = await call({ orgId: ORG, mode: "agenda" });
-    expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ error: "doc_failed", message: expect.stringContaining("Försök igen") });
-    expect(m.createTestAgendaDoc).not.toHaveBeenCalled();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "save_failed", message: expect.stringContaining("Försök") });
     expect(m.startMeeting).not.toHaveBeenCalled();
   });
 

@@ -130,7 +130,7 @@ export default async function NewMeetingPage({
   // Företag (0050): "Möte för" (the starter's own group preselected) and Privat möte; always a new
   // Doc, in the template picked on the Nästa möte card (`?mall=`), else Enkel.
   if (org.kind === "foretag") {
-    const template = startsDocless(org) ? null : parseTemplateParam(mall);
+    const template = parseTemplateParam(mall);
     const [groups, mine, event, members, people, rows] = await Promise.all([
       listTeams(db, orgId),
       db.from("people").select("group_id").eq("org_id", orgId).eq("member_user_id", user.id).not("group_id", "is", null).limit(1),

@@ -1,16 +1,14 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { apiT, localizeMessage, requestLocale } from "@/lib/i18n/api";
 import type { Translator } from "@/lib/i18n/translator";
-import type { OAuth2Client } from "google-auth-library";
 import { isUuid } from "@/lib/db/ids";
 import { getOrg } from "@/lib/db/orgs";
 import { getEnv } from "@/lib/env";
-import { getGoogleAuth, GoogleAuthLostError } from "@/lib/google/client";
 import { endMeeting } from "@/lib/meetings/tick";
 import { startMeeting, type StartResult } from "@/lib/meetings/start";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { canRunTestMeeting } from "@/lib/testmeeting/admin";
-import { createTestAgendaDoc, testRun, trashTestDoc } from "@/lib/testmeeting/agenda";
+import { testRun } from "@/lib/testmeeting/agenda";
 import { runFeed, seedTestSession } from "@/lib/testmeeting/feed";
 import { AGENDA_FIXTURE_LINES, type FixtureLine } from "@/lib/testmeeting/fixture";
 
@@ -29,11 +27,9 @@ const fail = (error: string, status: number, message: string) =>
  * then replays a fictional 10-minute meeting at 4× through the real ingest, ticks and end.
  * 409 if the org already has a live meeting; 503 under the kill switch.
  *
- * `mode: "agenda"` ("Testmöte med dagordning", A13): first a fictional Veckomöte agenda Doc
- * (createTestAgendaDoc), then the test meeting starts in that Doc in agenda mode (Veckomöte, no
- * transcript tab) and replays run A of the fictional club, or run B once the org has a finished
- * agenda Testmöte (its open tasks are carried into "Från förra veckan"). A refused start trashes
- * the new Doc.
+ * `mode: "agenda"` ("Testmöte med dagordning", A13): a Veckomöte Testmöte in the Simon Says
+ * document (PR D: no Doc), replaying run A of the fictional club, or run B once the org has a
+ * finished Veckomöte Testmöte (its open tasks are carried into "Från förra veckan").
  */
 export async function POST(request: NextRequest) {
   const t = apiT(request);
@@ -78,7 +74,10 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ meetingId, docUrl: result.docUrl }, { headers: noStore });
 }
 
-/** Agenda mode: the fictional agenda Doc, then the start in it; the run's lines. */
+/**
+ * Agenda mode: a Veckomöte Testmöte in the Simon Says document (PR D: no Doc, no Google call);
+ * the run's lines (the second run reports the first one's tasks done).
+ */
 async function startAgendaTest(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   user: { id: string; email?: string | null },
@@ -88,37 +87,15 @@ async function startAgendaTest(
   // As the user: RLS hides orgs they are not in. startMeeting checks membership again.
   const org = await getOrg(supabase, orgId);
   if (!org) return { response: fail("not_found", 404, t("api.orgNotFound")) };
-  let auth: OAuth2Client;
-  try {
-    auth = await getGoogleAuth(user.id);
-  } catch (err) {
-    if (err instanceof GoogleAuthLostError) {
-      return { response: fail("google_auth_lost", 401, t("api.googleAuthLost")) };
-    }
-    console.error(`test meeting: google auth: ${(err as Error).message}`);
-    return { response: fail("google_unavailable", 502, t("api.googleUnavailable")) };
-  }
+  // Before the new meeting exists: only finished agenda Testmöten count.
   let run: "a" | "b";
-  let docId: string;
   try {
-    // Before the new meeting exists: only finished agenda Testmöten count.
     run = await testRun(orgId);
-    ({ docId } = await createTestAgendaDoc(auth, { orgName: org.name, folderId: org.meeting_folder_id ?? null, startedAt: new Date() }));
   } catch (err) {
-    console.error(`test meeting: agenda doc: ${(err as Error).message}`);
-    return { response: fail("doc_failed", 502, t("api.testDocFailed")) };
+    console.error(`test meeting: run: ${(err as Error).message}`);
+    return { response: fail("save_failed", 500, t("api.testFailed")) };
   }
-  const result = await startMeeting(supabase, user, orgId, "test_started", {
-    agendaDocId: docId,
-    // The standard row is ensured inside startMeeting, after its start guard.
-    formatKind: "veckomote",
-    transcriptInDoc: false,
-    isTest: true,
-    // The fictional agenda Doc is ours (createTestAgendaDoc).
-    agendaCreatedByApp: true,
-  });
-  if (!result.ok) {
-    await trashTestDoc(auth, docId).catch((e: Error) => console.error(`test meeting: trash unused agenda doc: ${e.message}`));
-  }
+  // The standard row is ensured inside startMeeting, after its start guard.
+  const result = await startMeeting(supabase, user, orgId, "test_started", { formatKind: "veckomote", isTest: true });
   return { result, lines: AGENDA_FIXTURE_LINES[run] };
 }

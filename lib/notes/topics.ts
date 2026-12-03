@@ -53,6 +53,29 @@ export function nextTopicLabels(stored: Record<string, string>, topics: Topic[])
   return changed ? out : null;
 }
 
+/**
+ * `section_ranges[APP_TOPICS_KEY] === true`: a Standard meeting whose document lives in Simon Says
+ * (PR D, no Doc): topic-led like a topic Doc, its topics' labels kept in TOPIC_LABELS_KEY (there
+ * are no headings to read them from). Not a range: every range reader skips it.
+ */
+export const APP_TOPICS_KEY = "app_topics";
+
+/** A topic-led meeting without a Doc (see APP_TOPICS_KEY). */
+export function isAppTopicMeeting(meeting: { doc_id?: string | null; layout?: string | null; section_ranges?: Record<string, unknown> | null }): boolean {
+  return !meeting.doc_id && (meeting.layout ?? "v1") === "v1" && (meeting.section_ranges ?? {})[APP_TOPICS_KEY] === true;
+}
+
+/**
+ * An app topic meeting's topics: the stored labels (the engine's, kept after each tick), and any
+ * key only rows still carry (gone: its number stays taken). In key order.
+ */
+export function storedTopics(sectionRanges: Record<string, unknown> | null | undefined, rows: Pick<NoteItemRow, "anchor">[] = []): Topic[] {
+  const labels = storedTopicLabels(sectionRanges);
+  const out: Topic[] = Object.entries(labels).map(([key, label]) => ({ key, label }));
+  for (const r of rows) if (isTopicKey(r.anchor) && !out.some((t) => t.key === r.anchor)) out.push({ key: r.anchor, label: "", gone: true });
+  return out.sort((a, b) => keyNo(a.key) - keyNo(b.key));
+}
+
 /** One entry of `meetings.agenda_outline` (0091, PR #114's shape). */
 export interface TopicOutlineItem {
   key: string;

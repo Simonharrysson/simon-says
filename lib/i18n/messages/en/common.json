@@ -2,7 +2,7 @@
   "skipToContent": "Skip to content",
   "loading": "Loading…",
   "metaTitle": "Simon Says — meeting notes that write themselves",
-  "metaDescription": "Simon Says listens to your meeting, in the room or in Google Meet, and writes decisions and tasks live into your own Google Doc. Free during the beta.",
+  "metaDescription": "Simon Says listens to your meeting, in the room or in Google Meet, and writes decisions and tasks live. The notes live in Simon Says, to download as Word or PDF or save to Google Docs. Free during the beta.",
   "footerTagline": "Simon Says · meeting notes · Harrysson & Company AB",
   "footerNav": "Footer",
   "status": "Status",
@@ -41,7 +41,12 @@
     "folderTitle": "Choose the meeting folder",
     "folderSaveFailed": "The meeting folder couldn't be saved. Try again.",
     "folderSaved": "The meeting folder is saved.",
-    "tabs": { "myDrive": "My Drive", "sharedWithMe": "Shared with me", "sharedDrives": "Shared drives", "folder": "The folder" }
+    "tabs": {
+      "myDrive": "My Drive",
+      "sharedWithMe": "Shared with me",
+      "sharedDrives": "Shared drives",
+      "folder": "The folder"
+    }
   },
   "metaPrepare": "Prepare meeting",
   "metaNewMeeting": "New meeting",

@@ -93,7 +93,7 @@
   "deleteMeetingTitle": "Delete the meeting?",
   "deleteMeetingText": "The transcript, the notes and the log are removed. The Google Doc moves to the trash in Drive (it can be restored for 30 days).",
   "deleteMeetingConfirm": "Delete the meeting",
-  "meetingsFootEmail": "Meeting documents are shared with {email}. Open them in Google with that address.",
+  "meetingsFootEmail": "Older meetings' Google Docs are shared with {email}. New notes live here in Simon Says.",
   "hasAccount": "Has an account",
   "hasAccountEmail": "Has an account · {email}",
   "invited": "Invited · {email}",
@@ -174,7 +174,7 @@
           "hint": "No Google account needed. Download as Word or PDF."
         }
       },
-      "limits": "Your own format and Prepare meeting need Google Drive. Meetings use the Simple format."
+      "limits": "The notes live in Simon Says. Google Docs is an optional export under Settings › Meetings."
     },
     "language": {
       "label": "Meeting language",
@@ -184,6 +184,11 @@
         "en": "English only",
         "auto": "Automatic (recommended)"
       }
+    },
+    "googleExport": {
+      "title": "Save to Google Docs",
+      "text": "When a meeting ends, the protocol is saved once as a Google Doc in the meeting folder.",
+      "needsDrive": "Pick the meeting folder and connect the organisation's Google account below. Otherwise nothing is saved."
     }
   },
   "websiteBoard": {

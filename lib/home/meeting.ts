@@ -58,6 +58,11 @@ export interface OrgMeetingPage {
   isAdmin: boolean;
   docUrl: string | null;
   /**
+   * "Spara i Google Docs" (0094): the one export at the end, done (with its Doc) or failed (the page
+   * offers "Försök igen"). Null: none (off, not exported, or still running). Never for a guest.
+   */
+  googleExport?: { status: "done" | "failed"; url: string | null } | null;
+  /**
    * The viewer is a guest (0067): a calendar guest outside the people list who signed in through
    * their invite mail and holds a grant to THIS meeting only. Read-only; no Doc, no förening links.
    */
@@ -183,7 +188,7 @@ async function loadGuestMeeting(
   const page = buildOrgMeeting({ userId, org: { id: org.id, name: org.name }, meeting, role: "guest", rows: (rows ?? []) as HomeNoteRow[], people: [], and });
   const durationSeconds = await readMeetingSeconds(meeting);
   const aiSummary = await viewerSummary(userId, meeting.id);
-  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
+  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, docUrl: null, googleExport: null, guest: true, tasks: page.tasks.map((x) => ({ ...x, canTick: false })) };
 }
 
 /**
@@ -193,7 +198,7 @@ async function loadGuestMeeting(
 export function buildOrgMeeting(input: {
   userId: string;
   org: { id: string; name: string };
-  meeting: HomeMeeting & { ended_at?: string | null };
+  meeting: HomeMeeting & { ended_at?: string | null; google_export_status?: string | null; google_export_doc_id?: string | null };
   role: string;
   rows: HomeNoteRow[];
   people: HomePerson[];
@@ -272,6 +277,12 @@ export function buildOrgMeeting(input: {
     tasks,
     isAdmin,
     docUrl: m.doc_id ? docUrl(m.doc_id) : null,
+    googleExport:
+      m.google_export_status === "done" && m.google_export_doc_id
+        ? { status: "done", url: docUrl(m.google_export_doc_id) }
+        : m.google_export_status === "failed"
+          ? { status: "failed", url: null }
+          : null,
     canDelete: role !== "guest" && meetingDeleteState({ status: m.status as MeetingStatus, started_by: m.started_by ?? null }, { isAdmin, userId }) === "allowed",
   };
 }

@@ -357,14 +357,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
     case "start": {
       // A Företag: who the meeting is for is chosen on the start screen.
       title = tForetag("start.title");
-      text = props.docless ? (
-        <>
-          <span className="block">{t("doclessText")}</span>
-          <span className="mt-1 block text-sm text-ink-3">{t("doclessPrepare")}</span>
-        </>
-      ) : (
-        tForetag("start.text")
-      );
+      text = props.docless ? t("doclessText") : tForetag("start.text");
       actions = (
         <ButtonLink href={`/meetings/ny/${orgId}`} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
           {t("start")}

@@ -19,8 +19,12 @@ export type OnboardingKind = "forening" | "foretag";
 export const ALL_STEP_IDS = ["typ", "namn", "styrelsen", "personer", "kalender", "mapp", "format", "protokoll", "roster", "ai"] as const;
 export type StepId = (typeof ALL_STEP_IDS)[number];
 
-/** Steps no org's guide shows any more (kept as ids: stored progress may name them). */
-export const GUIDE_RETIRED: readonly StepId[] = ["typ", "format", "roster", "ai"];
+/**
+ * Steps no org's guide shows any more (kept as ids: stored progress may name them). "mapp" (where
+ * the documents live) left with PR D: every org's protocol lives in Simon Says; Google is only the
+ * optional export under Inställningar › Möten.
+ */
+export const GUIDE_RETIRED: readonly StepId[] = ["typ", "mapp", "format", "roster", "ai"];
 
 /** The förening's steps before 0073 (the database's first check, 0035). */
 export const STEP_IDS = ["namn", "styrelsen", "mapp", "format", "protokoll", "roster"] as const;
@@ -136,9 +140,8 @@ export interface StepFacts {
 }
 
 /**
- * Done only when the step's thing is done; otherwise skipped ("hoppades över"). Namn and the
- * documents' place always hold a real choice (the name is there; automatic documents are a
- * place), so Fortsätt on them is done. Unknown facts count as not done.
+ * Done only when the step's thing is done; otherwise skipped ("hoppades över"). Namn always holds
+ * a real choice (the name is there), so Fortsätt on it is done. Unknown facts count as not done.
  */
 export function stepOutcome(step: StepId, facts: StepFacts): "done" | "skipped" {
   switch (step) {
@@ -150,7 +153,6 @@ export function stepOutcome(step: StepId, facts: StepFacts): "done" | "skipped" 
     case "protokoll":
       return (facts.history ?? 0) > 0 ? "done" : "skipped";
     case "namn":
-    case "mapp":
       return "done";
     default:
       // A retired step (Koppla din AI, Röster, …) does nothing in the guide any more.

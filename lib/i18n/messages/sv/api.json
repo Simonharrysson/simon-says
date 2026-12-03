@@ -139,7 +139,7 @@
   },
   "driveAccountLost": "Drive-kopplingen behöver förnyas. Välj ”Förnya” vid mötesmappen.",
   "driveAccountLostStart": "Föreningens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten.",
-  "needsDrive": "Förbered möte och dagordningar kräver Google Drive just nu. Föreningens dokument ligger i Simon Says (Inställningar › Möten).",
+  "needsDrive": "Förbered möte och dagordningsdokument finns inte längre. Anteckningarna skrivs i Simon Says.",
   "uploadAdminsOnly": "Bara föreningens administratörer kan läsa in gamla protokoll.",
   "uploadBadType": "Filen är inte en PDF, ett Word-dokument (.docx) eller en textfil.",
   "uploadTooLarge": "Filen är större än 10 MB.",
@@ -176,6 +176,6 @@
   "templateNameTaken": "Det namnet finns redan.",
   "templateNameBad": "Skriv ett namn (högst 60 tecken, inte Standard eller Tom).",
   "templateNotFound": "Mallen finns inte längre. Ladda om sidan.",
-  "templateDocless": "Mallar fungerar just nu när mötesdokumenten ligger i Google Drive.",
+  "templateDocless": "Mallen kunde inte sparas. Försök igen.",
   "parseBusy": "Många filer läses just nu. Försök igen om en stund."
 }

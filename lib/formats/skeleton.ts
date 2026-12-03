@@ -80,6 +80,15 @@ export function skeletonBlocks(
   return blocks;
 }
 
+/**
+ * The default skeleton's agenda items with their anchor keys (`ag-<n>` in skeleton order), labels
+ * and roles: the outline of a meeting whose document lives in Simon Says (PR D, no Doc to anchor),
+ * the same items and keys a new Doc in this format would get.
+ */
+export function skeletonOutline(profile: FormatProfile): { key: string; label: string; role: ItemRole }[] {
+  return defaultItems(profile).map((item, i) => ({ key: `ag-${i + 1}`, label: item.label, role: item.role }));
+}
+
 /** Roles of the default skeleton's items by anchor key (`ag-<n>` in skeleton order). */
 export function rolesFromSkeleton(profile: FormatProfile): Record<string, ItemRole> {
   return Object.fromEntries(defaultItems(profile).map((item, i) => [`ag-${i + 1}`, item.role]));

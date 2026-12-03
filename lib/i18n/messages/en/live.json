@@ -40,7 +40,7 @@
     "attended": "Present: {names}",
     "startTitle": "The notes are written in Simon Says",
     "startText": "The notes show here, and afterwards as Word or PDF.",
-    "startFormat": "Your own format and agenda need Google Drive for now.",
+    "startFormat": "The template you picked shapes the protocol. Afterwards you can download it as Word or PDF.",
     "title": "Notes",
     "whereDoc": "Written in the Google Doc",
     "openDoc": "Open the document",
