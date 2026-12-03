@@ -1,0 +1,158 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
+import { createOrg, joinOrg } from "@/lib/db/orgs";
+import { VECKOMOTE } from "@/lib/formats/standard";
+import type { DocStructure } from "@/lib/formats/structure";
+
+// The template routes (0093) against the local stack as real signed-in users: RLS, storage's
+// policies and the 0093 functions decide. Claude is mocked (no paid calls): it answers a fixed
+// learned format and records the structure it was sent. Fictional files only.
+
+const m = vi.hoisted(() => ({ db: null as SupabaseClient | null, proposeFormat: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => m.db }));
+vi.mock("@/lib/formats/learn", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/formats/learn")>()),
+  proposeFormat: m.proposeFormat,
+}));
+
+const route = await import("@/app/api/orgs/[id]/templates/route");
+const one = await import("@/app/api/orgs/[id]/templates/[templateId]/route");
+
+const BUCKET = "format-templates";
+const LEARNED = { ...VECKOMOTE, kind: "learned" as const, title: "Protokoll bokcirkeln" };
+const FILE = ["# Protokoll bokcirkeln 2025-03-04", "", "Datum: 2025-03-04", "", "## Dagordning", "1. Mötets öppnande", "2. Månadens bok: Mio läste högt", "3. Övrigt"].join("\n");
+
+const json = (method: string, url: string, body?: unknown) =>
+  new NextRequest(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "content-type": "application/json" } }) });
+const post = (orgId: string, body: unknown) => route.POST(json("POST", `https://x.test/api/orgs/${orgId}/templates`, body), { params: Promise.resolve({ id: orgId }) });
+const onTemplate = (method: "GET" | "PATCH" | "DELETE", orgId: string, templateId: string, body?: unknown) =>
+  one[method](json(method, `https://x.test/api/orgs/${orgId}/templates/${templateId}`, body), { params: Promise.resolve({ id: orgId, templateId }) });
+
+describe.skipIf(!hasLocalSupabase)("template routes (0093)", () => {
+  let admin: TestUser;
+  let member: TestUser;
+  let orgId: string;
+
+  beforeAll(async () => {
+    [admin, member] = await Promise.all([createTestUser("tpr-adm"), createTestUser("tpr-mem")]);
+    const r = await createOrg(admin.db, "Bokcirkeln Ekdala");
+    if (!r.ok) throw new Error("org");
+    orgId = r.id;
+    const { data } = await adminClient().from("orgs").select("invite_code").eq("id", orgId).single();
+    expect(await joinOrg(member.db, data!.invite_code as string)).toBe(orgId);
+    await adminClient().from("people").insert({ org_id: orgId, name: "Mio Lund" });
+  });
+
+  beforeEach(() => {
+    m.proposeFormat.mockReset().mockResolvedValue({ ok: true, profile: LEARNED, explanation: "", qualityNote: "", usage: {} });
+  });
+
+  /** The browser's two steps: start, then the bytes to the signed URL. */
+  async function startAndPut(name: string, bytes: Uint8Array | string): Promise<{ templateId: string; kind: string }> {
+    m.db = admin.db;
+    const res = await post(orgId, { action: "start", name, size: typeof bytes === "string" ? bytes.length : bytes.length });
+    expect(res.status).toBe(200);
+    const start = (await res.json()) as { templateId: string; kind: string; uploadUrl: string; contentType: string };
+    expect(start.uploadUrl).toContain(`${orgId}/${start.templateId}.${start.kind}`);
+    const put = await fetch(start.uploadUrl, { method: "PUT", headers: { "content-type": start.contentType, "x-upsert": "false" }, body: new Blob([bytes as BlobPart]) });
+    expect(put.ok).toBe(true);
+    return { templateId: start.templateId, kind: start.kind };
+  }
+
+  it("members and outsiders are refused every step", async () => {
+    m.db = member.db;
+    expect((await post(orgId, { action: "start", name: "mall.md", size: 10 })).status).toBe(403);
+    expect((await post(orgId, { action: "learn", templateId: crypto.randomUUID(), kind: "md" })).status).toBe(403);
+    expect((await onTemplate("PATCH", orgId, crypto.randomUUID(), { name: "X" })).status).toBe(403);
+    expect((await onTemplate("DELETE", orgId, crypto.randomUUID())).status).toBe(403);
+    expect((await onTemplate("GET", orgId, crypto.randomUUID())).status).toBe(403);
+  });
+
+  it("start: only the four kinds, at most 5 MB", async () => {
+    m.db = admin.db;
+    expect((await post(orgId, { action: "start", name: "mall.docm", size: 10 })).status).toBe(415);
+    expect((await post(orgId, { action: "start", name: "mall.exe", size: 10 })).status).toBe(415);
+    expect((await post(orgId, { action: "start", name: "mall.pdf", size: 5 * 1024 * 1024 + 1 })).status).toBe(413);
+    expect((await post(orgId, { action: "start", name: "mall.pdf", size: -1 })).status).toBe(400);
+  });
+
+  it("learn: a path piece that is not an id never reaches storage", async () => {
+    m.db = admin.db;
+    for (const body of [
+      { action: "learn", templateId: "../x", kind: "md" },
+      { action: "learn", templateId: crypto.randomUUID(), kind: "md/../../x" },
+      { action: "learn", templateId: crypto.randomUUID(), kind: "html" },
+    ]) {
+      expect((await post(orgId, body)).status).toBe(400);
+    }
+    expect(m.proposeFormat).not.toHaveBeenCalled();
+  });
+
+  it("upload → learn: the structure only goes to Claude, the template is saved and listed, the file kept", async () => {
+    const { templateId, kind } = await startAndPut("Protokoll mars.md", FILE);
+    const res = await post(orgId, { action: "learn", templateId, kind });
+    expect(res.status).toBe(200);
+    const out = (await res.json()) as { template: { id: string; profileId: string; name: string } };
+    expect(out.template).toMatchObject({ id: templateId, name: "Protokoll bokcirkeln" });
+
+    // What Claude saw: labels and counts, no names, dates or body text.
+    const sent = m.proposeFormat.mock.calls[0][0] as { docs: { structure: DocStructure }[]; note: string };
+    expect(sent.docs[0].structure).toMatchObject({ title: "Protokoll bokcirkeln", tableLabels: ["Datum"], topItems: ["Mötets öppnande", "Övrigt"] });
+    expect(JSON.stringify([sent.docs, sent.note])).not.toMatch(/Mio|2025|läste/);
+    expect(sent.note).toContain("ONE old protocol");
+
+    const { data: row } = await member.db.from("format_templates").select("name, file_kind, format_profile_id").eq("id", templateId).single();
+    expect(row).toEqual({ name: "Protokoll bokcirkeln", file_kind: "md", format_profile_id: out.template.profileId });
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).toBeNull();
+
+    // A repeated learn changes nothing and keeps the file.
+    expect((await post(orgId, { action: "learn", templateId, kind })).status).toBe(409);
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).toBeNull();
+
+    // The kept file: a 60-second signed URL for an admin only.
+    m.db = admin.db;
+    const file = await onTemplate("GET", orgId, templateId);
+    expect(file.status).toBe(303);
+    expect(file.headers.get("location")).toMatch(/\/object\/sign\/format-templates\//);
+    expect(file.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("a file that is not what it claims is refused and deleted; Claude is never asked", async () => {
+    const { templateId, kind } = await startAndPut("mall.docx", "inte ett Word-dokument");
+    const res = await post(orgId, { action: "learn", templateId, kind });
+    expect(res.status).toBe(422);
+    expect(m.proposeFormat).not.toHaveBeenCalled();
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.docx`)).error).not.toBeNull();
+  });
+
+  it("a file with nothing to learn, or a failed learn, is deleted", async () => {
+    const empty = await startAndPut("mall.txt", "bara en lång mening om ingenting som pågår, utan rubriker.");
+    expect((await post(orgId, { action: "learn", ...empty })).status).toBe(422);
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${empty.templateId}.txt`)).error).not.toBeNull();
+
+    m.proposeFormat.mockResolvedValue({ ok: false, error: "spend" });
+    const spent = await startAndPut("mall.md", FILE);
+    expect((await post(orgId, { action: "learn", ...spent })).status).toBe(503);
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${spent.templateId}.md`)).error).not.toBeNull();
+  });
+
+  it("rename and delete: the name is checked; delete removes the file and the template from the list", async () => {
+    const { templateId, kind } = await startAndPut("andra.md", FILE);
+    expect((await post(orgId, { action: "learn", templateId, kind })).status).toBe(200);
+    m.db = admin.db;
+    expect((await onTemplate("PATCH", orgId, templateId, { name: "Standard" })).status).toBe(400);
+    expect((await onTemplate("PATCH", orgId, templateId, { name: "" })).status).toBe(400);
+    expect((await onTemplate("PATCH", orgId, templateId, { name: "Protokoll bokcirkeln" })).status).toBe(409);
+    expect((await onTemplate("PATCH", orgId, templateId, { name: "Vårmöte" })).status).toBe(200);
+    expect((await member.db.from("format_templates").select("name").eq("id", templateId).single()).data?.name).toBe("Vårmöte");
+
+    expect((await onTemplate("DELETE", orgId, templateId)).status).toBe(200);
+    expect((await admin.db.storage.from(BUCKET).download(`${orgId}/${templateId}.md`)).error).not.toBeNull();
+    const { data: live } = await member.db.from("format_templates").select("id").eq("id", templateId).is("deleted_at", null);
+    expect(live ?? []).toHaveLength(0);
+    expect((await onTemplate("GET", orgId, templateId)).status).toBe(404);
+    expect((await onTemplate("DELETE", orgId, templateId)).status).toBe(404);
+  });
+});

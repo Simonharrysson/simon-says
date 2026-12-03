@@ -2,6 +2,7 @@ import { verifyCron } from "@/lib/cron";
 import { advanceJob, failStaleSubmits, openBatchJobIds } from "@/lib/history/jobs";
 import { batchClient } from "@/lib/history/route-kit";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { TEMPLATE_BUCKET } from "@/lib/templates/file";
 import { PROTOCOL_UPLOADS } from "@/lib/history/upload-file";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,14 @@ export async function GET(request: Request) {
     const { error: rmError } = await db.storage.from(PROTOCOL_UPLOADS).remove(stale as string[]);
     if (rmError) console.error(`cron import: uploads remove: ${rmError.message}`.slice(0, 200));
     else steps.push(`uploads:${(stale as string[]).length}`);
+  }
+  // Template files no live template keeps (0093: an upload never learned, a failed removal).
+  const { data: staleTemplates, error: staleTemplatesError } = await db.rpc("stale_template_files");
+  if (staleTemplatesError) console.error(`cron import: template files: ${staleTemplatesError.code ?? staleTemplatesError.message}`.slice(0, 200));
+  else if ((staleTemplates as string[] | null)?.length) {
+    const { error: rmError } = await db.storage.from(TEMPLATE_BUCKET).remove(staleTemplates as string[]);
+    if (rmError) console.error(`cron import: template files remove: ${rmError.message}`.slice(0, 200));
+    else steps.push(`templates:${(staleTemplates as string[]).length}`);
   }
   console.log(`cron import: ${JSON.stringify({ steps, removed: removed ?? 0 })}`);
   return Response.json({ steps, removed: removed ?? 0 });

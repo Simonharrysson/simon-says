@@ -163,5 +163,17 @@
   "customerWebsite": "Enter a web address, for example example.com.",
   "customerSaveFailed": "Couldn't save. Try again.",
   "doneNotFound": "That line is gone. Reload the page.",
-  "customerLogoTooLarge": "The image is too large (max 5 MB)."
+  "customerLogoTooLarge": "The image is too large (max 5 MB).",
+  "templateAdminsOnly": "Only admins can change templates.",
+  "templateBadType": "Choose a Word file (.docx), PDF, .txt or .md.",
+  "templateTooLarge": "The file is larger than 5 MB.",
+  "templateEmpty": "We found no headings or items in the file. Try another one.",
+  "templateUnreadable": "We couldn't read the file. Save it again and retry.",
+  "templateGone": "The file is gone. Upload it again.",
+  "templateFailed": "The template couldn't be read. Try again.",
+  "templateSpend": "Templates can't be read right now. Try again tomorrow.",
+  "templateTooMany": "You have 20 templates. Delete one first.",
+  "templateNameTaken": "That name is taken.",
+  "templateNameBad": "Enter a name (at most 60 characters, not Standard or Blank).",
+  "templateNotFound": "That template is gone. Reload the page."
 }

@@ -163,5 +163,17 @@
   "customerWebsite": "Skriv en webbadress, till exempel exempel.se.",
   "customerSaveFailed": "Det gick inte att spara. Försök igen.",
   "doneNotFound": "Raden finns inte längre. Ladda om sidan.",
-  "customerLogoTooLarge": "Bilden är för stor (max 5 MB)."
+  "customerLogoTooLarge": "Bilden är för stor (max 5 MB).",
+  "templateAdminsOnly": "Bara administratörer kan ändra mallar.",
+  "templateBadType": "Välj en Word-fil (.docx), PDF, .txt eller .md.",
+  "templateTooLarge": "Filen är större än 5 MB.",
+  "templateEmpty": "Vi hittade inga rubriker eller punkter i filen. Prova en annan.",
+  "templateUnreadable": "Vi kunde inte läsa filen. Spara den på nytt och försök igen.",
+  "templateGone": "Filen finns inte längre. Ladda upp den igen.",
+  "templateFailed": "Mallen kunde inte läsas in. Försök igen.",
+  "templateSpend": "Mallar kan inte läsas in just nu. Försök igen i morgon.",
+  "templateTooMany": "Ni har 20 mallar. Ta bort en först.",
+  "templateNameTaken": "Det namnet finns redan.",
+  "templateNameBad": "Skriv ett namn (högst 60 tecken, inte Standard eller Tom).",
+  "templateNotFound": "Mallen finns inte längre. Ladda om sidan."
 }

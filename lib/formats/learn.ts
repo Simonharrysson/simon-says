@@ -77,14 +77,14 @@ export function forceLearned(raw: unknown, kind: "learned" | "styrelseprotokoll"
 const clean = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, MAX_NOTE);
 
 export async function proposeFormat(
-  input: { orgId: string; docs: { isTemplate: boolean; structure: DocStructure }[] },
+  input: { orgId: string; docs: { isTemplate: boolean; structure: DocStructure }[]; note?: string },
   opts: { client?: NotesClient } = {},
 ): Promise<ProposeResult> {
   try {
     const res = await oneShot({
       label: "format learn",
       system: LEARN_SYSTEM_PROMPT,
-      user: buildLearnUserText(input.docs),
+      user: buildLearnUserText(input.docs, input.note),
       jsonSchema: LEARN_JSON_SCHEMA,
       schema: AnswerSchema,
       // Thinking counts toward max_tokens: room for it and the profile (final review R3 minor).

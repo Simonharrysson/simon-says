@@ -100,7 +100,15 @@ Rules:
 
 const defuse = (s: string) => s.replace(/<\/?docs\b/gi, (m) => m.replace("<", "‹"));
 
-export function buildLearnUserText(docs: { isTemplate: boolean; structure: DocStructure }[]): string {
+/**
+ * One old protocol an org uploaded as its template (templates by upload, spec 2026-12-02 §3): the
+ * learn step's one look at it decides which parts are the org's own (kept) and which change per
+ * meeting (replaced each time).
+ */
+export const UPLOADED_TEMPLATE_NOTE =
+  "This is ONE old protocol the organisation uploaded as its template. Keep its own title, headings, info fields, numbering, sections and signature lines. The date, time, attendees and the notes change every meeting. Keep as fixed agenda items only the ones that look standing (formalities, the follow-up of last time, the catch-all at the end); leave out the one-off topics of that meeting.";
+
+export function buildLearnUserText(docs: { isTemplate: boolean; structure: DocStructure }[], note?: string): string {
   const payload = docs.map((d, i) => ({ doc: i + 1, isTemplate: d.isTemplate, ...d.structure }));
   return [
     `Structure of ${docs.length} Doc(s) from the förening:`,
@@ -108,6 +116,7 @@ export function buildLearnUserText(docs: { isTemplate: boolean; structure: DocSt
     defuse(JSON.stringify(payload, null, 1)),
     "</docs>",
     "",
+    ...(note ? [note, ""] : []),
     "Return the format profile, the explanation and the quality note.",
   ].join("\n");
 }
