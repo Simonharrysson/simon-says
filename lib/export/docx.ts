@@ -13,7 +13,7 @@ function taskParagraphs(t: ExportMeeting["tasks"][number]): Paragraph[] {
     new Paragraph({
       bullet: { level: 0 },
       spacing: { before: 120 },
-      children: [new TextRun({ text: t.text, bold: true }), ...(t.done ? [meta(`  (${LABELS.done})`)] : []), ...(t.at ? [meta(`  ${LABELS.said} ${t.at}`)] : [])],
+      children: [new TextRun({ text: t.text, bold: true }), ...(t.done ? [meta(`  (${LABELS.done})`)] : [])],
     }),
   ];
   const fields: [string, string | null][] = [
@@ -39,7 +39,7 @@ export async function meetingDocx(m: ExportMeeting): Promise<Buffer> {
   }
   children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(LABELS.decisions)] }));
   if (m.decisions.length) {
-    for (const d of m.decisions) children.push(new Paragraph({ bullet: { level: 0 }, children: [new TextRun(d.text), ...(d.at ? [meta(`  ${LABELS.said} ${d.at}`)] : [])] }));
+    for (const d of m.decisions) children.push(new Paragraph({ bullet: { level: 0 }, children: [new TextRun(d.text)] }));
   } else children.push(new Paragraph({ children: [meta(LABELS.noDecisions)] }));
   children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(LABELS.tasks)] }));
   if (m.tasks.length) for (const t of m.tasks) children.push(...taskParagraphs(t));

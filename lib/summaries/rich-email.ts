@@ -3,11 +3,11 @@ import { translator, type Translator } from "@/lib/i18n/translator";
 import { formatDuration } from "@/lib/format";
 import { resolveOwner, type RolePerson } from "@/lib/people/roles";
 import type { StoredSummary } from "./ai";
-import { SANS, emailShell, escapeHtml, genitive, sectionTitle, summarySubject, weekdayDayMonth, type RenderedEmail } from "./email";
+import { SANS, emailShell, escapeHtml, genitive, meetingHeading, sectionTitle, summarySubject, weekdayDayMonth, type RenderedEmail } from "./email";
 
 // The summary e-mail in the Pocket AI layout (0085), from the meeting's stored structured summary:
 // a specific title, one meta line (förening · day · length), the gist in bold, then Diskussion
-// (one block per topic, "<topic> · N min"), Beslut, Att göra (per person, "Du" first), Öppna frågor,
+// (one block per topic, its name alone: no "· N min"), Beslut, Att göra (per person, "Du" first), Öppna frågor,
 // Taltid (bars; only when the speakers are known) and the links. Terse and calm, in the design A
 // frame of email.ts (light/dark, phone padding). The labels are in the recipient's language; the
 // summary's own text stays in the language it was written in. Pure; every text is escaped.
@@ -16,6 +16,8 @@ export interface RichEmailInput {
   locale?: Locale;
   orgName: string;
   startedAt: string;
+  /** THE meeting's title (lib/meetings/title.ts), as its page shows it; null/empty: "Mötet 24 november". */
+  meetingTitle?: string | null;
   summary: StoredSummary;
   /** The person the e-mail is for: their tasks are "Du". */
   recipient: { id: string };
@@ -58,6 +60,9 @@ export function groupTasks(summary: Pick<StoredSummary, "tasks">, recipientId: s
 const tr = (i: RichEmailInput): Translator => translator(i.locale ?? defaultLocale);
 const orgOf = (i: RichEmailInput) => ((i.locale ?? defaultLocale) === "sv" ? genitive(i.orgName) : i.orgName);
 
+/** The heading: the meeting's one title, never the AI summary's; never empty. */
+const heading = (i: RichEmailInput) => meetingHeading(i.meetingTitle, i.startedAt, i.locale ?? defaultLocale);
+
 function metaLine(i: RichEmailInput): string {
   const locale = i.locale ?? defaultLocale;
   const d = i.summary.durationSeconds;
@@ -75,11 +80,11 @@ export function renderRichText(i: RichEmailInput): string {
   const t = tr(i);
   const s = i.summary;
   const upper = (x: string) => x.toLocaleUpperCase(i.locale ?? defaultLocale);
-  const out: string[] = [s.title, metaLine(i), "", ...(s.gist ? [s.gist, ""] : [])];
+  const out: string[] = [heading(i), metaLine(i), "", ...(s.gist ? [s.gist, ""] : [])];
   if (s.topics.length) {
     out.push(upper(t("emails.summary.rich.discussion")), "");
     for (const topic of s.topics) {
-      out.push(topic.minutes ? `${topic.name} · ${t("emails.summary.rich.minutes", { count: topic.minutes })}` : topic.name, ...topic.bullets.map((b) => `- ${b}`), "");
+      out.push(topic.name, ...topic.bullets.map((b) => `- ${b}`), "");
     }
   }
   if (s.decisions.length) out.push(upper(t("emails.summary.rich.decisions")), ...s.decisions.map((d) => `- ${d}`), "");
@@ -145,12 +150,9 @@ export function renderRichHtml(i: RichEmailInput): string {
   if (s.topics.length) {
     const topics = s.topics
       .map((topic, n) => {
-        const mins = topic.minutes
-          ? ` <span class="ink-3" style="font-weight:400; color:#666666;">&middot; ${escapeHtml(t("emails.summary.rich.minutes", { count: topic.minutes }))}</span>`
-          : "";
         return (
           `<div style="padding:${n ? "14px" : "0"} 0 0 0;">` +
-          P("ink", "padding:0 0 6px 0; font-size:16px; line-height:24px; font-weight:600; color:#171717;", `${escapeHtml(topic.name)}${mins}`) +
+          P("ink", "padding:0 0 6px 0; font-size:16px; line-height:24px; font-weight:600; color:#171717;", escapeHtml(topic.name)) +
           bullets(topic.bullets) +
           `</div>`
         );
@@ -189,7 +191,7 @@ export function renderRichHtml(i: RichEmailInput): string {
   const card = `              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td style="padding:0 0 28px 0;">
-                    <h1 class="ink h1" style="margin:0 0 8px 0; font-family:${SANS}; font-size:26px; line-height:32px; font-weight:600; letter-spacing:-0.5px; color:#171717;">${escapeHtml(s.title)}</h1>
+                    <h1 class="ink h1" style="margin:0 0 8px 0; font-family:${SANS}; font-size:26px; line-height:32px; font-weight:600; letter-spacing:-0.5px; color:#171717;">${escapeHtml(heading(i))}</h1>
                     ${P("ink-3", `padding:0${s.gist ? " 0 20px 0" : ""}; font-size:14px; line-height:20px; color:#666666;`, escapeHtml(metaLine(i)))}${
                       s.gist ? `\n                    ${P("ink", "font-size:17px; line-height:26px; font-weight:600; color:#171717;", escapeHtml(s.gist))}` : ""
                     }
@@ -209,7 +211,7 @@ export function renderRichHtml(i: RichEmailInput): string {
                 }
               </table>
 `;
-  return emailShell({ locale: i.locale ?? defaultLocale, docTitle: s.title, preview: s.gist || s.title, card, footer });
+  return emailShell({ locale: i.locale ?? defaultLocale, docTitle: heading(i), preview: s.gist || heading(i), card, footer });
 }
 
 /** A web address in the model's text, made unclickable ("https[:]//x", "www[.]x"): the e-mail links only to us. */
@@ -219,7 +221,7 @@ export const defang = (s: string) => s.replace(/\b(https?|ftp):\/\//gi, "$1[:]//
 export function defangSummary(s: StoredSummary): StoredSummary {
   return {
     ...s,
-    title: defang(s.title),
+    ...(s.title !== undefined ? { title: defang(s.title) } : {}),
     gist: defang(s.gist),
     topics: s.topics.map((t) => ({ ...t, name: defang(t.name), bullets: t.bullets.map(defang) })),
     decisions: s.decisions.map(defang),
@@ -234,7 +236,7 @@ export function renderRichSummaryEmail(input: RichEmailInput): RenderedEmail {
   const i = { ...input, summary: defangSummary(input.summary) };
   return {
     subject: summarySubject(i.orgName, i.startedAt, i.locale),
-    preview: i.summary.gist || i.summary.title,
+    preview: i.summary.gist || heading(i),
     html: renderRichHtml(i),
     text: renderRichText(i),
   };

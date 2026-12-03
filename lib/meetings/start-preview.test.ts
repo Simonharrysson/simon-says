@@ -14,6 +14,7 @@ import {
   initialTemplate,
   lastTemplateMeeting,
   parseTemplateParam,
+  plannedStart,
   previewBlocks,
   startOffer,
   startTemplates,
@@ -138,12 +139,41 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
     expect(texts(blocks, "para")).toEqual([]);
   });
 
-  it("Datum is the day it is given (the start's day); Tid is the start time, never a calendar or agenda time", () => {
-    // The start writes today's date and the real start time (lib/agenda/anchor.ts), so the preview
-    // takes no event time at all: Tid says "when you start".
-    const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-02", ...({ time: "18:00" } as object) });
-    expect(blocks.find((b) => b.type === "field" && b.label === "Datum")).toEqual({ type: "field", label: "Datum", value: "2026-12-02" });
-    expect(blocks.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "", atStart: true });
+  it("Datum is the planned day; Tid the planned time when known, else \"when you start\"", () => {
+    // Simon's call (2026-12): the card previews the PLANNED meeting. anchorAgenda still writes the
+    // real day and start time into the Doc when it starts.
+    const timed = previewBlocks({ profile: VECKOMOTE, date: "2026-12-09", time: "12:00" });
+    expect(timed.find((b) => b.type === "field" && b.label === "Datum")).toEqual({ type: "field", label: "Datum", value: "2026-12-09" });
+    expect(timed.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "12:00" });
+    const untimed = previewBlocks({ profile: VECKOMOTE, date: "2026-12-02" });
+    expect(untimed.find((b) => b.type === "field" && b.label === "Tid")).toEqual({ type: "field", label: "Tid", value: "", atStart: true });
+  });
+});
+
+describe("plannedStart", () => {
+  const today = "2026-12-03";
+  const event = { id: "e1", title: "Rekryteringsmöte", date: "2026-12-09", time: "12:00", now: false };
+
+  it("a calendar meeting on another day: its day and time, not today", () => {
+    expect(plannedStart({ kind: "unprepared", event, day: { type: "weekday", weekday: 3 } }, today)).toEqual({ date: "2026-12-09", time: "12:00" });
+  });
+
+  it("a prepared agenda: its own day and time (HH:MM)", () => {
+    const prepared = { date: "2026-12-10", time: "18:30:00", kind: "veckomote" as const, docUrl: "https://docs.google.com/document/d/x" };
+    expect(plannedStart({ kind: "prepared", prepared, event: null, day: { type: "weekday", weekday: 4 } }, today)).toEqual({ date: "2026-12-10", time: "18:30" });
+  });
+
+  it("nothing planned (or a new start after one ended): today, no time", () => {
+    expect(plannedStart({ kind: "unprepared", event: null, day: null }, today)).toEqual({ date: today, time: null });
+    expect(plannedStart({ kind: "ended", meetingId: "m1" }, today)).toEqual({ date: today, time: null });
+  });
+
+  it("every template's page carries the same planned day (Standard, Tom, a format)", () => {
+    const planned = plannedStart({ kind: "unprepared", event, day: null }, today);
+    for (const profile of [ENKEL, TOM, VECKOMOTE, { ...VECKOMOTE, kind: "learned", title: "Protokoll" } as FormatProfile]) {
+      const datum = previewBlocks({ profile, ...planned }).find((b) => b.type === "field" && b.label === "Datum");
+      expect(datum).toMatchObject({ value: "2026-12-09" });
+    }
   });
 });
 

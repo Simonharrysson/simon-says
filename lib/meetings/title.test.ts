@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { meetingCard } from "./takeaways";
 import { agendaTitle, cleanMeetingTitle, meetingTitle } from "./title";
 
 describe("cleanMeetingTitle", () => {
@@ -70,5 +71,15 @@ describe("meetingTitle", () => {
 
   it("is null for an old meeting without any of them (the date is the main line)", () => {
     expect(meetingTitle({ title: null, calendar_event: null, agenda_labels: {} }, "och")).toBeNull();
+  });
+});
+
+describe("cleanMeetingTitle cuts by code points", () => {
+  it("never half an emoji at the 80-character cut", () => {
+    // One word, so only the character cap applies: 79 emoji and "…", no lone surrogate.
+    const t = cleanMeetingTitle("🎉".repeat(100))!;
+    expect(Array.from(t)).toHaveLength(80);
+    expect(t.endsWith("🎉…")).toBe(true);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(t)).toBe(false);
   });
 });

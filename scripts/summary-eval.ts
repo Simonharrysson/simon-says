@@ -77,7 +77,7 @@ async function main() {
     timeoutMs: 120_000,
   });
   if (!res.ok) throw new Error(`call failed: ${res.reason} ${res.detail}`);
-  console.log(JSON.stringify(cleanMeetingAnswer(res.value, durationSeconds), null, 2));
+  console.log(JSON.stringify(cleanMeetingAnswer(res.value), null, 2));
   // Each line lasts until the next one starts (the last: 10 s).
   const ms = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0) * 1000;
   const talk = RAW.map(([t, speaker], i) => ({ speaker, named: !/^S\d+-/.test(speaker), atMs: ms(t), endMs: i + 1 < RAW.length ? ms(RAW[i + 1][0]) : ms(t) + 10_000 }));

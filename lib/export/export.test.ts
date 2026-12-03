@@ -28,13 +28,14 @@ const page: OrgMeetingPage = {
 };
 
 describe("meeting export (0074)", () => {
-  it("builds the model from what the page shows, with the moments the viewer may follow", () => {
+  it("builds the model from what the page shows, with no time figures (no mm:ss)", () => {
     const m = exportModel(page);
     expect(m.date).toBe("2026-11-25");
     expect(m.when).toBe("onsdag 25 november 2026, 18.05–19.30");
-    expect(m.decisions[0]).toEqual({ text: "Vi köper nya flaggor till klubbhuset för 1 200 kr", at: "41:52" });
-    expect(m.decisions[1].at).toBeNull();
-    expect(m.tasks[0]).toMatchObject({ text: "Beställa flaggor", owner: "Örjan Ek", due: "fredag", doneWhen: "Flaggorna hänger på plats", at: "10:00" });
+    expect(m.decisions[0]).toEqual({ text: "Vi köper nya flaggor till klubbhuset för 1 200 kr" });
+    expect(m.tasks[0]).toMatchObject({ text: "Beställa flaggor", owner: "Örjan Ek", due: "fredag", doneWhen: "Flaggorna hänger på plats" });
+    // The page's moments (41:52, 10:00) never reach the file (Simon: time figures are rarely needed).
+    expect(JSON.stringify(m)).not.toMatch(/\b\d{1,2}:\d{2}\b/);
   });
 
   it("names the file after the date and the förening; the header stays ASCII with the real name in UTF-8", () => {
@@ -54,9 +55,11 @@ describe("meeting export (0074)", () => {
     const buf = await meetingDocx(exportModel(page));
     expect(buf.subarray(0, 2).toString()).toBe("PK");
     const { value } = await mammoth.extractRawText({ buffer: buf });
-    for (const s of ["Styrelsemöte i Linköping", "Närvarande", "Åsa Öberg, Örjan Ek, Łukasz Nowak", "Beslut", "Årsmötet hålls i februari – Öberg och Łukasz bjuder in →", "Sades 41:52", "Uppgifter", "Beställa flaggor", "Vem: Örjan Ek", "När: fredag", "Klart när: Flaggorna hänger på plats"]) {
+    for (const s of ["Styrelsemöte i Linköping", "Närvarande", "Åsa Öberg, Örjan Ek, Łukasz Nowak", "Beslut", "Årsmötet hålls i februari – Öberg och Łukasz bjuder in →", "Uppgifter", "Beställa flaggor", "Vem: Örjan Ek", "När: fredag", "Klart när: Flaggorna hänger på plats"]) {
       expect(value).toContain(s);
     }
+    expect(value).not.toContain("Sades");
+    expect(value).not.toMatch(/\b\d{1,2}:\d{2}\b/);
   });
 
   it("writes a PDF whose text keeps å, ä, ö, the dash, and replaces only what the font lacks", async () => {
@@ -64,9 +67,11 @@ describe("meeting export (0074)", () => {
     expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
     const { text } = await extractText(await getDocumentProxy(new Uint8Array(buf)), { mergePages: true });
     const flat = text.replace(/\s+/g, " ");
-    for (const s of ["Styrelsemöte i Linköping", "Närvarande", "Åsa Öberg, Örjan Ek, Lukasz Nowak", "Årsmötet hålls i februari – Öberg och Lukasz bjuder in ->", "Sades 41:52", "Beställa flaggor", "Klart när: Flaggorna hänger på plats"]) {
+    for (const s of ["Styrelsemöte i Linköping", "Närvarande", "Åsa Öberg, Örjan Ek, Lukasz Nowak", "Årsmötet hålls i februari – Öberg och Lukasz bjuder in ->", "Beställa flaggor", "Klart när: Flaggorna hänger på plats"]) {
       expect(flat).toContain(s);
     }
+    expect(flat).not.toContain("Sades");
+    expect(flat).not.toMatch(/\b\d{1,2}:\d{2}\b/);
     expect(pdfSafe("åäö ÅÄÖ é ü – “x” € Ł ő 漢 🙂")).toBe("åäö ÅÄÖ é ü – “x” € L o ? ?");
   });
 

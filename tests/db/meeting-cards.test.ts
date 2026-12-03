@@ -76,11 +76,13 @@ describe.skipIf(!hasLocalSupabase)("meeting cards: the AI summary only with tran
 
   const sentinels = (out: unknown) => Object.values(S).filter((v) => JSON.stringify(out).includes(v));
 
-  it("a member with transcript access gets the summary's title and lines (the positive control)", async () => {
+  it("a member with transcript access gets the summary's lines (the positive control), under the meeting's own title", async () => {
     const out = await cardsFor(member, false);
     if (!out.ok) throw new Error("cards failed");
     const card = out.cards[meetingId];
-    expect(card.title).toBe(S.title);
+    // One meeting, one title (lib/meetings/title.ts): never the stored AI title, for any viewer.
+    expect(card.title).toBe("Styrelsemöte i december");
+    expect(sentinels(out)).not.toContain(S.title);
     expect(card.takeaways).toEqual([
       { kind: "decision", text: S.decision },
       { kind: "gist", text: S.gist },

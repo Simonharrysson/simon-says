@@ -53,7 +53,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect(`/login?next=/orgs/${id}/mote/${meetingId}`);
-  const page = await loadOrgMeeting(db, user.id, id, meetingId);
+  const page = await loadOrgMeeting(db, user.id, id, meetingId, { and: (await getTranslations("org"))("titleAnd") });
   if (!page) notFound();
   // Still running: the live page.
   if (page.meeting.status === "live" || page.meeting.status === "ending") redirect(`/meetings/${meetingId}`);

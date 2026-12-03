@@ -38,7 +38,9 @@ test("the meeting page shows the summary above Beslut; without the transcript no
   await expect(panel).toBeVisible();
   await expect(panel).toContainText(SUMMARY.gist);
   const discussion = panel.getByRole("region", { name: "Diskussion" });
-  await expect(discussion).toContainText("Budget 2027 · 14 min");
+  // A topic is its name alone: no "· 14 min" (time figures are rarely needed).
+  await expect(discussion).toContainText("Budget 2027");
+  await expect(discussion).not.toContainText("14 min");
   await expect(discussion).toContainText("En buffert på 5 000 kr föreslogs.");
   await expect(panel.getByRole("region", { name: "Öppna frågor" })).toContainText(SUMMARY.openQuestions[0]);
   await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeVisible();

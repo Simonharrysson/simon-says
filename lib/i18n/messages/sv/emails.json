@@ -43,7 +43,6 @@
     "starterFallback": "den som startade mötet",
     "rich": {
       "discussion": "Diskussion",
-      "minutes": "{count} min",
       "decisions": "Beslut",
       "todo": "Att göra",
       "you": "Du",
