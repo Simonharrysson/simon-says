@@ -185,7 +185,8 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
     const page = await loadOrgMeeting(simon.db, simon.id, hook, m1);
     expect(page?.tasks.map((t) => [t.itemId, t.canTick]).sort()).toEqual([
       ["c1", true],
-      ["n2", false],
+      // Anna's task: Simon, a member, may tick it too (the decided rule).
+      ["n2", true],
     ]);
   });
 
