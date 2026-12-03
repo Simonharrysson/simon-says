@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { docs_v1 } from "@googleapis/docs";
 import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import { ENKEL } from "@/lib/formats/standard";
@@ -200,5 +200,29 @@ describe("saveTopicOutline", () => {
     await saveTopicOutline(meeting, [lokalen, fest], rows, write);
     await saveTopicOutline(meeting, [lokalen, fest], rows, write);
     expect(writes).toEqual([[{ key: "ag-1", label: "Lokalen", role: "topic" }]]);
+  });
+});
+
+describe("planTopicDocRender (an app edit, PR #114) and renderItems' guard", () => {
+  it("edits one line in place; every other line handed over locked stays, headings included", async () => {
+    const { planTopicDocRender } = await import("./topic-render");
+    const { doc, meeting } = topicDoc();
+    const items: NotesItem[] = [
+      { id: "n1", section: "note", text: "Hyran 4 000 kr", anchor: "ag-1" },
+      { id: "n2", section: "action", text: "Boka parken", owner: "Bo", anchor: "ag-2" },
+    ];
+    const { rows } = tick(doc, meeting, [], items, [lokalen, fest]);
+    const locked = rows.map((r) => (r.id === "n1" ? r : { ...r, locked: true }));
+    const plan = planTopicDocRender(meeting, parseNotesTab(doc, TAB), locked, [{ ...items[0], text: "Hyran 5 000 kr" }]);
+    applyDoc(doc, plan.requests);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Hyran 5 000 kr.", "Sommarfesten", "☐ Bo: Boka parken.", "Att göra", "☐ Bo: Boka parken."]);
+  });
+
+  it("renderItems never writes a topic Doc without its planner", async () => {
+    const { renderItems } = await import("./notes");
+    const { meeting } = topicDoc();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await renderItems({} as never, meeting, [], [], "REV_1");
+    expect(res).toEqual({ status: "skipped", reason: "format-planner-missing" });
   });
 });

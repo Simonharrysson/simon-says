@@ -1,5 +1,6 @@
 import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import { replaceRange, type DocsRequest } from "@/lib/google/docs";
+import { ENKEL } from "@/lib/formats/standard";
 import type { NotesItem } from "@/lib/notes/schema";
 import { stockholmDay } from "@/lib/notes/tasks";
 import { isTopicKey, topicRank, type Topic } from "@/lib/notes/topics";
@@ -313,6 +314,21 @@ export function planTopicRender(
   // Pseudo heading rows are not rows: never reported as removed.
   for (const r of headingRows) removed.delete(r.id);
   return { requests: groups.flatMap((g) => g.requests), applied, removed, header: head.header, lines, newTopics };
+}
+
+/**
+ * The topic Doc's writer for anyone outside the tick (PR #114's app edits, lib/document/doc-write.ts):
+ * the topics read from the Doc's headings, owners by name. Pick it for a meeting where
+ * `isTopicDoc(meeting)` (lib/notes/topics.ts) holds, as `planFormatRender` for `layout === "format"`;
+ * `planRender` would write v1 lines into a topic Doc (renderItems refuses that: "skipped").
+ */
+export function planTopicDocRender(meeting: MeetingRow, tab: NotesTab, rows: NoteItemRow[], desired: NotesItem[], headerText?: string): TopicRenderPlan {
+  return planTopicRender(meeting, tab, rows, desired, {
+    profile: ENKEL,
+    ownerLabel: (owner) => owner,
+    headerText,
+    topics: topicsFromDoc(tab, meeting.section_ranges ?? {}, rows),
+  });
 }
 
 /** The requests for the paragraphs placed at one index, after paragraph `after`. */
