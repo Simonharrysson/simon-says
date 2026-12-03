@@ -26,6 +26,12 @@ alter table public.meetings
   add column if not exists google_export_doc_id text,
   add column if not exists google_export_at timestamptz;
 
+-- * meetings.test_fixture: a Testmöte replaying the fictional club ("Testmöte med dagordning"):
+--   its people are the fixture's, never the org's (Ruling 38). Before PR D that was agenda_doc on a
+--   Testmöte; with no agenda Doc any more the flag says it. Set only by the server's Testmöte start.
+alter table public.meetings
+  add column if not exists test_fixture boolean not null default false;
+
 create function public.claim_google_export(p_meeting_id uuid)
 returns boolean
 language plpgsql volatile security definer set search_path = ''

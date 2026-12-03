@@ -177,5 +177,6 @@
   "templateNameBad": "Skriv ett namn (högst 60 tecken, inte Standard eller Tom).",
   "templateNotFound": "Mallen finns inte längre. Ladda om sidan.",
   "templateDocless": "Mallen kunde inte sparas. Försök igen.",
-  "parseBusy": "Många filer läses just nu. Försök igen om en stund."
+  "parseBusy": "Många filer läses just nu. Försök igen om en stund.",
+  "libPrepareGone": "Förbered möte finns inte längre. Välj mall när du startar mötet."
 }

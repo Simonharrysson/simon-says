@@ -1,4 +1,5 @@
 import "server-only";
+import { testPeople } from "@/lib/testmeeting/fixture";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { carriedForMeeting, previousMeeting, type CarryScope } from "@/lib/agenda/followup";
@@ -32,6 +33,11 @@ export type { StandardKind } from "@/lib/formats/standard";
 import type { StandardKind } from "@/lib/formats/standard";
 
 export interface StartOptions {
+  /**
+   * A Testmöte replaying the fictional club (the Testmöte route's agenda mode only; never read from
+   * a request body): its people are the fixture's, never the org's (Ruling 38, 0094 test_fixture).
+   */
+  testFixture?: boolean;
   /** Recorded from a video call (0058; the consent differs). Absent: the room. */
   captureSource?: "room" | "call";
   /** Before PR D: the förening's own agenda Doc. Ignored (no new meeting writes a Doc); kept so a stale page's request still parses. */
@@ -184,7 +190,7 @@ export async function startMeeting(
   // by resolveFormat), else Enkel; no goals. A Testmöte stays Enkel, as before.
   if (company) {
     const picked = eventKind === "started" ? (opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : opts.formatKind ? { formatKind: opts.formatKind } : null) : null;
-    opts = { isTest: opts.isTest, ...(picked ?? { formatKind: "enkel" as const }) };
+    opts = { isTest: opts.isTest, testFixture: opts.testFixture, ...(picked ?? { formatKind: "enkel" as const }) };
   }
 
   // F14: the org's live meeting and the starter's limits are checked before anything is written.
@@ -250,6 +256,8 @@ export async function startMeeting(
     // A standard row for `formatKind` is ensured after the guard (no write for a refused start).
     format_profile_id: format.id,
     is_test: isTest,
+    // Only on a Testmöte, and only when there is one to mark (a database before 0094 never sees it).
+    ...(isTest && opts.testFixture === true ? { test_fixture: true } : {}),
     agenda_roles: agendaRoles,
     // A format meeting: its agenda items, the in-app document's headings.
     ...(setup.outline ? { agenda_outline: setup.outline.items } : {}),
@@ -324,6 +332,7 @@ export async function startMeeting(
         meeting: { id: meetingId, org_id: orgId, agenda_roles: agendaRoles },
         profile: format.profile,
         isTest,
+        fictional: isTest && opts.testFixture === true,
         startedAt,
         // The tree: only the same group's (or the whole förening's) earlier meetings, never into or out of a Privat möte.
         // A Företag: also the same customer only (or none), never across customers.
@@ -452,6 +461,8 @@ async function prefill(input: {
   meeting: Pick<MeetingRow, "id" | "org_id" | "agenda_roles">;
   profile: FormatProfile;
   isTest: boolean;
+  /** The fictional club's Testmöte: its people, never the org's (Ruling 38). */
+  fictional?: boolean;
   startedAt: Date;
   /** The tree (0050, 0054): which earlier meetings may carry tasks in; "none" for a Privat möte. Null: every one (no tree). */
   scope?: CarryScope | "none";
@@ -467,7 +478,8 @@ async function prefill(input: {
   if (!followup || scope === "none") return 0;
 
   // Testmöten pull only from Testmöten, real meetings only from real ones (answer 7).
-  const prevMeeting = await previousMeeting(meeting.org_id, input.isTest, input.startedAt, db, false, scope ?? undefined);
+  const fictional = input.isTest && input.fictional === true;
+  const prevMeeting = await previousMeeting(meeting.org_id, input.isTest, input.startedAt, db, false, scope ?? undefined, input.isTest ? fictional : undefined);
   // An imported protocol newer than that meeting (or no meeting at all): its open tasks, as
   // Förbered möte carries them. Real meetings for the whole org only (the protocols are the whole
   // org's), and only protocols every member reads (0082). Never into a customer's meeting.
@@ -498,7 +510,8 @@ async function prefill(input: {
             if (error) throw new Error(`prefill: previous rows: ${error.message}`);
             return (data ?? []) as NoteItemRow[];
           }),
-    db.from("people").select("id, name, role").eq("org_id", meeting.org_id),
+    // The fixture's people (no rows read or referenced) for the fictional club's Testmöte.
+    fictional ? Promise.resolve({ data: testPeople(meeting.org_id), error: null }) : db.from("people").select("id, name, role").eq("org_id", meeting.org_id),
   ]);
   if (ppl.error) throw new Error(`prefill: people: ${ppl.error.message}`);
   const carried = carriedForMeeting({
@@ -509,6 +522,7 @@ async function prefill(input: {
     followup,
     people: (ppl.data ?? []) as RolePerson[],
     groupBy,
+    fictional,
   });
   if (!carried.length) return 0;
   const { error: insertError } = await db.from("note_items").insert(carried);

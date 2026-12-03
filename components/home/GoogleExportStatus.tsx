@@ -28,7 +28,8 @@ export function GoogleExportRetry({ meetingId }: { meetingId: string }) {
     setState("busy");
     const res = await fetch(`/api/meetings/${meetingId}/google-export`, { method: "POST" }).catch(() => null);
     const json = (await res?.json().catch(() => null)) as { status?: string } | null;
-    if (res?.ok && json?.status === "done") {
+    // Done (the link shows), or no longer exported (the line goes): the page reads it again.
+    if (res?.ok && (json?.status === "done" || json?.status === "none")) {
       router.refresh();
       return;
     }

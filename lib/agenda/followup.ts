@@ -246,9 +246,12 @@ export async function previousMeeting(
   db: SupabaseClient = supabaseAdmin(),
   agendaDoc?: boolean,
   scope?: CarryScope,
+  /** A Testmöte: only Testmöten with the same `test_fixture` (0094): fictional and real people never mix. */
+  testFixture?: boolean,
 ): Promise<{ id: string; startedAt?: string } | null> {
   let query = inScope(db.from("meetings").select("id, started_at").eq("org_id", orgId).eq("is_test", isTest).eq("status", "done"), scope);
   if (isTest && agendaDoc !== undefined) query = query.eq("agenda_doc", agendaDoc);
+  if (isTest && testFixture !== undefined) query = query.eq("test_fixture", testFixture);
   const { data, error } = await query
     .lt("started_at", before.toISOString())
     .order("started_at", { ascending: false })

@@ -132,6 +132,21 @@ export function agendaDocLines(expected: Expected): string[] {
 /** The fixture's standard format (Veckomöte unless the expected file names another). */
 const profileOf = (expected: Expected) => STANDARD[expected.agenda?.profile ?? "veckomote"];
 
+/**
+ * Docless (PR D): the engine's text inputs as the tick builds them from the stored rows: no tab
+ * text; our own lines are each row's last_rendered_text (formatItem, as renderedRows stores it
+ * without a Doc), plus the topic labels in topic mode (topicOwnLines).
+ */
+export function doclessInput(items: NotesItem[], topics: Topic[] | undefined, _human: unknown[] = []): { text: string; ownLines: string[] } {
+  const own = items.map((i) => formatItem(i));
+  return { text: "", ownLines: [...own, ...(topics ?? []).filter((t) => !t.gone && t.label).map((t) => t.label)] };
+}
+
+/** Docless: the fixture's human lines as a person's locked lines (an app edit), never Claude's to change. */
+export function lockedHuman(human: { section?: NotesSection; line: string }[]): NotesItem[] {
+  return human.map((h, i) => ({ id: `h${i + 1}`, section: h.section ?? "note", text: h.line }));
+}
+
 /** The notes tab in agenda mode: the agenda Doc's lines, then our items as the format renderer writes them, then human lines. */
 export function agendaTabText(
   expected: Expected,
@@ -276,6 +291,14 @@ export async function runReplay(opts: {
   agenda?: true;
   /** Topic mode (`expected.topics`): the engine gets topics (a Standard topic Doc), as the tick sends them. */
   topics?: true;
+  /**
+   * PR D: replay a meeting WITHOUT a Google Doc, exactly as lib/meetings/tick.ts's docless branch
+   * sends it (the in-app document path): no notes-tab text, no human text under agenda items, our
+   * own lines as the stored rows' last_rendered_text (formatItem; topic labels too in topic mode),
+   * and a person's lines (the fixture's human_lines) as locked items, as an app edit reaches the
+   * engine. Agenda, topics and carried tasks as before.
+   */
+  docless?: true;
   /** Tests: a fake client in place of the SDK. */
   client?: NotesClient;
   onTick?: (t: TickLog) => void;
@@ -286,7 +309,10 @@ export async function runReplay(opts: {
   maxFailedTicks?: number;
 }): Promise<ReplayResult> {
   const { lines, expected, tickMs } = opts;
-  const agenda = opts.agenda && expected.agenda ? agendaContextOf(expected) : null;
+  const docless = opts.docless === true;
+  const fullAgenda = opts.agenda && expected.agenda ? agendaContextOf(expected) : null;
+  // Docless: the outline's items only (nobody types under an item outside the app).
+  const agenda = fullAgenda && docless ? { ...fullAgenda, anchors: fullAgenda.anchors.map((a) => ({ ...a, humanText: "" })) } : fullAgenda;
   const { chunks, endMs } = chunkLines(lines, tickMs);
   const blocksAll = chunks.map(blockText);
   const tickCount = chunks.length;
@@ -340,7 +366,13 @@ export async function runReplay(opts: {
     let out: Awaited<ReturnType<typeof updateNotes>> | null = null;
     if (!skipped) {
       const blocks = blocksAll.slice(0, upTo);
-      const tab = agenda ? agendaTabText(expected, items, human) : topics ? topicTabText(items, topics, human) : null;
+      const tab = docless
+        ? doclessInput(items, topics, human)
+        : agenda
+          ? agendaTabText(expected, items, human)
+          : topics
+            ? topicTabText(items, topics, human)
+            : null;
       // 0069: the lines sent, as the tick indexes them.
       const sent = chunks.slice(0, upTo);
       sourceIndex = sent.reduce<SourceIndex>(
@@ -352,14 +384,15 @@ export async function runReplay(opts: {
           orgName: expected.orgName ?? "Föreningen",
           transcriptBlocks: blocks,
           speakerNames: names,
-          notesTabText: tab ? tab.text : tabText(items, human),
+          notesTabText: docless ? "" : tab ? tab.text : tabText(items, human),
           items,
-          locked: [],
+          locked: docless ? lockedHuman(human) : [],
           deletedIds: [],
           final: step.final,
           nextId,
           sources: sourceIndex,
           ...(agenda && tab ? { agenda, ownLines: tab.ownLines } : {}),
+          // Flat (v1) docless: no ownLines, as the tick sends a Privat recording.
           ...(topics && tab ? { topics, ownLines: tab.ownLines } : {}),
         },
         { client },

@@ -99,4 +99,28 @@ describe.skipIf(!hasLocalSupabase)("Google Docs export (0094)", () => {
     expect(data?.google_export_doc_id).toMatch(/^doc-/);
     expect(deps.trashDoc).not.toHaveBeenCalled();
   });
+
+  it("with groups on, a meeting for the whole org is not seen by every member: never exported", async () => {
+    await adminClient().from("orgs").update({ google_export: true, meeting_folder_id: "folder-lärkan", groups_enabled: true }).eq("id", orgId);
+    try {
+      const id = await meeting();
+      // The live rule: a plain member doesn't see it (foretag_can_see), so the folder must not either.
+      expect(((await member.db.from("meetings").select("id").eq("id", id)).data ?? []).length).toBe(0);
+      const createDoc = vi.fn(async () => "doc-never");
+      const res = await exportMeetingToGoogle(id, {
+        admin: adminClient,
+        orgAuth: vi.fn(async () => ({}) as OAuth2Client),
+        driveAccount: vi.fn(async () => ({ googleSub: "sub-l", googleEmail: "drive@larkan.test", connectedBy: admin.id, folderId: "folder-lärkan", lostAt: null, updatedAt: "2026-12-01" })),
+        writableFolder: vi.fn(async (_a: OAuth2Client, folderId: string) => ({ id: folderId, sharedDrive: false })),
+        createDoc,
+        writeDoc: vi.fn(async () => undefined),
+        trashDoc: vi.fn(async () => undefined),
+      });
+      expect(res).toBe("skipped");
+      expect(createDoc).not.toHaveBeenCalled();
+      expect((await adminClient().from("meetings").select("google_export_status").eq("id", id).single()).data?.google_export_status).toBeNull();
+    } finally {
+      await adminClient().from("orgs").update({ groups_enabled: false }).eq("id", orgId);
+    }
+  });
 });

@@ -232,6 +232,37 @@ describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
     expect((await read(id)).agenda_outline).toEqual(outline);
   });
 
+  it("the fictional club's Testmöte (test_fixture): Claude gets the fixture's people, never the org's; no real owner_person_id is stored", async () => {
+    const { AGENDA_TEST_PEOPLE } = await import("@/lib/testmeeting/fixture");
+    const { data: real, error: pe } = await adminClient().from("people").insert({ org_id: orgId, name: "Karin Ek", role: "Ordförande" }).select("id").single();
+    if (pe) throw new Error(pe.message);
+    const outline = [{ key: "ag-1", label: "Övriga punkter", role: "topic" }];
+    const { id, sessionId } = await appMeeting({
+      is_test: true,
+      test_fixture: true,
+      layout: "format",
+      section_ranges: {},
+      agenda_outline: outline,
+      agenda_roles: { "ag-1": "topic" },
+    });
+    await say(id, sessionId, "Karin bokar lokalen", 1000);
+    const f = fakes(() => ({ items: [{ id: "n1", section: "action", text: "Boka lokalen", owner: "Karin Ek", anchor: "ag-1" }] }));
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    const names = (f.calls[0].agenda?.people ?? []).map((p) => p.name);
+    expect(names).toEqual(AGENDA_TEST_PEOPLE.map((p) => p.name));
+    expect(names).not.toContain("Karin Ek");
+    for (const r of await noteRows(id)) expect(r.owner_person_id ?? null).toBeNull();
+    // The same meeting without the flag (a plain Testmöte) does use the org's people: the flag decides.
+    const plain = await appMeeting({ is_test: true, layout: "format", section_ranges: {}, agenda_outline: outline, agenda_roles: { "ag-1": "topic" } });
+    await say(plain.id, plain.sessionId, "Karin bokar lokalen", 1000);
+    const g = fakes(() => ({ items: [{ id: "n1", section: "action", text: "Boka lokalen", owner: "Karin Ek", anchor: "ag-1" }] }));
+    // A förening runs one meeting at a time: end the first.
+    await adminClient().from("meetings").update({ status: "done", ended_at: new Date().toISOString() }).eq("id", id);
+    expect(await tick.runTick(plain.id, { final: false }, g.deps)).toBe("ok");
+    expect((await noteRows(plain.id)).find((r) => r.id === "n1")?.owner_person_id).toBe(real!.id);
+    await adminClient().from("meetings").update({ status: "done", ended_at: new Date().toISOString() }).eq("id", plain.id);
+  });
+
   it("a meeting started before PR D (a Doc) still goes through the Doc path: the deps that read it are called", async () => {
     const { id, sessionId } = await appMeeting({ layout: "v1", doc_id: `doc-${randomUUID()}`, notes_tab_id: "t.0", header_range: "h", header_rendered: "LIVE", section_ranges: {} });
     await say(id, sessionId, "Hej", 1000);

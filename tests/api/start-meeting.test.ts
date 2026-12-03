@@ -38,7 +38,7 @@ const m = vi.hoisted(() => ({
   guard: vi.fn(async (_fn: string, _args: unknown) => ({ data: "ok" as string, error: null })),
   /** Rows of other tables, as the admin client sees them. */
   docMeetings: [] as { id: string; doc_id: string; status: string }[],
-  prevMeetings: [] as { id: string; org_id: string; is_test: boolean; status: string; started_at: string; agenda_doc?: boolean }[],
+  prevMeetings: [] as { id: string; org_id: string; is_test: boolean; status: string; started_at: string; agenda_doc?: boolean; test_fixture?: boolean }[],
   profiles: [] as { id: string; org_id: string; kind: string; profile: unknown; is_default: boolean; created_at?: string }[],
   people: [] as { id: string; name: string; role: string | null; org_id: string }[],
   /** format_templates rows (0093): a deleted one's format is never started with. */
@@ -85,6 +85,7 @@ async function adminAnswer(q: Query): Promise<{ data: unknown; error: null }> {
         m.prevMeetings
           .filter((r) => r.org_id === val(q, "org_id") && r.is_test === val(q, "is_test") && r.status === "done")
           .filter((r) => !has(q, "eq", "agenda_doc") || (r.agenda_doc ?? false) === val(q, "agenda_doc"))
+          .filter((r) => !has(q, "eq", "test_fixture") || (r.test_fixture ?? false) === val(q, "test_fixture"))
           .sort((a, b) => b.started_at.localeCompare(a.started_at)),
       );
     }
@@ -661,6 +662,28 @@ describe("POST /api/meetings: Från förra veckan straight into the document (PR
     expect(insertedRow().is_test).toBe(true);
     expect(m.noteInsert).not.toHaveBeenCalled();
     expect(eventsOf("test_started")).toHaveLength(1);
+  });
+
+  it("the fictional club's Testmöte (testFixture): marked test_fixture, carries only from such Testmöten, with the fixture's people (no people rows read, no owner ids)", async () => {
+    m.prevMeetings = [
+      { id: "plainTest", org_id: ORG, is_test: true, status: "done", started_at: ago(3600) },
+      { id: "fixtureTest", org_id: ORG, is_test: true, status: "done", started_at: ago(7200), test_fixture: true },
+    ];
+    m.noteRows = [task("n1", { meeting_id: "fixtureTest", owner: "Karin Ek", owner_person_id: "real-person" } as never), task("n2", { meeting_id: "plainTest" })];
+    m.people = [{ id: "real-person", name: "Karin Ek", role: "Ordförande", org_id: ORG }];
+    const r = await startMeeting(await createSupabaseServerClient(), { id: "u1", email: "s@x.se" }, ORG, "test_started", { formatKind: "veckomote", isTest: true, testFixture: true });
+    expect(r).toMatchObject({ ok: true });
+    expect(insertedRow()).toMatchObject({ is_test: true, test_fixture: true });
+    expect(m.queries.some((q) => q.table === "people" && q.op === "select")).toBe(false);
+    const carried = (m.noteInsert.mock.calls.flatMap((c) => c[0]) as { carried_from_meeting?: string; owner_person_id?: string | null }[]);
+    expect(carried.length).toBeGreaterThan(0);
+    for (const row of carried) {
+      expect(row.carried_from_meeting).toBe("fixtureTest");
+      expect(row.owner_person_id ?? null).toBeNull();
+    }
+    // A plain Testmöte is never marked (the route alone sets the flag).
+    await startMeeting(await createSupabaseServerClient(), { id: "u1", email: "s@x.se" }, ORG, "test_started", { formatKind: "veckomote", isTest: true });
+    expect(insertedRow()).not.toHaveProperty("test_fixture");
   });
 
   it("test_started without isTest defaults to is_test true; started to false", async () => {

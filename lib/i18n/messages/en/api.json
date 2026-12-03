@@ -177,5 +177,6 @@
   "templateNameBad": "Enter a name (at most 60 characters, not Standard or Blank).",
   "templateNotFound": "That template is gone. Reload the page.",
   "templateDocless": "The template couldn't be saved. Try again.",
-  "parseBusy": "Lots of files are being read right now. Try again in a moment."
+  "parseBusy": "Lots of files are being read right now. Try again in a moment.",
+  "libPrepareGone": "Prepare meeting is gone. Pick a template when you start the meeting."
 }

@@ -96,6 +96,6 @@ async function startAgendaTest(
     return { response: fail("save_failed", 500, t("api.testFailed")) };
   }
   // The standard row is ensured inside startMeeting, after its start guard.
-  const result = await startMeeting(supabase, user, orgId, "test_started", { formatKind: "veckomote", isTest: true });
+  const result = await startMeeting(supabase, user, orgId, "test_started", { formatKind: "veckomote", isTest: true, testFixture: true });
   return { result, lines: AGENDA_FIXTURE_LINES[run] };
 }

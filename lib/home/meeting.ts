@@ -87,7 +87,7 @@ const text = (s: string | null | undefined) => (s ?? "").normalize("NFC").replac
 
 export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: string, meetingId: string, opts: { and?: string } = {}): Promise<OrgMeetingPage | null> {
   const [{ data: org, error: e1 }, { data: meeting, error: e2 }, { data: member, error: e3 }] = await Promise.all([
-    db.from("orgs").select("id, name, kind").eq("id", orgId).maybeSingle(),
+    db.from("orgs").select("id, name, kind, google_export").eq("id", orgId).maybeSingle(),
     db.from("meetings").select("*").eq("id", meetingId).eq("org_id", orgId).maybeSingle(),
     db.from("org_members").select("role").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
   ]);
@@ -129,7 +129,9 @@ export async function loadOrgMeeting(db: SupabaseClient, userId: string, orgId: 
     }));
   }
   const aiSummary = await viewerSummary(userId, meetingId);
-  return { ...page, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
+  // "Försök igen" only while the org still exports (turned off: the failure is history).
+  const googleExport = page.googleExport?.status === "failed" && (org as { google_export?: boolean }).google_export !== true ? null : page.googleExport;
+  return { ...page, googleExport, aiSummary, meeting: { ...page.meeting, durationSeconds }, org: { ...page.org, kind: org.kind as string }, ...(guests?.length ? { guests } : {}) };
 }
 
 /**

@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OAuth2Client } from "google-auth-library";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { exportMeetingToGoogle, retryGoogleExport, type GoogleExportDeps } from "@/lib/export/google";
+const env = vi.hoisted(() => ({ KILL_SWITCH: false }));
+vi.mock("@/lib/env", () => ({ getEnv: () => env }));
+const { exportMeetingToGoogle, retryGoogleExport } = await import("@/lib/export/google");
+type GoogleExportDeps = import("@/lib/export/google").GoogleExportDeps;
 
 // "Spara i Google Docs" (PR D, 0094): the one export at the end, against an in-memory database and
 // fake Google calls. Fictional orgs and lines only.
@@ -17,8 +20,9 @@ const USER = "22222222-2222-4222-8222-222222222222";
 function fakeDb(tables: Record<string, Row[]>, opts: { failUpdate?: () => boolean } = {}) {
   const query = (table: string) => {
     const filters: [string, unknown][] = [];
+    const preds: ((r: Row) => boolean)[] = [];
     let patch: Row | null = null;
-    const rows = () => (tables[table] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v));
+    const rows = () => (tables[table] ?? []).filter((r) => filters.every(([c, v]) => r[c] === v) && preds.every((p) => p(r)));
     const run = () => {
       if (patch) {
         if (opts.failUpdate?.()) return { data: null, error: { message: "update failed" } };
@@ -31,6 +35,12 @@ function fakeDb(tables: Record<string, Row[]>, opts: { failUpdate?: () => boolea
       select: () => b,
       update: (values: Row) => ((patch = values), b),
       eq: (c: string, v: unknown) => (filters.push([c, v]), b),
+      or: (expr: string) => {
+        // Only the clearing's shape: status failed, or pending with an old google_export_at.
+        const stale = /google_export_at\.lt\.([^)]+)\)/.exec(expr)?.[1];
+        preds.push((r) => r.google_export_status === "failed" || (r.google_export_status === "pending" && !!stale && String(r.google_export_at) < stale));
+        return b;
+      },
       maybeSingle: async () => ({ data: rows()[0] ? { ...rows()[0] } : null, error: null }),
       then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(run()).then(ok, ko),
     };
@@ -171,6 +181,54 @@ describe("exportMeetingToGoogle", () => {
     expect(other.docs).toHaveLength(0);
   });
 
+  it("an org with the tree on (groups): never exported, even a meeting for the whole org", async () => {
+    for (const org of [{ groups_enabled: true }, { kind: "foretag" }]) {
+      const s = setup({ org });
+      expect(await exportMeetingToGoogle(MEETING, s.deps), JSON.stringify(org)).toBe("skipped");
+      expect(s.deps.driveAccount).not.toHaveBeenCalled();
+      expect(s.docs).toHaveLength(0);
+    }
+  });
+
+  it("the kill switch: nothing is exported", async () => {
+    const s = setup();
+    env.KILL_SWITCH = true;
+    try {
+      expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("skipped");
+    } finally {
+      env.KILL_SWITCH = false;
+    }
+    expect(s.docs).toHaveLength(0);
+  });
+
+  it("a Doc whose trash fails keeps its id stored; the next attempt trashes it first, then makes one", async () => {
+    const s = setup();
+    s.failWrites(true);
+    (s.deps.trashDoc as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("Drive 503"));
+    expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("failed");
+    expect(s.meeting()).toMatchObject({ google_export_status: "failed", google_export_doc_id: "doc-1" });
+    s.failWrites(false);
+    expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("done");
+    expect(s.docs.find((d) => d.id === "doc-1")?.trashed).toBe(true);
+    expect(live(s.docs)).toHaveLength(1);
+    // The leftover can't be trashed: no new Doc either.
+    const t = setup({ meeting: { google_export_status: "failed", google_export_doc_id: "doc-old" } });
+    t.docs.push({ id: "doc-old", folder: "folder-a", org: ORG_A, trashed: false, requests: [] });
+    (t.deps.trashDoc as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("Drive 503"));
+    expect(await exportMeetingToGoogle(MEETING, t.deps)).toBe("failed");
+    expect(t.deps.createDoc).not.toHaveBeenCalled();
+    expect(t.meeting()).toMatchObject({ google_export_status: "failed", google_export_doc_id: "doc-old" });
+  });
+
+  it("setting turned off after a failure: the failure is cleared (no Försök igen forever); a running attempt is left alone", async () => {
+    const s = setup({ org: { google_export: false }, meeting: { google_export_status: "failed" } });
+    expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("skipped");
+    expect(s.meeting().google_export_status).toBeNull();
+    const running = setup({ org: { google_export: false }, meeting: { google_export_status: "pending", google_export_at: new Date().toISOString() } });
+    expect(await exportMeetingToGoogle(MEETING, running.deps)).toBe("skipped");
+    expect(running.meeting().google_export_status).toBe("pending");
+  });
+
   it("no meeting folder: failed, nothing created", async () => {
     const s = setup({ org: { meeting_folder_id: null } });
     expect(await exportMeetingToGoogle(MEETING, s.deps)).toBe("failed");
@@ -235,6 +293,12 @@ describe("retryGoogleExport (Försök igen)", () => {
     expect(await retryGoogleExport(fakeDb(stale.tables), USER, MEETING, stale.deps)).toMatchObject({ ok: true, status: "done" });
     const fresh = setup({ meeting: { google_export_status: "pending", google_export_at: new Date().toISOString() } });
     expect(await retryGoogleExport(fakeDb(fresh.tables), USER, MEETING, fresh.deps)).toEqual({ ok: false, error: "not_failed" });
+  });
+
+  it("a retry after the setting was turned off clears the failure (status none)", async () => {
+    const s = setup({ org: { google_export: false }, meeting: { google_export_status: "failed" } });
+    expect(await retryGoogleExport(fakeDb(s.tables), USER, MEETING, s.deps)).toEqual({ ok: true, status: "none", docId: null });
+    expect(s.docs).toHaveLength(0);
   });
 
   it("only after a failure; never for a guest or an outsider", async () => {

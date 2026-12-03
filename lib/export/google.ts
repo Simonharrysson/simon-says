@@ -3,6 +3,8 @@ import type { OAuth2Client } from "google-auth-library";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MeetingRow, NoteItemRow, OrgRow } from "@/lib/db/types";
 import { isUuid } from "@/lib/db/ids";
+import { getEnv } from "@/lib/env";
+import { hasTree } from "@/lib/foretag/tree";
 import { buildDocument } from "@/lib/document/model";
 import { canEditDocument } from "@/lib/document/rules";
 import { DOC_MEETING_COLUMNS } from "@/lib/document/load";
@@ -13,7 +15,7 @@ import { orgDriveAccount, orgDriveClient } from "@/lib/google/drive-account";
 import { chooseCreationAccount } from "@/lib/google/drive-account-rules";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { protocolParagraphs, protocolRequests } from "./google-doc";
-import { exportState } from "./google-state";
+import { exportState, STALE_EXPORT_MS } from "./google-state";
 
 export { exportState, STALE_EXPORT_MS } from "./google-state";
 
@@ -91,12 +93,18 @@ type ExportMeetingRow = Pick<MeetingRow, "id" | "org_id" | "status" | "doc_id" |
 /** Whether this meeting of this org is one the export copies (before any claim). Pure. */
 export function exportable(
   meeting: ExportMeetingRow,
-  org: Pick<OrgRow, "id" | "kind" | "google_export">,
+  org: Pick<OrgRow, "id" | "kind" | "google_export" | "groups_enabled">,
 ): boolean {
   if (org.google_export !== true || org.kind === "privat") return false;
+  // With the tree on (a Företag, a förening with groups: 0050/0054), even a meeting for the whole
+  // org is seen only by admins, its starter, attendees and grouped members (foretag_can_see): never
+  // copied into a folder every member may open. Only orgs where every member sees every meeting.
+  if (hasTree(org)) return false;
   if (meeting.org_id !== org.id) return false;
   if (meeting.status !== "done" || meeting.is_test) return false;
   // A meeting with its own (live, pre-PR D) Doc has it already.
+  // (Also: only a Doc meeting is ever paused and resumed after its end, rewriting its rows; a
+  // docless meeting's rows are final once it is done, so the copy is never stale.)
   if (meeting.doc_id) return false;
   // Narrower than the folder's sharing: never copied into it.
   if (meeting.group_id || meeting.private) return false;
@@ -117,24 +125,43 @@ export async function exportMeetingToGoogle(
   opts: { deadlineAt?: Date } = {},
 ): Promise<GoogleExportResult> {
   if (!isUuid(meetingId)) return "skipped";
+  // The kill switch stops every outward call, as for the summaries.
+  if (getEnv().KILL_SWITCH) return "skipped";
   const db = deps.admin();
   const { data: m, error } = await db.from("meetings").select(`${DOC_MEETING_COLUMNS}, group_id, private, google_export_status, google_export_doc_id`).eq("id", meetingId).maybeSingle();
   if (error) throw new Error(`google export: meeting: ${error.message}`);
   if (!m) return "skipped";
   const meeting = m as unknown as ExportMeetingRow & Parameters<typeof buildDocument>[0]["meeting"] & { format_profile_id: string | null };
-  const { data: o, error: orgError } = await db.from("orgs").select("id, name, kind, google_export, meeting_folder_id").eq("id", meeting.org_id).maybeSingle();
+  const { data: o, error: orgError } = await db.from("orgs").select("id, name, kind, google_export, meeting_folder_id, groups_enabled").eq("id", meeting.org_id).maybeSingle();
   if (orgError) throw new Error(`google export: org: ${orgError.message}`);
-  const org = o as (Pick<OrgRow, "id" | "name" | "kind" | "google_export" | "meeting_folder_id">) | null;
-  if (!org || !exportable(meeting, org)) return "skipped";
+  const org = o as (Pick<OrgRow, "id" | "name" | "kind" | "google_export" | "meeting_folder_id" | "groups_enabled">) | null;
+  if (!org || !exportable(meeting, org)) {
+    // Turned off, or no longer a meeting that is exported: an old failure stops offering "Försök
+    // igen" (a Doc a dead attempt left keeps its id, never forgotten).
+    if (meeting.google_export_status === "failed" || meeting.google_export_status === "pending") {
+      const stale = new Date(Date.now() - STALE_EXPORT_MS).toISOString();
+      const { error: e } = await db
+        .from("meetings")
+        .update({ google_export_status: null })
+        .eq("id", meetingId)
+        // A failure, or a dead attempt; never one still writing.
+        .or(`google_export_status.eq.failed,and(google_export_status.eq.pending,google_export_at.lt.${stale})`);
+      if (e) console.error(`google export ${meetingId}: clearing: ${e.message}`);
+    }
+    return "skipped";
+  }
 
   const { data: claimed, error: claimError } = await db.rpc("claim_google_export", { p_meeting_id: meetingId });
   if (claimError) throw new Error(`google export: claim: ${claimError.message}`);
   if (claimed !== true) return "busy";
 
+  // A Doc of ours whose trash has not (yet) succeeded: its id stays stored, so the next attempt
+  // trashes it before writing; cleared only once it is gone.
+  let untrashed: string | null = null;
   const fail = async (why: GoogleExportFailure | "no_time", detail?: string): Promise<GoogleExportResult> => {
     // Ids and the reason only: never the protocol's text.
     console.warn(`google export ${meetingId}: ${why}${detail ? `: ${detail}`.slice(0, 200) : ""}`);
-    const { error: e } = await db.from("meetings").update({ google_export_status: "failed", google_export_doc_id: null }).eq("id", meetingId).eq("google_export_status", "pending");
+    const { error: e } = await db.from("meetings").update({ google_export_status: "failed", google_export_doc_id: untrashed }).eq("id", meetingId).eq("google_export_status", "pending");
     if (e) console.error(`google export ${meetingId}: marking failed: ${e.message}`);
     return "failed";
   };
@@ -144,6 +171,16 @@ export async function exportMeetingToGoogle(
   const { data: claimRow, error: claimReadError } = await db.from("meetings").select("google_export_doc_id").eq("id", meetingId).maybeSingle();
   if (claimReadError) return fail("google", claimReadError.message);
   const leftover = ((claimRow as { google_export_doc_id?: string | null } | null)?.google_export_doc_id ?? null) || null;
+  untrashed = leftover;
+  const trash = async (auth: OAuth2Client, id: string): Promise<boolean> => {
+    try {
+      await deps.trashDoc(auth, id);
+      return true;
+    } catch (e) {
+      console.error(`google export ${meetingId}: trash: ${(e as Error).message}`.slice(0, 200));
+      return false;
+    }
+  };
 
   // The org's own folder and the org's own account, connected to exactly that folder.
   const folderId = org.meeting_folder_id ?? null;
@@ -161,8 +198,12 @@ export async function exportMeetingToGoogle(
   let docId: string | null = null;
   try {
     auth = await deps.orgAuth(org.id, choice.sub);
-    // Made by the org's account (the same one: only it may write there): never two Docs.
-    if (leftover) await deps.trashDoc(auth, leftover).catch((e: Error) => console.error(`google export ${meetingId}: trash leftover: ${e.message}`.slice(0, 200)));
+    // Made by the org's account (the same one: only it may write there): never two Docs. Not gone:
+    // no new one either (the next attempt tries again).
+    if (leftover) {
+      if (!(await trash(auth, leftover))) return fail("google", "leftover Doc not trashed");
+      untrashed = null;
+    }
     const folder = await deps.writableFolder(auth, folderId);
     if (!folder) return fail("no_folder");
     const [rows, people] = await Promise.all([
@@ -180,13 +221,14 @@ export async function exportMeetingToGoogle(
     });
     const paragraphs = protocolParagraphs(doc, { name: org.name });
     docId = await deps.createDoc(auth, folder, paragraphs[0]?.text ?? "Möte");
+    untrashed = docId;
     // Its id at once, still pending: an attempt that dies now leaves the next one a Doc to trash.
     const { error: idError } = await db.from("meetings").update({ google_export_doc_id: docId }).eq("id", meetingId).eq("google_export_status", "pending");
     if (idError) throw new Error(`save doc id: ${idError.message}`);
     await deps.writeDoc(auth, docId, (tabId) => protocolRequests(tabId, paragraphs));
   } catch (err) {
     // A half-written Doc never stays: the retry makes a new one (one Doc per meeting).
-    if (docId) await deps.trashDoc(auth!, docId).catch((e: Error) => console.error(`google export ${meetingId}: trash: ${e.message}`.slice(0, 200)));
+    if (docId && (await trash(auth!, docId))) untrashed = null;
     return fail("google", (err as Error).message);
   }
 
@@ -197,7 +239,7 @@ export async function exportMeetingToGoogle(
     .eq("google_export_status", "pending");
   if (doneError) {
     // The Doc exists but isn't recorded: trash it, so a retry can't leave two.
-    await deps.trashDoc(auth, docId).catch((e: Error) => console.error(`google export ${meetingId}: trash: ${e.message}`.slice(0, 200)));
+    if (await trash(auth, docId!)) untrashed = null;
     return fail("google", doneError.message);
   }
   return "done";
@@ -213,7 +255,7 @@ export async function retryGoogleExport(
   userId: string,
   meetingId: string,
   deps: GoogleExportDeps = defaultGoogleExportDeps,
-): Promise<{ ok: true; status: "done" | "failed" | "pending"; docId: string | null } | { ok: false; error: "not_found" | "not_failed" }> {
+): Promise<{ ok: true; status: "done" | "failed" | "pending" | "none"; docId: string | null } | { ok: false; error: "not_found" | "not_failed" }> {
   if (!isUuid(meetingId)) return { ok: false, error: "not_found" };
   const { data: m, error } = await db.from("meetings").select("id, org_id, started_by, google_export_status, google_export_at").eq("id", meetingId).maybeSingle();
   if (error) throw new Error(`google export retry: meeting: ${error.message}`);
@@ -231,6 +273,7 @@ export async function retryGoogleExport(
   const { data: after, error: e3 } = await deps.admin().from("meetings").select("google_export_status, google_export_doc_id").eq("id", meetingId).maybeSingle();
   if (e3) throw new Error(`google export retry: read: ${e3.message}`);
   const a = (after ?? {}) as { google_export_status?: string | null; google_export_doc_id?: string | null };
-  const status = a.google_export_status === "done" ? "done" : a.google_export_status === "pending" ? "pending" : "failed";
+  // "none": no longer exported (the setting is off, or the meeting no longer qualifies): cleared.
+  const status = a.google_export_status === "done" ? "done" : a.google_export_status === "pending" ? "pending" : a.google_export_status == null ? "none" : "failed";
   return { ok: true, status, docId: status === "done" ? (a.google_export_doc_id ?? null) : null };
 }
