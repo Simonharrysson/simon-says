@@ -11,7 +11,8 @@ import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
 //   Datum and Tid cells the start fills (lib/agenda/anchor.ts);
 // - Standard (Enkel): a topic Doc (lib/notes/topics.ts, `createMeetingDoc` with `topics`): the date
 //   and who was there, then placeholder topic headings with a line or two under each (facts with
-//   "–", a ✓ decision, a ☐ task), then "Att göra" (`TOPIC_TASKS_TITLE`), where every task collects.
+//   "–", a ✓ decision, a ☐ task), then "Att göra" (`TOPIC_TASKS_TITLE`), where every task collects;
+//   the Doc writes that heading with the first task only, so the preview shows it only with tasks.
 // Pure and free of Google clients: the card renders it on the server, the design gallery in the
 // browser.
 
@@ -65,13 +66,12 @@ export function templateParam(t: Pick<StartTemplate, "start">): string {
 
 /**
  * Standard's page (a topic Doc): Datum (today) and Närvarande, two talking points as they will be
- * written (a heading, facts, a ✓ decision or a ☐ task), then "Att göra" with the tasks collected.
- * Fixed widths, so the page reads as text and never differs between server and browser.
+ * written (a heading, facts, a ✓ decision or a ☐ task), then "Att göra" with the tasks collected:
+ * only because a talking point holds a task (lib/docs/topic-render.ts writes it with the first
+ * task, never empty). Fixed widths, so the page reads as text and never differs between server and browser.
  */
 export function topicPreview(date: string): PreviewBlock[] {
-  return [
-    { type: "field", label: "Datum", value: date },
-    { type: "field", label: "Närvarande", value: "" },
+  const topics: PreviewBlock[] = [
     { type: "topic", width: 34 },
     { type: "placeholder", mark: FACT_MARK, width: 66 },
     { type: "placeholder", mark: FACT_MARK, width: 52 },
@@ -79,8 +79,13 @@ export function topicPreview(date: string): PreviewBlock[] {
     { type: "topic", width: 26 },
     { type: "placeholder", mark: FACT_MARK, width: 60 },
     { type: "placeholder", mark: TASK_MARK, width: 48 },
-    { type: "heading", text: TOPIC_TASKS_TITLE },
-    { type: "placeholder", mark: TASK_MARK, width: 48 },
+  ];
+  const tasks = topics.filter((b) => b.type === "placeholder" && b.mark === TASK_MARK);
+  return [
+    { type: "field", label: "Datum", value: date },
+    { type: "field", label: "Närvarande", value: "" },
+    ...topics,
+    ...(tasks.length ? [{ type: "heading", text: TOPIC_TASKS_TITLE } as PreviewBlock, ...tasks] : []),
   ];
 }
 

@@ -14,7 +14,8 @@ import type { NoteItemRow } from "@/lib/db/types";
 //
 // The heading text lives in the Doc (a named range `ss-<meeting>-ag-<n>` over the heading, its key
 // in `meetings.section_ranges`): the tick reads labels from there, so a person who renames a
-// heading renames the topic. Pure: no DB, no Google.
+// heading renames the topic. The last label seen is kept too (`section_ranges.topic_labels`), so a
+// heading a person deleted is still known by name and never written again. Pure: no DB, no Google.
 
 export interface Topic {
   /** `ag-<n>`. */
@@ -22,6 +23,34 @@ export interface Topic {
   label: string;
   /** Its heading was deleted from the Doc by a person: listed for numbering only, never used again. */
   gone?: boolean;
+}
+
+/**
+ * `section_ranges[TOPIC_LABELS_KEY]`: { "ag-1": "Lokalen", … }, each topic's last label seen in the
+ * Doc. Not a range (an object, and not an `ag-*` key): every range reader skips it.
+ */
+export const TOPIC_LABELS_KEY = "topic_labels";
+
+/** The stored last labels (see TOPIC_LABELS_KEY); {} when none or malformed. */
+export function storedTopicLabels(sectionRanges: Record<string, unknown> | null | undefined): Record<string, string> {
+  const v = (sectionRanges ?? {})[TOPIC_LABELS_KEY];
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k, l]) => isTopicKey(k) && typeof l === "string" && l.trim())) as Record<string, string>;
+}
+
+/**
+ * The labels to store after a render: `stored` updated with every live topic's label (written
+ * this tick or read from the Doc). null when nothing changed (no write).
+ */
+export function nextTopicLabels(stored: Record<string, string>, topics: Topic[]): Record<string, string> | null {
+  const out = { ...stored };
+  let changed = false;
+  for (const t of topics) {
+    if (t.gone || !t.label.trim() || out[t.key] === t.label) continue;
+    out[t.key] = t.label;
+    changed = true;
+  }
+  return changed ? out : null;
 }
 
 /** One entry of `meetings.agenda_outline` (0091, PR #114's shape). */

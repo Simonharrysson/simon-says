@@ -4,7 +4,8 @@ import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import { ENKEL } from "@/lib/formats/standard";
 import type { NotesItem } from "@/lib/notes/schema";
 import { groupByTopic, type Topic } from "@/lib/notes/topics";
-import { knownTopics, topicDesired } from "@/lib/meetings/topic-tick";
+import { knownTopics, topicDesired, topicRangesAfterRender } from "@/lib/meetings/topic-tick";
+import { applyOps } from "@/lib/notes/engine";
 import { TAB, docOf, paraEl } from "@/test/docsim";
 import { applyDoc, linesOf } from "@/test/formatdoc";
 import { diffHumanEdits, currentItems, renderedRows } from "./notes";
@@ -44,7 +45,8 @@ function tick(doc: Doc, meeting: MeetingRow, rows: NoteItemRow[], items: NotesIt
   const desired = topicDesired(items, diff);
   const plan = planTopicRender(meeting, tab, diff.rows, desired, { profile: ENKEL, ownerLabel: (o) => o, headerText: header, topics });
   applyDoc(doc, plan.requests);
-  for (const t of plan.newTopics) meeting.section_ranges = { ...meeting.section_ranges, [t.key]: t.name };
+  // As runTick: the headings written and every live heading's last label.
+  meeting.section_ranges = topicRangesAfterRender(meeting.section_ranges, plan.newTopics, topics) ?? meeting.section_ranges;
   return { rows: virtualRows(renderedRows(M, diff.rows, desired, plan), diff.rows), plan };
 }
 
@@ -145,7 +147,7 @@ describe("planTopicRender: a topic Doc as the meeting goes", () => {
     const { rows } = tick(doc, meeting, [], t1, [lokalen, fest]);
     tick(doc, meeting, rows, [t1[0]], [lokalen, fest]);
     expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Lokalen", "– Hyran 4 000 kr."]);
-    expect(topicsFromDoc(parseNotesTab(doc, TAB), meeting.section_ranges ?? {})).toEqual([lokalen, { key: "ag-2", label: "", gone: true }]);
+    expect(topicsFromDoc(parseNotesTab(doc, TAB), meeting.section_ranges ?? {})).toEqual([lokalen, { key: "ag-2", label: "Sommarfesten", gone: true }]);
     // A person wrote under a topic: when our last line there goes, the heading stays with their line.
     const b = topicDoc();
     const r1 = tick(b.doc, b.meeting, [], t1, [lokalen, fest]);
@@ -236,5 +238,44 @@ describe("planTopicDocRender (an app edit, PR #114) and renderItems' guard", () 
     vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await renderItems({} as never, meeting, [], [], "REV_1");
     expect(res).toEqual({ status: "skipped", reason: "format-planner-missing" });
+  });
+});
+
+// Review 2026-12-03: a heading a person deleted must not come back when Claude names it again. The
+// label only lived in the Doc, so a deleted heading came back from topicsFromDoc as label "" and
+// findTopic could not know "Borta" was it: a new "Borta" heading was written.
+describe("a heading a person deleted never comes back (through topicsFromDoc and the engine)", () => {
+  it("Claude naming the deleted heading again puts the line under the current topic", () => {
+    const { doc, meeting } = topicDoc();
+    const engine = (rows: NoteItemRow[], items: NotesItem[], ops: Parameters<typeof applyOps>[1]) => {
+      const topics = topicsFromDoc(parseNotesTab(doc, TAB), meeting.section_ranges ?? {}, rows);
+      const r = applyOps(items, ops, { topics, nextId: `n${items.length + 1}` });
+      return { items: r.items, topics: r.topics! };
+    };
+    const t1 = engine([], [], [
+      { op: "add", item: { id: "x1", section: "note", text: "Två slutar i maj" }, topic: "Borta" },
+      { op: "add", item: { id: "x2", section: "note", text: "Hyran 4 000 kr" }, topic: "Lokalen" },
+    ]);
+    const r1 = tick(doc, meeting, [], t1.items, t1.topics);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "Borta", "– Två slutar i maj.", "Lokalen", "– Hyran 4 000 kr."]);
+    expect(meeting.section_ranges).toMatchObject({ topic_labels: { "ag-1": "Borta", "ag-2": "Lokalen" } });
+
+    // A person deletes the "Borta" heading (its line stays).
+    const heading = parseNotesTab(doc, TAB).paragraphs.find((p) => p.text === "Borta\n")!;
+    applyDoc(doc, [{ deleteContentRange: { range: { tabId: TAB, startIndex: heading.start, endIndex: heading.end } } }]);
+    expect(topicsFromDoc(parseNotesTab(doc, TAB), meeting.section_ranges ?? {}, r1.rows)).toEqual([
+      { key: "ag-1", label: "Borta", gone: true },
+      { key: "ag-2", label: "Lokalen" },
+    ]);
+
+    // Claude names it again, by label and by key: both go under the current topic, no new heading.
+    const t2 = engine(r1.rows, t1.items, [
+      { op: "add", item: { id: "x3", section: "note", text: "Tunt på helgerna" }, topic: "Borta" },
+      { op: "add", item: { id: "x4", section: "decision", text: "Fråga två extra" }, topic: "ag-1" },
+    ]);
+    expect(t2.topics.map((t) => t.key)).toEqual(["ag-1", "ag-2"]);
+    tick(doc, meeting, r1.rows, t2.items, t2.topics);
+    expect(linesOf(doc).filter((l) => l === "Borta")).toEqual([]);
+    expect(linesOf(doc)).toEqual(["LIVE · uppdaterad –", "– Två slutar i maj.", "Lokalen", "– Hyran 4 000 kr.", "– Tunt på helgerna.", "✓ Fråga två extra."]);
   });
 });

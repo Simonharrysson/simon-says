@@ -119,10 +119,12 @@ test("Nästa möte: picking Standard shows the topic-led page (date, who was the
 
   const shown = await previewLines(page);
   const docId = await startFromCard(page, org);
-  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("Att göra");
+  await expect.poll(() => fake.docText(docId), { timeout: 30_000 }).toContain("LIVE");
   const text = await fake.docText(docId);
+  // The preview's one text line is "Att göra", shown because its talking points hold a task: the Doc
+  // writes that heading with the first task (no empty fixed section), so a new Doc has no heading yet.
   expect(shown).toEqual(["Att göra"]);
-  for (const line of shown) expect(text, `preview line "${line}" in the Doc`).toContain(line);
+  expect(text).not.toContain("Att göra");
   for (const gone of ["Beslut", "Diskuterat", "Pågår nu", "Godkänn dagordning"]) expect(text).not.toContain(gone);
 });
 

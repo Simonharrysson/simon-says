@@ -55,10 +55,12 @@ describe("previewBlocks: Standard (the topic Doc)", () => {
     }
   });
 
-  it("closes with Att göra (the heading createMeetingDoc writes for a topic Doc), tasks only", () => {
+  it("closes with Att göra only because a talking point holds a task, and it holds exactly those tasks (the Doc's lazy rule)", () => {
     const at = blocks.findIndex((b) => b.type === "heading");
+    const tasksUnderTopics = blocks.slice(0, at).filter((b) => b.type === "placeholder" && b.mark === TASK_MARK);
+    expect(tasksUnderTopics.length).toBeGreaterThan(0);
     expect(texts(blocks, "heading")).toEqual([TOPIC_TASKS_TITLE]);
-    expect(blocks.slice(at + 1).every((b) => b.type === "placeholder" && b.mark === TASK_MARK)).toBe(true);
+    expect(blocks.slice(at + 1)).toEqual(tasksUnderTopics);
     expect(at).toBeGreaterThan(blocks.findLastIndex((b) => b.type === "topic"));
   });
 

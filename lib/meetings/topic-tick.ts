@@ -4,7 +4,7 @@ import { localDate } from "@/lib/docs/create";
 import { attendeesItem } from "@/lib/docs/topic-render";
 import { ENKEL } from "@/lib/formats/standard";
 import type { NotesItem } from "@/lib/notes/schema";
-import { topicOutline, type Topic, type TopicOutlineItem } from "@/lib/notes/topics";
+import { TOPIC_LABELS_KEY, isTopicKey, nextTopicLabels, storedTopicLabels, topicOutline, type Topic, type TopicOutlineItem } from "@/lib/notes/topics";
 
 // The tick's share of a topic Doc (Standard, lib/notes/topics.ts), kept apart from tick.ts so the
 // glue there stays a few lines. Pure, except `saveTopicOutline` (its DB write is injected).
@@ -14,6 +14,26 @@ export function knownTopics(doc: Topic[], engine: Topic[] | undefined): Topic[] 
   const out = [...doc];
   for (const t of engine ?? []) if (!out.some((d) => d.key === t.key)) out.push(t);
   return out.sort((a, b) => Number(a.key.slice(3)) - Number(b.key.slice(3)));
+}
+
+/**
+ * `section_ranges` after a topic render, or null when unchanged: the headings written this batch
+ * (`newTopics`), and every live heading's last label (`topic_labels`), so a heading a person
+ * deletes later is still known by name and never written again.
+ */
+export function topicRangesAfterRender(
+  sectionRanges: Record<string, unknown> | null | undefined,
+  written: { key: string; name: string }[],
+  topics: Topic[],
+): Record<string, unknown> | null {
+  const stored = sectionRanges ?? {};
+  const writtenKeys = new Set(written.map((w) => w.key));
+  const labels = nextTopicLabels(
+    storedTopicLabels(stored),
+    topics.filter((t) => writtenKeys.has(t.key) || (isTopicKey(t.key) && typeof stored[t.key] === "string")),
+  );
+  if (!written.length && !labels) return null;
+  return { ...stored, ...Object.fromEntries(written.map((w) => [w.key, w.name])), ...(labels ? { [TOPIC_LABELS_KEY]: labels } : {}) };
 }
 
 /**

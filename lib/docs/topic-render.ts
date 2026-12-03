@@ -3,7 +3,7 @@ import { replaceRange, type DocsRequest } from "@/lib/google/docs";
 import { ENKEL } from "@/lib/formats/standard";
 import type { NotesItem } from "@/lib/notes/schema";
 import { stockholmDay } from "@/lib/notes/tasks";
-import { isTopicKey, topicRank, type Topic } from "@/lib/notes/topics";
+import { isTopicKey, storedTopicLabels, topicRank, type Topic } from "@/lib/notes/topics";
 import { DASH, formatLine, type LineCtx } from "./format-render";
 import {
   INSERT,
@@ -76,17 +76,22 @@ export function topicLineCtx(meeting: Pick<MeetingRow, "started_at">, opts: Pick
   return { profile: opts.profile, ownerLabel: opts.ownerLabel, ...(meeting.started_at ? { today: stockholmDay(meeting.started_at) } : {}) };
 }
 
-/** The live topics as they stand in the Doc: each stored `ag-*` range's paragraph is its heading (gone: deleted). */
+/**
+ * The topics as they stand in the Doc: each stored `ag-*` range's paragraph is its heading. A
+ * deleted one is gone, with its last stored label (`storedTopicLabels`), so Claude naming it again
+ * never brings it back (findTopic sends that to the current topic).
+ */
 export function topicsFromDoc(tab: NotesTab, sectionRanges: Record<string, unknown>, rows: Pick<NoteItemRow, "anchor">[] = []): Topic[] {
   const out: Topic[] = [];
+  const last = storedTopicLabels(sectionRanges);
   for (const [key, name] of Object.entries(sectionRanges)) {
     if (!isTopicKey(key) || typeof name !== "string") continue;
     const span = itemSpan(tab, name);
     const label = span ? clean(span.paraText) : "";
-    out.push(label ? { key, label } : { key, label: "", gone: true });
+    out.push(label ? { key, label } : { key, label: last[key] ?? "", gone: true });
   }
   // A key only rows still carry (its range never stored): gone, but its number stays taken.
-  for (const r of rows) if (isTopicKey(r.anchor) && !out.some((t) => t.key === r.anchor)) out.push({ key: r.anchor, label: "", gone: true });
+  for (const r of rows) if (isTopicKey(r.anchor) && !out.some((t) => t.key === r.anchor)) out.push({ key: r.anchor, label: last[r.anchor] ?? "", gone: true });
   return out.sort((a, b) => Number(a.key.slice(3)) - Number(b.key.slice(3)));
 }
 

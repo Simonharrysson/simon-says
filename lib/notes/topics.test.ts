@@ -416,3 +416,17 @@ describe("isBadTopic (diagnostic run 2026-12-03)", () => {
     expect(isBadTopic('"Öppet hus"')).toBe(false);
   });
 });
+
+describe("stored topic labels (review 2026-12-03)", () => {
+  it("reads only ag-* keys with a text label; writes only when a live label changed", async () => {
+    const { storedTopicLabels, nextTopicLabels } = await import("@/lib/notes/topics");
+    expect(storedTopicLabels({ tasks: "r", topic_labels: { "ag-1": "Lokalen", x: "y", "ag-2": 3, "ag-3": " " } })).toEqual({ "ag-1": "Lokalen" });
+    expect(storedTopicLabels({ topic_labels: ["ag-1"] })).toEqual({});
+    expect(storedTopicLabels(null)).toEqual({});
+    const stored = { "ag-1": "Lokalen" };
+    expect(nextTopicLabels(stored, [{ key: "ag-1", label: "Lokalen" }])).toBeNull();
+    // A gone topic keeps its last label; a renamed one takes the new one; a new one is added.
+    expect(nextTopicLabels(stored, [{ key: "ag-1", label: "", gone: true }])).toBeNull();
+    expect(nextTopicLabels(stored, [{ key: "ag-1", label: "Hyran" }, { key: "ag-2", label: "Budget" }])).toEqual({ "ag-1": "Hyran", "ag-2": "Budget" });
+  });
+});

@@ -41,7 +41,7 @@ import { labelVoices, NO_VOICES, type MeetingVoices } from "@/lib/voice/lines";
 import { planTopicRender, topicsFromDoc, virtualRows, type TopicRenderPlan } from "@/lib/docs/topic-render";
 import { ENKEL } from "@/lib/formats/standard";
 import { isTopicDoc, type Topic } from "@/lib/notes/topics";
-import { knownTopics, saveTopicOutline, topicDesired, topicHeader, topicOwnLines } from "@/lib/meetings/topic-tick";
+import { knownTopics, saveTopicOutline, topicDesired, topicHeader, topicOwnLines, topicRangesAfterRender } from "@/lib/meetings/topic-tick";
 import { pickName, VOICE_OVER_HUMAN, type PickedName, type VoiceName } from "@/lib/voice/precedence";
 import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
@@ -1137,9 +1137,10 @@ export async function runTick(
           if (topicDoc) {
             rows = virtualRows(rows, st.diff.rows);
             const written = (topicPlan as TopicRenderPlan | null)?.newTopics ?? [];
-            if (written.length) {
+            // The headings written, and each live heading's last label (a deleted one is never written again).
+            const section_ranges = topicRangesAfterRender(meeting.section_ranges, written, renderTopics);
+            if (section_ranges) {
               // The headings exist in the Doc now: store their ranges under our lease (lost: adopted next tick).
-              const section_ranges = { ...meeting.section_ranges, ...Object.fromEntries(written.map((w) => [w.key, w.name])) };
               if (!(await updateMeetingLeased(meetingId, leaseId, { section_ranges }))) {
                 console.warn(`tick ${meetingId}: lease ${leaseId} moved on; not saving topics or notes rows`);
                 return "busy";
