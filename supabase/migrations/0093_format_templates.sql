@@ -10,8 +10,9 @@
 --   their format row, the stored file is removed by the server.
 -- * a private storage bucket `format-templates`: one file per template at
 --   `<org id>/<template id>.<pdf|docx|txt|md>` (both ids, never a file name), at most 5 MB.
---   Only the org's admins read, write or delete them; members never see the file. Nothing is
---   served from the bucket but a short-lived signed URL the server makes for an admin.
+--   Only the server writes and deletes them (service role, after the route's admin check); only
+--   the org's admins can read them; members never see the file. Nothing is served from the bucket
+--   but a 60-second signed URL the server makes for an admin.
 -- * backfill: each distinct learned format of an org becomes one template (its newest row, the
 --   default one when it is the default), so nothing is lost and no two entries look the same.
 --
@@ -61,7 +62,9 @@ returns text
 language plpgsql stable set search_path = ''
 as $$
 declare
-  v_base text := left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 56);
+  -- Trimmed again after the cut: a name cut at a space must not end in one (the unique index and
+  -- the check compare btrim(name), so "Mall " and "Mall" would collide as 23505).
+  v_base text := btrim(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 56));
   v_name text;
   v_n int := 1;
 begin
@@ -108,13 +111,11 @@ $$;
 revoke all on function public.format_template_org(text) from public, anon;
 grant execute on function public.format_template_org(text) to authenticated, service_role;
 
--- Admins of the org only, for every operation (members never see an org's uploaded protocol).
--- No update policy: a kept file is never replaced in place.
+-- Reading: the org's admins only (members never see an org's uploaded protocol); the server makes
+-- their 60-second signed link as them, so this policy is checked again. Writing, replacing and
+-- deleting: no policy at all. Only the server (service role) does that, after the route's admin
+-- check: it signs the one upload URL for a fresh key and removes files.
 create policy format_templates_files_select on storage.objects for select to authenticated
-  using (bucket_id = 'format-templates' and public.is_org_admin(public.format_template_org(name)));
-create policy format_templates_files_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'format-templates' and public.is_org_admin(public.format_template_org(name)));
-create policy format_templates_files_delete on storage.objects for delete to authenticated
   using (bucket_id = 'format-templates' and public.is_org_admin(public.format_template_org(name)));
 
 -- Files no live template keeps (an upload the page never finished, a failed learn, a deleted
@@ -258,6 +259,10 @@ begin
     update public.format_templates set format_profile_id = p_profile_id where id = v_id;
     return v_id;
   end if;
+  -- The same cap as add_format_template (the backfill below is exempt: it only keeps what exists).
+  if (select count(*) from public.format_templates t where t.org_id = p_org_id and t.deleted_at is null) >= 20 then
+    raise exception 'too many templates' using errcode = 'P0001';
+  end if;
   insert into public.format_templates (org_id, format_profile_id, name, created_by)
   values (p_org_id, p_profile_id, public.free_template_name(p_org_id, coalesce(nullif(btrim(v_profile->>'name'), ''), 'Ert format')), auth.uid())
   returning id into v_id;
@@ -273,6 +278,41 @@ grant execute on function public.add_format_template(uuid, uuid, jsonb, text, te
 grant execute on function public.rename_format_template(uuid, uuid, text) to authenticated;
 grant execute on function public.delete_format_template(uuid, uuid) to authenticated;
 grant execute on function public.ensure_format_template(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- The learn step's own limit: at most 20 paid learns per org and hour. Claimed atomically (one
+-- claim at a time per org), so concurrent uploads can't all pay. Rows are the claims; nobody reads
+-- them directly (RLS on, no policies).
+
+create table public.template_learn_claims (
+  id bigint generated always as identity primary key,
+  org_id uuid not null references public.orgs on delete cascade,
+  claimed_at timestamptz not null default now()
+);
+create index template_learn_claims_recent on public.template_learn_claims (org_id, claimed_at);
+alter table public.template_learn_claims enable row level security;
+revoke all on table public.template_learn_claims from anon, authenticated;
+
+create function public.claim_template_learn(p_org_id uuid)
+returns boolean
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  if not public.is_org_admin(p_org_id) then
+    raise exception 'only org admins can add templates' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('template_learn:' || p_org_id::text));
+  if (select count(*) from public.template_learn_claims c
+      where c.org_id = p_org_id and c.claimed_at > now() - interval '1 hour') >= 20 then
+    return false;
+  end if;
+  insert into public.template_learn_claims (org_id) values (p_org_id);
+  delete from public.template_learn_claims c where c.org_id = p_org_id and c.claimed_at < now() - interval '1 day';
+  return true;
+end;
+$$;
+revoke all on function public.claim_template_learn(uuid) from public, anon;
+grant execute on function public.claim_template_learn(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- Backfill: every org's distinct learned formats become templates (oldest first, so the first

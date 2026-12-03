@@ -24,10 +24,10 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
   let orgId: string;
   let otherOrg: string;
 
-  /** An admin's upload of a template file under a fresh id; returns the id. */
-  async function uploadFile(u: TestUser, org = orgId, kind = "md"): Promise<string> {
+  /** A template file under a fresh id, written as the server does (service role); returns the id. */
+  async function uploadFile(_u: TestUser, org = orgId, kind = "md"): Promise<string> {
     const id = randomUUID();
-    const { error } = await u.db.storage.from(BUCKET).upload(`${org}/${id}.${kind}`, md(), { contentType: "text/markdown" });
+    const { error } = await adminClient().storage.from(BUCKET).upload(`${org}/${id}.${kind}`, md(), { contentType: "text/markdown" });
     if (error) throw new Error(`upload: ${error.message}`);
     return id;
   }
@@ -50,11 +50,13 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
     otherOrg = o.id;
   });
 
-  it("files: an admin writes and reads their org's; members and outsiders never; no public URL", async () => {
+  it("files: only the server writes or deletes; an admin reads their org's; members and outsiders never; no public URL", async () => {
     const path = `${orgId}/${randomUUID()}.md`;
-    expect((await member.db.storage.from(BUCKET).upload(path, md(), { contentType: "text/markdown" })).error).not.toBeNull();
-    expect((await outsider.db.storage.from(BUCKET).upload(path, md(), { contentType: "text/markdown" })).error).not.toBeNull();
-    expect((await admin.db.storage.from(BUCKET).upload(path, md(), { contentType: "text/markdown" })).error).toBeNull();
+    for (const u of [member, outsider, admin]) {
+      expect((await u.db.storage.from(BUCKET).upload(path, md(), { contentType: "text/markdown" })).error).not.toBeNull();
+      expect((await u.db.storage.from(BUCKET).createSignedUploadUrl(path)).error).not.toBeNull();
+    }
+    expect((await adminClient().storage.from(BUCKET).upload(path, md(), { contentType: "text/markdown" })).error).toBeNull();
     expect((await admin.db.storage.from(BUCKET).download(path)).error).toBeNull();
     expect((await member.db.storage.from(BUCKET).download(path)).error).not.toBeNull();
     expect((await outsider.db.storage.from(BUCKET).download(path)).error).not.toBeNull();
@@ -64,21 +66,24 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
     expect((await admin.db.storage.from(BUCKET).createSignedUrl(path, 60)).error).toBeNull();
     const { data: pub } = admin.db.storage.from(BUCKET).getPublicUrl(path);
     expect((await fetch(pub.publicUrl)).ok).toBe(false);
-    // A member can't remove it either.
-    await member.db.storage.from(BUCKET).remove([path]);
+    // Nobody signed in can remove it, not even an admin (the server does, after its check).
+    for (const u of [member, admin]) await u.db.storage.from(BUCKET).remove([path]);
     expect((await admin.db.storage.from(BUCKET).download(path)).error).toBeNull();
-    await admin.db.storage.from(BUCKET).remove([path]);
+    await adminClient().storage.from(BUCKET).remove([path]);
   });
 
-  it("files: only `<org>/<uuid>.(pdf|docx|txt|md)`, never another org's folder, at most 5 MB", async () => {
+  it("files: only `<org>/<uuid>.(pdf|docx|txt|md)` is readable as an org's, at most 5 MB, the allowed types only", async () => {
     const id = randomUUID();
-    for (const bad of [`${orgId}/mall.md`, `${orgId}/${id}.exe`, `${orgId}/${id}.md/x`, `${orgId}/../${otherOrg}/${id}.md`, `${id}.md`, `${otherOrg}/${id}.md`]) {
-      expect((await admin.db.storage.from(BUCKET).upload(bad, md(), { contentType: "text/markdown" })).error, bad).not.toBeNull();
+    // Bad names are never an org's: even written by the server, no admin can read them.
+    for (const bad of [`${orgId}/mall.md`, `${orgId}/${id}.exe`, `${orgId}/${id}.md/x`]) {
+      await adminClient().storage.from(BUCKET).upload(bad, md(), { contentType: "text/markdown", upsert: true });
+      expect((await admin.db.storage.from(BUCKET).download(bad)).error, bad).not.toBeNull();
+      await adminClient().storage.from(BUCKET).remove([bad]);
     }
     const html = new Blob(["<script></script>"], { type: "text/html" });
-    expect((await admin.db.storage.from(BUCKET).upload(`${orgId}/${randomUUID()}.md`, html, { contentType: "text/html" })).error).not.toBeNull();
+    expect((await adminClient().storage.from(BUCKET).upload(`${orgId}/${randomUUID()}.md`, html, { contentType: "text/html" })).error).not.toBeNull();
     const big = new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "text/plain" });
-    expect((await admin.db.storage.from(BUCKET).upload(`${orgId}/${randomUUID()}.txt`, big, { contentType: "text/plain" })).error).not.toBeNull();
+    expect((await adminClient().storage.from(BUCKET).upload(`${orgId}/${randomUUID()}.txt`, big, { contentType: "text/plain" })).error).not.toBeNull();
   });
 
   it("add: admins only, only for a file that is there, only a learned format; names are free and never a built-in's", async () => {
@@ -105,6 +110,10 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
     const { data: names } = await member.db.from("format_templates").select("id, name").in("id", [id, second.id, builtIn.id, blank.id]);
     const byId = Object.fromEntries((names ?? []).map((n) => [n.id, n.name]));
     expect([byId[id], byId[second.id], byId[builtIn.id], byId[blank.id]]).toEqual(["Bokcirkeln", "bokcirkeln 2", "Tom 2", "Mall"]);
+    // A long name cut at a space never ends in one (so it can't collide with its trimmed twin).
+    const cutAt = await addTemplate(admin, `${"a".repeat(55)} bcdef`);
+    const { data: cutName } = await member.db.from("format_templates").select("name").eq("id", cutAt.id).single();
+    expect(cutName?.name).toBe("a".repeat(55));
   });
 
   it("read: every member of the org reads the list and its format; outsiders nothing; nobody writes directly", async () => {
@@ -181,12 +190,23 @@ describe.skipIf(!hasLocalSupabase)("templates by upload (0093)", () => {
     expect((await admin.db.rpc("ensure_format_template", { p_org_id: orgId, p_profile_id: theirs!.id })).error?.code).toBe("42501");
   });
 
+  it("learn claims: admins only, at most 20 an hour per org, never two at once past the limit", async () => {
+    expect((await member.db.rpc("claim_template_learn", { p_org_id: orgId })).error?.code).toBe("42501");
+    const results = await Promise.all(Array.from({ length: 25 }, () => admin.db.rpc("claim_template_learn", { p_org_id: orgId })));
+    expect(results.filter((r) => r.data === true)).toHaveLength(20);
+    expect(results.filter((r) => r.data === false)).toHaveLength(5);
+    expect((await admin.db.from("template_learn_claims").select("id").eq("org_id", orgId)).data ?? []).toHaveLength(0);
+  });
+
   it("at most 20 live templates per org", async () => {
     const { count } = await adminClient().from("format_templates").select("id", { count: "exact", head: true }).eq("org_id", orgId).is("deleted_at", null);
     for (let i = count ?? 0; i < 20; i++) await addTemplate(admin, `Fyllnad ${i}`);
     const id = await uploadFile(admin);
     const { error } = await admin.db.rpc("add_format_template", { p_org_id: orgId, p_template_id: id, p_profile: PROFILE, p_name: "En för mycket", p_file_kind: "md", p_file_size: 40 });
     expect(error?.code).toBe("P0001");
+    // Mötesformat's learned format is capped the same way.
+    const { data: extra } = await adminClient().from("format_profiles").insert({ org_id: orgId, kind: "learned", profile: { ...PROFILE, title: "Ny version" } }).select("id").single();
+    expect((await admin.db.rpc("ensure_format_template", { p_org_id: orgId, p_profile_id: extra!.id })).error?.code).toBe("P0001");
   });
 
   it("the stale-file sweep and the name helper are the service role's only", async () => {
