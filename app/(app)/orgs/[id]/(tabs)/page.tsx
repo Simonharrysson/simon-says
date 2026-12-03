@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { FormatCard } from "@/components/views/FormatCard";
+import { TemplatesSettings, type TemplateItem } from "@/components/settings/TemplatesSettings";
 import { NextMeetingHero, type NextMeetingHeroProps } from "@/components/views/NextMeetingHero";
 import { docModeOf, startsDocless } from "@/lib/orgs/doc-mode";
 import { isMeetingLanguage } from "@/lib/elevenlabs/language";
@@ -32,7 +33,8 @@ import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/l
 import { formatLabel, formatName } from "@/lib/formats/standard";
 import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
 import { cardShowsTemplates, initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
-import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
+import { canonical, listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
+import { listTemplates } from "@/lib/templates/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { hasImportAccess } from "@/lib/google/client";
 import { appOrigin } from "@/lib/origin";
@@ -72,7 +74,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
 import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
-import { isRetiredTab, orgTab, orgTabHref, sectionForCode } from "@/lib/orgs/tabs";
+import { isRetiredTab, orgTab, orgTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
 import { loadMeetingCards } from "@/lib/meetings/cards";
 import type { MeetingCards } from "@/lib/meetings/takeaways";
 import { orgModules, orgWording } from "@/lib/orgs/modules";
@@ -260,8 +262,8 @@ async function safeGroupNames(db: Awaited<ReturnType<typeof createSupabaseServer
 }
 
 /**
- * The Nästa möte card's templates (Standard, the förening's own format, its newest learned one),
- * the one preselected (the viewer's last meeting here), and the profiles of the formats the card
+ * The Nästa möte card's templates (Standard, Tom, the förening's own format, its templates), the
+ * one preselected (the viewer's last meeting here), and the profiles of the formats the card
  * needs to draw a page (prepared agendas' too). Read as the viewer (RLS); a failure only leaves the
  * page out (the card keeps its buttons).
  */
@@ -276,10 +278,9 @@ async function loadCardTemplates(
   standardName: string,
 ): Promise<{ templates: StartTemplate[] | undefined; initial: string | undefined; profiles: Map<string, FormatProfile> }> {
   try {
-    const learned = rows.filter((r) => r.kind === "learned" && r.id !== def.id).slice(0, 1);
-    const ids = [...new Set([...learned.map((r) => r.id), ...preparedIds])];
-    const [read, last] = await Promise.all([
-      ids.length ? db.from("format_profiles").select("id, profile").eq("org_id", orgId).in("id", ids) : Promise.resolve({ data: [], error: null }),
+    const [own, read, last] = await Promise.all([
+      listTemplates(db, orgId),
+      preparedIds.length ? db.from("format_profiles").select("id, profile").eq("org_id", orgId).in("id", preparedIds) : Promise.resolve({ data: [], error: null }),
       me
         ? lastTemplateMeeting(db, orgId, me)
         : Promise.resolve({ data: [], error: null }),
@@ -290,23 +291,23 @@ async function loadCardTemplates(
       const profile = parseProfile(r.profile);
       if (profile) profiles.set(r.id, profile);
     }
+    for (const tpl of own) profiles.set(tpl.profileId, tpl.profile);
     const defRow = rows.find((r) => r.id === def.id);
     const templates = startTemplates({
       standardName,
       tomName: formatName("tom", locale),
       def: { id: def.id, profile: def.profile, name: defRow?.custom ? formatLabel(defRow, locale) : formatName(def.profile.kind, locale) },
-      learned: learned.flatMap((r) => {
-        const profile = profiles.get(r.id);
-        // One learned format: its plain name ("Ert format"), short enough for the picker at 390 px.
-        return profile ? [{ id: r.id, profile, name: r.name ?? formatName(r.kind, locale) }] : [];
-      }),
+      templates: own.map((tpl) => ({ id: tpl.profileId, profile: tpl.profile, name: tpl.name })),
     });
-    const lastRow = ((last.data ?? []) as { layout: string | null; format_profile_id: string | null }[])[0] ?? null;
+    let lastRow = ((last.data ?? []) as { layout: string | null; format_profile_id: string | null }[])[0] ?? null;
     // A start from a standard kind (Tom, Veckomöte…) stored the row it ensured: match it by kind.
+    // An older version of a template's format (the same format, saved twice before 0093): that template.
     let lastKind: string | null = null;
-    if (lastRow?.format_profile_id && !templates.some((t) => "formatProfileId" in t.start && t.start.formatProfileId === lastRow.format_profile_id)) {
-      const { data } = await db.from("format_profiles").select("kind").eq("org_id", orgId).eq("id", lastRow.format_profile_id).maybeSingle();
+    if (lastRow?.format_profile_id && !templates.some((t) => "formatProfileId" in t.start && t.start.formatProfileId === lastRow!.format_profile_id)) {
+      const { data } = await db.from("format_profiles").select("kind, profile").eq("org_id", orgId).eq("id", lastRow.format_profile_id).maybeSingle();
       lastKind = (data?.kind as string | undefined) ?? null;
+      const same = data ? own.find((tpl) => canonical(tpl.profile) === canonical(parseProfile(data.profile))) : undefined;
+      if (same) lastRow = { ...lastRow, format_profile_id: same.profileId };
     }
     return { templates, initial: initialTemplate(templates, lastRow && { ...lastRow, kind: lastKind }), profiles };
   } catch (err) {
@@ -395,6 +396,15 @@ export default async function OrgPage({
     ) : null;
   const invites = isAdmin && tab === "installningar" ? await safeInvites(id) : [];
   const settings = isAdmin && tab === "installningar";
+  // Mallar (0093): the org's templates, as the start card names them. A failure only hides the panel.
+  const templateItems: TemplateItem[] | null = settings
+    ? await listTemplates(db, id)
+        .then((list) => list.map(({ id: tid, name, fileKind, createdAt }) => ({ id: tid, name, fileKind, createdAt })))
+        .catch((err: Error) => {
+          console.error(`org page: templates: ${err.message}`);
+          return null;
+        })
+    : null;
   // 0070: the förening's own Drive account, for admins only (service role, never its token).
   const driveAccount = isAdmin ? await orgDriveAccount(id).catch(() => null) : null;
   const driveView = driveAccountView(driveAccount, me ?? "", org.meeting_folder_id ?? null, memberNames(people, members ?? []));
@@ -471,6 +481,7 @@ export default async function OrgPage({
       docless: startsDocless(org),
       templates: cardFormats.templates,
       initialTemplate: cardFormats.initial,
+      templatesHref: isAdmin && cardFormats.templates ? `${settingsHref(org.id, "moten")}#mallar` : undefined,
       today: stockholmDay(new Date()),
       meeting: about
         ? {
@@ -613,6 +624,9 @@ export default async function OrgPage({
         settings && onboarding && !showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding.preset ?? null }) ? (
           <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
         ) : undefined
+      }
+      templatesSettings={
+        settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} /> : undefined
       }
       folderSettings={
         settings ? (

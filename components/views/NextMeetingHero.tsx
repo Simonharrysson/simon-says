@@ -109,6 +109,8 @@ export interface NextMeetingHeroProps {
    */
   templates?: StartTemplate[];
   initialTemplate?: string;
+  /** Admins: Inställningar → Mallar, a quiet "Ladda upp mall" beside the picker's page (0093). */
+  templatesHref?: string;
   /** Swedish local today (`YYYY-MM-DD`): the day a meeting started now is on. */
   today?: string;
 }
@@ -127,6 +129,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   const tForetag = useTranslations("foretag");
   const tCal = useTranslations("calendar");
   const tTypes = useTranslations("formats.meetingTypes");
+  const tTemplates = useTranslations("formats.templates");
   const tOrg = useTranslations("org");
   const locale = useLocale() as Locale;
   const m = props.meeting;
@@ -323,7 +326,21 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       const startHref = `/meetings/ny/${orgId}${ev?.now ? `?event=${encodeURIComponent(ev.id)}` : ""}`;
       const prepareLabel = state.day?.type === "date" ? t("prepareDate", { date: nextMeetingWhen(state.day.date, null, locale) }) : t(`prepare.${dayKey(state.day)}`);
       preview =
-        offer === "page" ? <StartPreview templates={templates} initialKey={initialKey} startHref={startHref} prepare={{ href: prepareHref, label: prepareLabel }} /> : null;
+        offer === "page" ? (
+          <StartPreview
+            templates={templates}
+            initialKey={initialKey}
+            startHref={startHref}
+            prepare={{ href: prepareHref, label: prepareLabel }}
+            links={
+              props.templatesHref ? (
+                <AppLink href={props.templatesHref} className="text-ink-3">
+                  {tTemplates("upload")}
+                </AppLink>
+              ) : undefined
+            }
+          />
+        ) : null;
       actions = preview ? null : (
         <>
           <ButtonLink href={startHref} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">

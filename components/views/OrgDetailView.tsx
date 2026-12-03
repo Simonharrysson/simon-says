@@ -94,6 +94,8 @@ export interface OrgDetailViewProps {
   detailsSettings?: ReactNode;
   /** Admins, Kom igång hidden or done: "Visa Kom igång igen" (`ReopenKomIgang`), under Föreningen. */
   reopenKomIgang?: ReactNode;
+  /** Admins: the org's templates (`TemplatesSettings`, 0093), Inställningar → Möten. */
+  templatesSettings?: ReactNode;
   /** Admins: the meeting folder (`MeetingFolderSetting`), Inställningar → Möten. */
   folderSettings?: ReactNode;
   /** Admins: voices (`VoicesSetting`), Inställningar → Möten. */

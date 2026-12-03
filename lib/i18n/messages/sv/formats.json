@@ -23,5 +23,35 @@
       "name": "Årsmöte",
       "hint": "Föreningens årsmöte, med dagordningen från era stadgar eller standarden."
     }
+  },
+  "templates": {
+    "title": "Mallar",
+    "intro": "Ladda upp ett gammalt protokoll, så blir det en mall. Rubriker och ordning behålls; datum, närvarande och anteckningar fylls i för varje möte.",
+    "builtIns": "Standard och Tom finns alltid.",
+    "pick": "Ladda upp protokoll",
+    "kinds": "Word, PDF, .txt eller .md · högst 5 MB",
+    "uploading": "Laddar upp…",
+    "learning": "Läser in mallen…",
+    "added": "{name} är tillagd.",
+    "failed": "Mallen kunde inte läsas in. Försök igen.",
+    "empty": "Inga egna mallar än.",
+    "listLabel": "Era mallar",
+    "meta": "{kind} · {date}",
+    "metaNoFile": "Inlärt format · {date}",
+    "kinds_docx": "Word",
+    "kinds_pdf": "PDF",
+    "kinds_txt": "Text",
+    "kinds_md": "Markdown",
+    "view": "Visa fil",
+    "viewLabel": "Visa filen för {name}",
+    "rename": "Byt namn",
+    "renameLabel": "Byt namn på {name}",
+    "save": "Spara",
+    "delete": "Ta bort",
+    "deleteTitle": "Ta bort {name}?",
+    "deleteText": "Mallen och filen tas bort. Möten som redan använt den ändras inte.",
+    "deleting": "Tar bort…",
+    "privacy": "Filen sparas privat. Bara administratörer kan öppna den.",
+    "upload": "Ladda upp mall"
   }
 }

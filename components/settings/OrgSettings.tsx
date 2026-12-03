@@ -14,11 +14,12 @@ import { SettingsSections } from "./SettingsSections";
  * MeetingFolderSetting, FormatCard, VoicesSetting) and links here once a step is done.
  */
 export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record<string, ReactNode>; rotateInvite: ReactNode }) {
-  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, folderSettings, calendarSettings, voiceSettings, languageSettings, summarySettings, groupSettings, modulesSettings } = props;
+  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, templatesSettings, folderSettings, calendarSettings, voiceSettings, languageSettings, summarySettings, groupSettings, modulesSettings } = props;
   const t = useTranslations("org");
   const w = useOrgWords(props.wording, props.company);
   const tasks = useTranslations("tasks.settings");
   const s = useTranslations("org.settings");
+  const tpl = useTranslations("formats.templates");
 
   return (
     <OrgFlagsProvider org={org}>
@@ -58,6 +59,11 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
           ),
           moten: (
             <>
+              {templatesSettings && (
+                <Panel title={tpl("title")} titleId="templates-title" id="mallar">
+                  {templatesSettings}
+                </Panel>
+              )}
               {formatCard}
               {folderSettings && (
                 <Panel title={s("folderTitle")} titleId="folder-title">
