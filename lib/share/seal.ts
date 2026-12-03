@@ -2,11 +2,11 @@ import "server-only";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { getEnv } from "@/lib/env";
 
-// The share link's re-copy (0094): AES-256-GCM under a key of its own, derived from TOKEN_ENC_KEY
+// The share link's re-copy (0092): AES-256-GCM under a key of its own, derived from TOKEN_ENC_KEY
 // with HKDF (label "simon-says share link v1"), so it never shares a key with the Google tokens,
 // and bound to its meeting (the meeting id is the associated data): a sealed token moved to another
 // meeting's row does not open. Blob: "v1:" + base64(iv[12] | tag[16] | ciphertext). No row was ever
-// written with another format (0094 ships with this), so there is nothing older to read.
+// written with another format (0092 ships with this), so there is nothing older to read.
 
 const VERSION = "v1:";
 const key = (secret: Buffer) => Buffer.from(hkdfSync("sha256", secret, Buffer.alloc(0), "simon-says share link v1", 32));

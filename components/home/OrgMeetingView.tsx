@@ -49,7 +49,7 @@ export function OrgMeetingView({
   page: OrgMeetingPage;
   /** The meeting's protocol (PR A): replaces the decisions list; editable for members. */
   document?: DocumentView | null;
-  /** "Dela" (0094): present for someone who may share the protocol (lib/share/links.ts ShareState). */
+  /** "Dela" (0092): present for someone who may share the protocol (lib/share/links.ts ShareState). */
   share?: { shared: boolean; url: string | null; canCreate: boolean } | null;
   /** /design: the document's edits stay in the page. */
   documentDemo?: ComponentProps<typeof DocumentPanel>["demo"];
@@ -115,7 +115,7 @@ export function OrgMeetingView({
             )}
             {/* "Ladda ner" (0074): any meeting, as Word or PDF; the only copy when there is no Doc. */}
             <DownloadMeeting orgId={org.id} meetingId={meeting.id} />
-            {/* "Dela" (0094): a read-only link to the protocol, for whoever may edit it. */}
+            {/* "Dela" (0092): a read-only link to the protocol, for whoever may edit it. */}
             {share && (share.canCreate || share.shared) && <ShareMeeting meetingId={meeting.id} initial={share} />}
             {deleteMeeting && page.canDelete && (
               <ConfirmAction

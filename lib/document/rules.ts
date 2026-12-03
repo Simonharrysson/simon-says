@@ -41,7 +41,7 @@ export function mayTickRow(
 }
 
 /**
- * May this person share the protocol as a read-only link (0094: create, copy, revoke)? The same
+ * May this person share the protocol as a read-only link (0092: create, copy, revoke)? The same
  * person who may edit it: a member, never a guest; in Privat only the meeting's own owner. The
  * caller has already read the meeting as this person (RLS: they can see it at all), so a meeting
  * kept to a smaller audience is shared only by someone in it.
@@ -51,7 +51,7 @@ export function canShareDocument(input: { role: OrgRole | string | null; orgKind
 }
 
 /**
- * May this person make or copy the read-only link (0094)? Anyone who may share it, except on a
+ * May this person make or copy the read-only link (0092)? Anyone who may share it, except on a
  * meeting kept to fewer people (private, or one group's): there only who started it or an org
  * admin, so a link never widens a smaller audience on someone else's say. Revoking stays with
  * anyone who may share (canShareDocument): stopping a link is always safe.

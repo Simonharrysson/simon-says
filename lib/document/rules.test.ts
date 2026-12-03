@@ -28,7 +28,7 @@ describe("mayTickTask (the one tick rule, shared with Mina uppgifter)", () => {
   });
 });
 
-describe("canShareDocument (0094: the read-only link)", () => {
+describe("canShareDocument (0092: the read-only link)", () => {
   it("whoever may edit the protocol: a member or admin, never a guest or outsider; in Privat only its owner", () => {
     expect(canShareDocument({ role: "admin", orgKind: "forening", isStarter: false })).toBe(true);
     expect(canShareDocument({ role: "member", orgKind: "foretag", isStarter: false })).toBe(true);
@@ -39,7 +39,7 @@ describe("canShareDocument (0094: the read-only link)", () => {
   });
 });
 
-describe("mayCreateShareLink (0094)", () => {
+describe("mayCreateShareLink (0092)", () => {
   const base = { mayShare: true, restricted: false, isStarter: false, isAdmin: false };
   it("an open meeting: whoever may share", () => {
     expect(mayCreateShareLink(base)).toBe(true);

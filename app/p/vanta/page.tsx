@@ -9,7 +9,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("publicMetaTitle"), robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
-/** Too many share-link lookups from one IP (0094): the proxy rewrites here with status 429. */
+/** Too many share-link lookups from one IP (0092): the proxy rewrites here with status 429. */
 export default function SharedMeetingSlowPage() {
   return <SharedMeetingView state="slow" />;
 }

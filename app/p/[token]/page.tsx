@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * A meeting's protocol behind its read-only share link (0094): no sign-in, no cookie read, the
+ * A meeting's protocol behind its read-only share link (0092): no sign-in, no cookie read, the
  * protocol only (lib/share/public.ts reads it server-side with the service role). Malformed,
  * unknown, revoked or gone: one quiet 404 ("Länken fungerar inte längre", ./not-found.tsx).
  * Headers (next.config.ts): no-store, no-referrer, noindex. No loading.tsx here, so the 404 is a

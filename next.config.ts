@@ -37,7 +37,7 @@ const nextConfig: NextConfig = {
         source: prefix.endsWith("/") ? `${prefix}:path*` : `${prefix}/:path*`,
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       })),
-      // A meeting's read-only link (0094): the token is in the path, so it never leaves in a
+      // A meeting's read-only link (0092): the token is in the path, so it never leaves in a
       // Referer, and no copy of the page is kept anywhere.
       {
         source: "/p/:path*",

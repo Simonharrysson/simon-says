@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-// The read-only share link's token (0094): 32 bytes from the CSPRNG (256 bits), base64url, so
+// The read-only share link's token (0092): 32 bytes from the CSPRNG (256 bits), base64url, so
 // exactly 43 characters of [A-Za-z0-9_-]. Only its sha256 is looked up; the database never sees
 // the token in the clear.
 

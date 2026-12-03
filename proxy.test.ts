@@ -34,7 +34,7 @@ beforeAll(() => {
       return Response.json(sub === "boss" ? { ...user, id: "boss", email: "boss@example.com" } : user);
     }
     if (url.includes("/rest/v1/orgs")) return Response.json(url.includes(KNOWN_ORG) ? [{ id: KNOWN_ORG }] : []);
-    // Share-link lookups (0094): one IP is over its limit, every other one is not.
+    // Share-link lookups (0092): one IP is over its limit, every other one is not.
     if (url.includes("/rest/v1/rpc/mcp_rate_take")) {
       const body = JSON.parse(String(input instanceof Request ? await input.text() : init?.body ?? "{}")) as { p_key?: string };
       rateKeys.push(body.p_key ?? "");
@@ -159,7 +159,7 @@ describe("a guest's meeting page (0067)", () => {
   });
 });
 
-describe("proxy: share-link lookups (0094)", () => {
+describe("proxy: share-link lookups (0092)", () => {
   const token = "A".repeat(43);
   it("over the limit: a real 429 with the 'too many tries' page, counted per IP", async () => {
     const res = await proxy(new NextRequest(`https://simonsays.example/p/${token}`, { headers: { "x-forwarded-for": "198.51.100.9, 10.0.0.1" } }));

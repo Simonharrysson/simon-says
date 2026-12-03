@@ -1,5 +1,5 @@
--- 0094: a meeting's read-only share link (spec 2026-12-02 "The protocol lives in Simon Says" §4,
--- PR C). Numbered 0094: 0092 and 0093 belong to PRs in flight. Additive only.
+-- 0092: a meeting's read-only share link (spec 2026-12-02 "The protocol lives in Simon Says" §4,
+-- PR C). Numbered 0092 so it applies before 0093 (#118), which ships later. Additive only.
 --
 -- * One live link per meeting at most (partial unique index). "Sluta dela" sets revoked_at and
 --   drops the encrypted copy at once; a new link after that is a new row with a new token, and the

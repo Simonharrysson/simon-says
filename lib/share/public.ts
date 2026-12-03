@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { publicDocument } from "./sanitize";
 import { hashShareToken, isShareToken } from "./token";
 
-// The public page's read (/p/<token>, 0094): server-only, with the service role, so there is no
+// The public page's read (/p/<token>, 0092): server-only, with the service role, so there is no
 // anon policy anywhere. A token that is malformed, unknown, revoked, past its end date, or whose
 // meeting is gone gives null, all alike. What comes back is the protocol only: the meeting's own
 // title, its date, who was there and the lines (lib/share/sanitize.ts strips every id). Never the

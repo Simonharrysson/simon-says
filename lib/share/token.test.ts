@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hashShareToken, isShareToken, newShareToken, sharePath } from "./token";
 
-describe("share link token (0094)", () => {
+describe("share link token (0092)", () => {
   it("is 256 bits of base64url (43 characters), different every time", () => {
     const seen = new Set(Array.from({ length: 200 }, () => newShareToken()));
     expect(seen.size).toBe(200);

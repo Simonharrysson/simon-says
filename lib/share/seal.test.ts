@@ -6,7 +6,7 @@ import { newShareToken } from "./token";
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 
-describe("share token seal (0094)", () => {
+describe("share token seal (0092)", () => {
   const key = randomBytes(32);
   it("opens for its own meeting and key", () => {
     const t = newShareToken();

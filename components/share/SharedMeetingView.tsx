@@ -6,7 +6,7 @@ import type { MeetingDocument as MeetingDocumentModel } from "@/lib/document/mod
 import { formatDateTime } from "@/lib/format";
 
 /**
- * The public page behind a share link (0094): the meeting's title, then the protocol (its date and
+ * The public page behind a share link (0092): the meeting's title, then the protocol (its date and
  * who was there on top) read-only, in one card. Nothing else of the meeting, no edit controls. The
  * link that no longer works, and too many lookups at once, get one quiet message each.
  */

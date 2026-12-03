@@ -69,7 +69,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
       console.error(`meeting page: document: ${(err as Error).message}`.slice(0, 200));
       return null;
     }),
-    // "Dela" (0094): only for someone who may share; a failed read hides it.
+    // "Dela" (0092): only for someone who may share; a failed read hides it.
     page.guest
       ? null
       : shareLinkState(db, user.id, meetingId).then(

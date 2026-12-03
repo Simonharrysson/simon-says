@@ -4,7 +4,7 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { APP_URL } from "../env";
 import { expect, expectAccessible, guardContext, seedMeeting, test } from "../fixtures";
 
-// The read-only share link (0094): on a finished meeting's page "Dela" → "Dela läsbar länk" gives a
+// The read-only share link (0092): on a finished meeting's page "Dela" → "Dela läsbar länk" gives a
 // link; signed out, it shows the protocol (title, date, who was there, the lines) and nothing else:
 // no transcript, no summary, no edit controls, no ids. "Sluta dela" ends it at once: the same link is
 // then a quiet 404. Fictional data.

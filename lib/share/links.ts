@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { openToken, sealToken } from "./seal";
 import { hashShareToken, newShareToken, sharePath } from "./token";
 
-// A meeting's read-only share link (0094), for the meeting page's "Dela": create (or copy the one
+// A meeting's read-only share link (0092), for the meeting page's "Dela": create (or copy the one
 // there is), and "Sluta dela". Checked as the user, like a line edit (lib/document/edit.ts): their
 // own client reads the meeting (RLS: a meeting they can't see, or one kept to an audience they're
 // not in, isn't there), then canShareDocument decides (a member, never a guest; in Privat its

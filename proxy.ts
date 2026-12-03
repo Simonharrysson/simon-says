@@ -18,7 +18,7 @@ import { clientIp, mayLookUp, sharePathToken, SLOW_PATH } from "@/lib/share/rate
 export async function proxy(request: NextRequest) {
   const env = getEnv();
 
-  // A meeting's read-only link (0094): lookups per IP are limited before anything is read, and a
+  // A meeting's read-only link (0092): lookups per IP are limited before anything is read, and a
   // refusal is a real 429 (the "too many tries" page). A failed count lets the lookup through.
   if (request.method === "GET" && sharePathToken(request.nextUrl.pathname) !== null) {
     const allowed = await mayLookUp(clientIp(request.headers), { url: env.SUPABASE_URL, serviceKey: env.SUPABASE_SERVICE_ROLE_KEY }).catch((err) => {

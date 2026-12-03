@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 
 /**
- * "Dela" on a meeting's page, next to "Ladda ner" (0094): a read-only link to the protocol, and
+ * "Dela" on a meeting's page, next to "Ladda ner" (0092): a read-only link to the protocol, and
  * "Sluta dela". Only for someone who may edit the protocol (the page decides; the route checks
  * again). The link shows in the popover as text too, so it can be copied by hand when the
  * clipboard is blocked. A floating surface with no border of its own: the link sits on a tint.

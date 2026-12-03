@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { adminClient, anonClient, createTestUser, hasLocalSupabase, seedMeeting, type TestUser } from "@/test/local-supabase";
 
-// 0094: a meeting's read-only share link against the real schema. The table is server-only (anon
+// 0092: a meeting's read-only share link against the real schema. The table is server-only (anon
 // and members can't read or write it); creating, copying and revoking go through the route as the
 // signed-in user (RLS decides who sees the meeting, then the protocol's edit rule; a private or
 // group meeting is linked only by its starter or an admin); the public read shows the protocol
@@ -50,7 +50,7 @@ const create = async (user: TestUser, meetingId: string) => {
 const links = async (meetingId: string) =>
   must("links", await adminClient().from("meeting_share_links").select("id, revoked_at").eq("meeting_id", meetingId).order("created_at")) as { id: string; revoked_at: string | null }[];
 
-describe.skipIf(!hasLocalSupabase)("read-only share link (0094)", () => {
+describe.skipIf(!hasLocalSupabase)("read-only share link (0092)", () => {
   let admin: TestUser;
   let member: TestUser;
   let otherAdmin: TestUser;

@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-// Share-link lookups per IP (0094), counted in the proxy before /p/<token> renders, so a refusal is
+// Share-link lookups per IP (0092), counted in the proxy before /p/<token> renders, so a refusal is
 // a real 429 (a page can't set that status). Fixed one-minute windows through the existing counter
 // (mcp_rate_take, 0060, service role only). No "server-only" import: the proxy loads this.
 
