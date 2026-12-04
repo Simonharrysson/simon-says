@@ -5,7 +5,7 @@ import { forceLearned, proposeFormat } from "@/lib/formats/learn";
 import { UPLOADED_TEMPLATE_NOTE } from "@/lib/formats/learn-prompt";
 import { firstNames } from "@/lib/formats/structure";
 import { apiT } from "@/lib/i18n/api";
-import { previewBlocks } from "@/lib/meetings/start-preview";
+import { previewBlocks, previewDocument } from "@/lib/meetings/start-preview";
 import { stockholmDay } from "@/lib/notes/tasks";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { claimedTemplateKind, MAX_TEMPLATE_BYTES, sniffTemplate, TEMPLATE_BUCKET, TEMPLATE_MIME, templateKey, templateOutline, type TemplateKind } from "@/lib/templates/file";
@@ -185,5 +185,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     console.error(`templates: draft: ${draftError.code ?? draftError.message}`.slice(0, 200));
     return refuse("error", 500, t("api.templateFailed"));
   }
-  return NextResponse.json({ proposal: { name: profile.title, blocks: previewBlocks({ profile, date: stockholmDay(new Date()) }) } }, { headers: noStore });
+  // `blocks`: the page's words (as before); `doc`: the same page as the meeting's document draws it.
+  const preview = { profile, date: stockholmDay(new Date()) };
+  return NextResponse.json({ proposal: { name: profile.title, blocks: previewBlocks(preview), doc: previewDocument(preview) } }, { headers: noStore });
 }

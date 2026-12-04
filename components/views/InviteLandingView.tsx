@@ -4,6 +4,7 @@ import { Button, ButtonLink, buttonVariants } from "@/components/ui/button";
 import type { FormAction } from "@/components/ui/ConfirmAction";
 import { IconArrowRight } from "@/components/ui/icons";
 import { GoogleSignIn } from "./GoogleButton";
+import { SignOutForm } from "@/components/auth/SignOutForm";
 
 // The landing after the invite mail's button (/in/<token>, 0067). It shows only the förening, the
 // meeting's title and the invited address masked: never tasks or decisions, so a forwarded mail's
@@ -35,12 +36,12 @@ export function InviteLandingView(p: InviteLandingProps) {
   const strong = (chunks: React.ReactNode) => <strong className="wrap-anywhere">{chunks}</strong>;
   const claim = `/in/${p.token}/klar`;
   const switchForm = (
-    <form action={p.switchAccount}>
+    <SignOutForm action={p.switchAccount}>
       <input type="hidden" name="next" value={`/in/${p.token}`} />
       <Button type="submit" variant="ghost" size="sm">
         {t("switchAccount")}
       </Button>
-    </form>
+    </SignOutForm>
   );
   return (
     <div className="mx-auto grid w-full max-w-[40rem] items-start justify-items-center px-gutter pt-[clamp(1rem,6vh,4rem)]">
@@ -80,12 +81,12 @@ export function InviteLandingView(p: InviteLandingProps) {
             <Banner tone="danger" title={t("mismatchTitle")}>
               {t("mismatchText", { email: p.maskedEmail, current: p.view.current, starter })}
             </Banner>
-            <form action={p.switchAccount}>
+            <SignOutForm action={p.switchAccount}>
               <input type="hidden" name="next" value={`/in/${p.token}`} />
               <Button type="submit" variant="primary" size="lg" block>
                 {t("switchAccount")}
               </Button>
-            </form>
+            </SignOutForm>
           </>
         )}
 

@@ -15,6 +15,10 @@ describe("meeting summary call (0085)", () => {
     }
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/no hedging/);
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/at most ~12 words each/);
+    // Tasks are for after the meeting: nothing done in it, no vague intention.
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain("tasks: things someone will do after the meeting");
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain('Never something done during the meeting itself ("jag skickar det nu"');
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain('never a vague intention nobody took on ("vi borde kanske …")');
     // Never an inferred status.
     expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never a status that was not said: no "försenad"/);
     // One length rule per field: no leftover character limit for bullets or "short sentence" decisions.

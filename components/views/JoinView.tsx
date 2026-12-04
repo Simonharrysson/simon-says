@@ -5,6 +5,7 @@ import type { FormAction } from "@/components/ui/ConfirmAction";
 import { IconArrowRight } from "@/components/ui/icons";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { GoogleSignIn } from "./GoogleButton";
+import { SignOutForm } from "@/components/auth/SignOutForm";
 
 export type JoinViewProps =
   | { state: "signed-out"; code: string; signIn: FormAction }
@@ -53,7 +54,7 @@ export function JoinView(props: JoinViewProps) {
               </SubmitButton>
             </form>
             {props.email && props.switchAccount && (
-              <form action={props.switchAccount} className="flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
+              <SignOutForm action={props.switchAccount} className="flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
                 <input type="hidden" name="next" value={`/join/${props.code}`} />
                 <span>
                   {t.rich("joiningAs", { email: props.email, strong: (chunks) => <strong className="wrap-anywhere">{chunks}</strong> })}
@@ -61,7 +62,7 @@ export function JoinView(props: JoinViewProps) {
                 <Button type="submit" variant="ghost" size="sm">
                   {t("switchAccount")}
                 </Button>
-              </form>
+              </SignOutForm>
             )}
           </>
         )}

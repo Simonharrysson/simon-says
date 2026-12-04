@@ -8,7 +8,8 @@ import { runNameRound } from "@/lib/names/round";
 import { loadSpeakerView, type SpeakerRow } from "@/lib/names/speakers";
 import { resolveSpeaker } from "@/lib/segments/resolve";
 import { memberRole } from "@/lib/db/orgs";
-import { canRunMeeting } from "@/lib/meetings/access";
+import { canRunMeeting, seesLiveTranscript } from "@/lib/meetings/access";
+import { signalChannels } from "@/lib/realtime/topics";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { speakerKeys } from "@/components/live/types";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -59,7 +60,11 @@ async function runnableMeeting(id: string): Promise<MeetingRef | Response> {
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const meeting = await runnableMeeting((await params).id);
   if (meeting instanceof Response) return meeting;
-  return NextResponse.json(await loadSpeakerView(meeting, await maySeeTranscript(meeting)), { headers: noStore });
+  const transcript = await maySeeTranscript(meeting);
+  // The live topic (0099_realtime.sql) only with transcript access: speakers, lines, corrections.
+  const userId = transcript ? (await (await createSupabaseServerClient()).auth.getUser()).data.user?.id : undefined;
+  const signals = userId ? await signalChannels(meeting.id, userId, { live: true }) : null;
+  return NextResponse.json({ ...(await loadSpeakerView(meeting, transcript)), signals }, { headers: noStore });
 }
 
 async function maySeeTranscript(meeting: MeetingRef): Promise<boolean> {
@@ -70,8 +75,7 @@ async function maySeeTranscript(meeting: MeetingRef): Promise<boolean> {
   if (user && meeting.started_by === user.id) return true;
   const { data, error } = await supabaseAdmin().from("orgs").select("share_transcript, kind").eq("id", meeting.org_id).maybeSingle();
   if (error) throw new Error(`speakers: org: ${error.message}`);
-  const org = data as { share_transcript?: boolean | null; kind?: string | null } | null;
-  return Boolean(org) && org!.share_transcript !== false && org!.kind !== "privat";
+  return seesLiveTranscript(false, data as { share_transcript?: boolean | null; kind?: string | null } | null);
 }
 
 /**

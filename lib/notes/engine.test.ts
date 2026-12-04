@@ -20,7 +20,7 @@ import {
 import { formatItem } from "@/lib/docs/notes";
 import { rolesFromSkeleton, skeletonBlocks } from "@/lib/formats/skeleton";
 import { STYRELSEPROTOKOLL } from "@/lib/formats/standard";
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, tailText } from "@/lib/notes/prompt";
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, tailText, TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS } from "@/lib/notes/prompt";
 import { AGENDA_OPS_JSON_SCHEMA, OPS_JSON_SCHEMA, toAgendaOp, type NotesItem, type NotesOp } from "@/lib/notes/schema";
 import { AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS, agendaTailText, PARAGRAPH_FORMAT_NOTE, type AgendaContext } from "@/lib/notes/agenda-prompt";
 
@@ -272,13 +272,34 @@ describe("updateNotes", () => {
 });
 
 describe("discussion points (Diskuterat) without an agenda", () => {
-  it("the v1 prompt and schema offer the note section, with its pace and noise rules; the agenda prompt is unchanged", () => {
+  it("the v1 prompt and schema offer the note section, kept rare (lean notes, 2026-12-04); the agenda prompt has no Diskuterat", () => {
     expect(OPS_JSON_SCHEMA.properties.ops.items.properties.section.enum).toContain("note");
     expect(SYSTEM_PROMPT).toContain('"note" (shown as "Diskuterat")');
-    expect(SYSTEM_PROMPT).toContain("about one note per 2–3 minutes of discussion at most");
     expect(SYSTEM_PROMPT).toContain("small talk, greetings, jokes, side tracks and technical chatter are never notes");
-    expect(SYSTEM_PROMPT).toContain("Notes do not wait for a decision");
+    // Lean notes: no discussion recap, no pace of one note per few minutes.
+    expect(SYSTEM_PROMPT).not.toContain("about one note per 2–3 minutes");
+    expect(SYSTEM_PROMPT).not.toContain("Notes do not wait for a decision");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("Diskuterat");
+  });
+
+  it("lean notes (2026-12-04): every prompt keeps only needed facts, never presented material, names only from <speaker_names>", () => {
+    const all = [SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS, AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS];
+    for (const p of all) {
+      expect(p).toContain("rare. The notes are the tasks and the decisions. A note is kept only for what someone will need later to act or remember: an agreed date, number or place, a blocker, a dependency.");
+      expect(p).toContain("Presented material (a pitch, slides, a demo, a report, figures read out from them) is never notes, and neither is the feedback on it: record only a decision or task the meeting draws from it.");
+      expect(p).toContain("is not a decision either, also not one that it will be fixed.");
+      expect(p).toContain("or from a name said to the person in the same line as the request");
+      expect(p).toContain("Never work out yourself which speaker label is which person, and never take a name from presented material or the Organisation line. Otherwise leave the owner out.");
+      expect(p).toContain("In a rehearsal or review, the notes are only the tasks and decisions that came out of it.");
+      expect(p).toContain("that change");
+      expect(p).not.toContain("from the speaker-name map or from the transcript");
+      expect(p).not.toContain("the speaker-name map or the transcript");
+      // Both rules sit inside rule 3, before rule 4.
+      expect(p.indexOf("Presented material (a pitch")).toBeLessThan(p.indexOf("4. New ids"));
+    }
+    for (const p of [TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS]) {
+      expect(p).toContain("a subject with no task, decision or needed fact gets no heading");
+    }
   });
 
   it("terse notes: both prompts cap a line at ~12 words, ban narration, and merge instead of append; decisions and tasks are never capped", () => {
@@ -580,14 +601,16 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
     // The 0065 prompts, re-pinned for source moments (0069, "src"); the v1 one again for Diskuterat ("note");
     // all four again for terse notes (at most 3 notes per item, ~12 words, "discussion point" in the guard);
     // the agenda ones again on purpose for the Må-runda removal (no masked-lines rule, no "checkin" role).
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("f5a895148781f10771afdf4b1ea2c9bf5bf0acf03d44254f9214d37263917511");
+    // All re-pinned for tasks done in the meeting (only commitments for after the meeting are actions).
+    // All re-pinned for lean notes (2026-12-04): tasks and plan-changing decisions are the notes.
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("6ed85f81a290f2986e3358b284684a2f756b8a22457a2469be0ebe2c75159813");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("c1be0fde421a8cdb8ec671fc714ee4c78c57f9dc5d9b60c9da139b15561dd75a");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
-    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
+    expect(sha(SYSTEM_PROMPT)).toBe("72f5e7979f81fe539812c4a29df5c09fbe2b35a8bd80938afa30121b571dfa18");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("44fc65d89b17e5064ce6e70208ca23fcaf6ae7214b88537b635bf0e4457a032a");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -648,13 +671,39 @@ describe("source moments (0069) through updateNotes", () => {
   });
 });
 
+describe("tasks done in the meeting: only commitments for after the meeting are tasks", () => {
+  it("every notes prompt says it, with the same wording, and the JSON schemas are untouched", () => {
+    for (const p of [SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS]) {
+      expect(p).toContain("An action is something someone will do after the meeting. Something done during the meeting itself is not an action");
+      expect(p).toContain('"jag skickar det nu"');
+      expect(p).toContain("When one of your actions is reported finished during the meeting (not just started), remove it.");
+    }
+    for (const p of [AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS]) {
+      expect(p).toContain("A task is something someone will do after the meeting. Something done during the meeting itself is not a task");
+      expect(p).toContain('last meeting\'s "c" items only take "done"');
+    }
+    for (const p of [SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) {
+      // A vague intention stays a fact; a thing done in the meeting is at most a note, as said, no status.
+      expect(p).toContain('Neither is a vague intention nobody took on ("vi borde kanske…"');
+      expect(p).toContain("Record such a thing at most as a note, under the note rules and only as it was said");
+      expect(p).toContain("Never a status nobody said.");
+      expect(p).toContain('("direkt efter mötet", "i kväll") is still');
+      // Inside rule 3, before rule 4.
+      expect(p.indexOf("after the meeting. Something done")).toBeLessThan(p.indexOf("4. New ids"));
+    }
+    // No done flag on v1/topic adds: the op schemas (part of the cached prefix) did not change.
+    expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
+  });
+});
+
 describe("v1 prompt and schema stay byte-identical", () => {
   // Re-pinned for meeting titles (0048, top-level "title") and concrete tasks (0049, done_when);
   // agent tasks (0065) are parked, so the default prompt is the one from before 0065; re-pinned
   // for source moments (0069: the "src" field and its paragraph); re-pinned for the Diskuterat
-  // discussion points (the "note" section, meetings without an agenda).
+  // discussion points (the "note" section, meetings without an agenda); re-pinned for tasks done
+  // in the meeting (an action is for after the meeting); re-pinned for lean notes (2026-12-04). The schema is unchanged.
   it("SYSTEM_PROMPT and OPS_JSON_SCHEMA hash as pinned", () => {
-    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
+    expect(sha(SYSTEM_PROMPT)).toBe("72f5e7979f81fe539812c4a29df5c09fbe2b35a8bd80938afa30121b571dfa18");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
   });
 
@@ -742,7 +791,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("44fc65d89b17e5064ce6e70208ca23fcaf6ae7214b88537b635bf0e4457a032a");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 
@@ -812,11 +861,12 @@ describe("agenda mode: applyOps", () => {
   });
 
   it("accepts adds under a topic item and under notes", () => {
-    const out = run([add({ anchor: "ag-4", section: "action", owner: "Anna Berg" }), add({ id: "x2", anchor: "notes" })]);
+    // The note has its own text: a note repeating the task would be ignored (lib/notes/duplicates.ts).
+    const out = run([add({ anchor: "ag-4", section: "action", owner: "Anna Berg" }), add({ id: "x2", anchor: "notes", text: "Hallen stänger 1 maj" })]);
     expect(out.dropped).toBe(0);
     expect(out.items.slice(-2)).toEqual([
       { id: "n2", section: "action", text: "Ny punkt", owner: "Anna Berg", anchor: "ag-4" },
-      { id: "n3", section: "note", text: "Ny punkt", anchor: "notes" },
+      { id: "n3", section: "note", text: "Hallen stänger 1 maj", anchor: "notes" },
     ]);
   });
 
