@@ -49,7 +49,8 @@ export async function importOneSection(
     doc = await readProtocolDoc(auth, docId, { skipTabIds });
   } catch (err) {
     if (err instanceof DriveAccessMissingError) return fail("google_auth_lost", 401, t("api.driveAccessExpired"));
-    if (err instanceof GoogleAuthLostError) return fail("google_auth_lost", 401, t("api.googleAuthLost"));
+    // No Drive grant of their own (sign-in asks for none), or Google refused it: ask for drive.file now.
+    if (err instanceof GoogleAuthLostError) return fail("drive_consent", 401, t("api.driveConsent"));
     const status = googleStatus(err);
     if (status === 403 || status === 404) return fail("doc_unreadable", 403, t("api.docUnreadableOne"));
     console.error(`history/import: doc: ${(err as Error).message}`.slice(0, 200));

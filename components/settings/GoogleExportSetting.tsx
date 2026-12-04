@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { connectDriveAccount } from "@/app/(app)/orgs/drive-account-actions";
 import { setGoogleExportAction } from "@/app/(app)/orgs/settings-actions";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SaveState, useSavedValue } from "./SaveState";
 
@@ -15,8 +16,9 @@ import { SaveState, useSavedValue } from "./SaveState";
  * change (the settings' one save model). Bare rows, no box inside the panel.
  *
  * Sign-in asks for no Drive (2026-12-04), so Drive is asked for HERE: turning it on without a usable
- * Drive account of the org (`accountUsable`) goes to Google's consent for the org's Drive account
- * (drive.file only; the admin's own address as the hint) instead of saving. The callback turns it on
+ * Drive account of the org (`accountUsable`) first says which account to pick (a shared one, not
+ * the admin's own), then goes to Google's consent for the org's Drive account (drive.file only, no
+ * login_hint) instead of saving. The callback turns it on
  * only once that succeeded; a cancel comes back with `driveResult` nej/fel and the setting still off,
  * said in one quiet line. `connectable` false (an org the Drive account can't be connected for):
  * the plain save, as before.
@@ -47,6 +49,8 @@ export function GoogleExportSetting({
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [toGoogle, setToGoogle] = useState(false);
+  // Turned on without a Drive account: first one line on which account to pick, then Google.
+  const [choosing, setChoosing] = useState(false);
   const saved = useSavedValue(on, async (value) => {
     const r = await setGoogleExportAction(orgId, value);
     if (r.ok) router.refresh();
@@ -54,7 +58,11 @@ export function GoogleExportSetting({
   });
   // Back to this page from Google with the browser's back button (bfcache): off again.
   useEffect(() => {
-    const reset = (e: PageTransitionEvent) => e.persisted && setToGoogle(false);
+    const reset = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      setToGoogle(false);
+      setChoosing(false);
+    };
     window.addEventListener("pageshow", reset);
     return () => window.removeEventListener("pageshow", reset);
   }, []);
@@ -62,13 +70,20 @@ export function GoogleExportSetting({
   const change = (value: boolean) => {
     if (value && !saved.value && needsConsent) {
       // Saved only after Google said yes (the Drive account callback).
-      setToGoogle(true);
-      form.current?.requestSubmit();
+      setChoosing(true);
+      return;
+    }
+    if (!value && choosing) {
+      setChoosing(false);
       return;
     }
     saved.change(value);
   };
-  const checked = saved.value || toGoogle;
+  const toGoogleNow = () => {
+    setToGoogle(true);
+    form.current?.requestSubmit();
+  };
+  const checked = saved.value || toGoogle || choosing;
   if (unavailable) {
     return (
       <div className="flex flex-col gap-6">
@@ -118,6 +133,19 @@ export function GoogleExportSetting({
           <input type="hidden" name="from" value="installningar" />
           <input type="hidden" name="intent" value="export" />
         </form>
+      )}
+      {choosing && (
+        <div className="flex flex-col items-start gap-3 animate-step-in">
+          <p className="max-w-[60ch] text-sm text-ink-2">{t("chooseAccount")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="secondary" onClick={toGoogleNow} loading={toGoogle}>
+              {t("chooseAccountGo")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setChoosing(false)} disabled={toGoogle}>
+              {t("chooseAccountCancel")}
+            </Button>
+          </div>
+        </div>
       )}
       {notOn && (
         <p className="text-sm text-ink-3" role="status">

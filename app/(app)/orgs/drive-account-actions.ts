@@ -41,9 +41,9 @@ async function adminOf(orgId: string) {
 
 /**
  * Starts Google's consent for the förening's Drive account (state cookie, then Google).
- * `intent=export`: turning on "Spara i Google Docs" (GoogleExportSetting). The admin's own address
- * is the login_hint (their account is the likely one; they can still choose the förening's), and
- * the callback turns the setting on only once the consent succeeded.
+ * `intent=export`: turning on "Spara i Google Docs" (GoogleExportSetting). No login_hint (the admin
+ * picks the förening's account in Google's chooser), and the callback turns the setting on only
+ * once the consent succeeded.
  */
 export async function connectDriveAccount(formData: FormData): Promise<void> {
   const orgId = formData.get("orgId")?.toString() ?? "";
@@ -51,7 +51,9 @@ export async function connectDriveAccount(formData: FormData): Promise<void> {
   const { user, role } = await adminOf(orgId);
   if (role !== "admin") redirect(`/orgs/${orgId}`);
   const intent = formData.get("intent")?.toString() === "export" ? "export" : null;
-  const hint = formData.get("hint")?.toString().trim() || (intent ? (user.email ?? "") : "");
+  // No hint for the export: the förening's documents belong in a shared account, not the admin's
+  // own; Google's account chooser decides (GoogleExportSetting says so before the redirect).
+  const hint = formData.get("hint")?.toString().trim() ?? "";
   const { cookie, url } = startDriveAccountFlow({ userId: user.id, orgId, from, intent, loginHint: EMAIL.test(hint) ? hint : null });
   (await cookies()).set(STATE_COOKIE, cookie, {
     httpOnly: true,

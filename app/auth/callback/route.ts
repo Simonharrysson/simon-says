@@ -5,6 +5,7 @@ import { defaultLocale, isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from "@
 import { loadMyLocale, saveMyLocale } from "@/lib/i18n/user-locale";
 import { loginErrorPath, safeNextPath, withParam } from "@/lib/next-path";
 import { appOrigin } from "@/lib/origin";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,8 @@ export const dynamic = "force-dynamic";
  * back to where it was asked (`?kalender=ok|nej|fel|konto`).
  */
 export async function GET(request: NextRequest) {
+  // Anything created at or after this moment was created by this request's code exchange.
+  const startedAt = Date.now() - 2_000;
   const origin = appOrigin();
   const to = (path: string) => NextResponse.redirect(`${origin}${path}`);
   const code = request.nextUrl.searchParams.get("code");
@@ -123,6 +126,9 @@ export async function GET(request: NextRequest) {
   async function finishDriveRequest() {
     if (!beforeUser || !before || beforeUser.id !== session.user.id) {
       console.warn(`auth callback: ${access} consent came back as another user; signing that session out`);
+      // Supabase's exchange can't be told the expected user beforehand, so a Google account that
+      // had no user here got one just now: remove it again (only one this exchange created).
+      await removeStrayUser(session.user, startedAt);
       await supabase.auth.signOut({ scope: "local" });
       if (!beforeUser || !before) return fail("kod");
       const { error: restoreError } = await supabase.auth.setSession({ access_token: before.access_token, refresh_token: before.refresh_token });
@@ -151,5 +157,21 @@ export async function GET(request: NextRequest) {
       return fail("kod");
     }
     return backToImport(result);
+  }
+}
+
+/**
+ * A user the consent's code exchange created for another Google account (never one that existed
+ * before this request): deleted with the service role. Best effort; logs the id only.
+ */
+async function removeStrayUser(user: { id: string; created_at?: string }, startedAt: number): Promise<void> {
+  const created = Date.parse(user.created_at ?? "");
+  if (!Number.isFinite(created) || created < startedAt) return;
+  try {
+    const { error } = await supabaseAdmin().auth.admin.deleteUser(user.id);
+    if (error) throw error;
+    console.info(`auth callback: removed the user ${user.id} the consent created`);
+  } catch (err) {
+    console.error(`auth callback: removing the stray user ${user.id} failed`, (err as Error)?.message);
   }
 }

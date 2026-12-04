@@ -150,7 +150,7 @@ it is deleted when they leave the org.
   offline access, no refresh token stored. A user who granted `drive.file` at sign-in before keeps
   their stored token (never replaced, never re-asked). Drive is asked for where it is used:
   - **"Spara i Google Docs"** (the export, PR D): turning it on runs the org's Drive-account consent
-    below (the admin's own address as `login_hint`); the setting is saved only once Google said yes,
+    below (no `login_hint`: one line first asks for a shared account, not the admin's own); the setting is saved only once Google said yes,
     a cancel leaves it off with a quiet line (`?drivekonto=nej`).
   - **The Google Picker** (a format, stadgar, a protocol to read) for someone with no Drive grant:
     `picker-token` answers `drive_consent`, and the browser goes to Supabase's Google consent for

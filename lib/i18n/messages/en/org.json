@@ -193,7 +193,10 @@
       "toGoogle": "Taking you to Google…",
       "cancelled": "Not turned on. Google gave no access to Drive.",
       "failed": "Not turned on. Something went wrong at Google. Try again.",
-      "unavailable": "Not available when groups are used."
+      "unavailable": "Not available when groups are used.",
+      "chooseAccount": "Choose the Google account the association's documents should be saved in (preferably a shared one, not your private one).",
+      "chooseAccountGo": "Choose account at Google",
+      "chooseAccountCancel": "Cancel"
     }
   },
   "websiteBoard": {

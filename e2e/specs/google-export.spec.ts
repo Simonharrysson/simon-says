@@ -78,27 +78,33 @@ test("on: an admin signed in with identity only turns it on → Google's consent
   // Signed in without any Drive: no Google token stored.
   expect((await db.from("google_tokens").select("user_id").eq("user_id", adminId)).data).toEqual([]);
 
-  // Turning it on asks Google first (the org's Drive account, the admin's own address as the hint);
-  // saved only once Google said yes.
+  // Turning it on first says which account to pick (a shared one, not the admin's own), then asks
+  // Google (the org's Drive account, no login_hint); saved only once Google said yes.
   const exportSwitch = page.getByRole("switch", { name: "Spara i Google Docs" });
   await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("Google frågar om åtkomst till Drive när du slår på det.")).toBeVisible();
   await exportSwitch.click();
+  await expect(page.getByText("Välj det Google-konto som föreningens dokument ska sparas i (helst ett gemensamt, inte ditt privata).")).toBeVisible();
+  expect((await db.from("orgs").select("google_export").eq("id", org.id).single()).data?.google_export).toBe(false);
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Välj konto hos Google" }).click();
   await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);
   await expect(exportSwitch).toHaveAttribute("aria-checked", "true");
   expect((await db.from("orgs").select("google_export").eq("id", org.id).single()).data?.google_export).toBe(true);
-  const [asked] = (await fake.authorizations(admin)).slice(-1);
-  expect(asked).toMatchObject({ scope: "openid email https://www.googleapis.com/auth/drive.file", loginHint: admin, includeGrantedScopes: null, accessType: "offline" });
+  // What the app asked Google for (every consent for this fictional account, parallel specs included).
+  const asked = await fake.authorizations(ACCOUNT);
+  expect(asked.length).toBeGreaterThan(0);
+  for (const a of asked) expect(a).toMatchObject({ scope: "openid email https://www.googleapis.com/auth/drive.file", loginHint: null, includeGrantedScopes: null, accessType: "offline" });
   const { data: account } = await db.from("org_drive_accounts").select("google_email, folder_id").eq("org_id", org.id).single();
-  expect(account).toEqual({ google_email: admin, folder_id: null });
+  expect(account).toEqual({ google_email: ACCOUNT, folder_id: null });
   // The Drive token belongs to the org's connection only, never stored as the admin's own.
   expect((await db.from("google_tokens").select("user_id").eq("user_id", adminId)).data).toEqual([]);
   await expectAccessible(page);
 
   // The meeting folder, picked in that account.
-  const folder = await fake.createDoc({ name: `Protokoll ${org.name}`, mimeType: "application/vnd.google-apps.folder", owner: admin });
+  const folder = await fake.createDoc({ name: `Protokoll ${org.name}`, mimeType: "application/vnd.google-apps.folder", owner: ACCOUNT });
   await queuePick(page, [{ id: folder.id, name: folder.name, mimeType: "application/vnd.google-apps.folder" }]);
-  await page.getByRole("button", { name: `Välj mapp i ${admin}` }).click();
+  await page.getByRole("button", { name: `Välj mapp i ${ACCOUNT}` }).click();
   await expect.poll(async () => (await db.from("org_drive_accounts").select("folder_id").eq("org_id", org.id).single()).data?.folder_id, { timeout: 20_000 }).toBe(folder.id);
   const folderId = folder.id;
 
@@ -114,7 +120,7 @@ test("on: an admin signed in with identity only turns it on → Google's consent
   expect(docs[0].id).toBe(data?.google_export_doc_id);
   const doc = await fake.doc(docs[0].id);
   expect(doc?.parents).toEqual([folderId]);
-  expect(doc?.owner).toBe(admin);
+  expect(doc?.owner).toBe(ACCOUNT);
   const text = await fake.docText(docs[0].id);
   expect(text).toContain(`Exportmöte ${org.name}`);
   expect(text).toContain(DECISION);
@@ -130,13 +136,28 @@ test("on: an admin signed in with identity only turns it on → Google's consent
   expect(await orgDocs(org)).toHaveLength(1);
 });
 
-test("turning it on, cancelled at Google: the setting stays off with one quiet line, nothing stored", async ({ seedOrg, db, newEmail, signedIn }) => {
-  // An address with "+deny": the fake's consent screen answers like "Avbryt".
-  const admin = newEmail("export+deny");
+test("turning it on, cancelled at Google (or before): the setting stays off with one quiet line, nothing stored", async ({ seedOrg, db, newEmail, signedIn }) => {
+  const admin = newEmail("export-cancel");
   const org = await seedOrg({ admin });
   const { page } = await signedIn(admin, `${org.url}?flik=installningar&del=moten`);
   const exportSwitch = page.getByRole("switch", { name: "Spara i Google Docs" });
+
+  // Avbryt on the account line: nothing happens, still off.
   await exportSwitch.click();
+  await page.getByRole("button", { name: "Avbryt" }).click();
+  await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("Välj det Google-konto som föreningens dokument ska sparas i", { exact: false })).toHaveCount(0);
+
+  // Avbryt at Google: the consent screen answers access_denied.
+  await page.route("**/o/oauth2/v2/auth**", (route) => {
+    const asked = new URL(route.request().url());
+    const back = new URL(asked.searchParams.get("redirect_uri") ?? "");
+    back.searchParams.set("error", "access_denied");
+    back.searchParams.set("state", asked.searchParams.get("state") ?? "");
+    return route.fulfill({ status: 302, headers: { location: back.toString() } });
+  });
+  await exportSwitch.click();
+  await page.getByRole("button", { name: "Välj konto hos Google" }).click();
   await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=nej/);
   await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("Inte påslaget. Google gav ingen åtkomst till Drive.")).toBeVisible();

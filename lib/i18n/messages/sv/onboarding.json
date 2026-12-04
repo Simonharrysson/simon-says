@@ -274,7 +274,7 @@
       "disconnect": "Koppla från",
       "disconnecting": "Kopplar från …",
       "disconnectTitle": "Koppla från {email}?",
-      "disconnectText": "Nya dokument hamnar då i Drive hos den som startar mötet. Dokumenten som redan finns ligger kvar i {email}.",
+      "disconnectText": "Då sparas inget i Google Docs förrän ett konto kopplas igen. Dokumenten som redan finns ligger kvar i {email}. Åtkomsten tar ni bort helt i Google-kontot.",
       "pickInAccount": "Välj mötesmappen i {email}, så hamnar nya dokument där.",
       "otherAdmin": "En annan admin kopplade kontot och väljer mappen. Byt konto om du vill göra det själv.",
       "lostTitle": "Drive-kopplingen behöver förnyas",

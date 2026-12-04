@@ -217,6 +217,9 @@ export async function loadDraft(
   };
 }
 
+/** The old Drive-Doc Förbered möte is retired (PR D); the in-app one replaces it (#125). */
+const PREPARE_DOC_RETIRED = true;
+
 export type SaveResult = { ok: true; docUrl: string; docName: string; date: string; created: boolean; reordered: boolean } | PrepareFailure;
 
 /** POST: create the agenda Doc (or edit it, preparing again for the same date) and store the agenda. */
@@ -229,9 +232,11 @@ export async function savePrepared(
 ): Promise<SaveResult> {
   const org = await member(userDb, orgId);
   if (!org) return failed("not_found", 404, "Föreningen finns inte.");
-  // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here, so every
-  // caller (the page's route, MCP's prepare_agenda) is covered, not only the route's guard.
-  if (startsDocless(org)) return failed("needs_drive", 409, "Förbered möte finns inte längre. Välj mall när du startar mötet.");
+  // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here for every org
+  // (a Privat space too: it never prepares), so every caller (the page's route, MCP's
+  // prepare_agenda) is covered, not only the route's guard. Förbered comes back in-app (#125);
+  // nothing below runs until then, and nothing here asks Google.
+  if (PREPARE_DOC_RETIRED || startsDocless(org)) return failed("needs_drive", 409, "Förbered möte finns inte längre. Välj mall när du startar mötet.");
   if (!validDate(body.date)) return failed("bad_request", 400, "Datumet är ogiltigt.");
   if (body.date < localDate(now)) return failed("past_date", 400, "Datumet har redan varit. Välj dagens datum eller ett senare.");
 

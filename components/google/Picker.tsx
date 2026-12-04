@@ -106,6 +106,17 @@ function loadPicker(): Promise<PickerNs> {
   return loading;
 }
 
+/**
+ * A route answered `drive_consent` (this person has no Drive grant of their own): go to Google's
+ * consent for drive.file and come back to this page. False when it could not start.
+ */
+export async function askDriveConsent(): Promise<boolean> {
+  const consent = await startDriveConsent(`${window.location.pathname}${window.location.search}`).catch(() => ({ url: null }));
+  if (!consent.url) return false;
+  window.location.assign(consent.url);
+  return true;
+}
+
 type PickerCopy = { offline: string; failed: string; toGoogle: string };
 
 async function pickerToken(copy: PickerCopy, orgId: string | undefined): Promise<{ accessToken: string; developerKey: string; appId: string }> {
@@ -125,9 +136,7 @@ async function pickerToken(copy: PickerCopy, orgId: string | undefined): Promise
     | null;
   if (json?.error === "drive_consent") {
     // No Drive grant yet: ask Google now, for the files this person picks, and come back here.
-    const consent = await startDriveConsent(`${window.location.pathname}${window.location.search}`).catch(() => ({ url: null }));
-    if (!consent.url) throw new PickerError("picker_failed", copy.failed);
-    window.location.assign(consent.url);
+    if (!(await askDriveConsent())) throw new PickerError("picker_failed", copy.failed);
     throw new PickerError("drive_consent", copy.toGoogle);
   }
   if (!res.ok || !json?.accessToken || !json.developerKey || !json.appId) {

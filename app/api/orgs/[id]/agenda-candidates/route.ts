@@ -114,9 +114,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const body: AgendaCandidates = { folderId, folderName, accessible, candidates, suggestedId: candidates[0]?.id ?? null, prepared };
     return NextResponse.json(body, { headers: noStore });
   } catch (err) {
-    if (err instanceof GoogleAuthLostError) {
-      return fail("google_auth_lost", 401, t("api.googleAuthLost"));
-    }
+    if (err instanceof DriveAccountLostError) return fail("drive_account_lost", 409, t("api.driveAccountLost"));
+    // No Drive grant of their own (sign-in asks for none), or Google refused it: ask for drive.file now.
+    if (err instanceof GoogleAuthLostError) return fail("drive_consent", 401, t("api.driveConsent"));
     // The message only: never file names.
     console.error(`agenda-candidates: drive: ${(err as Error).message}`);
     return fail("google_unavailable", 502, t("api.googleUnavailable"));

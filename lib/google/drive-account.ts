@@ -69,8 +69,8 @@ export async function orgDriveAccount(orgId: string): Promise<(DriveAccountState
 /**
  * Connect (or renew, or replace) the förening's account. The same Google account again keeps its
  * picked folder; another account starts without one (its Picker must pick the folder again).
- * Replacing an account another admin connected is recorded (replaced_*) and returned, so the other
- * admins are told.
+ * Replacing an account another admin connected, or switching to another Google account, is
+ * recorded (replaced_*) and returned, so the other admins are told.
  */
 export async function storeOrgDriveAccount(input: {
   orgId: string;
@@ -81,7 +81,9 @@ export async function storeOrgDriveAccount(input: {
   scope: string;
 }): Promise<{ replaced: { email: string; connectedBy: string } | null }> {
   const before = await orgDriveAccount(input.orgId);
-  const replacedOther = before && before.connectedBy !== input.connectedBy;
+  // Another admin's connection, or another Google account (even by the same admin: the documents
+  // now go elsewhere), is a replacement the other admins hear about.
+  const replacedOther = before && (before.connectedBy !== input.connectedBy || before.googleSub !== input.googleSub);
   const { error } = await supabaseAdmin()
     .from("org_drive_accounts")
     .upsert({
@@ -103,8 +105,9 @@ export async function storeOrgDriveAccount(input: {
 }
 
 /**
- * "Koppla från": deletes OUR copy only. Not revoked at Google: the förening's account may also be
- * someone's sign-in account here, and revoking any token of a grant revokes the whole grant.
+ * "Koppla från": deletes OUR copy only. Not revoked at Google: the förening's account is often an
+ * admin's own, and revoking any token of a grant revokes that account's whole grant to Simon Says
+ * (their own Drive and calendar connections too). The privacy page says how to remove it at Google.
  */
 export async function deleteOrgDriveAccount(orgId: string): Promise<void> {
   const { error } = await supabaseAdmin().from("org_drive_accounts").delete().eq("org_id", orgId);

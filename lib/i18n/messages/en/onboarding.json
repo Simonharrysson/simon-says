@@ -274,7 +274,7 @@
       "disconnect": "Disconnect",
       "disconnecting": "Disconnecting …",
       "disconnectTitle": "Disconnect {email}?",
-      "disconnectText": "New documents then go to the Drive of whoever starts the meeting. Existing documents stay in {email}.",
+      "disconnectText": "Nothing is saved to Google Docs until an account is connected again. Existing documents stay in {email}. You remove the access completely in the Google account.",
       "pickInAccount": "Choose the meeting folder in {email}, and new documents go there.",
       "otherAdmin": "Another admin connected this account and chooses the folder. Switch account to do it yourself.",
       "lostTitle": "The Drive connection needs renewing",

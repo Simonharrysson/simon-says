@@ -637,8 +637,9 @@ export default async function OrgPage({
             // (a Företag, as connectDriveAccount refuses).
             accountUsable={Boolean(driveView && !driveView.lost)}
             connectable={!company}
-            // With groups (the tree) nothing is ever exported (exportable()): no switch at all.
-            unavailable={hasTree(org)}
+            // With groups (the tree) nothing is ever exported (exportable()), and a Företag can't
+            // connect a Drive account: no switch at all.
+            unavailable={hasTree(org) || company}
             driveResult={driveResultOf(drivekonto)}
             drive={
               <MeetingFolderDetails
