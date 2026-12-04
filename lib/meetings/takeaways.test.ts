@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importTitle, isSummaryTopic, MAX_TAKEAWAYS, meetingCard, oneLine, pickTakeaways, shortTask, splitAttendees, type AiCardSource, type CardSource } from "./takeaways";
+import { importTitle, isCheckinTopic, isSummaryTopic, MAX_TAKEAWAYS, meetingCard, oneLine, pickTakeaways, shortTask, splitAttendees, type AiCardSource, type CardSource } from "./takeaways";
 
 // Fictional data only.
 
@@ -124,6 +124,20 @@ describe("importTitle", () => {
     expect(importTitle("Revelo", [], "och")).toBe("Revelo");
     expect(importTitle(null, ["Ekonomi", "Spelkväll"], "och")).toBe("Ekonomi och spelkväll");
     expect(importTitle(" ", [], "och")).toBeNull();
+  });
+
+  it("an import with a stored subject keeps it; fixed items and the Må-runda never name it", () => {
+    const fixed = ["Godkänn dagordning", "Må-runda", "Från förra veckan", "Övrigt"];
+    expect(importTitle("Revelo", fixed, "och")).toBe("Revelo");
+    expect(importTitle(null, fixed, "och")).toBeNull();
+    expect(importTitle(null, [...fixed, "Budget", "Vårfesten"], "och")).toBe("Budget och vårfesten");
+  });
+
+  it("a Må-runda topic from the AI summary is never a takeaway", () => {
+    const card = meetingCard(notes({ ai: ai({ gist: "", topics: [{ name: "Må-runda", bullets: ["Alla mår bra"] }, { name: "Budget", bullets: ["Budgeten är klar"] }] }) }));
+    expect(card.takeaways.map((t) => t.text)).toEqual(["Budgeten är klar"]);
+    expect(isCheckinTopic("Må-runda")).toBe(true);
+    expect(isCheckinTopic("Budget")).toBe(false);
   });
 });
 

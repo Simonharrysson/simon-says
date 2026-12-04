@@ -25,7 +25,7 @@ import { isUuid } from "@/lib/db/ids";
 import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
-import { accountPersonName, getOrg, listMeetings, listPeople, myRole } from "@/lib/db/orgs";
+import { accountPersonName, getOrg, listMeetings, listPeople, memberRole } from "@/lib/db/orgs";
 import { formatLabel, formatName } from "@/lib/formats/standard";
 import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
 import { cardShowsTemplates, initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
@@ -100,6 +100,7 @@ import {
   rotateInviteAction,
   updateOrgAction,
 } from "../../actions";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 // "Avsluta mötet" (endMeetingAction) runs the final notes pass after its response, in after().
@@ -295,56 +296,114 @@ export default async function OrgPage({
   const { fel, klart, flik, import: openImport, drive, kalender, valkommen, drivekonto } = await searchParams;
   if (!isUuid(id)) notFound();
   const db = await createSupabaseServerClient();
-  const org = await getOrg(db, id);
+  // One round: the org, the signed-in user and their role (RLS reads; the role needs the user only).
+  const user = db.auth.getUser();
+  const [org, userResult, role] = await Promise.all([
+    getOrg(db, id),
+    user,
+    user.then(({ data }) => (data.user ? memberRole(db, id, data.user.id) : null)),
+  ]);
   if (!org) notFound();
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
   // The page is about meetings: the old Kunder tab (?flik=kunder) lands on Möten.
   if (isRetiredTab(flik)) redirect(orgTabHref(id, "moten"));
-  const role = await myRole(db, id);
   // Organisationer (0072): one page for every kind. The kind picks the words and the defaults;
   // what shows follows the org's modules (lib/orgs/modules.ts).
   const modules = orgModules(org);
   const company = org.kind === "foretag";
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
   const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, tree: modules.tree });
-  const [people, meetings, members, userResult, format, formats, dashboard, prepared, onboarding] = await Promise.all([
+  const isAdmin = role === "admin";
+  const me = userResult.data.user?.id ?? null;
+  const settings = isAdmin && tab === "installningar";
+  const [people, meetings, members, format, formats, dashboard, prepared, onboarding, meetingInfo] = await Promise.all([
     listPeople(db, id),
     listMeetings(db, id),
     safeMembers(id),
-    db.auth.getUser(),
     orgDefaultFormat(db, id),
     listOrgFormats(db, id),
     tab === "oversikt" ? safeOverview(db, id, role === "admin") : Promise.resolve(null),
     // Förbered möte (0096): the upcoming agendas this viewer can see (RLS).
     upcomingPreps(db, id, localDate(new Date())),
     loadOnboarding(db, id),
+    // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
+    tab === "moten" ? loadMeetingList(db, id, t("titleAnd")) : Promise.resolve({} as Record<string, MeetingListInfo>),
   ]);
-  // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
-  const meetingInfo: Record<string, MeetingListInfo> = tab === "moten" ? await loadMeetingList(db, id, t("titleAnd")) : {};
-  // The meeting cards (title, who was there, ≤ 3 takeaways) and the imports the viewer reads. The AI
-  // summary only for meetings whose transcript this viewer may read (lib/meetings/cards.ts).
-  const meetingCards: MeetingCards | undefined =
+  // Everything else the tab needs, in one round (each read below was its own round before). Every
+  // service-role read here runs only after the role check above said admin.
+  const [
+    meetingCards,
+    driveReadonly,
+    importJob,
+    invites,
+    templateItems,
+    driveAccount,
+    [stuckShares, stuckOwners],
+    voiceCount,
+    voiceHint,
+    tree,
+    [shared, flags],
+    groupNames,
+    cardFormats,
+  ] = await Promise.all([
+    // The meeting cards (title, who was there, ≤ 3 takeaways) and the imports the viewer reads. The AI
+    // summary only for meetings whose transcript this viewer may read (lib/meetings/cards.ts).
     tab === "moten"
-      ? await loadMeetingCards(db, {
+      ? loadMeetingCards(db, {
           orgId: id,
-          userId: userResult.data.user?.id ?? null,
-          isAdmin: role === "admin",
+          userId: me,
+          isAdmin,
           org,
           meetings: meetings.map((m) => ({ id: m.id, title: meetingInfo[m.id]?.title ?? null })),
           and: t("titleAnd"),
           locale: locale === "en" ? "en" : "sv",
         })
-      : undefined;
+      : Promise.resolve(undefined as MeetingCards | undefined),
+    // The protocol import (admins, Översikt): has this admin's grant drive.readonly (the
+    // incremental consent)? Read only here, for the import; never required anywhere else.
+    isAdmin && tab === "oversikt" && me ? safeDriveReadonly(me) : Promise.resolve(false),
+    isAdmin && tab === "oversikt" ? safeImportJob(id, me ?? undefined) : Promise.resolve(null),
+    settings ? safeInvites(id) : Promise.resolve([] as InviteRow[]),
+    // Mallar (0093): the org's templates, as the start card names them. A failure only hides the panel.
+    settings
+      ? Promise.all([listTemplates(db, id), getTranslations("formats.templates.summary")])
+          .then(([list, words]): TemplateItem[] => {
+            // What tells each apart ("Agenda: … · numrerad"), so an admin knows which one to name what.
+            const descriptions = templateSummaries(
+              list.map((tpl) => tpl.profile),
+              summaryWordsOf(words),
+            );
+            return list.map(({ id: tid, name, fileKind, createdAt }, i) => ({ id: tid, name, fileKind, createdAt, description: descriptions[i] }));
+          })
+          .catch((err: Error) => {
+            console.error(`org page: templates: ${err.message}`);
+            return null;
+          })
+      : Promise.resolve(null),
+    // 0070: the förening's own Drive account, for admins only (service role, never its token).
+    isAdmin ? orgDriveAccount(id).catch(() => null) : Promise.resolve(null),
+    settings ? Promise.all([blockedRevocationCount(id), blockedOwnerShares(id)]) : Promise.resolve([0, []] as [number, Awaited<ReturnType<typeof blockedOwnerShares>>]),
+    // Röster (0081): how many members have added their voice (a number, never who), and a quiet
+    // reminder in Kom igång for an admin who hasn't added theirs (hidden by its cookie).
+    settings ? orgVoiceCount(db, id) : Promise.resolve(null),
+    isAdmin && Boolean(getEnv().PYANNOTE_API_KEY)
+      ? cookies().then(async (c) => c.get(VOICE_HINT_COOKIE)?.value !== "0" && (await loadMyVoice(db))?.enrolled === false)
+      : Promise.resolve(false),
+    // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
+    settings || tab === "personer" ? loadGroupSettings(db, id) : Promise.resolve(null),
+    // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
+    Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]),
+    // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
+    modules.tree && tab === "moten" ? safeGroupNames(db, id) : Promise.resolve(null),
+    // The Nästa möte card's templates and the page each makes (lib/meetings/start-preview.ts): every
+    // viewer who may start (`cardShowsTemplates`, PR D: the template shapes the Simon Says document).
+    tab === "moten" && cardShowsTemplates({ isAdmin, company })
+      ? getTranslations("start.hero").then((th) => loadCardTemplates(db, id, me, format, formats, [], locale as Locale, th("standardTemplate")))
+      : Promise.resolve({ templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() }),
+  ]);
   const inviteUrl = `${appOrigin()}/join/${org.invite_code}`;
-  const isAdmin = role === "admin";
-  // The protocol import (admins, Översikt): has this admin's grant drive.readonly (the
-  // incremental consent)? Read only here, for the import; never required anywhere else.
-  const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
-  // Service role, so only after the role check above said admin.
-  const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
-  const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
   const nextPrepared = prepared[0];
   const welcome =
@@ -356,40 +415,8 @@ export default async function OrgPage({
         nextMeeting={nextPrepared ? `${dueDayLabel(nextPrepared.meeting_date, locale === "en" ? "en" : "sv")}${nextPrepared.meeting_time ? ` ${nextPrepared.meeting_time.slice(0, 5)}` : ""}` : null}
       />
     ) : null;
-  const invites = isAdmin && tab === "installningar" ? await safeInvites(id) : [];
-  const settings = isAdmin && tab === "installningar";
-  // Mallar (0093): the org's templates, as the start card names them. A failure only hides the panel.
-  const templateItems: TemplateItem[] | null = settings
-    ? await Promise.all([listTemplates(db, id), getTranslations("formats.templates.summary")])
-        .then(([list, words]) => {
-          // What tells each apart ("Agenda: … · numrerad"), so an admin knows which one to name what.
-          const descriptions = templateSummaries(
-            list.map((tpl) => tpl.profile),
-            summaryWordsOf(words),
-          );
-          return list.map(({ id: tid, name, fileKind, createdAt }, i) => ({ id: tid, name, fileKind, createdAt, description: descriptions[i] }));
-        })
-        .catch((err: Error) => {
-          console.error(`org page: templates: ${err.message}`);
-          return null;
-        })
-    : null;
-  // 0070: the förening's own Drive account, for admins only (service role, never its token).
-  const driveAccount = isAdmin ? await orgDriveAccount(id).catch(() => null) : null;
   const driveView = driveAccountView(driveAccount, me ?? "", org.meeting_folder_id ?? null, memberNames(people, members ?? []));
-  const [stuckShares, stuckOwners] = settings ? await Promise.all([blockedRevocationCount(id), blockedOwnerShares(id)]) : [0, []];
   const board = boardRows(people, members ?? []);
-  // Röster (0081): how many members have added their voice (a number, never who), and a quiet
-  // reminder in Kom igång for an admin who hasn't added theirs (hidden by its cookie).
-  const voiceCount = settings ? await orgVoiceCount(db, id) : null;
-  const voiceHint =
-    isAdmin && Boolean(getEnv().PYANNOTE_API_KEY) && (await cookies()).get(VOICE_HINT_COOKIE)?.value !== "0" && (await loadMyVoice(db))?.enrolled === false;
-  // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
-  const tree = settings || tab === "personer" ? await loadGroupSettings(db, id) : null;
-  // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
-  const [shared, flags] = await Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]);
-  // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
-  const groupNames = modules.tree && tab === "moten" ? await safeGroupNames(db, id) : null;
   // People placed in the tree: the Funktioner off confirm says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   const topLabel = (await getTranslations("foretag.teams"))("top");
@@ -414,12 +441,6 @@ export default async function OrgPage({
 
   // The Möten tab's Nästa möte card (the weekly loop), from the lists read above as the viewer.
   let hero: ReactNode = null;
-  // Its templates and the page each makes (lib/meetings/start-preview.ts): every viewer who may
-  // start (`cardShowsTemplates`, PR D: the template shapes the Simon Says document).
-  const cardFormats =
-    tab === "moten" && cardShowsTemplates({ isAdmin, company })
-      ? await loadCardTemplates(db, id, me, format, formats, [], locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
-      : { templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() };
   if (tab === "moten") {
     const now = new Date();
     const input: HeroInput = {
@@ -445,6 +466,7 @@ export default async function OrgPage({
     };
     const state = nextMeetingState(input);
     const about = state.kind === "ended" ? meetings.find((m) => m.id === state.meetingId) : undefined;
+    const [aboutSeconds, aboutSummary] = about ? await Promise.all([readMeetingSeconds(about), loadSummaryStatus(db, about.id)]) : [null, null];
     const heroProps: Omit<NextMeetingHeroProps, "state" | "calendar"> = {
       orgId: org.id,
       docless: startsDocless(org),
@@ -459,12 +481,12 @@ export default async function OrgPage({
             title: meetingInfo[about.id]?.title ?? null,
             startedAt: about.started_at,
             endedAt: about.ended_at,
-            durationSeconds: await readMeetingSeconds(about),
+            durationSeconds: aboutSeconds,
             decisions: meetingInfo[about.id]?.decisions ?? 0,
             tasks: meetingInfo[about.id]?.tasks ?? 0,
           }
         : null,
-      summary: about ? await loadSummaryStatus(db, about.id) : null,
+      summary: aboutSummary,
       more: canRunTestMeeting(userResult.data.user?.email) && (state.kind !== "live" && state.kind !== "ending") ? <MeetingMoreMenu orgId={org.id} /> : null,
     };
     // Only "not prepared" and "prepared" can change with the calendar; the card holds its size meanwhile.
@@ -479,206 +501,209 @@ export default async function OrgPage({
   }
 
   return (
-    <OrgDetailView
-      org={org}
-      isAdmin={role === "admin"}
-      userId={userResult.data.user?.id ?? null}
-      inviteUrl={inviteUrl}
-      members={members}
-      people={people}
-      meetings={listed}
-      meetingInfo={meetingInfo}
-      meetingCards={meetingCards}
-      logoUrl={logoUrl(org.id, org.logo_updated_at)}
-      komIgang={
-        <>
-          {welcome}
-          {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
-          {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only
-              (its Personer tab is the full-width tree canvas). */}
-          {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
-            <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} voiceHint={voiceHint} />
-          )}
-          {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
-          {driveView?.lost && !settings && <DriveAccountLostBanner email={driveView.email} href={`${orgTabHref(org.id, "installningar")}&del=moten`} />}
-        </>
-      }
-      docAccess={docAccess}
-      viewerEmail={userResult.data.user?.email ?? null}
-      notice={notice}
-      docless={startsDocless(org)}
-      visibilityNote={visibilityNote}
-      membersEditPeople={!company}
-      statusFlag={org.kind === "forening"}
-      inviteFlag={org.kind === "forening"}
-      modulesSettings={settings ? <OrgModules org={org} modules={modules} placed={placed} setTree={setGroupsAction} /> : undefined}
-      tabs={{
-        active: tab,
-        href: (t) => orgTabHref(org.id, t),
-        // Personer (0050, 0072): the tree, read by everyone (RLS), edited by admins.
-        people: modules.tree ? (tab === "personer" && tree && me ? <PeoplePanel orgId={org.id} isAdmin={isAdmin} userId={me} groups={tree.groups} people={tree.people} members={members ?? []} /> : null) : undefined,
-        overview:
-          tab === "oversikt" ? (
-            <OverviewView
-              orgId={org.id}
-              isAdmin={role === "admin"}
-              overview={dashboard?.overview ?? EMPTY_OVERVIEW}
-              goals={(dashboard?.goals ?? []).map((g) => ({ id: g.id, title: g.title, why: g.why, doneAt: g.done_at ?? null, fromMeetingId: g.from_meeting_id ?? null }))}
-              narrowGoals={dashboard?.ownGoals.length ? { tier: dashboard.ownGoals[0].tier, goals: dashboard.ownGoals.map((g) => ({ title: g.title, why: g.why })) } : undefined}
-              suggestions={dashboard?.suggestions ?? []}
-              historyCount={dashboard?.historyCount ?? 0}
-              loadError={!dashboard}
-              importAccess={{
-                driveReadonly,
-                email: userResult.data.user?.email ?? null,
-                meetingFolder: org.meeting_folder_id ? { id: org.meeting_folder_id, name: org.meeting_folder_name ?? t("meetingFolderFallback") } : null,
-              }}
-              importJob={importJob}
-              docless={startsDocless(org)}
-              tree={hasTree(org)}
-              initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
+    <>
+      <Fresh />
+      <OrgDetailView
+        org={org}
+        isAdmin={role === "admin"}
+        userId={userResult.data.user?.id ?? null}
+        inviteUrl={inviteUrl}
+        members={members}
+        people={people}
+        meetings={listed}
+        meetingInfo={meetingInfo}
+        meetingCards={meetingCards}
+        logoUrl={logoUrl(org.id, org.logo_updated_at)}
+        komIgang={
+          <>
+            {welcome}
+            {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
+            {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only
+                (its Personer tab is the full-width tree canvas). */}
+            {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
+              <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} voiceHint={voiceHint} />
+            )}
+            {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
+            {driveView?.lost && !settings && <DriveAccountLostBanner email={driveView.email} href={`${orgTabHref(org.id, "installningar")}&del=moten`} />}
+          </>
+        }
+        docAccess={docAccess}
+        viewerEmail={userResult.data.user?.email ?? null}
+        notice={notice}
+        docless={startsDocless(org)}
+        visibilityNote={visibilityNote}
+        membersEditPeople={!company}
+        statusFlag={org.kind === "forening"}
+        inviteFlag={org.kind === "forening"}
+        modulesSettings={settings ? <OrgModules org={org} modules={modules} placed={placed} setTree={setGroupsAction} /> : undefined}
+        tabs={{
+          active: tab,
+          href: (t) => orgTabHref(org.id, t),
+          // Personer (0050, 0072): the tree, read by everyone (RLS), edited by admins.
+          people: modules.tree ? (tab === "personer" && tree && me ? <PeoplePanel orgId={org.id} isAdmin={isAdmin} userId={me} groups={tree.groups} people={tree.people} members={members ?? []} /> : null) : undefined,
+          overview:
+            tab === "oversikt" ? (
+              <OverviewView
+                orgId={org.id}
+                isAdmin={role === "admin"}
+                overview={dashboard?.overview ?? EMPTY_OVERVIEW}
+                goals={(dashboard?.goals ?? []).map((g) => ({ id: g.id, title: g.title, why: g.why, doneAt: g.done_at ?? null, fromMeetingId: g.from_meeting_id ?? null }))}
+                narrowGoals={dashboard?.ownGoals.length ? { tier: dashboard.ownGoals[0].tier, goals: dashboard.ownGoals.map((g) => ({ title: g.title, why: g.why })) } : undefined}
+                suggestions={dashboard?.suggestions ?? []}
+                historyCount={dashboard?.historyCount ?? 0}
+                loadError={!dashboard}
+                importAccess={{
+                  driveReadonly,
+                  email: userResult.data.user?.email ?? null,
+                  meetingFolder: org.meeting_folder_id ? { id: org.meeting_folder_id, name: org.meeting_folder_name ?? t("meetingFolderFallback") } : null,
+                }}
+                importJob={importJob}
+                docless={startsDocless(org)}
+                tree={hasTree(org)}
+                initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
+              />
+            ) : undefined,
+        }}
+        settingsSection={settings ? (sectionForCode(notice?.code) ?? (flik === "personer" ? "styrelsen" : undefined)) : undefined}
+        boardList={
+          settings
+            ? (memberControls, linkActions) => (
+                <OrgBoard
+                  orgId={org.id}
+                  orgName={org.name}
+                  rows={board}
+                  inviteUrl={inviteUrl}
+                  myEmail={userResult.data.user?.email?.toLowerCase() ?? null}
+                  invites={invites}
+                  inviterName={inviterNameFor(people.find((p) => p.member_user_id === me)?.name, userResult.data.user?.user_metadata)}
+                  memberControls={memberControls}
+                  linkActions={linkActions}
+                  myName={userResult.data.user ? accountPersonName(userResult.data.user) || null : null}
+                />
+              )
+            : undefined
+        }
+        groupSettings={
+          tree && me ? (
+            <ForeningGroups
+              org={org}
+              userId={me}
+              groups={tree.groups}
+              people={tree.people}
+              members={members ?? []}
+              actions={{ setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction, setGroups: setGroupsAction }}
             />
-          ) : undefined,
-      }}
-      settingsSection={settings ? (sectionForCode(notice?.code) ?? (flik === "personer" ? "styrelsen" : undefined)) : undefined}
-      boardList={
-        settings
-          ? (memberControls, linkActions) => (
-              <OrgBoard
-                orgId={org.id}
-                orgName={org.name}
-                rows={board}
-                inviteUrl={inviteUrl}
-                myEmail={userResult.data.user?.email?.toLowerCase() ?? null}
-                invites={invites}
-                inviterName={inviterNameFor(people.find((p) => p.member_user_id === me)?.name, userResult.data.user?.user_metadata)}
-                memberControls={memberControls}
-                linkActions={linkActions}
-                myName={userResult.data.user ? accountPersonName(userResult.data.user) || null : null}
-              />
-            )
-          : undefined
-      }
-      groupSettings={
-        tree && me ? (
-          <ForeningGroups
-            org={org}
-            userId={me}
-            groups={tree.groups}
-            people={tree.people}
-            members={members ?? []}
-            actions={{ setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction, setGroups: setGroupsAction }}
-          />
-        ) : undefined
-      }
-      detailsSettings={
-        settings ? (
-          <OrgDetailsForm
-            boardFetch={org.kind === "forening"}
-            org={{
-              id: org.id,
-              name: org.name,
-              logoUpdatedAt: org.logo_updated_at ?? null,
-              iconOriginalAt: org.icon_original_at ?? null,
-              iconCrop: org.icon_crop ?? null,
-              iconBg: org.icon_bg ?? null,
-              profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null },
-            }}
-          />
-        ) : undefined
-      }
-      reopenKomIgang={
-        settings && onboarding && !showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding.preset ?? null }) ? (
-          <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
-        ) : undefined
-      }
-      templatesSettings={
-        settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} /> : undefined
-      }
-      folderSettings={
-        settings ? (
-          // PR D: the protocol lives in Simon Says. Google only as "Spara i Google Docs" (0094): the
-          // meeting folder and the org's Drive account show while it is on. Old minutes as files.
-          <GoogleExportSetting
+          ) : undefined
+        }
+        detailsSettings={
+          settings ? (
+            <OrgDetailsForm
+              boardFetch={org.kind === "forening"}
+              org={{
+                id: org.id,
+                name: org.name,
+                logoUpdatedAt: org.logo_updated_at ?? null,
+                iconOriginalAt: org.icon_original_at ?? null,
+                iconCrop: org.icon_crop ?? null,
+                iconBg: org.icon_bg ?? null,
+                profile: { about: org.about ?? null, website_url: org.website_url ?? null, facebook_url: org.facebook_url ?? null, instagram_url: org.instagram_url ?? null },
+              }}
+            />
+          ) : undefined
+        }
+        reopenKomIgang={
+          settings && onboarding && !showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding.preset ?? null }) ? (
+            <ReopenKomIgang orgId={org.id} reopen={onboarding.dismissedAt ? dismissAction.bind(null, org.id, false) : undefined} />
+          ) : undefined
+        }
+        templatesSettings={
+          settings && templateItems ? <TemplatesSettings orgId={org.id} templates={templateItems} /> : undefined
+        }
+        folderSettings={
+          settings ? (
+            // PR D: the protocol lives in Simon Says. Google only as "Spara i Google Docs" (0094): the
+            // meeting folder and the org's Drive account show while it is on. Old minutes as files.
+            <GoogleExportSetting
+              orgId={org.id}
+              on={org.google_export === true}
+              ready={Boolean(org.meeting_folder_id) && Boolean(driveView && driveView.folderPicked && !driveView.lost)}
+              // Sign-in asks for no Drive: turning it on asks Google for the org's Drive account
+              // first, unless one is connected and working. Not where the account can't be connected
+              // (a Företag, as connectDriveAccount refuses).
+              accountUsable={Boolean(driveView && !driveView.lost)}
+              connectable={!company}
+              // With groups (the tree) nothing is ever exported (exportable()), and a Företag can't
+              // connect a Drive account: no switch at all.
+              unavailable={hasTree(org) || company}
+              driveResult={driveResultOf(drivekonto)}
+              drive={
+                <MeetingFolderDetails
+                  orgId={org.id}
+                  orgName={org.name}
+                  folderName={org.meeting_folder_name ?? null}
+                  folderSet={Boolean(org.meeting_folder_id)}
+                  pickerEnabled={pickerEnabled(getEnv())}
+                  driveAccount={driveView}
+                  driveResult={driveResultOf(drivekonto)}
+                  stuckShares={stuckShares}
+                  stuckOwners={stuckOwners}
+                />
+              }
+              extra={<OldMinutesUpload orgId={org.id} tree={hasTree(org)} />}
+            />
+          ) : undefined
+        }
+        languageSettings={
+          settings ? <MeetingLanguageSetting orgId={org.id} value={isMeetingLanguage(org.meeting_language) ? org.meeting_language : null} /> : undefined
+        }
+        voiceSettings={settings ? <VoicesSetting count={voiceCount} total={members?.length ?? null} /> : undefined}
+        calendarSettings={
+          settings && me ? (
+            // Google's answer streams in; the rest of the page never waits for it (todo #14). The
+            // placeholder holds the form's place, so nothing below it moves.
+            <Suspense fallback={<Skeleton className="h-36 rounded-md" />}>
+              <OrgCalendarSlot orgId={org.id} userId={me} org={org} />
+            </Suspense>
+          ) : undefined
+        }
+        summarySettings={
+          settings ? (
+            <SummarySettingsForm
+              orgId={org.id}
+              mode={org.summary_mode ?? "missed"}
+              people={summaryOptions(people, members)}
+            />
+          ) : undefined
+        }
+        formatCard={
+          // The stadgar module (0072): formats and the learned format, a förening's.
+          modules.stadgar && <FormatCard
             orgId={org.id}
-            on={org.google_export === true}
-            ready={Boolean(org.meeting_folder_id) && Boolean(driveView && driveView.folderPicked && !driveView.lost)}
-            // Sign-in asks for no Drive: turning it on asks Google for the org's Drive account
-            // first, unless one is connected and working. Not where the account can't be connected
-            // (a Företag, as connectDriveAccount refuses).
-            accountUsable={Boolean(driveView && !driveView.lost)}
-            connectable={!company}
-            // With groups (the tree) nothing is ever exported (exportable()), and a Företag can't
-            // connect a Drive account: no switch at all.
-            unavailable={hasTree(org) || company}
-            driveResult={driveResultOf(drivekonto)}
-            drive={
-              <MeetingFolderDetails
-                orgId={org.id}
-                orgName={org.name}
-                folderName={org.meeting_folder_name ?? null}
-                folderSet={Boolean(org.meeting_folder_id)}
-                pickerEnabled={pickerEnabled(getEnv())}
-                driveAccount={driveView}
-                driveResult={driveResultOf(drivekonto)}
-                stuckShares={stuckShares}
-                stuckOwners={stuckOwners}
-              />
-            }
-            extra={<OldMinutesUpload orgId={org.id} tree={hasTree(org)} />}
+            // PR D: the format applies to the in-app document; no Drive needed.
+            current={{ kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
+            isAdmin={role === "admin"}
+            formats={formats}
+            changeFormat={changeFormatAction}
+            pickerEnabled={pickerEnabled(getEnv())}
           />
-        ) : undefined
-      }
-      languageSettings={
-        settings ? <MeetingLanguageSetting orgId={org.id} value={isMeetingLanguage(org.meeting_language) ? org.meeting_language : null} /> : undefined
-      }
-      voiceSettings={settings ? <VoicesSetting count={voiceCount} total={members?.length ?? null} /> : undefined}
-      calendarSettings={
-        settings && me ? (
-          // Google's answer streams in; the rest of the page never waits for it (todo #14). The
-          // placeholder holds the form's place, so nothing below it moves.
-          <Suspense fallback={<Skeleton className="h-36 rounded-md" />}>
-            <OrgCalendarSlot orgId={org.id} userId={me} org={org} />
-          </Suspense>
-        ) : undefined
-      }
-      summarySettings={
-        settings ? (
-          <SummarySettingsForm
-            orgId={org.id}
-            mode={org.summary_mode ?? "missed"}
-            people={summaryOptions(people, members)}
-          />
-        ) : undefined
-      }
-      formatCard={
-        // The stadgar module (0072): formats and the learned format, a förening's.
-        modules.stadgar && <FormatCard
-          orgId={org.id}
-          // PR D: the format applies to the in-app document; no Drive needed.
-          current={{ kind: format.profile.kind, name: formatName(format.profile.kind, locale), id: format.id, profile: format.profile }}
-          isAdmin={role === "admin"}
-          formats={formats}
-          changeFormat={changeFormatAction}
-          pickerEnabled={pickerEnabled(getEnv())}
-        />
-      }
-      liveMeetingHref={(meetingId) => `/meetings/${meetingId}`}
-      startMeeting={hero}
-      actions={{
-        rotateInvite: rotateInviteAction,
-        addPerson: addPersonAction,
-        renamePerson: renamePersonAction,
-        setPersonRole: setPersonRoleAction,
-        deletePerson: deletePersonAction,
-        deleteMeeting: deleteMeetingAction,
-        endMeeting: endMeetingAction,
-        updateOrg: updateOrgAction,
-        deleteOrg: deleteOrgAction,
-        removeMember: removeMemberAction,
-        leaveOrg: leaveOrgAction,
-        setMemberRole: setMemberRoleAction,
-      }}
-    />
+        }
+        liveMeetingHref={(meetingId) => `/meetings/${meetingId}`}
+        startMeeting={hero}
+        actions={{
+          rotateInvite: rotateInviteAction,
+          addPerson: addPersonAction,
+          renamePerson: renamePersonAction,
+          setPersonRole: setPersonRoleAction,
+          deletePerson: deletePersonAction,
+          deleteMeeting: deleteMeetingAction,
+          endMeeting: endMeetingAction,
+          updateOrg: updateOrgAction,
+          deleteOrg: deleteOrgAction,
+          removeMember: removeMemberAction,
+          leaveOrg: leaveOrgAction,
+          setMemberRole: setMemberRoleAction,
+        }}
+      />
+    </>
   );
 }

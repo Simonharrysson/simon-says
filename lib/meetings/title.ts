@@ -1,5 +1,8 @@
+import { normLabel } from "@/lib/agenda/scan";
 import { cleanTitle, parseMeetingEvent } from "@/lib/calendar/events";
 import type { ItemRole } from "@/lib/db/types";
+import { isOtherLabel } from "@/lib/formats/skeleton";
+import { isCheckinLabel } from "./legacy-checkin";
 
 // A meeting's title: THE one title, the same for every viewer and everywhere it is shown (the Möten
 // cards, the Nästa möte card, the meeting page and its download, Hem "Senaste mötena", both summary
@@ -10,7 +13,8 @@ import type { ItemRole } from "@/lib/db/types";
 //    meetings ("Lunchmöte" every week) each get their own;
 // 2. the calendar event the meeting matched at start (meetings.calendar_event, 0046): the förening named it
 //    (the only title before the final pass, so a meeting that has not happened yet shows this);
-// 3. the agenda's first topics (meetings.agenda_labels with role topic, 0028): "Ekonomi och spelkväll";
+// 3. the agenda's first real topics (meetings.agenda_labels with role topic, 0028, that `isRealTopic`
+//    passes): "Ekonomi och spelkväll";
 // 4. nothing: the list shows the date as the main line (old meetings, no Claude call to backfill).
 
 /** Longest stored title (the column checks 80). */
@@ -46,6 +50,26 @@ export interface TitleSource {
   agenda_roles?: Record<string, ItemRole> | null;
 }
 
+/**
+ * The fixed items a label may be on its own (whole label only, after normLabel: no numbering, no
+ * trailing ":" or "?"; also no trailing "." or "!"). A topic that merely contains these words
+ * ("Uppföljning från senaste möte och rekrytering", "Val av ny kassör") is a real topic.
+ */
+const FIXED_LABEL =
+  /^(?:godkänn(?:ande)? av dagordning(?:en)?|godkänn dagordning(?:en)?|mötets (?:öppnande|avslutande|avslutning)|avslutning|val av (?:mötes)?(?:justerare|justeringsperson(?:er)?|sekreterare)|föregående (?:mötes )?protokoll|från förra veckan|nästa möte)$/;
+
+/**
+ * A label that names a real topic, not a fixed item: never a whole-label formality (FIXED_LABEL),
+ * the catch-all (Övrigt, Övriga frågor, Övriga punkter…: isOtherLabel) or a Må-runda / check-in
+ * (any label that speaks of one: what was said there stays out of titles). Labels carry no role in
+ * imported protocols and old meetings, so this reads the words. Pure.
+ */
+export function isRealTopic(label: unknown): label is string {
+  if (typeof label !== "string" || !label.trim()) return false;
+  const n = normLabel(label).replace(/[.!]+$/, "").trim();
+  return !FIXED_LABEL.test(n) && !isCheckinLabel(n) && !isOtherLabel(label);
+}
+
 const agendaNumber = (key: string) => Number(/^ag-(\d+)$/.exec(key)?.[1] ?? Number.MAX_SAFE_INTEGER);
 
 /** Lower-case a label's first letter when it is an ordinary word ("Spelkväll" → "spelkväll", "IT-frågor" stays). */
@@ -53,10 +77,14 @@ function midSentence(label: string): string {
   return /^\p{Lu}\p{Ll}/u.test(label) ? label.charAt(0).toLocaleLowerCase("sv") + label.slice(1) : label;
 }
 
-/** "Ekonomi och spelkväll" from the agenda's first topic items (in agenda order), or null. */
+/**
+ * "Ekonomi och spelkväll" from the agenda's first real topics (in agenda order), or null: then the
+ * date is the main line. A fixed item (by its stored role, or by its words when there is none) never
+ * names a meeting.
+ */
 export function agendaTitle(m: Pick<TitleSource, "agenda_labels" | "agenda_roles">, and: string): string | null {
   const topics = Object.entries(m.agenda_labels ?? {})
-    .filter(([key, label]) => typeof label === "string" && label.trim() && (m.agenda_roles?.[key] ?? "topic") === "topic")
+    .filter(([key, label]) => (m.agenda_roles?.[key] ?? "topic") === "topic" && isRealTopic(label))
     .sort(([a], [b]) => agendaNumber(a) - agendaNumber(b))
     .slice(0, TOPICS_IN_TITLE)
     .map(([, label]) => label.trim());
@@ -70,8 +98,9 @@ export function agendaTitle(m: Pick<TitleSource, "agenda_labels" | "agenda_roles
 
 /** The title the list shows, or null (then the date is the main line). `and`: the locale's "och"/"and". */
 export function meetingTitle(m: TitleSource, and: string): string | null {
+  // A title that speaks of the Må-runda is never shown (what was said there stays out of titles).
   const notes = cleanMeetingTitle(m.title);
-  if (notes) return notes;
+  if (notes && !isCheckinLabel(normLabel(notes))) return notes;
   // The event's title as the förening wrote it (already one line and capped, parseMeetingEvent).
   const event = parseMeetingEvent(m.calendar_event)?.title;
   if (event) return event;

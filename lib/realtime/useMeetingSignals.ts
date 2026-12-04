@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { noteChange } from "@/lib/ui/changes";
 import { listen } from "./browser";
 import type { SignalKind } from "./signals";
 
@@ -41,7 +42,11 @@ export function useMeetingSignals(
       listen(
         { url, key: anon },
         topic,
-        (kind) => ref.current.onSignal(kind),
+        (kind) => {
+          // Pages the router keeps (staleTimes) refresh when they show again (lib/ui/changes.ts).
+          noteChange();
+          ref.current.onSignal(kind);
+        },
         (joined) => {
           up.set(topic, joined);
           setConnected(wanted.every((t) => up.get(t)));

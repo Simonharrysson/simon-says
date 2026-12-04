@@ -99,23 +99,29 @@ export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHom
   const privat = spaces.find((s) => s.kind === "privat") ?? null;
 
   // Finished meetings per space, newest first (a förening's `title` once 0048 is there: select *).
-  const meetings: HomeMeeting[] = [];
-  for (const space of spaces) {
-    const { data, error } = await db
-      .from("meetings")
-      .select("*")
-      .eq("org_id", space.id)
-      .eq("status", "done")
-      .eq("is_test", false)
-      .order("started_at", { ascending: false })
-      .limit(MEETINGS_PER_SPACE);
-    if (error) fail("meetings", error);
-    meetings.push(...((data ?? []) as HomeMeeting[]));
-  }
+  // All spaces at once (one round, not one per space), kept in space order.
+  const perSpace = await Promise.all(
+    spaces.map(async (space) => {
+      const { data, error } = await db
+        .from("meetings")
+        .select("*")
+        .eq("org_id", space.id)
+        .eq("status", "done")
+        .eq("is_test", false)
+        .order("started_at", { ascending: false })
+        .limit(MEETINGS_PER_SPACE);
+      if (error) fail("meetings", error);
+      return (data ?? []) as HomeMeeting[];
+    }),
+  );
+  const meetings: HomeMeeting[] = perSpace.flat();
   const foreningMeetings = meetings.filter((m) => foreningIds.includes(m.org_id));
   const privatMeetings = meetings.filter((m) => privat && m.org_id === privat.id && m.context_id);
 
-  const [rows, people] = await Promise.all([
+  // Tasks the user's own meetings gave Claude ("Hos Claude"), with Claude's progress (0065).
+  const ran = foreningMeetings.filter((m) => m.started_by === userId).map((m) => m.id);
+  // The note rows, people, Privat, handoffs and Claude's progress need nothing from each other: one round.
+  const [rows, people, privatPart, handoffs, statuses] = await Promise.all([
     chunked<HomeNoteRow>(
       foreningMeetings.map((m) => m.id),
       (part) => db.from("note_items").select("*").in("meeting_id", part).in("section", ["action", "decision"]),
@@ -124,52 +130,55 @@ export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHom
     foreningIds.length
       ? chunked<HomePerson>(foreningIds, (part) => db.from("people").select("id, org_id, name, role, member_user_id").in("org_id", part), "people")
       : Promise.resolve([] as HomePerson[]),
+    loadPrivat(),
+    // Företag (0050): reviewed tasks from meetings the user can't see, and those waiting for their approval.
+    foretagIds.length
+      ? chunked<HandoffRow>(
+          foretagIds,
+          (part) =>
+            db
+              .from("task_handoffs")
+              .select("id, org_id, meeting_id, owner_person_id, text, due, due_date, from_name, status, done, created_at")
+              .in("org_id", part)
+              .in("status", ["pending", "approved"]),
+          "task_handoffs",
+        )
+      : Promise.resolve([] as HandoffRow[]),
+    readAgentStatuses(db, ran),
   ]);
+  const { privatTasks, privatCounts, contextNames } = privatPart;
 
-  let privatTasks: MyTask[] = [];
-  const privatCounts = new Map<string, { decisions: number; tasks: number }>();
-  const contextNames = new Map<string, string>();
-  if (privat) {
-    const { data: contexts, error: e3 } = await db.from("contexts").select("id, name").eq("org_id", privat.id);
-    if (e3) fail("contexts", e3);
-    for (const c of contexts ?? []) contextNames.set(c.id as string, c.name as string);
-    const taskRows = await chunked<PrivatTaskRow>(
-      [...contextNames.keys()],
-      (part) => db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at, position, mine").in("context_id", part),
-      "context_tasks",
-    );
-    const { data: starts, error: e5 } = taskRows.length
-      ? await db.from("meetings").select("id, started_at").eq("org_id", privat.id)
-      : { data: [], error: null };
-    if (e5) fail("privat meetings", e5);
-    privatTasks = myPrivatTasks({ space: privat, tasks: taskRows, contexts: [...contextNames].map(([id, name]) => ({ id, name })), meetings: (starts ?? []) as HomeMeeting[] });
-    const ids = privatMeetings.slice(0, RECENT_MEETINGS).map((m) => m.id);
-    if (ids.length) {
-      const { data: sums, error: e6 } = await db.from("private_summaries").select("meeting_id, decisions").in("meeting_id", ids);
-      if (e6) fail("private_summaries", e6);
-      for (const id of ids) {
-        const s = (sums ?? []).find((x) => x.meeting_id === id);
-        privatCounts.set(id, { decisions: (s?.decisions as string[] | undefined)?.length ?? 0, tasks: taskRows.filter((t) => t.meeting_id === id).length });
+  async function loadPrivat() {
+    let privatTasks: MyTask[] = [];
+    const privatCounts = new Map<string, { decisions: number; tasks: number }>();
+    const contextNames = new Map<string, string>();
+    if (privat) {
+      const { data: contexts, error: e3 } = await db.from("contexts").select("id, name").eq("org_id", privat.id);
+      if (e3) fail("contexts", e3);
+      for (const c of contexts ?? []) contextNames.set(c.id as string, c.name as string);
+      const taskRows = await chunked<PrivatTaskRow>(
+        [...contextNames.keys()],
+        (part) => db.from("context_tasks").select("id, context_id, meeting_id, text, owner, done, done_at, created_at, position, mine").in("context_id", part),
+        "context_tasks",
+      );
+      const { data: starts, error: e5 } = taskRows.length
+        ? await db.from("meetings").select("id, started_at").eq("org_id", privat.id)
+        : { data: [], error: null };
+      if (e5) fail("privat meetings", e5);
+      privatTasks = myPrivatTasks({ space: privat, tasks: taskRows, contexts: [...contextNames].map(([id, name]) => ({ id, name })), meetings: (starts ?? []) as HomeMeeting[] });
+      const ids = privatMeetings.slice(0, RECENT_MEETINGS).map((m) => m.id);
+      if (ids.length) {
+        const { data: sums, error: e6 } = await db.from("private_summaries").select("meeting_id, decisions").in("meeting_id", ids);
+        if (e6) fail("private_summaries", e6);
+        for (const id of ids) {
+          const s = (sums ?? []).find((x) => x.meeting_id === id);
+          privatCounts.set(id, { decisions: (s?.decisions as string[] | undefined)?.length ?? 0, tasks: taskRows.filter((t) => t.meeting_id === id).length });
+        }
       }
     }
+    return { privatTasks, privatCounts, contextNames };
   }
 
-  // Företag (0050): reviewed tasks from meetings the user can't see, and those waiting for their approval.
-  const handoffs = foretagIds.length
-    ? await chunked<HandoffRow>(
-        foretagIds,
-        (part) =>
-          db
-            .from("task_handoffs")
-            .select("id, org_id, meeting_id, owner_person_id, text, due, due_date, from_name, status, done, created_at")
-            .in("org_id", part)
-            .in("status", ["pending", "approved"]),
-        "task_handoffs",
-      )
-    : [];
-  // Tasks the user's own meetings gave Claude ("Hos Claude"), with Claude's progress (0065).
-  const ran = foreningMeetings.filter((m) => m.started_by === userId).map((m) => m.id);
-  const statuses = await readAgentStatuses(db, ran);
   const tasks = sortTasks([
     ...myForeningTasks({ userId, spaces, meetings: foreningMeetings, rows, people }),
     ...myAgentTasks({ userId, spaces, meetings: foreningMeetings, rows, people, statuses }),

@@ -6,6 +6,7 @@ import { loadMeetingAudio } from "@/lib/admin/audio";
 import { mayOpenAdmin } from "@/lib/admin/gate";
 import { getEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 
@@ -27,5 +28,10 @@ export default async function AdminMeetingAudioPage({ params }: { params: Promis
   if (!user || !mayOpenAdmin(user.email, getEnv())) notFound();
   const data = await loadMeetingAudio(user.email, id);
   if (!data) notFound();
-  return <MeetingAudioView data={data} />;
+  return (
+    <>
+      <Fresh />
+      <MeetingAudioView data={data} />
+    </>
+  );
 }

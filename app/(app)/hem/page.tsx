@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { loadHome } from "@/lib/home/load";
 import { stockholmDay } from "@/lib/home/tasks";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { Fresh } from "@/components/views/Fresh";
 import { VOICE_NUDGE_COOKIE, voiceNudgeDue } from "@/lib/voice/nudge";
 
 export const dynamic = "force-dynamic";
@@ -26,12 +27,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const t = await getTranslations("home");
   return (
-    <HomeColumn>
-      <PageHeader title={t("title")} />
-      <Suspense fallback={<HomeSkeleton />}>
-        <HomeContent />
-      </Suspense>
-    </HomeColumn>
+    <>
+      <Fresh />
+      <HomeColumn>
+        <PageHeader title={t("title")} />
+        <Suspense fallback={<HomeSkeleton />}>
+          <HomeContent />
+        </Suspense>
+      </HomeColumn>
+    </>
   );
 }
 
