@@ -1,6 +1,6 @@
 {
-  "source": "Fictional lunch meeting of a bike repair co-op (Swedish), replayed as Standard's topic Doc: two things are done during the meeting itself (a newsletter sent, the website's opening hours changed), one vague intention, and two real commitments for after the meeting. Invented co-op and people; no real meeting.",
-  "orgName": "Cykelköket Norrby",
+  "source": "Fictional lunch meeting of a bike repair co-op (Swedish), replayed as Standard's topic Doc: two things are done during the meeting itself (a newsletter sent, the website's opening hours changed), one vague intention, two real commitments for after the meeting, and ordinary discussion (the schedule, spare parts) so the replay is long enough for the churn bar. Invented co-op and people; no real meeting.",
+  "orgName": "Hjulverkstan Tallmo",
   "speakerNames": {
     "S1-speaker_0": "Ella Strand",
     "S1-speaker_1": "Omar Nilsson",
@@ -16,7 +16,7 @@
   ],
   "topics": {
     "min": 1,
-    "max": 4,
+    "max": 5,
     "expect": [
       {
         "key": "T1",
@@ -26,7 +26,7 @@
       },
       {
         "key": "T2",
-        "text": "Verkstadsschemat i december: två torsdagspass saknar folk.",
+        "text": "Verkstadsschemat i december: två torsdagspass saknar folk, torsdagarna mest besökta.",
         "match": [["*schema*", "torsdag*", "*pass*", "volontär*"]]
       }
     ]

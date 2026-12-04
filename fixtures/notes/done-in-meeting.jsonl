@@ -1,4 +1,4 @@
-{"speaker": "S1-speaker_0", "startMs": 2000, "text": "Hej, kort lunchmöte för Cykelköket idag. Ella Strand här."}
+{"speaker": "S1-speaker_0", "startMs": 2000, "text": "Hej, kort lunchmöte för Hjulverkstan Tallmo idag. Ella Strand här."}
 {"speaker": "S1-speaker_1", "startMs": 7000, "text": "Omar Nilsson."}
 {"speaker": "S1-speaker_2", "startMs": 11000, "text": "Lisa Berg, hej."}
 {"speaker": "S1-speaker_0", "startMs": 20000, "text": "Första punkten är nyhetsbrevet om de nya öppettiderna. Det måste ut till alla medlemmar innan helgen."}
@@ -13,4 +13,12 @@
 {"speaker": "S1-speaker_1", "startMs": 140000, "text": "Vi borde kanske köpa en ny pumpstation också någon gång, den gamla läcker."}
 {"speaker": "S1-speaker_0", "startMs": 150000, "text": "Ja, kanske. Vi får se när vi vet hur kassan ser ut."}
 {"speaker": "S1-speaker_2", "startMs": 162000, "text": "Torsdagspassen är det viktiga, resten löser sig."}
-{"speaker": "S1-speaker_0", "startMs": 175000, "text": "Då är vi klara. Tack för lunchen, båda två."}
+{"speaker": "S1-speaker_0", "startMs": 175000, "text": "Hur ser det ut med de andra kvällarna i december?"}
+{"speaker": "S1-speaker_2", "startMs": 188000, "text": "Måndagar och tisdagar är fulla, onsdagar har tre volontärer. Det är bara torsdagarna som är tomma."}
+{"speaker": "S1-speaker_1", "startMs": 205000, "text": "Torsdagarna är ju dessutom de mest besökta, förra månaden kom runt tjugo cyklar per kväll."}
+{"speaker": "S1-speaker_0", "startMs": 222000, "text": "Så om vi inte får folk dit får vi stänga torsdagarna i december."}
+{"speaker": "S1-speaker_2", "startMs": 236000, "text": "Ja, men jag tror det löser sig, flera nya volontärer har hört av sig."}
+{"speaker": "S1-speaker_0", "startMs": 250000, "text": "Bra. Och reservdelslagret, hur ser det ut?"}
+{"speaker": "S1-speaker_1", "startMs": 262000, "text": "Slangar och bromsklossar räcker till januari. Kedjor börjar ta slut, vi har fem kvar."}
+{"speaker": "S1-speaker_0", "startMs": 280000, "text": "Okej, det tar vi på nästa möte när vi vet mer om kassan."}
+{"speaker": "S1-speaker_0", "startMs": 295000, "text": "Då är vi klara. Tack för lunchen, båda två."}
