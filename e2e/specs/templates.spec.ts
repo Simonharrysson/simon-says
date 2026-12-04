@@ -210,8 +210,10 @@ test("Mallar: a template still under its automatic name asks admins, gently, for
   const { page } = await signedIn(admin, `${org.url}?flik=installningar&del=moten`);
 
   const panel = page.locator("section#mallar");
+  // Rows by what tells them apart (it stays through the rename).
   const first = panel.getByRole("listitem").filter({ hasText: "Mötets öppnande" });
-  const row = panel.getByRole("listitem").filter({ hasText: "Ert format 2" });
+  const row = panel.getByRole("listitem").filter({ hasText: "Agenda: Godkänn dagordning, Övrigt" });
+  await expect(row).toContainText("Ert format 2");
   // What tells them apart, under each name (one catch-all each).
   await expect(first).toContainText("Agenda: Mötets öppnande, Övriga punkter · §-numrerad");
   await expect(row).toContainText("Agenda: Godkänn dagordning, Övrigt · numrerad");
@@ -222,9 +224,12 @@ test("Mallar: a template still under its automatic name asks admins, gently, for
   // Named inline: saved as a rename, the prompt goes, nothing else is renamed.
   const input = row.getByRole("textbox", { name: "Ge mallen ett namn" });
   await expect(async () => {
-    await input.fill("Styrelsemöte", { timeout: 2000 });
-    await row.getByRole("button", { name: "Spara" }).click({ timeout: 2000 });
-    await expect(panel.getByRole("listitem").filter({ hasText: "Styrelsemöte" })).toBeVisible({ timeout: 2000 });
+    // Typed and sent only while the prompt is still there (a slow save may land after a retry starts).
+    if (await input.isVisible()) {
+      await input.fill("Styrelsemöte", { timeout: 2000 });
+      await row.getByRole("button", { name: "Spara" }).click({ timeout: 2000 });
+    }
+    await expect(row).toContainText("Styrelsemöte", { timeout: 5000 });
   }).toPass({ timeout: 30_000 });
   await expect(panel.getByRole("textbox", { name: "Ge mallen ett namn" })).toHaveCount(1);
   const { data: names } = await db.from("format_templates").select("id, name").eq("org_id", org.id).order("created_at");

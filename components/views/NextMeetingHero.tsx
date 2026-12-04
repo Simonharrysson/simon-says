@@ -143,16 +143,18 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   // the planned day (and time), one source for all (`plannedStart`).
   const planned = plannedStart(state, today);
   // Each with what tells it apart ("Agenda: … · numrerad"): two templates never look alike.
+  // Standard is topic-led (its own line), so it never sets the others apart.
+  const formats = (props.templates ?? []).filter((tpl) => tpl.key !== STANDARD_KEY);
   const summaries = templateSummaries(
-    (props.templates ?? []).map((tpl) => tpl.profile),
+    formats.map((tpl) => tpl.profile),
     summaryWordsOf((k) => tTemplates(`summary.${k}`)),
   );
-  const templates: PreviewTemplate[] = (props.templates ?? []).map((tpl, i) => ({
+  const templates: PreviewTemplate[] = (props.templates ?? []).map((tpl) => ({
     key: tpl.key,
     name: tpl.name,
     param: templateParam(tpl),
     blocks: previewBlocks({ profile: tpl.profile, date: planned.date, time: planned.time }),
-    description: tpl.key === STANDARD_KEY ? t("standardSummary") : summaries[i],
+    description: tpl.key === STANDARD_KEY ? t("standardSummary") : summaries[formats.indexOf(tpl)],
   }));
   const offer = startOffer(state.kind, templates.length > 0);
   const initialKey = props.initialTemplate ?? templates[0]?.key ?? "";

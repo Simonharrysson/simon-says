@@ -18,11 +18,13 @@ export const isOtherLabel = (label: string): boolean => OTHER_LABEL.test(normLab
 
 /**
  * The format's own catch-all point: an item labelled as one (any role), or the "other" item the
- * format keeps for it (role "other" with the key "other" or kept last). Not every role "other" is
- * one ("Föregående protokoll", an årsmöte's reports): those alone never stand in for it.
+ * format keeps for it. In a learned format role "other" IS the catch-all (the learn step's rule,
+ * learn-prompt.ts); a standard one also files "Föregående protokoll" and an årsmöte's reports under
+ * "other", so there only the item keyed "other" or kept last stands in for it.
  */
-export function isOtherPoint(item: { label: string; role: ItemRole; key?: string; position?: "last" }): boolean {
-  return isOtherLabel(item.label) || (item.role === "other" && (item.key === "other" || item.position === "last"));
+export function isOtherPoint(item: { label: string; role: ItemRole; key?: string; position?: "last" }, kind?: FormatProfile["kind"]): boolean {
+  if (isOtherLabel(item.label)) return true;
+  return item.role === "other" && (kind === "learned" || item.key === "other" || item.position === "last");
 }
 
 /** The blank a signature line ends with. */
@@ -59,16 +61,18 @@ export function mergeRequiredItems(profile: FormatProfile): FixedItem[] {
 }
 
 /**
- * Default items in Doc order: fixed items (required ones merged in, not "last"), "Övriga punkter",
+ * Default items in Doc order: fixed items (required ones merged in, not "last"), the catch-all,
  * then the "last" ones. One catch-all per agenda: a format with its own ("Övrigt", "Övriga frågor")
- * gets no "Övriga punkter" beside it; its own stays where it put it.
+ * gets no "Övriga punkter" beside it, and its own takes that place (after every other item, a
+ * goal added for the meeting included) unless the format keeps it among the "last" ones.
  */
 function defaultItems(profile: FormatProfile): { label: string; role: ItemRole }[] {
   const fixed = mergeRequiredItems(profile);
-  const own = fixed.some(isOtherPoint);
+  const own = fixed.find((i) => isOtherLabel(i.label)) ?? fixed.find((i) => isOtherPoint(i, profile.kind));
+  const slot = own && own.position !== "last" ? own : own ? null : { label: OTHER_TOPICS, role: "topic" as const };
   return [
-    ...fixed.filter((i) => i.position !== "last").map((i) => ({ label: i.label, role: i.role })),
-    ...(own ? [] : [{ label: OTHER_TOPICS, role: "topic" as const }]),
+    ...fixed.filter((i) => i.position !== "last" && i !== own).map((i) => ({ label: i.label, role: i.role })),
+    ...(slot ? [{ label: slot.label, role: slot.role }] : []),
     ...fixed.filter((i) => i.position === "last").map((i) => ({ label: i.label, role: i.role })),
   ];
 }

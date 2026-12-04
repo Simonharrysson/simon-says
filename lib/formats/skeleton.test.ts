@@ -165,23 +165,40 @@ describe("one catch-all per agenda", () => {
     expect(isOtherPoint({ key: "misc", label: "Övriga frågor", role: "topic" })).toBe(true);
     expect(isOtherPoint({ key: "x", label: "Sista punkten", role: "other", position: "last" })).toBe(true);
     expect(isOtherPoint({ key: "previous", label: "Föregående protokoll", role: "other" })).toBe(false);
+    expect(isOtherPoint({ key: "previous", label: "Föregående protokoll", role: "other" }, "styrelseprotokoll")).toBe(false);
+    // In a learned format role "other" is the catch-all (the learn step's rule), whatever it is called.
+    expect(isOtherPoint({ key: "misc", label: "Varia", role: "other" }, "learned")).toBe(true);
   });
 
   it("no Övriga punkter beside a format's own Övrigt; a format without one still gets it", () => {
     expect(skeletonOutline(VECKOMOTE).map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Övrigt"]);
     expect(skeletonOutline(TOM).map((i) => i.label)).toEqual([OTHER_TOPICS]);
-    const learned = {
-      ...VECKOMOTE,
-      kind: "learned" as const,
+    const custom = {
+      ...STYRELSEPROTOKOLL,
       fixedAgendaItems: [
         { key: "open", label: "Mötets öppnande", role: "procedural" as const },
         { key: "previous", label: "Föregående protokoll", role: "other" as const },
       ],
     };
-    // "Föregående protokoll" (role other) is no catch-all: Övriga punkter stays.
-    expect(skeletonOutline(learned).map((i) => i.label)).toEqual(["Mötets öppnande", "Föregående protokoll", OTHER_TOPICS]);
-    // A learned "Övriga frågor" kept as a topic, not last: it is the one catch-all, where the format put it.
-    const own = { ...learned, fixedAgendaItems: [...learned.fixedAgendaItems, { key: "aob", label: "Övriga frågor", role: "topic" as const }, { key: "close", label: "Mötets avslutande", role: "procedural" as const, position: "last" as const }] };
-    expect(skeletonOutline(own).map((i) => i.label)).toEqual(["Mötets öppnande", "Föregående protokoll", "Övriga frågor", "Mötets avslutande"]);
+    // In a standard format "Föregående protokoll" (role other) is no catch-all: Övriga punkter stays.
+    expect(skeletonOutline(custom).map((i) => i.label)).toEqual(["Mötets öppnande", "Föregående protokoll", OTHER_TOPICS]);
+    // A learned "Varia" (role other): its catch-all, no Övriga punkter.
+    const varia = { ...VECKOMOTE, kind: "learned" as const, fixedAgendaItems: [{ key: "open", label: "Öppning", role: "procedural" as const }, { key: "misc", label: "Varia", role: "other" as const }] };
+    expect(skeletonOutline(varia).map((i) => i.label)).toEqual(["Öppning", "Varia"]);
+  });
+
+  it("the format's own catch-all, not kept last, takes Övriga punkter's place: after every other item", () => {
+    const learned = {
+      ...VECKOMOTE,
+      kind: "learned" as const,
+      fixedAgendaItems: [
+        { key: "open", label: "Mötets öppnande", role: "procedural" as const },
+        { key: "aob", label: "Övriga frågor", role: "topic" as const },
+        { key: "report", label: "Rapporter", role: "topic" as const },
+        { key: "goal-1", label: "Mål: Ny lokal", role: "topic" as const },
+        { key: "close", label: "Mötets avslutande", role: "procedural" as const, position: "last" as const },
+      ],
+    };
+    expect(skeletonOutline(learned).map((i) => i.label)).toEqual(["Mötets öppnande", "Rapporter", "Mål: Ny lokal", "Övriga frågor", "Mötets avslutande"]);
   });
 });
