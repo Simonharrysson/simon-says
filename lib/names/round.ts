@@ -3,12 +3,16 @@ import { recordClaudeUsage } from "@/lib/db/claude-usage";
 import { logEvent } from "@/lib/db/events";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { findIntroductions } from "./cues";
 import { extractNames, NameRoundError, type ExtractedName, type NameSegment } from "./extract";
 import { ensurePerson } from "./people";
 import { parseMeetingEvent } from "@/lib/calendar/events";
 import { isFullName, validName } from "./validate";
 
-// The name round on the server (Task 11). Runs once per ElevenLabs session: from the tick once
+// The name round on the server (Task 11). Later in the meeting, clear self-introductions name
+// labels every tick without Claude (lib/names/smart.ts); unclear ones found after the first
+// minutes ride along in this same call as hints ("later lines"), never a call of their own.
+// Runs once per ElevenLabs session: from the tick once
 // the session has ~2 minutes of speech (or 2 minutes passed since it started), or when the page
 // presses "Klar" (forced, also after the automatic one). It only fills labels nobody has named
 // yet (resolved through merge aliases), never overwrites a person's choice, adds confidently
@@ -18,7 +22,7 @@ import { isFullName, validName } from "./validate";
 /** Speech span (session time) or wall-clock time after which a session's name round is due. */
 export const NAME_ROUND_MS = 120_000;
 /** Only the session's first minutes are read, and at most this much text. */
-const MAX_SPAN_MS = 5 * 60_000;
+export const MAX_SPAN_MS = 5 * 60_000;
 const MAX_CHARS = 12_000;
 const MAX_SEGMENTS = 400;
 /** A forced round ("Klar") does not start while another started less than this ago. */
@@ -81,6 +85,36 @@ async function event(meetingId: string, detail: Record<string, unknown>): Promis
   } catch (e) {
     console.error(`name round ${meetingId}: event: ${(e as Error).message}`);
   }
+}
+
+/** Lines after the first minutes that may be a self-introduction (at most this many) for Claude to judge. */
+const MAX_LATER = 20;
+const LATER_ROWS = 3000;
+
+/**
+ * After the first minutes: lines of open labels that MAY be a self-introduction (lib/names/cues.ts
+ * hints; the clear ones are named every tick without Claude). Read only for the round's one call.
+ */
+async function laterHints(sessionId: string, afterMs: number, open: (raw: string) => boolean): Promise<NameSegment[]> {
+  const res = await db()
+    .from("segments")
+    .select("el_session_id, speaker, text, start_ms")
+    .eq("el_session_id", sessionId)
+    .gt("start_ms", afterMs)
+    .order("start_ms")
+    .limit(LATER_ROWS);
+  if (res.error) return []; // a bonus: the round runs without them
+  const rows = (res.data ?? []) as NameSegment[];
+  const hinted = new Set(
+    findIntroductions(rows.map((r) => ({ ...r, start_ms: Number(r.start_ms) })))
+      .filter((h) => !h.sure)
+      .map((h) => `${h.speakerLabel}:${h.atMs}`),
+  );
+  return rows
+    .map((r) => ({ ...r, start_ms: Number(r.start_ms) }))
+    .filter((r) => hinted.has(`${r.speaker}:${r.start_ms}`) && open(r.speaker))
+    .slice(0, MAX_LATER)
+    .map((r) => ({ ...r, text: r.text.slice(0, 400) }));
 }
 
 /** The first minutes of one session's speech, capped in length. */
@@ -171,8 +205,11 @@ export async function runNameRound(
     try {
       // The calendar invitation's people (todo #14) as a hint; never for a Testmöte (people is empty).
       const invited = new Set(parseMeetingEvent((calendarRes?.data as { calendar_event?: unknown } | null)?.calendar_event)?.expected ?? []);
+      const lastMs = segments.length ? segments[segments.length - 1].start_ms : 0;
+      const later = await laterHints(sessionId, lastMs, (raw) => open.has(resolveSpeaker(rows, raw).label));
       found = await (opts.extract ?? extractNames)(segments, people.map((p) => p.name), {
         expected: people.filter((p) => invited.has(p.id)).map((p) => p.name),
+        ...(later.length ? { later } : {}),
         timeoutMs: opts.timeoutMs,
         onUsage: (u) => recordClaudeUsage(meeting.org_id, u),
       });
