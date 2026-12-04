@@ -15,6 +15,7 @@ import { upcomingPrepared } from "@/lib/prepare/store";
 import { proposedWhen } from "@/lib/prepare/when";
 import { summaryContent } from "@/lib/summaries/content";
 import { docUrl } from "@/lib/ui/meetings";
+import { snippetText } from "@/lib/search/query";
 import type { McpMeeting, McpOrg, McpReader } from "./reader";
 
 // The MCP tools (docs/superpowers/specs/2026-11-27-mcp-design.md "Tools v1").
@@ -161,6 +162,38 @@ export async function searchMeetings(
   const contexts = await ctx.reader.contexts(spaces.filter((s) => s.kind === "privat").map((s) => s.id));
   const contextName = new Map(contexts.map((c) => [c.id, c.name]));
   const titleOf = (m: McpMeeting) => clean(m.title) || (m.context_id ? (contextName.get(m.context_id) ?? null) : null);
+
+  // Full-text search first (0101: search_meetings, as this user, the same rules as the app's Sök;
+  // stems and prefixes, transcript lines where the org shares them). Nothing found there: the
+  // substring match below, as before.
+  if (q && ctx.reader.search) {
+    const from = args.from ? `${args.from}T00:00:00Z` : null;
+    const to = args.to ? `${args.to}T23:59:59Z` : null;
+    const found = (await ctx.reader.search(q))
+      .filter((r) => r.kind === "meeting")
+      .filter((r) => (!args.org_id || r.orgId === args.org_id) && (!args.context_id || r.contextId === args.context_id))
+      .filter((r) => (!from || r.startedAt >= from) && (!to || r.startedAt <= to))
+      .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0));
+    if (found.length) {
+      const { items, next_cursor } = page(found, args.cursor, args.limit);
+      return ok({
+        meetings: items.map((r) => {
+          const space = spaceOf.get(r.orgId);
+          const best = r.hits.find((h) => h.source !== "title") ?? r.hits[0];
+          return {
+            meeting_id: r.id,
+            org: space?.name ?? r.orgName,
+            org_kind: space?.kind ?? null,
+            ...(r.contextId ? { context_id: r.contextId } : {}),
+            started_at: r.startedAt,
+            title: clean(r.title) || r.contextName || null,
+            ...(best ? { match: snippetText(best.text) } : {}),
+          };
+        }),
+        next_cursor,
+      });
+    }
+  }
 
   let hits: { m: McpMeeting; snippet: string | null }[];
   if (!q) {

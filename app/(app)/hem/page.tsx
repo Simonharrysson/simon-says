@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { HomeColumn, HomeView } from "@/components/home/HomeView";
+import { MeetingSearch } from "@/components/home/MeetingSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SkeletonPanel } from "@/components/ui/PageSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * Hem: the page after sign-in. Mina uppgifter (the user's open tasks in every förening and
+ * Hem: the page after sign-in. Sök och Fråga across the user's meetings (0101), Mina uppgifter (the user's open tasks in every förening and
  * Privat) and the latest meetings. A brand-new user (no förening, nothing in Privat) goes to
  * Föreningar instead, where they create or join one. The title is in the first HTML; the
  * tasks and meetings stream in under it.
@@ -31,6 +32,10 @@ export default async function HomePage() {
       <Fresh />
       <HomeColumn>
         <PageHeader title={t("title")} />
+        {/* Sök och Fråga (0101): in the first HTML, above the tasks that stream in. */}
+        <div className="mb-4">
+          <MeetingSearch />
+        </div>
         <Suspense fallback={<HomeSkeleton />}>
           <HomeContent />
         </Suspense>
