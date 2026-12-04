@@ -15,7 +15,7 @@ import { SaveState, useSavedValue } from "./SaveState";
 // decide; the create form only asks for a name), and Stadgar for a förening (Kunder is gone, PR E).
 // One panel, rows split by dividers, the choices as tinted chips (no box in the box). Both save on
 // change. A choice that opens meetings ("Alla ser alla möten") or can't be undone (the Företag test)
-// asks first.
+// asks first. A Företag keeps its kind: its choices are its tree off ("Alla ser alla möten") or on.
 
 export interface OrgModulesProps {
   org: { id: string; name: string; kind?: string | null };
@@ -65,20 +65,23 @@ function SavedSwitch({ orgId, module, on }: { orgId: string; module: "stadgar"; 
 }
 
 /** "Vem ser vilka möten?": the choices as chips; saved on change, after a confirm where it opens meetings or is one way. */
-function AccessRow({ orgId, access, mayForetag, placed }: { orgId: string; access: OrgAccess; mayForetag: boolean; placed: number }) {
+function AccessRow({ orgId, company, access, mayForetag, placed }: { orgId: string; company: boolean; access: OrgAccess; mayForetag: boolean; placed: number }) {
   const t = useTranslations("org.modules.access");
   const common = useTranslations("common");
   const saved = useSavedValue(access, async (value) => {
     const r = await setOrgAccessAction(orgId, value);
     return r.ok ? null : r.message;
   });
-  const [asking, setAsking] = useState<OrgAccess | null>(null);
-  const choices = accessChoices(access, mayForetag);
+  // The dialog's choice; kept while it closes (its text must not flip during the exit animation).
+  const [asking, setAsking] = useState<{ to: OrgAccess; open: boolean } | null>(null);
+  const choices = accessChoices(company, mayForetag);
   const pick = (next: OrgAccess) => {
     if (next === saved.value) return;
-    if (accessNeedsConfirm(saved.value, next)) setAsking(next);
+    if (accessNeedsConfirm(company, saved.value, next)) setAsking({ to: next, open: true });
     else saved.change(next);
   };
+  const close = () => setAsking((a) => (a ? { ...a, open: false } : null));
+  const toCompany = asking?.to === "foretag";
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0" data-module="access">
       <div className="flex items-start justify-between gap-4">
@@ -104,22 +107,23 @@ function AccessRow({ orgId, access, mayForetag, placed }: { orgId: string; acces
           </label>
         ))}
       </div>
-      {access === "foretag" && <span className="text-xs text-ink-3">{t("foretagFixed")}</span>}
-      <Dialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
+      {company && <span className="text-xs text-ink-3">{t("foretagFixed")}</span>}
+      <Dialog open={asking?.open === true} onOpenChange={(open) => !open && close()}>
         <DialogContent>
           <form
             action={() => {
-              if (asking) saved.change(asking);
-              setAsking(null);
+              if (asking) saved.change(asking.to);
+              close();
             }}
           >
             <DialogBody>
-              <DialogTitle>{t(asking === "foretag" ? "toForetagTitle" : "toAllaTitle")}</DialogTitle>
+              <DialogTitle>{t(toCompany ? "toForetagTitle" : "toAllaTitle")}</DialogTitle>
               <DialogDescription asChild>
-                {asking === "foretag" ? (
+                {toCompany ? (
                   <div className="flex flex-col gap-2">
                     <span className="font-medium text-ink">{t("toForetagText")}</span>
                     <span>{t("toForetagWhat")}</span>
+                    <span>{t("toForetagDefaults")}</span>
                     <span>{t("keep")}</span>
                   </div>
                 ) : (
@@ -132,11 +136,11 @@ function AccessRow({ orgId, access, mayForetag, placed }: { orgId: string; acces
               </DialogDescription>
             </DialogBody>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setAsking(null)}>
+              <Button variant="ghost" onClick={close}>
                 {common("cancel")}
               </Button>
-              <Button type="submit" variant={asking === "foretag" ? "primary" : "danger"}>
-                {t(asking === "foretag" ? "toForetagConfirm" : "toAllaConfirm")}
+              <Button type="submit" variant={toCompany ? "primary" : "danger"}>
+                {t(toCompany ? "toForetagConfirm" : "toAllaConfirm")}
               </Button>
             </DialogFooter>
           </form>
@@ -156,7 +160,7 @@ export function OrgModules({ org, modules, access, mayForetag, placed }: OrgModu
     <Panel title={t("title")} titleId="modules-title">
       <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("intro")}</p>
       <ul className="flex flex-col divide-y divide-line" aria-labelledby="modules-title">
-        <AccessRow orgId={org.id} access={access} mayForetag={mayForetag} placed={placed} />
+        <AccessRow orgId={org.id} company={org.kind === "foretag"} access={access} mayForetag={mayForetag} placed={placed} />
         {shown.includes("stadgar") && (
           <Row id="stadgar" title={t("stadgar")} text={t("stadgarText")} preset={hint("stadgar")} control={<SavedSwitch orgId={org.id} module="stadgar" on={modules.stadgar} />} />
         )}

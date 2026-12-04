@@ -13,7 +13,9 @@
 -- guests (0067) and the status page again and let members edit people (0050's people RLS), so it
 -- is refused. The switch only narrows who sees what: the tree's rule (0050) replaces "every
 -- member sees every non-private meeting"; a Privat möte keeps its rule. Nothing is deleted:
--- meetings, people, groups and every setting stay as they are.
+-- meetings, people and groups stay. Two settings take a Företag's creation defaults
+-- (require_task_fields off, summary_mode 'all'); the rest stay as they are.
+-- A Företag keeps its own tree switch (set_org_groups, 0072): off is "Alla ser alla möten".
 
 create function public.set_org_foretag(p_user uuid, p_org_id uuid, p_root_name text)
 returns boolean
@@ -48,7 +50,10 @@ begin
   update public.people p set group_id = v_root
   where p.org_id = p_org_id and p.member_user_id is not null and p.self_linked_at is null
     and (p.group_id is null or exists (select 1 from public.groups g where g.id = p.group_id and g.archived_at is not null));
-  update public.orgs set kind = 'foretag', groups_enabled = true where id = p_org_id;
+  -- A Företag's creation defaults too (create_foretag, 0050): tasks are suggest-only, and the
+  -- summary goes to those who can see the meeting (the app scopes a Företag's recipients).
+  update public.orgs set kind = 'foretag', groups_enabled = true, require_task_fields = false, summary_mode = 'all'
+  where id = p_org_id;
   -- Who sees what changed even when groups_enabled was already on (its trigger only fires on a
   -- change): Doc shares and held tasks follow (0053).
   perform public.queue_foretag_reconcile(p_org_id);

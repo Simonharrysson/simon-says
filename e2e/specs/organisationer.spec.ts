@@ -54,7 +54,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(rail.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
 });
 
-test("Funktioner: no Kunder switch and no Kunder tab, even with the old module on; a company stays one; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
+test("Funktioner: no Kunder switch and no Kunder tab, even with the old module on; the tree asks first; a company stays one and has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
   const email = newEmail("funktioner");
   const userId = await ensureUser(db, email);
   const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
@@ -73,11 +73,13 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect(sections.getByRole("link", { name: "Företaget", exact: true })).toHaveCount(0);
 
   const panel = page.getByRole("region", { name: "Funktioner" });
-  // Vem ser vilka möten? (0098): a company is the test choice, one way: no other choice to pick.
+  // Vem ser vilka möten? (0098): a company stays one; its only other choice is its tree off.
+  // This admin is not on the Företag allow-list: the setting still shows and works.
   const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
   await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
-  await expect(access.getByRole("radio")).toHaveCount(1);
-  await expect(panel.getByText("Går inte att byta tillbaka.")).toBeVisible();
+  await expect(access.getByRole("radio")).toHaveCount(2);
+  await expect(access.getByRole("radio", { name: "Var och en ser sin grupps möten" })).toHaveCount(0);
+  await expect(panel.getByText("Egen kalender går inte att stänga av.")).toBeVisible();
   // Kunder is gone from the UI (PR E): no switch.
   await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   // Stadgar is a förening's: no switch here.
@@ -97,6 +99,25 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
   expect((must("org", await db.from("orgs").select("customers_enabled").eq("id", id).single()) as { customers_enabled: boolean }).customers_enabled).toBe(true);
+
+  // The tree (on for a company): turning it off asks first and says what opens; the kind stays.
+  await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
+  const org = async () => must("org", await db.from("orgs").select("kind, groups_enabled").eq("id", id).single()) as { kind: string; groups_enabled: boolean };
+  await access.getByText("Alla ser alla möten", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Låta alla se alla möten?" });
+  await expect(dialog.getByText("Alla medlemmar ser då alla möten som inte är privata, även gruppernas.")).toBeVisible();
+  await snap(page, "funktioner-trad-av");
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
+  expect(await org()).toEqual({ kind: "foretag", groups_enabled: true });
+  await access.getByText("Alla ser alla möten", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Låt alla se" }).click();
+  await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: false });
+  await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
+  // On again straight away (no question: nobody sees more).
+  await access.getByText("Grupper och egen kalender (test)", { exact: true }).click();
+  await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: true });
 });
 
 test("a förening: Funktioner offers stadgar, and who sees which meetings from one setting @phone", async ({ page, seedOrg, db }) => {

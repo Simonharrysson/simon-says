@@ -108,6 +108,8 @@ describe.skipIf(!hasLocalSupabase)("Vem ser vilka möten? (0098)", () => {
       const before = (await db().from("meetings").select("id").eq("org_id", id)).data?.length;
       expect(must("switch", await toForetag(u.anna.id, id))).toBe(true);
       expect(await kind(id)).toEqual({ kind: "foretag", groups_enabled: true });
+      // A Företag's creation defaults (create_foretag): suggest-only tasks, the summary to its viewers.
+      expect(must("defaults", await db().from("orgs").select("require_task_fields, summary_mode").eq("id", id).single())).toEqual({ require_task_fields: false, summary_mode: "all" });
       const root = must("root", await db().from("groups").select("id, name").eq("org_id", id).is("archived_at", null).is("parent_group_id", null)) as { id: string; name: string }[];
       expect(root).toHaveLength(1);
       expect(root[0].name).toBe("Ledning");

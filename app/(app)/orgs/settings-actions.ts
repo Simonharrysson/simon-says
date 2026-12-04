@@ -137,9 +137,10 @@ export async function setMeetingLanguageAction(orgId: string, language: MeetingL
 
 /**
  * "Vem ser vilka möten?" (0098), admins only (here and in the database). "alla" / "grupper": the
- * tree switch (set_org_groups, which checks admin again). "foretag": the allow-list only
- * (lib/foretag/gate.ts) and one way (set_org_foretag, the service role, which checks admin again).
- * A Företag has no other choice. Nothing is deleted; who sees what follows (reconcileAfter).
+ * tree switch (set_org_groups, which checks admin again). "foretag" from a förening: the allow-list
+ * only (lib/foretag/gate.ts) and one way (set_org_foretag, the service role, which checks admin
+ * again). A Företag keeps its kind and only switches its tree ("alla" off, "foretag" on). Nothing
+ * is deleted; who sees what follows (reconcileAfter).
  */
 export async function setOrgAccessAction(orgId: string, access: OrgAccess): Promise<SettingResult> {
   if (!isOrgAccess(access)) return failed();
@@ -148,14 +149,14 @@ export async function setOrgAccessAction(orgId: string, access: OrgAccess): Prom
   const [{ data: org }, { data: auth }] = await Promise.all([db.from("orgs").select("kind, groups_enabled").eq("id", orgId).maybeSingle(), db.auth.getUser()]);
   const user = auth.user;
   if (!org || !user || org.kind === "privat") return failed();
-  const current = accessOf(org as { kind?: string | null; groups_enabled?: boolean | null });
-  if (current === access) return { ok: true };
-  if (!accessChoices(current, canCreateForetag(user.email)).includes(access)) return failed();
+  const company = org.kind === "foretag";
+  if (accessOf(org as { kind?: string | null; groups_enabled?: boolean | null }) === access) return { ok: true };
+  if (!accessChoices(company, canCreateForetag(user.email)).includes(access)) return failed();
   const t = await getTranslations({ locale: await getLocale(), namespace: "foretag" });
-  const { data, error } =
-    access === "foretag"
-      ? await supabaseAdmin().rpc("set_org_foretag", { p_user: user.id, p_org_id: orgId, p_root_name: t("list.rootName").slice(0, 40) })
-      : await db.rpc("set_org_groups", { p_org_id: orgId, p_on: access === "grupper", p_root_name: t("groups.rootDefault").slice(0, 40) });
+  const toCompany = access === "foretag" && !company;
+  const { data, error } = toCompany
+    ? await supabaseAdmin().rpc("set_org_foretag", { p_user: user.id, p_org_id: orgId, p_root_name: t("list.rootName").slice(0, 40) })
+    : await db.rpc("set_org_groups", { p_org_id: orgId, p_on: access !== "alla", p_root_name: t(company ? "list.rootName" : "groups.rootDefault").slice(0, 40) });
   if (error) console.error(`settings: access: ${error.message}`.slice(0, 200));
   if (error || data !== true) return failed();
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
@@ -163,6 +164,6 @@ export async function setOrgAccessAction(orgId: string, access: OrgAccess): Prom
   revalidatePath(`/orgs/${orgId}`);
   revalidatePath(`/orgs/${orgId}/kom-igang`);
   // A Företag's pages differ (Personer, the start screen): the layout's org list re-reads the kind.
-  if (access === "foretag") revalidatePath("/", "layout");
+  if (toCompany) revalidatePath("/", "layout");
   return { ok: true };
 }

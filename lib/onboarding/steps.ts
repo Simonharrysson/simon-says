@@ -2,13 +2,13 @@ import { presetFor, presetOfKind, type OrgPreset } from "@/lib/orgs/modules";
 
 // "Kom igång" (todo #5): the onboarding's steps and its progress. Pure; shared by the server
 // page, the wizard and the org page's card. ONE guide for every org (0073): the förening's steps
-// are the base, and which of them show follows the org's preset (asked once, on the create form;
-// an older org may have chosen it in the guide) through presetFor() (lib/orgs/modules.ts) and what
+// are the base, and which of them show follows the org's preset (an older org may have chosen it
+// in the guide or on the old create form; who sees what is a setting now, 0098) through presetFor() (lib/orgs/modules.ts) and what
 // the org can do (a Företag, 0050, has no board or old meeting notes). The preset changes wording
 // and defaults, never the org.
 //
 // Since the 2026-11-29 walkthrough the guide is short: no step that does nothing. "Vad är ni?"
-// (asked on the create form), "Så brukar ni ha möten" (Veckomöte is set when the guide is
+// (now Inställningar › Funktioner, 0098), "Så brukar ni ha möten" (Veckomöte is set when the guide is
 // finished), "Röster" (Inställningar only) and "Koppla din AI" (per user: a link on the end screen)
 // left the list. Their ids stay known (GUIDE_RETIRED), so rows that hold them stay valid (0073).
 

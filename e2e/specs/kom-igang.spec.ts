@@ -5,11 +5,11 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { chooseCompany, expect, expectAccessible, fake, test } from "../fixtures";
 
 // Kom igång for every org (0073), short since the 2026-11-29 walkthrough: a new Företag lands in
-// the guide (Namn, logga och webbplats → Vilka jobbar här? → Kalender → Klart; what it is was
-// asked on the create form, Koppla din AI is a link on the end screen; PR D retired Mötesdokument:
+// the guide (Namn, logga och webbplats → Vilka jobbar här? → Kalender → Klart; what it is is
+// a setting under Funktioner, 0098, Koppla din AI is a link on the end screen; PR D retired Mötesdokument:
 // the notes live in Simon Says), skips and completes steps, leaves and comes back from "Fortsätt
 // konfigurera (n av 3)", and ends on the company page with the card gone and its own words (tab
-// title, Inställningar). A förening that chose "Annat" earlier keeps the teamet wording and the
+// title, Inställningar). The company is chosen under Inställningar › Funktioner (0098). A förening that chose "Annat" earlier keeps the teamet wording and the
 // tree step; no org reads about Google Drive in the guide (onboarding.spec.ts: the förening's walk).
 // Every step is screenshotted in light and dark (the test's output folder and `SHOTS_DIR` get the files) and audited
 // for double borders.

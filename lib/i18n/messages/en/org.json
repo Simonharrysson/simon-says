@@ -244,7 +244,7 @@
       "allaText": "Every member sees every meeting that isn't private.",
       "grupperText": "Everyone sees their group's meetings and the groups below. Admins see everything.",
       "foretagText": "Like groups, and everyone connects their own calendar. No guests.",
-      "foretagFixed": "Can't be switched back.",
+      "foretagFixed": "Own calendar can't be turned off.",
       "toAllaTitle": "Let everyone see every meeting?",
       "toAllaText": "Every member will then see every meeting that isn't private, the groups' too.",
       "toAllaPrivate": "Private meetings stay private. Groups and places are kept.",
@@ -253,6 +253,7 @@
       "toForetagTitle": "Switch to groups and own calendar?",
       "toForetagText": "This can't be switched back.",
       "toForetagWhat": "Everyone sees their group's meetings. Anyone without a place sees only their own. No guests, no status page, and only admins change people.",
+      "toForetagDefaults": "The summary is e-mailed to those who can see the meeting, and tasks become suggestions.",
       "keep": "Nothing is deleted: every meeting and person stays.",
       "toForetagConfirm": "Switch"
     }
