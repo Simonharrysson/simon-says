@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TAB_HEARD_BLOCKS, type ChannelEnergy } from "./channels";
+import { TAB_HEARD_BLOCKS, TAB_SILENT_RESET_BLOCKS, type ChannelEnergy } from "./channels";
 import { base64ToPcm16 } from "./resample";
 import {
   AUDIO_STALL_MS,
@@ -308,6 +308,32 @@ describe("LiveStream", () => {
     await settle();
     const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
     expect(posted.map((r) => [r.text, r.channel])).toEqual([["Ny", undefined], ["Sen", "mic"]]);
+  });
+
+  it("a video call: the tab silent for 30 s (a switched tab keeps its tracks) re-arms the guard", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    const MIC = { mic: 0.1, tab: 0.002 };
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, { mic: 0.01, tab: 0.1 });
+    // 29.9 s with only the mic: still sided.
+    for (let i = 0; i < TAB_SILENT_RESET_BLOCKS - 1; i++) t.audio.pushCall(i, MIC);
+    const s1 = (TAB_HEARD_BLOCKS + TAB_SILENT_RESET_BLOCKS - 11) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Före", start: s1, end: s1 + 0.8, type: "word", speaker_id: "speaker_0" }] });
+    // 30 s: re-armed; the next lines get no side…
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC);
+    const s2 = (TAB_HEARD_BLOCKS + TAB_SILENT_RESET_BLOCKS) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 1, words: [{ text: "Efter", start: s2, end: s2 + 0.8, type: "word", speaker_id: "speaker_0" }] });
+    // …until the tab has been heard for 2 s again.
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, { mic: 0.01, tab: 0.1 });
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC);
+    const s3 = (2 * TAB_HEARD_BLOCKS + TAB_SILENT_RESET_BLOCKS + 9) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 2, words: [{ text: "Igen", start: s3 + 0.1, end: s3 + 0.9, type: "word", speaker_id: "speaker_0" }] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
+    expect(posted.map((r) => [r.text, r.channel])).toEqual([["Före", "mic"], ["Efter", undefined], ["Igen", "mic"]]);
   });
 
   it("in the room (no loudness per side) a run has no side", async () => {

@@ -40,6 +40,11 @@ export const SIDE_SHARE = 0.75;
  * reaches the mic through the speakers) would make every voice the mic's.
  */
 export const TAB_HEARD_BLOCKS = 20;
+/**
+ * The tab silent this long (30 s) re-arms that guard: Chrome's "Dela den här fliken i stället"
+ * keeps the same tracks (nothing in the capture notices), and the new tab may be the wrong one.
+ */
+export const TAB_SILENT_RESET_BLOCKS = 300;
 
 export type BlockSide = Channel | "both" | null;
 
