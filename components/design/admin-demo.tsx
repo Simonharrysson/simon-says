@@ -23,7 +23,7 @@ const busy: AdminOverview = {
   meetings7: 38,
   minutes30: 9120,
   weeks: weeks([12, 18, 15, 22, 27, 25, 31, 29, 36, 41, 44, 19], [4, 6, 3, 9, 12, 8, 7, 14, 11, 16, 13, 5]),
-  health: { summaries: 1, summaryMails: 2, briefs: 0, invites: 0 },
+  health: { summaries: 1, summaryMails: 2, invites: 0 },
 };
 
 const quiet: AdminOverview = {
@@ -35,7 +35,7 @@ const quiet: AdminOverview = {
   meetings7: 1,
   minutes30: 95,
   weeks: weeks([0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 1], [0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0]),
-  health: { summaries: 0, summaryMails: 0, briefs: 0, invites: 0 },
+  health: { summaries: 0, summaryMails: 0, invites: 0 },
 };
 
 const org = (id: string, name: string, kind: AdminOrgRow["kind"], members: number, meetings: number, last: string | null, created: string): AdminOrgRow => ({ id, name, kind, members, meetings, lastMeetingAt: last, createdAt: created });

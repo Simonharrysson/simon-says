@@ -3,12 +3,12 @@ import { filterSortOrgs, isoWeek, niceMax, parseOrgRows, parseOverview, type Adm
 
 describe("parseOverview", () => {
   it("reads bigints sent as strings and fills what is missing with 0", () => {
-    const o = parseOverview({ users: "12", active7: 3, orgs: { forening: "2", privat: 5 }, weeks: [{ week: "2026-11-23", meetings: "4", users: 1 }], health: { briefs: "1" } });
+    const o = parseOverview({ users: "12", active7: 3, orgs: { forening: "2", privat: 5 }, weeks: [{ week: "2026-11-23", meetings: "4", users: 1 }], health: { invites: "1" } });
     expect(o.users).toBe(12);
     expect(o.active30).toBe(0);
     expect(o.orgs).toEqual({ forening: 2, foretag: 0, privat: 5 });
     expect(o.weeks).toEqual([{ week: "2026-11-23", meetings: 4, users: 1 }]);
-    expect(o.health).toEqual({ summaries: 0, summaryMails: 0, briefs: 1, invites: 0 });
+    expect(o.health).toEqual({ summaries: 0, summaryMails: 0, invites: 1 });
     expect(parseOverview(null).weeks).toEqual([]);
   });
 });

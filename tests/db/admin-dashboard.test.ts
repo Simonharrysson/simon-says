@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createOrg } from "@/lib/db/orgs";
 import { parseOrgRows, parseOverview, type AdminOverview } from "@/lib/admin/stats";
@@ -59,19 +59,11 @@ describe.skipIf(!hasLocalSupabase)("admin dashboard aggregates", () => {
     // 20 minutes 5 days ago (counted), 999 s 40 days ago (outside the 30 days).
     expect((await admin.from("usage_daily").insert([{ org_id: org.id, day: utcDay(now, 5), seconds: 1200 }, { org_id: org.id, day: utcDay(now, 40), seconds: 999 }])).error).toBeNull();
 
-    // Health: one failed summary, one refused and one delivered summary mail, one failed and one
-    // sent brief, one failed invite mail.
+    // Health: one failed summary, one refused and one delivered summary mail, one failed invite mail.
     expect((await admin.from("meetings").update({ summary_state: "failed", summary_at: ago(now, 1) }).eq("id", m1)).error).toBeNull();
     const { data: people, error: pe } = await admin.from("people").insert([{ org_id: org.id, name: "Ada" }, { org_id: org.id, name: "Bea" }]).select("id");
     if (pe || !people) throw new Error(`people: ${pe?.message}`);
     expect((await admin.from("meeting_summary_sends").insert([{ meeting_id: m1, person_id: people[0].id, sent: false }, { meeting_id: m1, person_id: people[1].id, sent: true }])).error).toBeNull();
-    const key = () => randomBytes(32).toString("hex");
-    expect(
-      (await admin.from("meeting_brief_sends").insert([
-        { user_id: a.id, event_key: key(), event_start: ago(now, 0), scope: "org", state: "failed" },
-        { user_id: a.id, event_key: key(), event_start: ago(now, 0), scope: "org", state: "sent" },
-      ])).error,
-    ).toBeNull();
     const { data: invite, error: ie } = await admin.from("org_invites").insert({ org_id: org.id, email: `inbjuden-${randomUUID().slice(0, 8)}@test.local`, status: "failed" }).select("id").single();
     if (ie || !invite) throw new Error(`invite: ${ie?.message}`);
     expect((await admin.from("org_invite_sends").insert({ invite_id: invite.id, org_id: org.id, outcome: "failed", idem_key: "k1" })).error).toBeNull();
@@ -96,9 +88,8 @@ describe.skipIf(!hasLocalSupabase)("admin dashboard aggregates", () => {
     expect({
       summaries: after.health.summaries - before.health.summaries,
       summaryMails: after.health.summaryMails - before.health.summaryMails,
-      briefs: after.health.briefs - before.health.briefs,
       invites: after.health.invites - before.health.invites,
-    }).toEqual({ summaries: 1, summaryMails: 1, briefs: 1, invites: 1 });
+    }).toEqual({ summaries: 1, summaryMails: 1, invites: 1 });
 
     // The org's own row: counts only, no test meeting, the latest real meeting.
     const { data: rows, error } = await admin.rpc("admin_org_stats");

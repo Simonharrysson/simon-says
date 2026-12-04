@@ -3,7 +3,6 @@
   "admin.spec.ts": 26,
   "agent-tasks.spec.ts": 53,
   "borders.spec.ts": 265,
-  "brief.spec.ts": 22,
   "calendar.spec.ts": 116,
   "call.spec.ts": 84,
   "claude-memory.spec.ts": 54,

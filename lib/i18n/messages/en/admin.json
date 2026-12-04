@@ -20,7 +20,6 @@
   "healthOk": "No failed summaries or e-mails",
   "healthSummaries": "{count, plural, one {# summary failed} other {# summaries failed}}",
   "healthSummaryMails": "{count, plural, one {# summary e-mail was not delivered} other {# summary e-mails were not delivered}}",
-  "healthBriefs": "{count, plural, one {# meeting brief failed} other {# meeting briefs failed}}",
   "healthInvites": "{count, plural, one {# invite was not delivered} other {# invites were not delivered}}",
   "weeksTitle": "Last 12 weeks",
   "weeksIntro": "Weeks start on Monday. This week isn't over yet.",

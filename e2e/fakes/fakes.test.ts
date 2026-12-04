@@ -5,7 +5,6 @@ import { createMeetingDoc } from "@/lib/docs/create";
 import { appendTranscript } from "@/lib/docs/transcript";
 import { docsApi, driveApi, readTab } from "@/lib/google/docs";
 import { SYSTEM_PROMPT } from "@/lib/notes/prompt";
-import { BRIEF_SYSTEM_PROMPT, BriefAnswerSchema, briefHistory, buildBriefUserText, finalizeBriefs } from "@/lib/history/briefs-input";
 import { SCRIPTED } from "./claude";
 import { startFakes } from "./server";
 
@@ -118,21 +117,6 @@ describe("fake Claude", () => {
     const ops = JSON.parse((block as { text: string }).text).ops as { text: string }[];
     expect(ops.map((o) => o.text)).toContain(SCRIPTED.decision);
     expect(fakes.claude.calls.at(-1)?.kind).toBe("notes");
-  });
-
-  it("answers the briefs (0086) with one subject per customer, its meetings and its first task as a promise", async () => {
-    const history = briefHistory([
-      { id: "p1", date: "2026-10-01", source: "import", subject: "Kvarnbacken Bageri", items: [{ kind: "task", text: "Skicka offerten", topic: null, owner: "Anna", done: false }] },
-      { id: "p2", date: "2026-11-01", source: "import", subject: "Kvarnbacken Bageri", items: [{ kind: "decision", text: "Fast pris", topic: null, owner: null, done: null }] },
-    ]);
-    const client = new Anthropic({ apiKey: "e2e", baseURL: `http://127.0.0.1:${PORT}/anthropic` });
-    const msg = await client.beta.messages
-      .stream({ model: "claude-opus-5-5", max_tokens: 100, system: [{ type: "text", text: BRIEF_SYSTEM_PROMPT }], messages: [{ role: "user", content: buildBriefUserText(history, { today: "2026-12-01", viewer: "Anna", orgName: "X", orgKind: "företag" }) }] })
-      .finalMessage();
-    const answer = BriefAnswerSchema.parse(JSON.parse((msg.content[0] as { text: string }).text));
-    const [b] = finalizeBriefs(answer, history);
-    expect(b).toMatchObject({ subject: "Kvarnbacken Bageri", meetings: ["p1", "p2"], next: { kind: "promise", text: "Du lovade: Skicka offerten", source: { id: "p1" } } });
-    expect(b.next?.item).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it("fails an unscripted call loudly", async () => {
