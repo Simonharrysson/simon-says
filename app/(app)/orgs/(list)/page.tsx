@@ -7,6 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { orgsNotice } from "@/lib/ui/messages";
 import { logoUrl } from "@/lib/orgs/logo";
 import { createOrgAction } from "../actions";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,11 +22,14 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
   const notice = orgsNotice(fel, klart, await getLocale());
 
   return (
-    <OrgsView
-      orgs={orgs.map(({ id, name, role, kind, logo_updated_at }) => ({ id, name, role, kind: presetOfKind(kind), logoUrl: logoUrl(id, logo_updated_at) }))}
-      notice={fel === "invalid" ? null : notice}
-      nameError={fel === "invalid" ? notice?.text : undefined}
-      createOrg={createOrgAction}
-    />
+    <>
+      <Fresh />
+      <OrgsView
+        orgs={orgs.map(({ id, name, role, kind, logo_updated_at }) => ({ id, name, role, kind: presetOfKind(kind), logoUrl: logoUrl(id, logo_updated_at) }))}
+        notice={fel === "invalid" ? null : notice}
+        nameError={fel === "invalid" ? notice?.text : undefined}
+        createOrg={createOrgAction}
+      />
+    </>
   );
 }

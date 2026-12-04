@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { meetingCard } from "./takeaways";
-import { agendaTitle, cleanMeetingTitle, meetingTitle } from "./title";
+import { agendaTitle, cleanMeetingTitle, isRealTopic, meetingTitle } from "./title";
 
 describe("cleanMeetingTitle", () => {
   it("keeps a short title as it is", () => {
@@ -50,10 +50,66 @@ describe("agendaTitle", () => {
     expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning" }, agenda_roles: { "ag-1": "procedural" } }, "och")).toBeNull();
     expect(agendaTitle({}, "och")).toBeNull();
   });
+
+  it("is null when only fixed items and a Må-runda are on the agenda, even without stored roles", () => {
+    const fixedOnly = {
+      agenda_labels: {
+        "ag-1": "Godkänn dagordning",
+        "ag-2": "Må-runda",
+        "ag-3": "Mötets öppnande",
+        "ag-4": "Val av justerare",
+        "ag-5": "Från förra veckan",
+        "ag-6": "Nästa möte",
+        "ag-7": "Övrigt?",
+        "ag-8": "Incheckning",
+      },
+    };
+    expect(agendaTitle(fixedOnly, "och")).toBeNull();
+    // A role that says "topic" does not make a fixed item's label a title.
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Må-runda" }, agenda_roles: { "ag-1": "topic", "ag-2": "topic" } }, "och")).toBeNull();
+  });
+
+  it("skips fixed items and the Må-runda to the first real topics", () => {
+    const m = { agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Må-runda och introduktion", "ag-3": "Budget", "ag-4": "Övrigt", "ag-5": "Vårfesten" } };
+    expect(agendaTitle(m, "och")).toBe("Budget och vårfesten");
+  });
+});
+
+describe("isRealTopic", () => {
+  it("passes topics, never fixed items, the catch-all or a check-in", () => {
+    for (const label of ["Budget", "Vårfesten", "IT-frågor"]) expect(isRealTopic(label)).toBe(true);
+    for (const label of ["Godkänn dagordning", "Godkännande av dagordningen", "Mötets öppnande", "Mötets avslutande", "Avslutning", "Val av justerare", "Val av sekreterare", "Föregående protokoll", "Från förra veckan", "Övrigt", "Övriga frågor", "Övriga punkter", "Nästa möte", "Må-runda", "Check-in", "Any other business", " ", null])
+      expect(isRealTopic(label)).toBe(false);
+  });
+
+  it("matches a formality only as the whole label, after numbering and punctuation", () => {
+    expect(isRealTopic("3. Val av justerare:")).toBe(false);
+    expect(isRealTopic("§ 1 Godkänn dagordning.")).toBe(false);
+    expect(isRealTopic("Övrigt?")).toBe(false);
+    // Topics that only contain those words stay.
+    expect(isRealTopic("Uppföljning från senaste möte och rekrytering")).toBe(true);
+    expect(isRealTopic("Val av ny kassör")).toBe(true);
+    expect(isRealTopic("Godkänna budgeten för våren")).toBe(true);
+  });
+
+  it("a topic that contains a formality's words names the meeting", () => {
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Uppföljning från senaste möte och rekrytering" } }, "och")).toBe(
+      "Uppföljning från senaste möte och rekrytering",
+    );
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Mötets öppnande", "ag-2": "Val av ny kassör" } }, "och")).toBe("Val av ny kassör");
+  });
 });
 
 describe("meetingTitle", () => {
   const agenda = { agenda_labels: { "ag-1": "Ekonomi" } };
+
+  it("a meeting with only fixed items and a Må-runda has no title (the date shows)", () => {
+    expect(meetingTitle({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Må-runda" } }, "och")).toBeNull();
+  });
+
+  it("never shows a stored title about the Må-runda", () => {
+    expect(meetingTitle({ title: "Må-runda", ...agenda }, "och")).toBe("Ekonomi");
+  });
 
   it("a long calendar title is kept as the calendar has it", () => {
     const title = "Styrelsemöte med budget, lokalfrågan och planering av vårens aktiviteter";

@@ -9,6 +9,7 @@ import { Panel } from "@/components/ui/Panel";
 import { Switch } from "@/components/ui/switch";
 import { accessChoices, accessConfirm, accessNeedsConfirm, type OrgAccess } from "@/lib/orgs/access";
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
+import { noteChange } from "@/lib/ui/changes";
 import { SaveState, useSavedValue } from "./SaveState";
 
 // Inställningar › Funktioner (0072, 0100): "Vem ser vilka möten?" for every org (the one place to
@@ -71,6 +72,9 @@ function AccessRow({ orgId, company, access, mayForetag, placed, unplaced }: { o
   const common = useTranslations("common");
   const saved = useSavedValue(access, async (value) => {
     const r = await setOrgAccessAction(orgId, value);
+    // Who sees what changed everywhere (Möten, Personer, the org list): kept pages refresh when
+    // shown again (lib/ui/changes.ts). TrackWrites notes the action's POST too; this says it outright.
+    if (r.ok) noteChange();
     return r.ok ? null : r.message;
   });
   // The dialog's choice; kept while it closes (its text must not flip during the exit animation).

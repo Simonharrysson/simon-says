@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { HomeColumn, HomeView } from "@/components/home/HomeView";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -9,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { loadHome } from "@/lib/home/load";
 import { stockholmDay } from "@/lib/home/tasks";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { Fresh } from "@/components/views/Fresh";
+import { VOICE_NUDGE_COOKIE, voiceNudgeDue } from "@/lib/voice/nudge";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,12 +27,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const t = await getTranslations("home");
   return (
-    <HomeColumn>
-      <PageHeader title={t("title")} />
-      <Suspense fallback={<HomeSkeleton />}>
-        <HomeContent />
-      </Suspense>
-    </HomeColumn>
+    <>
+      <Fresh />
+      <HomeColumn>
+        <PageHeader title={t("title")} />
+        <Suspense fallback={<HomeSkeleton />}>
+          <HomeContent />
+        </Suspense>
+      </HomeColumn>
+    </>
   );
 }
 
@@ -39,9 +45,24 @@ async function HomeContent() {
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect("/login?next=/hem");
-  const data = await loadHome(db, user.id, { and: (await getTranslations("org"))("titleAnd") });
+  const dismissed = (await cookies()).get(VOICE_NUDGE_COOKIE)?.value === "0";
+  const [data, voiceNudge] = await Promise.all([
+    loadHome(db, user.id, { and: (await getTranslations("org"))("titleAnd") }),
+    voiceNudgeDue(db, user.id, dismissed),
+  ]);
   if (data.brandNew) redirect("/orgs");
-  return <HomeView bare tasks={data.tasks} recent={data.recent} unlinked={data.unlinked} docs={data.docs} today={stockholmDay(new Date())} approvals={data.approvals} />;
+  return (
+    <HomeView
+      bare
+      tasks={data.tasks}
+      recent={data.recent}
+      unlinked={data.unlinked}
+      docs={data.docs}
+      today={stockholmDay(new Date())}
+      approvals={data.approvals}
+      voiceNudge={voiceNudge}
+    />
+  );
 }
 
 /** Mina uppgifter (heading, intro, filters, Visa klara, count, list) and Senaste mötena while they load. */

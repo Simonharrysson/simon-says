@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { startTransition, useOptimistic } from "react";
+import { startTransition, useEffect, useOptimistic } from "react";
+import { noteAccount } from "@/lib/realtime/browser";
 import { AppLink } from "@/components/ui/AppLink";
 import { useTranslations } from "next-intl";
 import { useSlider } from "@/components/motion/Slider";
@@ -11,6 +12,7 @@ import { IconChevronDown, IconUser } from "@/components/ui/icons";
 import { OrgSwitcher, useSwitcherOrgs } from "@/components/orgs/OrgSwitcher";
 import { navLinkClass as baseLinkClass } from "@/components/ui/SiteHeader";
 import { navSection, type NavSection } from "@/lib/nav/section";
+import { SignOutForm } from "@/components/auth/SignOutForm";
 
 // Four links (Hem · Privat · Organisationer · Konto) take their own row on a phone (SiteHeader
 // `wideNav`): "Organisationer" is long, so Konto shrinks to an icon there.
@@ -33,6 +35,8 @@ const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" 
  * also leads to the list ("Alla organisationer"); with none it stays a plain link to /orgs.
  */
 export function AppNav({ email, signOut }: { email: string; signOut: FormAction }) {
+  // Another account signed in on this tab: nothing the last one listened to keeps listening.
+  useEffect(() => noteAccount(email), [email]);
   const t = useTranslations("common");
   const path = usePathname() ?? "";
   const [shownPath, setShownPath] = useOptimistic(path);
@@ -93,11 +97,12 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
           {email}
         </span>
       )}
-      <form action={signOut} className="max-md:hidden">
+      {/* Signing out drops every live listen first (0099_realtime.sql). */}
+      <SignOutForm action={signOut} className="max-md:hidden">
         <SubmitButton variant="ghost" size="sm" pendingLabel={t("signingOut")}>
           {t("signOut")}
         </SubmitButton>
-      </form>
+      </SignOutForm>
     </>
   );
 }

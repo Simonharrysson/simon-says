@@ -72,11 +72,14 @@ interface MeetingForPrivat {
   summary_lease_until: string | null;
 }
 
-/** The live notes as lines for the prompt. */
-export function notesLines(rows: Pick<NoteItemRow, "section" | "text" | "owner" | "due" | "deleted_by_human">[]): string[] {
+/**
+ * The live notes as lines for the prompt. A topic-led recording's "Att göra" copies (`<id>-t`,
+ * copy_of) repeat its tasks: each task is sent once.
+ */
+export function notesLines(rows: (Pick<NoteItemRow, "section" | "text" | "owner" | "due" | "deleted_by_human"> & Partial<Pick<NoteItemRow, "id" | "copy_of">>)[]): string[] {
   const label: Record<string, string> = { decision: "Decision", action: "Task", note: "Note", now: "Current topic", attendees: "Present" };
   return rows
-    .filter((r) => !r.deleted_by_human && r.text.trim())
+    .filter((r) => !r.deleted_by_human && r.text.trim() && !r.copy_of && !r.id?.endsWith("-t"))
     .map((r) => `${label[r.section] ?? r.section}${r.owner ? ` (${r.owner})` : ""}: ${r.text}${r.due ? ` (${r.due})` : ""}`);
 }
 
@@ -215,7 +218,7 @@ export async function sendPrivatSummary(
     ).map((r) => r.id);
     const [contextRes, notesRes, openRes, recentRes] = await Promise.all([
       db.from("contexts").select("name").eq("id", m.context_id).maybeSingle(),
-      db.from("note_items").select("section, text, owner, due, deleted_by_human, position").eq("meeting_id", m.id).order("section").order("position"),
+      db.from("note_items").select("id, copy_of, section, text, owner, due, deleted_by_human, position").eq("meeting_id", m.id).order("section").order("position"),
       !earlier.length
         ? Promise.resolve({ data: [], error: null })
         : db

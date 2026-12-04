@@ -7,6 +7,7 @@ import type { HomePerson } from "@/lib/home/tasks";
 import { isCopy } from "@/lib/meetings/summary";
 import { buildDocument, lineKind, type MeetingDocument } from "./model";
 import { canEditDocument, mayTickRow } from "./rules";
+import type { SignalChannels } from "@/lib/realtime/topics";
 
 export { canEditDocument };
 
@@ -22,11 +23,13 @@ export interface DocumentView {
   canEdit: boolean;
   /** Task lines (ids, copies too) this editor may not tick: the page shows their box read-only. */
   untickable: string[];
+  /** Where to listen for changes (0099_realtime.sql): added by the route/page after this read passed. */
+  signals?: SignalChannels | null;
 }
 
 /** The meeting columns the document needs. */
 export const DOC_MEETING_COLUMNS =
-  "id, org_id, started_at, ended_at, title, status, is_test, agenda_doc, layout, format_profile_id, agenda_outline, agenda_labels, agenda_roles, doc_id, notes_tab_id, started_by, drive_account_sub";
+  "id, org_id, started_at, ended_at, title, status, is_test, agenda_doc, layout, format_profile_id, agenda_outline, agenda_labels, agenda_roles, doc_id, notes_tab_id, started_by, drive_account_sub, section_ranges";
 
 export type DocMeetingRow = Pick<
   MeetingRow,
@@ -47,6 +50,7 @@ export type DocMeetingRow = Pick<
   | "notes_tab_id"
   | "started_by"
   | "drive_account_sub"
+  | "section_ranges"
 >;
 
 /** The document as `userId` may see it, or null (not found for them). `db` is the viewer's own client. */

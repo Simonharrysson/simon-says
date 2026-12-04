@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
+import { infoRows, type DocGroup, type DocLine, type MeetingDocument } from "@/lib/document/model";
 import type { FormatProfile } from "@/lib/formats/schema";
-import { isOtherLabel, OTHER_TOPICS, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
+import { isOtherLabel, OTHER_TOPICS, SIGNATURE_BLANK, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
 import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
 import type { HeroState } from "@/lib/meetings/next-meeting";
 
@@ -108,6 +109,11 @@ export interface PreviewInput {
   date: string;
   /** The planned start (`HH:MM`), when known: shown in a template's Tid cell. Absent: "when you start". */
   time?: string | null;
+  /**
+   * Values the meeting will have for its other info cells, by slug (`infoSlug`): a calendar event's
+   * location, a template's fixed text. A cell without one is left out, as the document leaves it out.
+   */
+  info?: Record<string, string>;
 }
 
 /**
@@ -170,6 +176,90 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
     }
   }
   return out;
+}
+
+const SIGNATURE_TAIL = `: ${SIGNATURE_BLANK}`;
+
+function skeletonLine(id: string, mark: Extract<PreviewBlock, { type: "placeholder" }>["mark"], width: number, copyOf: string | null = null): DocLine {
+  const kind = mark === TASK_MARK ? "task" : mark === DECISION_MARK ? "decision" : "fact";
+  return { id, kind, text: "", owner: null, ownerPersonId: null, due: null, dueDate: null, doneWhen: null, done: false, doneBy: null, carried: false, edited: false, docLine: "", copyOf, skeleton: width };
+}
+
+/**
+ * The preview as the meeting's own document (components/document/MeetingDocument.tsx renders it,
+ * read-only): the same blocks as `previewBlocks`, laid out the way the meeting page shows them.
+ * The title; the format's info rows by the meeting's own rule (`infoRows`); the org's fixed
+ * wording before and after; the agenda heading; each item a section (its words without "§n", as
+ * the meeting's outline stores them; a prepared sub-point as the item's note); the lines still to
+ * come as bars; the tasks section with the copies of the tasks, as the document collects them.
+ */
+export function previewDocument(input: PreviewInput): MeetingDocument {
+  const { profile } = input;
+  const blocks = previewBlocks(input);
+  const groups: DocGroup[] = [];
+  const before: string[] = [];
+  const after: string[] = [];
+  const signatures: string[] = [];
+  let title: string | null = null;
+  let agendaHeading: string | undefined;
+  let tasks: DocGroup | null = null;
+  // Where the next line goes: the last item or topic, the tasks section, or nowhere (a notes heading).
+  let at: DocGroup | null = null;
+  let headings = 0;
+  let id = 0;
+  for (const b of blocks) {
+    switch (b.type) {
+      case "title":
+        title = b.text;
+        break;
+      case "field":
+        // The header draws them: the format's info rows (`infoRows`), or the date line and Närvarande.
+        break;
+      case "heading":
+        headings++;
+        if (!groups.length && !tasks && b.text !== TOPIC_TASKS_TITLE) agendaHeading = profile.agendaHeading ? b.text : undefined;
+        else if (b.text === profile.notesSection?.label && b.text !== profile.tasksSection?.label) at = null;
+        else at = tasks ??= { key: "tasks", label: b.text, role: null, lines: [] };
+        break;
+      case "item":
+        at = { key: `ag-${groups.length + 1}`, label: profile.numbering === "paragraph" ? b.text.replace(/^§\d+\s+/, "") : b.text, role: null, lines: [] };
+        groups.push(at);
+        break;
+      case "topic":
+        at = { key: `topic-${groups.length + 1}`, label: null, role: null, lines: [], skeleton: b.width };
+        groups.push(at);
+        break;
+      case "subitem":
+        if (at && at !== tasks) at.note = at.note ? `${at.note}\n${b.text}` : b.text;
+        break;
+      case "placeholder":
+        at?.lines.push(skeletonLine(`sk-${++id}`, b.mark, b.width));
+        break;
+      case "para":
+        if (b.text.endsWith(SIGNATURE_TAIL)) signatures.push(b.text.slice(0, -SIGNATURE_TAIL.length));
+        else (headings ? after : before).push(b.text);
+        break;
+    }
+  }
+  // The tasks section holds a copy of every task (a format's preview draws its tasks under the item only).
+  if (tasks && !tasks.lines.length)
+    for (const g of groups) for (const l of g.lines) if (l.kind === "task") tasks.lines.push(skeletonLine(`${l.id}-t`, TASK_MARK, l.skeleton ?? 50, l.id));
+  const info = infoRows(profile.infoTable, (slug) => input.info?.[slug]?.trim() || undefined);
+  const fixed = before.length + after.length + signatures.length ? { fixed: { before, after, signatures } } : {};
+  return {
+    title,
+    // The day only (noon UTC is the same day in Stockholm); the time is `preview.time`.
+    startedAt: `${input.date}T12:00:00Z`,
+    endedAt: null,
+    attendees: [],
+    groups,
+    tasks,
+    empty: false,
+    preview: { time: input.time ?? null },
+    ...(info ? { info } : {}),
+    ...(agendaHeading ? { agendaHeading } : {}),
+    ...fixed,
+  };
 }
 
 /**

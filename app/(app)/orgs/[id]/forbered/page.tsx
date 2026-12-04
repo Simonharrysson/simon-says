@@ -14,6 +14,7 @@ import { validDate } from "@/lib/prepare/draft";
 import { proposedWhen } from "@/lib/prepare/when";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { localDate } from "@/lib/docs/create";
+import { Fresh } from "@/components/views/Fresh";
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
@@ -80,18 +81,21 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   ]);
 
   return (
-    <PrepEditor
-      orgId={org.id}
-      orgName={org.name}
-      date={date}
-      time={eventId ? time : (prep?.meeting_time ?? time)}
-      eventId={eventId}
-      eventTitle={eventTitle ?? prep?.title ?? null}
-      items={prep ? prep.items : initialItems(def.profile)}
-      carried={carried}
-      carryScoped={hasTree(org) || org.kind === "foretag"}
-      goals={goals}
-      startHref={date === when.today ? `/meetings/ny/${org.id}${eventId ? `?event=${encodeURIComponent(eventId)}` : ""}` : null}
-    />
+    <>
+      <Fresh />
+      <PrepEditor
+        orgId={org.id}
+        orgName={org.name}
+        date={date}
+        time={eventId ? time : (prep?.meeting_time ?? time)}
+        eventId={eventId}
+        eventTitle={eventTitle ?? prep?.title ?? null}
+        items={prep ? prep.items : initialItems(def.profile)}
+        carried={carried}
+        carryScoped={hasTree(org) || org.kind === "foretag"}
+        goals={goals}
+        startHref={date === when.today ? `/meetings/ny/${org.id}${eventId ? `?event=${encodeURIComponent(eventId)}` : ""}` : null}
+      />
+    </>
   );
 }

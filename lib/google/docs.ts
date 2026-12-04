@@ -6,7 +6,8 @@ import { e2eGoogleRoot } from "@/lib/e2e/guard";
 // Thin helpers over the Docs/Drive APIs. Every request names its tab (tabId / tabsCriteria).
 // Indices are UTF-16 code units, the same unit as JS string length.
 
-export type DocsRequest = docs_v1.Schema$Request;
+export { replaceRange, type DocsRequest } from "./docs-requests";
+import type { DocsRequest } from "./docs-requests";
 
 // The e2e test mode points both at the fake Google server (lib/e2e/guard.ts); otherwise Google.
 const root = () => {
@@ -49,9 +50,6 @@ export function paragraphsWithRanges(
   return requests;
 }
 
-export function replaceRange(tabId: string, name: string, text: string): DocsRequest {
-  return { replaceNamedRangeContent: { namedRangeName: name, text, tabsCriteria: { tabIds: [tabId] } } };
-}
 
 export function appendToTab(tabId: string, text: string): DocsRequest {
   return { insertText: { text, endOfSegmentLocation: { tabId } } };

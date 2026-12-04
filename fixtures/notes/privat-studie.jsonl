@@ -1,0 +1,32 @@
+{"speaker": "S1-speaker_0", "startMs": 2000, "text": "Okej, då kör vi. Det här är bara för oss, Alva Lind här."}
+{"speaker": "S1-speaker_1", "startMs": 8000, "text": "Elias Nyberg. Vänta, jag ska bara hämta kaffe först. Tåget var försenat igen i morse."}
+{"speaker": "S1-speaker_0", "startMs": 20000, "text": "Typiskt. Okej, jag tänkte vi börjar med grafalgoritmerna, för det var där jag fastnade förra veckan."}
+{"speaker": "S1-speaker_1", "startMs": 34000, "text": "Dijkstra eller Bellman-Ford?"}
+{"speaker": "S1-speaker_0", "startMs": 40000, "text": "Dijkstra. Jag förstår inte varför den inte funkar med negativa vikter."}
+{"speaker": "S1-speaker_1", "startMs": 52000, "text": "För att när en nod väl är plockad ur kön så räknas den som klar. En negativ kant senare kan göra vägen kortare, men då är det för sent."}
+{"speaker": "S1-speaker_0", "startMs": 70000, "text": "Ah, så därför finns Bellman-Ford. Den går igenom alla kanter om och om igen."}
+{"speaker": "S1-speaker_1", "startMs": 82000, "text": "Precis, V minus ett varv. Och ett varv till för att hitta negativa cykler."}
+{"speaker": "S1-speaker_0", "startMs": 96000, "text": "Och tidskomplexiteten, Dijkstra med binär heap är E log V?"}
+{"speaker": "S1-speaker_1", "startMs": 106000, "text": "Ja. Bellman-Ford är V gånger E, så mycket långsammare."}
+{"speaker": "S1-speaker_0", "startMs": 118000, "text": "Bra, det sitter nu. Jag skriver ihop ett fusklapp om skillnaderna till på torsdag."}
+{"speaker": "S1-speaker_1", "startMs": 130000, "text": "Gör det, då kan jag läsa den också."}
+{"speaker": "S1-speaker_0", "startMs": 142000, "text": "Nästa grej är labbrapporten. Den ska in fredag den elfte december."}
+{"speaker": "S1-speaker_1", "startMs": 156000, "text": "Hur långt har vi kommit? Jag har koden klar men inga mätningar."}
+{"speaker": "S1-speaker_0", "startMs": 168000, "text": "Jag har skrivit inledningen och metoden. Resultat och diskussion saknas helt."}
+{"speaker": "S1-speaker_1", "startMs": 182000, "text": "Då kör jag mätningarna på söndag och lägger in graferna i dokumentet."}
+{"speaker": "S1-speaker_0", "startMs": 194000, "text": "Perfekt. Då skriver jag diskussionen när graferna är inne, senast onsdag."}
+{"speaker": "S1-speaker_1", "startMs": 208000, "text": "Ska vi ha med jämförelsen mot den naiva versionen också?"}
+{"speaker": "S1-speaker_0", "startMs": 218000, "text": "Labbhandledaren sa att det var frivilligt. Vi tar med den bara om vi hinner."}
+{"speaker": "S1-speaker_1", "startMs": 230000, "text": "Okej, vi struntar i den om det blir stressigt."}
+{"speaker": "S1-speaker_0", "startMs": 240000, "text": "Jag kanske frågar handledaren om formatet på referenserna, men inga löften."}
+{"speaker": "S1-speaker_1", "startMs": 252000, "text": "Mm. Sen hade vi tentaplanen."}
+{"speaker": "S1-speaker_0", "startMs": 262000, "text": "Ja. Tentan är den fjortonde januari. Jag tänkte att vi pluggar ihop två gånger i veckan."}
+{"speaker": "S1-speaker_1", "startMs": 276000, "text": "Måndagar och torsdagar?"}
+{"speaker": "S1-speaker_0", "startMs": 284000, "text": "Måndagar har jag jobb. Kan vi ta tisdagar och torsdagar i stället?"}
+{"speaker": "S1-speaker_1", "startMs": 296000, "text": "Tisdagar funkar. Tisdagar och torsdagar då, klockan tio i biblioteket."}
+{"speaker": "S1-speaker_0", "startMs": 308000, "text": "Bra, då är det bestämt: tisdagar och torsdagar klockan tio."}
+{"speaker": "S1-speaker_1", "startMs": 318000, "text": "Och gamla tentor, hur många finns det?"}
+{"speaker": "S1-speaker_0", "startMs": 326000, "text": "Sex stycken på kurssidan. Vi kan göra en per vecka och rätta varandras."}
+{"speaker": "S1-speaker_1", "startMs": 340000, "text": "Jag laddar ner alla sex och lägger dem i vår mapp i kväll."}
+{"speaker": "S1-speaker_0", "startMs": 352000, "text": "Toppen. Ska vi ta en paus? Jag behöver också kaffe nu."}
+{"speaker": "S1-speaker_1", "startMs": 362000, "text": "Haha, ja. Vi säger att vi är klara för idag."}

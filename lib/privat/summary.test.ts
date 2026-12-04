@@ -28,6 +28,11 @@ describe("Privat summary prompt", () => {
     expect(buildPrivatSummaryUserText({ ...input, locale: "en", openTasks: [] })).toMatch(/English[\s\S]*<open_tasks>\n\(none\)/);
   });
 
+  it("tasks are for after the recording: nothing done during it", () => {
+    expect(PRIVAT_SUMMARY_SYSTEM_PROMPT).toContain("NEW things someone will do after the recording");
+    expect(PRIVAT_SUMMARY_SYSTEM_PROMPT).toContain('Never something done during the recording itself ("jag skickar det nu"');
+  });
+
   it("keeps the end of a transcript that is too long", () => {
     const lines = Array.from({ length: 10 }, (_, i) => `rad ${i}`);
     const fit = fitTranscript(lines, 20);

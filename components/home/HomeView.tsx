@@ -12,6 +12,7 @@ import { Panel } from "@/components/ui/Panel";
 import { meetingDayLabel, type MyTask, type RecentMeeting } from "@/lib/home/tasks";
 import { MyTasks, type SaveTick, type TickState } from "./MyTasks";
 import { HandoffApprovals } from "./HandoffApprovals";
+import { VoiceNudge } from "./VoiceNudge";
 import type { PendingHandoff } from "@/lib/home/tasks";
 
 /**
@@ -29,6 +30,7 @@ export function HomeView({
   initialShowDone,
   bare,
   approvals = [],
+  voiceNudge = false,
 }: {
   tasks: MyTask[];
   recent: RecentMeeting[];
@@ -42,6 +44,8 @@ export function HomeView({
   bare?: boolean;
   /** Företag (0050): tasks waiting for this user's approval before their owner sees them. */
   approvals?: PendingHandoff[];
+  /** Smart names: "Lägg in din röst …" for this user only (lib/voice/nudge.ts). */
+  voiceNudge?: boolean;
 }) {
   const t = useTranslations("home");
   const locale = useLocale() === "en" ? "en" : "sv";
@@ -56,6 +60,7 @@ export function HomeView({
   // On a client navigation (not a page load) the content rises in, row by row, and the counts count up.
   const body = (
     <Enter>
+        {voiceNudge && <VoiceNudge />}
         {unlinked.length > 0 && (
           <Banner
             tone="info"

@@ -9,6 +9,7 @@ import { privatNotice } from "@/lib/privat/messages";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { docUrl } from "@/lib/ui/meetings";
 import { deletePrivatMeetingAction, retrySummaryAction, setTaskDoneAction } from "../../actions";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,26 +35,29 @@ export default async function PrivatMeetingPage({
   if (m.status === "live" || m.status === "ending") redirect(`/meetings/${m.id}`);
   const status = summaryStatus(m, data.summary !== null);
   return (
-    <PrivatMeetingView
-      meetingId={m.id}
-      context={data.context}
-      startedAt={m.started_at}
-      status={status}
-      summary={
-        data.summary && {
-          summary: data.summary.summary,
-          decisions: data.summary.decisions,
-          facts: data.summary.facts,
-          questions: data.summary.questions,
-          sinceLast: data.summary.since_last,
+    <>
+      <Fresh />
+      <PrivatMeetingView
+        meetingId={m.id}
+        context={data.context}
+        startedAt={m.started_at}
+        status={status}
+        summary={
+          data.summary && {
+            summary: data.summary.summary,
+            decisions: data.summary.decisions,
+            facts: data.summary.facts,
+            questions: data.summary.questions,
+            sinceLast: data.summary.since_last,
+          }
         }
-      }
-      tasks={data.tasks.map((t) => ({ id: t.id, text: t.text, owner: t.owner, done: t.done, mine: t.mine === true }))}
-      docUrl={m.doc_id ? docUrl(m.doc_id) : null}
-      notice={privatNotice((k) => tp(k as never), fel, klart)}
-      toggle={setTaskDoneAction}
-      deleteMeeting={deletePrivatMeetingAction}
-      retry={status === "failed" ? retrySummaryAction : undefined}
-    />
+        tasks={data.tasks.map((t) => ({ id: t.id, text: t.text, owner: t.owner, done: t.done, mine: t.mine === true }))}
+        docUrl={m.doc_id ? docUrl(m.doc_id) : null}
+        notice={privatNotice((k) => tp(k as never), fel, klart)}
+        toggle={setTaskDoneAction}
+        deleteMeeting={deletePrivatMeetingAction}
+        retry={status === "failed" ? retrySummaryAction : undefined}
+      />
+    </>
   );
 }

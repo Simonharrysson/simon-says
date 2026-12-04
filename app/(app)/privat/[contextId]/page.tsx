@@ -9,6 +9,7 @@ import { loadContextPage } from "@/lib/privat/load";
 import { privatNotice } from "@/lib/privat/messages";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { deleteContextAction, setTaskDoneAction } from "../actions";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -41,25 +42,28 @@ export default async function PrivatContextPage({
     meta: t("context.taskFrom", { when: shortWhen(from.get(task.meeting_id) ?? task.created_at, locale) }),
   });
   return (
-    <ContextView
-      contextId={data.context.id}
-      name={data.context.name}
-      startHref={`/meetings/ny/${data.context.org_id}?sammanhang=${data.context.id}`}
-      open={data.open.map(toItem)}
-      done={data.done.map(toItem)}
-      log={decisionLog(data.summaries)}
-      people={recurring(data.summaries, "people")}
-      topics={recurring(data.summaries, "topics")}
-      meetings={data.meetings.map((m) => ({
-        id: m.id,
-        startedAt: m.started_at,
-        line: meetingLine(m, (k) => t(`context.${k}` as never)),
-        live: m.status === "live" || m.status === "ending",
-      }))}
-      notice={privatNotice((k) => t(k as never), fel, klart)}
-      toggle={setTaskDoneAction}
-      deleteContext={deleteContextAction}
-      busy={busy}
-    />
+    <>
+      <Fresh />
+      <ContextView
+        contextId={data.context.id}
+        name={data.context.name}
+        startHref={`/meetings/ny/${data.context.org_id}?sammanhang=${data.context.id}`}
+        open={data.open.map(toItem)}
+        done={data.done.map(toItem)}
+        log={decisionLog(data.summaries)}
+        people={recurring(data.summaries, "people")}
+        topics={recurring(data.summaries, "topics")}
+        meetings={data.meetings.map((m) => ({
+          id: m.id,
+          startedAt: m.started_at,
+          line: meetingLine(m, (k) => t(`context.${k}` as never)),
+          live: m.status === "live" || m.status === "ending",
+        }))}
+        notice={privatNotice((k) => t(k as never), fel, klart)}
+        toggle={setTaskDoneAction}
+        deleteContext={deleteContextAction}
+        busy={busy}
+      />
+    </>
   );
 }

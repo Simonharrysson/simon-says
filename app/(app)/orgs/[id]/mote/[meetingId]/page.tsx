@@ -14,8 +14,10 @@ import { sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor, type DocAccess } from "@/lib/docs/access-state";
 import { orgMemberList } from "@/lib/db/members";
 import { loadDocumentView } from "@/lib/document/load";
+import { signalChannels } from "@/lib/realtime/topics";
 import { shareLinkState } from "@/lib/share/links";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { Fresh } from "@/components/views/Fresh";
 
 /**
  * Can the viewer open this meeting's Doc (lib/docs/access-state.ts)? When not, the page offers "Få
@@ -65,7 +67,8 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
   const [doc, document, share] = await Promise.all([
     page.docUrl && !page.guest ? docAccess(db, user.id, id, meetingId) : null,
     // The protocol itself; a failed read keeps the page with its decisions list.
-    loadDocumentView(db, user.id, meetingId).catch((err) => {
+    // With the secret topic to listen on for changes (0099_realtime.sql), only after the read passed.
+    loadDocumentView(db, user.id, meetingId).then(async (v) => (v ? { ...v, signals: await signalChannels(meetingId, user.id, { live: false }) } : v)).catch((err) => {
       console.error(`meeting page: document: ${(err as Error).message}`.slice(0, 200));
       return null;
     }),
@@ -81,16 +84,19 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
         ),
   ]);
   return (
-    <OrgMeetingView
-      page={page}
-      today={stockholmDay(new Date(now))}
-      summary={page.guest ? null : summary}
-      justEnded={justEnded}
-      setGuestAccess={page.isAdmin ? setGuestAccessAction : undefined}
-      deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
-      docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
-      document={document}
-      share={share}
-    />
+    <>
+      <Fresh />
+      <OrgMeetingView
+        page={page}
+        today={stockholmDay(new Date(now))}
+        summary={page.guest ? null : summary}
+        justEnded={justEnded}
+        setGuestAccess={page.isAdmin ? setGuestAccessAction : undefined}
+        deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
+        docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
+        document={document}
+        share={share}
+      />
+    </>
   );
 }

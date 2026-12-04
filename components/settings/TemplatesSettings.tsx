@@ -10,7 +10,7 @@ import { ConfirmAction } from "@/components/ui/ConfirmAction";
 import { IconDoc, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { DocPage } from "@/components/views/StartPreview";
-import type { PreviewBlock } from "@/lib/meetings/start-preview";
+import type { MeetingDocument as MeetingDocumentModel } from "@/lib/document/model";
 import { isAutoTemplateName } from "@/lib/templates/naming";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,8 @@ interface Proposal {
   templateId: string;
   kind: string;
   name: string;
-  blocks: PreviewBlock[];
+  /** The page it makes, as the meeting's document draws it (previewDocument). */
+  doc: MeetingDocumentModel;
 }
 
 type Phase =
@@ -162,7 +163,7 @@ export function TemplatesSettings({ orgId, templates }: { orgId: string; templat
               }}
             />
           </label>
-          <DocPage blocks={phase.proposal.blocks} animate={false} label={t("reviewLabel", { name: phase.proposal.name })} />
+          <DocPage doc={phase.proposal.doc} animate={false} label={t("reviewLabel", { name: phase.proposal.name })} />
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="primary" loading={phase.saving} onClick={() => void save(phase.proposal)}>
               {t("saveTemplate")}
