@@ -17,7 +17,6 @@ const { docPlainText } = await import("./doc-text");
 const { estimateImport, extractionUsd } = await import("./cost");
 const { formatUsd } = await import("./limits");
 const { extractProtocol } = await import("./extract");
-const { digestGoals } = await import("./digest");
 const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
 
 /** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
@@ -250,19 +249,6 @@ describe("finalizeGoals: the temporal rules in code", () => {
     expect(monthsBetween("2026-01-01", "2026-04-05")).toBeGreaterThan(3);
     expect(monthsBetween("2026-01-15", "2026-04-07")).toBeLessThan(3);
   });
-
-  it("digestGoals: one call over the whole history with effort high; an empty history makes no call", async () => {
-    const client = scriptedClient([{ goals: [goal({ last_mentioned: "2026-04-07" })], explanation: "Ett mål." }]);
-    let body: { output_config?: { effort?: string }; messages: { content: { text?: string }[] }[] } | undefined;
-    const spy = { beta: { messages: { stream: (b: never) => ((body = b), client.beta.messages.stream(b)) } } };
-    const res = await digestGoals({ orgId: null, history }, { client: spy as never });
-    expect(res.ok && res.goals.map((g) => g.status)).toEqual(["current"]);
-    expect(body!.output_config!.effort).toBe("high");
-    expect(body!.messages[0].content.at(-1)!.text).toContain("Möte 5 · 2026-04-07");
-    const none = scriptedClient([]);
-    expect(await digestGoals({ orgId: null, history: [] }, { client: none })).toMatchObject({ ok: false, error: "empty" });
-    expect(none.calls).toBe(0);
-  });
 });
 
 describe("docPlainText", () => {
@@ -295,7 +281,7 @@ describe("cost estimate", () => {
     expect(extractionUsd(250)).toBeGreaterThan(0.012);
     expect(extractionUsd(250)).toBeLessThan(0.02);
     const e = estimateImport([3000, 3000, 3000]);
-    expect(e.totalUsd).toBeCloseTo(e.importUsd + e.digestUsd);
+    expect(e.totalUsd).toBeCloseTo(e.importUsd);
     expect(formatUsd(0.123)).toBe("≈ 0,13 USD");
     expect(formatUsd(0)).toBe("≈ 0,01 USD");
   });

@@ -46,7 +46,7 @@ describe("feature: chain (Mål att ta upp: goals suggested when preparing a meet
     const goals = suggestGoals(GOALS, goalMeetings("o", overview()), NOW);
     expect(goals.map((g) => [g.title, g.reason])).toEqual([
       ["Ny lokal för styrelsen", "Följ upp beslutet från förra veckan"],
-      ["Fler medlemmar till vårens event", "Inget nytt sedan 7 okt"],
+      ["Fler medlemmar till vårens event", "Senast nämnt 7 okt"],
     ]);
     const draft = buildDraft({ profile: VECKOMOTE, carried: [], ctx, topics: [], goals });
     const suggested = draft.filter((i) => i.id.startsWith("goal:"));
@@ -58,7 +58,7 @@ describe("feature: chain (Mål att ta upp: goals suggested when preparing a meet
     const lines = skeletonBlocks(VECKOMOTE, { items: agendaItems(items).map((i) => ({ label: i.label })) }).map((b) => ("text" in b ? b.text : ""));
     expect(lines).toContain("Mål: Ny lokal för styrelsen");
     expect(lines.indexOf("Mål: Ny lokal för styrelsen")).toBeLessThan(lines.indexOf("Övrigt"));
-    expect(lines.join("\n")).not.toMatch(/Följ upp beslutet|Inget nytt|Fler medlemmar/);
+    expect(lines.join("\n")).not.toMatch(/Följ upp beslutet|Senast nämnt|Fler medlemmar/);
     expect(items.find((i) => i.id === "goal:ny lokal för styrelsen")).toEqual({ id: "goal:ny lokal för styrelsen", label: "Mål: Ny lokal för styrelsen", role: "topic", source: "suggested", on: true });
   });
 });
@@ -101,8 +101,9 @@ describe.skipIf(!hasLocalSupabase)("feature: chain (Mål att ta upp on the local
     const goals = res.draft.items.filter((i) => i.id.startsWith("goal:"));
     expect(goals.map((g) => [g.label, g.on, g.reason])).toEqual([
       ["Mål: Ny lokal för styrelsen", false, "Följ upp beslutet från förra veckan"],
-      // Both quiet; the one set 60 days ago and never mentioned is quieter than the event (35 days).
-      ["Mål: Balanserad budget", false, expect.stringMatching(/^Inget nytt sedan /)],
+      // Last mentioned 35 days ago: the plain fact. "Balanserad budget" was never mentioned: not
+      // offered (0095: no claim without a mention).
+      ["Mål: Fler medlemmar till vårens event", false, expect.stringMatching(/^Senast nämnt /)],
     ]);
 
     // The admin drops "Ny lokal" (achieved): it is never suggested again.

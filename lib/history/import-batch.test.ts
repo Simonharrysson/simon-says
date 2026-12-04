@@ -15,7 +15,6 @@ const { protocolDate, EXTRACT_SYSTEM_PROMPT, EXTRACT_JSON_SCHEMA } = await impor
 const { isBusyDetail, extractProtocol } = await import("./extract");
 const progressMod = await import("./progress");
 const { jobProgress, minutesLeft, formatMinutesLeft, importMode, retryable, reasonMessage, tally, DIRECT_MAX } = await import("./progress");
-const { fitHistory } = await import("./jobs");
 const { messageUsage } = await import("@/lib/notes/engine");
 
 type Result = MessageBatchIndividualResponse["result"];
@@ -99,14 +98,14 @@ describe("batch requests", () => {
 });
 
 describe("estimate and mode", () => {
-  it("up to DIRECT_MAX meetings direct at full price; more as a batch at half price (the digest stays full)", () => {
+  it("up to DIRECT_MAX meetings direct at full price; more as a batch at half price; nothing else is paid (0095)", () => {
     const small = estimateImport(Array(DIRECT_MAX).fill(3000));
     expect(small.mode).toBe("direct");
     expect(small.importUsd).toBeCloseTo(DIRECT_MAX * extractionUsd(3000), 10);
     const big = estimateImport(Array(DIRECT_MAX + 1).fill(3000));
     expect(big.mode).toBe("batch");
     expect(big.importUsd).toBeCloseTo(((DIRECT_MAX + 1) * extractionUsd(3000)) / 2, 10);
-    expect(big.totalUsd).toBeCloseTo(big.importUsd + big.digestUsd, 10);
+    expect(big.totalUsd).toBeCloseTo(big.importUsd, 10);
     expect(importMode(500)).toBe("batch");
   });
 });
@@ -212,18 +211,5 @@ describe("labels", () => {
     expect(itemLabel(i, {})).toBe("Dokument 3, möte 2 av 4");
     expect(itemLabel({ ...i, date: "2025-09-02" }, {})).toBe("Dokument 3, möte 2 av 4 · 2025-09-02");
     expect(itemLabel(i, { "doc-x": "Styrelsen 2025" })).toBe("Styrelsen 2025, möte 2 av 4");
-  });
-});
-
-describe("fitHistory", () => {
-  it("keeps the newest meetings that fit the digest and says how many were left out", () => {
-    const meeting = (d: string) => ({ date: d, source: "import" as const, items: [{ kind: "decision" as const, text: "x".repeat(80), topic: null, owner: null, done: null }] });
-    const history = Array.from({ length: 10 }, (_, k) => meeting(`2025-01-${String(k + 10)}`));
-    const one = JSON.stringify(history[0]).length + 1;
-    const fit = fitHistory(history, 2 + one * 4);
-    expect(fit.trimmed).toBe(6);
-    expect(fit.history.map((m) => m.date)).toEqual(history.slice(6).map((m) => m.date));
-    expect(fitHistory(history).trimmed).toBe(0);
-    expect(JSON.stringify(fit.history).length).toBeLessThanOrEqual(2 + one * 4);
   });
 });

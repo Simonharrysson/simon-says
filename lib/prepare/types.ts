@@ -51,7 +51,7 @@ export interface DraftItem {
   meetings?: number;
   /**
    * A goal suggestion ("Mål att ta upp", todo #12; id `goal:…`): why Simon Says brings it up
-   * ("Inget nytt sedan 12 okt"). Shown in the UI only, never in the Doc; always the server's.
+   * ("Senast nämnt 12 okt"). Shown in the UI only, never in the Doc; always the server's.
    */
   reason?: string;
   /** The follow-up item: the open tasks it will list. */

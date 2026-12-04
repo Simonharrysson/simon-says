@@ -143,10 +143,14 @@ test("the live page is the document: a member edits a line, it is saved as their
   await expect(notes.getByRole("button", { name: new RegExp(`${words}, Ändra$`) })).toBeFocused();
 
   // A person's line (no Doc to write, PR D): marked as edited, and the next notes writes never rewrite it.
-  const { data } = await db.from("note_items").select("text, locked, edited_at").eq("meeting_id", meetingId).eq("text", words);
+  // The page shows the edit at once (optimistic); the save lands a moment later (before PR D the
+  // wait for the Doc covered this).
+  const edited = async () => (await db.from("note_items").select("text, locked, edited_at").eq("meeting_id", meetingId).eq("text", words)).data ?? [];
+  await expect.poll(async () => (await edited()).length, { timeout: 30_000, message: "the edit saved" }).toBe(1);
+  const data = await edited();
   expect(data).toHaveLength(1);
-  expect(data![0]).toMatchObject({ locked: true });
-  expect(data![0].edited_at).toBeTruthy();
+  expect(data[0]).toMatchObject({ locked: true });
+  expect(data[0].edited_at).toBeTruthy();
   const ticks = async () => (await db.from("meeting_events").select("id", { count: "exact", head: true }).eq("meeting_id", meetingId).eq("kind", "tick_ok")).count ?? 0;
   const after = await ticks();
   await expect.poll(ticks, { timeout: 60_000, message: "another notes write" }).toBeGreaterThan(after);

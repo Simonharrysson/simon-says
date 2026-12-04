@@ -7,6 +7,8 @@ import { expect, expectAccessible, fake, queuePick, seedMeeting, test } from "..
 
 test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
+  // PR D: the meeting folder is where "Spara i Google Docs" saves, shown only while that is on.
+  await db.from("orgs").update({ google_export: true }).eq("id", org.id);
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   const card = page.locator("section", { has: page.getByRole("heading", { name: "Mötesformat" }) });
   await expect(card).toBeVisible();
@@ -56,8 +58,10 @@ test("a deep link ?flik=installningar&del=… opens that section on a fresh load
   }
 });
 
-test("the Picker opens inside the viewport on a scrolled page, a full-screen sheet on a phone @phone", async ({ page, seedOrg }) => {
+test("the Picker opens inside the viewport on a scrolled page, a full-screen sheet on a phone @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
+  // PR D: the folder's Picker shows only while "Spara i Google Docs" is on.
+  await db.from("orgs").update({ google_export: true }).eq("id", org.id);
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   const button = page
     .locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) })

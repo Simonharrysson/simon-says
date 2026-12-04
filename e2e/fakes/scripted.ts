@@ -17,10 +17,6 @@ export const SCRIPTED = {
   topic: "Hackathonet",
   /** The meeting's title from the final pass (0048), shown in the förening's meeting list. */
   title: "Hackathon och lokal",
-  goals: [
-    { title: "Fler medlemmar till våren", why: "Styrelsen vill växa inför vårens evenemang." },
-    { title: "Ett hackathon i februari", why: "Det har tagits upp på flera möten." },
-  ],
   names: ["Anna Berg", "Erik Lund", "Lisa Holm", "Omar Said"],
   /** "Tips från Claude": the live page's private pointers (the second is cut to 120 characters). */
   tips: [
