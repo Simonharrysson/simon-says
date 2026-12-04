@@ -943,7 +943,7 @@ describe("POST /api/meetings in a Företag (0050)", () => {
     expect(insertedRow().group_id).toBeUndefined();
   });
 
-  describe("Kunder follows its own switch, not the tree (0072)", () => {
+  describe("Kunder is off for every org (PR E), whatever orgs.customers_enabled says", () => {
     beforeEach(() => m.customerForEvent.mockReset().mockResolvedValue("cust9"));
 
     it("a company with the tree on passes the switch to the plan", async () => {
@@ -953,21 +953,25 @@ describe("POST /api/meetings in a Företag (0050)", () => {
       expect(m.customerForEvent).not.toHaveBeenCalled();
     });
 
-    it("a company with the tree off and Kunder on still finds the customer of the confirmed event", async () => {
+    it("Kunder is gone (PR E): a company with the old switch on links no customer", async () => {
       m.getOrg.mockResolvedValue({ id: ORG, name: "Testbolag", kind: "foretag", groups_enabled: false, customers_enabled: true, share_transcript: true });
       expect((await call({ orgId: ORG, consent: true, calendarEventId: "ev1" })).status).toBe(200);
       expect(m.planForetag).not.toHaveBeenCalled();
-      expect(m.customerForEvent).toHaveBeenCalledWith({ orgId: ORG, userId: "u1", calendarEventId: "ev1" });
-      expect(insertedRow()).toMatchObject({ context_id: "cust9" });
+      expect(m.customerForEvent).not.toHaveBeenCalled();
+      expect((insertedRow() as { context_id?: string | null }).context_id ?? null).toBeNull();
     });
 
-    it("a förening with Kunder on (no tree) too; never for a Privat möte or with Kunder off", async () => {
+    it("Kunder is gone (PR E): a förening with the old switch on links no customer either", async () => {
       m.getOrg.mockResolvedValue({ id: ORG, name: "Föreningen", kind: "forening", groups_enabled: false, customers_enabled: true, share_transcript: true });
       expect((await call({ orgId: ORG, consent: true, calendarEventId: "ev1" })).status).toBe(200);
-      expect(insertedRow()).toMatchObject({ context_id: "cust9" });
-      m.customerForEvent.mockClear();
-      m.getOrg.mockResolvedValue({ id: ORG, name: "Föreningen", kind: "forening", groups_enabled: false, customers_enabled: false, share_transcript: true });
-      expect((await call({ orgId: ORG, consent: true, calendarEventId: "ev1" })).status).toBe(200);
+      expect(m.customerForEvent).not.toHaveBeenCalled();
+      expect((insertedRow() as { context_id?: string | null }).context_id ?? null).toBeNull();
+    });
+
+    it("a company with the tree on and the old switch on passes customers: false to the plan", async () => {
+      m.getOrg.mockResolvedValue({ id: ORG, name: "Testbolag", kind: "foretag", groups_enabled: true, customers_enabled: true, share_transcript: true });
+      expect((await call({ orgId: ORG, consent: true, groupId: GROUP, calendarEventId: "ev1" })).status).toBe(200);
+      expect(m.planForetag).toHaveBeenCalledWith(expect.objectContaining({ customers: false }));
       expect(m.customerForEvent).not.toHaveBeenCalled();
     });
   });

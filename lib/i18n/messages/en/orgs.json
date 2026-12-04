@@ -17,7 +17,7 @@
   "kindHint": "It sets what's on from the start. You turn groups on and off under Settings › Features.",
   "kinds": {
     "forening": "Everyone sees every meeting",
-    "foretag": "Company (pilot)",
+    "foretag": "Groups and own calendar (test)",
     "annat": "Everyone sees their group's meetings"
   },
   "annatRootName": "Everyone"

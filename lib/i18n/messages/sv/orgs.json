@@ -17,7 +17,7 @@
   "kindHint": "Det styr vad som är påslaget från början. Grupper slår ni på och av under Inställningar › Funktioner.",
   "kinds": {
     "forening": "Alla ser alla möten",
-    "foretag": "Företag (testläge)",
+    "foretag": "Grupper och egen kalender (test)",
     "annat": "Var och en ser sin grupps möten"
   },
   "annatRootName": "Alla"

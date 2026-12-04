@@ -4,8 +4,8 @@ import type { CalendarEvent } from "@/lib/calendar/events";
 import type { MailMessage, Mailer } from "@/lib/mail";
 
 // 0059 Inför möten against the real schema: the cron's visibility (visible_meeting_ids) is
-// exactly what RLS shows each user in a Företag tree (Privat möte included), a customer brief is
-// built from the recipient's own visibility only (never a task handoff), the sent-log claims once,
+// exactly what RLS shows each user in a Företag tree (Privat möte included), no customer brief
+// any more (PR E: Kunder is gone, even with the old switch on), the sent-log claims once,
 // the category gate and the förening opt-in. Fake calendar and mailer: nothing leaves.
 
 vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
@@ -136,40 +136,23 @@ describe.skipIf(!hasLocalSupabase)("Inför möten (0059)", () => {
     return { result, sent };
   }
 
-  it("a customer brief shows only what the recipient may see", async () => {
-    const jonas = await run("jonas", `ev-jonas-${Date.now()}`);
-    expect(jonas.result.sent).toBe(1);
-    const text = jonas.sent[0].text;
-    expect(jonas.sent[0].subject).toMatch(/^Inför Avstämning med Acme kl \d\d\.\d\d$/);
-    expect(text).toContain("Utveckling: pilot i januari");
-    expect(text).toContain("Maja gör offertbilden");
-    expect(text).not.toContain("Ledning: rabatt");
-    expect(text).not.toContain("Privat: lönesamtal");
-    expect(text).not.toContain("Internt: julbord");
-    expect(jonas.sent[0].headers?.["List-Unsubscribe"]).toContain("k=meeting_brief");
-
-    const erik = await run("erik", `ev-erik-${Date.now()}`);
-    expect(erik.sent[0].text).toContain("Privat: lönesamtal");
-    expect(erik.sent[0].text).toContain("Ledning: rabatt");
-    expect(erik.sent[0].text).not.toContain("Internt: julbord");
+  it("Kunder is gone (PR E): no customer brief, even with the old switch on and a history with the customer", async () => {
+    for (const n of ["jonas", "erik", "maja"] as const) {
+      const id = `ev-${n}-${Date.now()}`;
+      const r = await run(n, id);
+      expect(r.sent).toEqual([]);
+      expect(r.result.sent).toBe(0);
+      const rows = must("rows", await adminClient().from("meeting_brief_sends").select("scope").eq("user_id", u[n].id).eq("event_key", briefEventKey(id)));
+      expect(rows).toEqual([]);
+    }
   });
 
-  it("no visible history with the customer (only a handoff): no mail, the row says skipped", async () => {
-    const id = `ev-maja-${Date.now()}`;
-    const maja = await run("maja", id);
-    expect(maja.sent).toEqual([]);
-    expect(maja.result.skipped).toBe(1);
-    const row = must("row", await adminClient().from("meeting_brief_sends").select("state, scope").eq("user_id", u.maja.id).eq("event_key", briefEventKey(id)).single());
-    expect(row).toEqual({ state: "skipped", scope: "customer" });
-  });
-
-  it("one brief per meeting per user: a second run and a racing claim send nothing", async () => {
+  it("one brief per meeting per user: a racing claim sends nothing", async () => {
     const id = `ev-twice-${Date.now()}`;
-    expect((await run("jonas", id)).sent).toHaveLength(1);
-    expect((await run("jonas", id)).sent).toHaveLength(0);
     const deps = briefDeps({ db: adminClient() });
-    expect(await deps.claim(u.jonas.id, briefEventKey(id), startsAt, "customer")).toBe(false);
-    expect(await deps.claim(u.jonas.id, briefEventKey(`${id}-new`), startsAt, "customer")).toBe(true);
+    expect(await deps.claim(u.jonas.id, briefEventKey(id), startsAt, "org")).toBe(true);
+    expect(await deps.claim(u.jonas.id, briefEventKey(id), startsAt, "org")).toBe(false);
+    expect(await deps.claim(u.jonas.id, briefEventKey(`${id}-new`), startsAt, "org")).toBe(true);
   });
 
   it("a claim is a lease: held claims are refused, an expired one is taken over (at most 3 attempts)", async () => {
@@ -214,6 +197,8 @@ describe.skipIf(!hasLocalSupabase)("Inför möten (0059)", () => {
   });
 
   it("the unsubscribe link (meeting_brief off) stops it before the calendar is read", async () => {
+    // A shared calendar, so a space is eligible (customer briefs are gone, PR E) and the gate decides.
+    must("calendar", await adminClient().from("orgs").update({ calendar_id: "c_brieftest@group.calendar.google.com" }).eq("id", orgId));
     expect(await unsubscribeCategory(u.erik.email, "meeting_brief")).toBe(true);
     const erik = await run("erik", `ev-off-${Date.now()}`);
     expect(erik.result.stopped).toBe("gate");

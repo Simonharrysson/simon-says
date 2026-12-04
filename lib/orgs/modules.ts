@@ -72,7 +72,9 @@ export function orgModules(org: OrgModuleColumns | null | undefined): OrgModules
   const forening = kind === "forening";
   return {
     tree: org?.groups_enabled ?? preset.tree,
-    customers: org?.customers_enabled ?? preset.customers,
+    // Kunder is gone for every org (PR E): no customer linking at Start and no customer briefs,
+    // whatever orgs.customers_enabled says. The column, the data and the API stay.
+    customers: false,
     stadgar: forening && (org?.stadgar_enabled ?? preset.stadgar),
     guestInvites: forening && org?.invite_attendees !== false,
     statusPage: forening && org?.show_on_status === true,

@@ -82,7 +82,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   const name = `Guidebolaget ${Date.now().toString(36)}`;
   await page.goto("/orgs");
   const create = page.getByRole("region", { name: "Skapa en organisation" });
-  await create.getByText("Företag (testläge)", { exact: true }).click();
+  await create.getByText("Grupper och egen kalender (test)", { exact: true }).click();
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
 

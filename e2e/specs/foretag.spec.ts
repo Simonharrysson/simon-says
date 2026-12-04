@@ -56,7 +56,7 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await expectAccessible(page);
   await navFits(page);
   const create = page.getByRole("region", { name: "Skapa en organisation" });
-  await create.getByText("Företag (testläge)", { exact: true }).click();
+  await create.getByText("Grupper och egen kalender (test)", { exact: true }).click();
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
   // A new company starts in Kom igång (0073), like every org (kom-igang.spec.ts walks it).
@@ -381,7 +381,7 @@ test("Företag: the calendar event attaches only when the starter confirms it, w
   const [ceoEmail, starterEmail, lisaEmail, perEmail, danEmail] = [newEmail("vd"), newEmail("starter"), newEmail("lisa"), newEmail("per"), newEmail("dan")];
   const [ceoId, starterId, lisaId, perId, danId] = await Promise.all([ceoEmail, starterEmail, lisaEmail, perEmail, danEmail].map((e) => ensureUser(db, e)));
   const companyId = must("company", await db.rpc("create_foretag", { p_user: ceoId, p_name: `Kalenderbolag ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Vera Vd" })) as string;
-  // Kunder (0072) is a switch, off by default: this company uses it.
+  // The old Kunder switch on (0072): PR E ignores it, nothing customer-specific happens.
   must("customers on", await db.from("orgs").update({ customers_enabled: true }).eq("id", companyId));
   const root = (must("root", await db.from("groups").select("id").eq("org_id", companyId).single()) as { id: string }).id;
   must("members", await db.from("org_members").insert([starterId, lisaId, perId, danId].map((user_id) => ({ org_id: companyId, user_id, role: "member" }))));
@@ -445,8 +445,8 @@ test("Företag: the calendar event attaches only when the starter confirms it, w
   const attendees = must("attendees", await db.from("meeting_attendees").select("user_id, source").eq("meeting_id", meetingId)) as { user_id: string; source: string }[];
   expect(attendees.map((a) => `${a.user_id}:${a.source}`).sort()).toEqual([`${lisaId}:calendar`, `${starterId}:starter`].sort());
   const row = must("meeting", await db.from("meetings").select("context_id").eq("id", meetingId).single()) as { context_id: string | null };
-  expect(row.context_id).not.toBeNull();
-  const customer = must("customer", await db.from("contexts").select("domain").eq("id", row.context_id!).single()) as { domain: string };
-  expect(customer.domain).toBe("acme.se");
+  // Kunder is gone (PR E): the start links no customer, even with the old switch on, and makes none.
+  expect(row.context_id).toBeNull();
+  expect(must("customers", await db.from("contexts").select("id").eq("org_id", companyId).eq("domain", "acme.se"))).toEqual([]);
   must("end", await db.from("meetings").update({ status: "done" }).eq("id", meetingId));
 });

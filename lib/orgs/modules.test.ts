@@ -34,7 +34,9 @@ describe("presetFor", () => {
 
 describe("orgModules (what an org has)", () => {
   it("reads the stored switches", () => {
-    expect(orgModules({ kind: "foretag", groups_enabled: false, customers_enabled: true })).toMatchObject({ tree: false, customers: true });
+    // Kunder is gone (PR E): off even where the old column is on.
+    expect(orgModules({ kind: "foretag", groups_enabled: false, customers_enabled: true })).toMatchObject({ tree: false, customers: false });
+    expect(orgModules({ kind: "forening", customers_enabled: true }).customers).toBe(false);
     expect(orgModules({ kind: "forening", groups_enabled: true, customers_enabled: false, stadgar_enabled: false })).toMatchObject({ tree: true, customers: false, stadgar: false });
   });
 
