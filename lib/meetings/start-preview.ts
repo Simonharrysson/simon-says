@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
-import type { DocGroup, DocLine, MeetingDocument } from "@/lib/document/model";
+import { infoRows, type DocGroup, type DocLine, type MeetingDocument } from "@/lib/document/model";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { OTHER_TOPICS, SIGNATURE_BLANK, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
 import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
@@ -181,7 +181,7 @@ function skeletonLine(id: string, mark: Extract<PreviewBlock, { type: "placehold
 /**
  * The preview as the meeting's own document (components/document/MeetingDocument.tsx renders it,
  * read-only): the same blocks as `previewBlocks`, laid out the way the meeting page shows them.
- * The title; the info rows (Datum, Tid, Närvarande …) as the start fills them; the org's fixed
+ * The title; the format's info rows by the meeting's own rule (`infoRows`); the org's fixed
  * wording before and after; the agenda heading; each item a section (its words without "§n", as
  * the meeting's outline stores them; a prepared sub-point as the item's note); the lines still to
  * come as bars; the tasks section with the copies of the tasks, as the document collects them.
@@ -189,7 +189,6 @@ function skeletonLine(id: string, mark: Extract<PreviewBlock, { type: "placehold
 export function previewDocument(input: PreviewInput): MeetingDocument {
   const { profile } = input;
   const blocks = previewBlocks(input);
-  const info: NonNullable<MeetingDocument["info"]> = [];
   const groups: DocGroup[] = [];
   const before: string[] = [];
   const after: string[] = [];
@@ -207,11 +206,11 @@ export function previewDocument(input: PreviewInput): MeetingDocument {
         title = b.text;
         break;
       case "field":
-        info.push({ label: b.label, value: b.value, ...(b.label === "Datum" && b.value ? { date: true as const } : {}), ...(b.atStart ? { atStart: true as const } : {}) });
+        // The header draws them: the format's info rows (`infoRows`), or the date line and Närvarande.
         break;
       case "heading":
         headings++;
-        if (!groups.length && !tasks && b.text !== TOPIC_TASKS_TITLE) agendaHeading = b.text;
+        if (!groups.length && !tasks && b.text !== TOPIC_TASKS_TITLE) agendaHeading = profile.agendaHeading ? b.text : undefined;
         else if (b.text === profile.notesSection?.label && b.text !== profile.tasksSection?.label) at = null;
         else at = tasks ??= { key: "tasks", label: b.text, role: null, lines: [] };
         break;
@@ -238,17 +237,19 @@ export function previewDocument(input: PreviewInput): MeetingDocument {
   // The tasks section holds a copy of every task (a format's preview draws its tasks under the item only).
   if (tasks && !tasks.lines.length)
     for (const g of groups) for (const l of g.lines) if (l.kind === "task") tasks.lines.push(skeletonLine(`${l.id}-t`, TASK_MARK, l.skeleton ?? 50, l.id));
+  const info = infoRows(profile.infoTable);
   const fixed = before.length + after.length + signatures.length ? { fixed: { before, after, signatures } } : {};
   return {
     title,
-    // Never shown (the info rows are the header); a day at noon UTC is the same day in Stockholm.
+    // The day only (noon UTC is the same day in Stockholm); the time is `preview.time`.
     startedAt: `${input.date}T12:00:00Z`,
     endedAt: null,
     attendees: [],
     groups,
     tasks,
     empty: false,
-    info,
+    preview: { time: input.time ?? null },
+    ...(info ? { info } : {}),
     ...(agendaHeading ? { agendaHeading } : {}),
     ...fixed,
   };

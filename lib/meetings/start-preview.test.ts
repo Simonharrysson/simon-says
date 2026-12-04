@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DASH, formatLine } from "@/lib/docs/format-render";
 import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
+import { infoRows } from "@/lib/document/model";
 import { skeletonBlocks } from "@/lib/formats/skeleton";
 import { ARSMOTE, ENKEL, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "@/lib/formats/standard";
 import type { FormatProfile } from "@/lib/formats/schema";
@@ -344,10 +345,11 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
   it("Standard: Datum and Närvarande on top, talking points as headings still to come, Att göra with the tasks", () => {
     const doc = previewDocument({ profile: ENKEL, date: "2026-12-02" });
     expect(doc.title).toBeNull();
-    expect(doc.info).toEqual([
-      { label: "Datum", value: "2026-12-02", date: true },
-      { label: "Närvarande", value: "" },
-    ]);
+    // No info table (Enkel): the meeting's own date line and Närvarande, drawn as still to come.
+    expect(doc.info).toBeUndefined();
+    expect(doc.agendaHeading).toBeUndefined();
+    expect(doc.startedAt.slice(0, 10)).toBe("2026-12-02");
+    expect(doc.preview).toEqual({ time: null });
     expect(doc.groups.length).toBeGreaterThanOrEqual(2);
     for (const g of doc.groups) {
       expect(g.skeleton).toBeGreaterThan(0);
@@ -365,9 +367,13 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
     const doc = previewDocument({ profile: VECKOMOTE, date: "2026-12-09", time: "12:00" });
     const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-09", time: "12:00" });
     expect(doc.title).toBe(texts(blocks, "title")[0]);
+    // The info rows by the meeting's own rule; the day and planned time from the meeting it previews.
+    expect(doc.info).toEqual(infoRows(VECKOMOTE.infoTable));
     expect(doc.info?.map((r) => r.label)).toEqual(VECKOMOTE.infoTable);
-    expect(doc.info?.find((r) => r.label === "Datum")).toEqual({ label: "Datum", value: "2026-12-09", date: true });
-    expect(doc.info?.find((r) => r.label === "Tid")).toEqual({ label: "Tid", value: "12:00" });
+    expect(doc.info?.find((r) => r.label === "Datum")?.field).toBe("date");
+    expect(doc.info?.find((r) => r.label === "Tid")?.field).toBe("time");
+    expect(doc.startedAt.slice(0, 10)).toBe("2026-12-09");
+    expect(doc.preview).toEqual({ time: "12:00" });
     expect(doc.agendaHeading).toBe(VECKOMOTE.agendaHeading);
     expect(doc.groups.map((g) => g.label)).toEqual(texts(blocks, "item"));
     expect(doc.groups.map((g) => g.key)).toEqual(doc.groups.map((_, i) => `ag-${i + 1}`));
@@ -382,7 +388,7 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
 
   it("without a planned time, Tid says it is written at the start", () => {
     const doc = previewDocument({ profile: VECKOMOTE, date: "2026-12-02" });
-    expect(doc.info?.find((r) => r.label === "Tid")).toEqual({ label: "Tid", value: "", atStart: true });
+    expect(doc.preview).toEqual({ time: null });
   });
 
   it("§-numbered: the items' own words, as the meeting's outline stores them", () => {

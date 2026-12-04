@@ -79,6 +79,10 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
   }, [doc]);
 
   const Title = level === 2 ? "h2" : "h3";
+  // The day and time from the meeting; a preview's planned time, or "when you start".
+  const day = doc ? longDay(doc.startedAt, locale) : "";
+  const planned = doc?.preview ? (doc.preview.time ? (locale === "sv" ? doc.preview.time.replace(":", ".") : doc.preview.time) : t("atStart")) : null;
+  const time = !doc ? "" : (planned ?? `${clockTime(doc.startedAt, locale)}${doc.endedAt ? `–${clockTime(doc.endedAt, locale)}` : ""}`);
   const Item = level === 2 ? "h3" : "h4";
 
   if (!doc) {
@@ -157,28 +161,32 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
             </Title>
           )}
           {doc.info ? (
-            // A preview: the template's info rows as the start fills them (the day, the time, the rest to come).
-            doc.info.map((row) => (
-              <p key={row.label} className="flex min-h-5 items-center gap-3 text-sm text-ink-2">
-                <span className="w-24 flex-none text-ink-3 wrap-anywhere">{row.label}</span>
-                {row.date ? (
-                  <span>{longDay(`${row.value}T12:00:00Z`, locale)}</span>
-                ) : row.atStart ? (
-                  <span className="text-ink-3">{t("atStart")}</span>
-                ) : row.value ? (
-                  <span className="tabular-nums wrap-anywhere">{row.value}</span>
-                ) : (
-                  <Bar width={28} />
-                )}
-              </p>
-            ))
+            // The format's info table, filled from the meeting; a row with nothing yet is left out (a preview: a bar).
+            doc.info.map((row) => {
+              const value = row.field === "date" ? day : row.field === "time" ? time : row.field === "attendees" ? doc.attendees.join(", ") : row.value;
+              if (!value && !doc.preview) return null;
+              return (
+                <p key={row.label} className="flex min-h-5 items-center gap-3 text-sm text-ink-2">
+                  <span className="w-24 flex-none text-ink-3 wrap-anywhere">{row.label}</span>
+                  {value ? <span className="min-w-0 tabular-nums wrap-anywhere">{value}</span> : <Bar width={28} />}
+                </p>
+              );
+            })
           ) : (
             <>
               <p className="text-sm text-ink-2">
-                {longDay(doc.startedAt, locale)} · {clockTime(doc.startedAt, locale)}
-                {doc.endedAt ? `–${clockTime(doc.endedAt, locale)}` : ""}
+                {day} · {time}
               </p>
-              {doc.attendees.length > 0 && <p className="text-sm text-ink-2 wrap-anywhere">{t("attendees", { names: doc.attendees.join(", ") })}</p>}
+              {doc.attendees.length > 0 ? (
+                <p className="text-sm text-ink-2 wrap-anywhere">{t("attendees", { names: doc.attendees.join(", ") })}</p>
+              ) : (
+                doc.preview && (
+                  <p className="flex min-h-5 items-center gap-1.5 text-sm text-ink-2">
+                    {t("attendees", { names: "" }).trim()}
+                    <Bar width={28} />
+                  </p>
+                )
+              )}
             </>
           )}
           {doc.fixed?.before.map((text, i) => (

@@ -70,13 +70,48 @@ export interface MeetingDocument {
   /** The template's own fixed wording (0093) and signature lines; absent when it has none. */
   fixed?: { before: string[]; after: string[]; signatures: string[] };
   /**
-   * The start card's preview only (lib/meetings/start-preview.ts previewDocument): the template's
-   * info rows as the start fills them, shown in the header in place of the date line. `date`: a
-   * YYYY-MM-DD day; `atStart`: written when it starts; "" otherwise: still to come.
+   * The format's info table (Datum, Tid, Plats, Närvarande …), in its order, shown in the header in
+   * place of the date line: the day and time from the meeting, Närvarande from `attendees`, any
+   * other cell from its `info.<slug>` row. A row with nothing to show is left out (a preview draws
+   * a bar). Absent: the format has no info table.
    */
-  info?: { label: string; value: string; date?: true; atStart?: true }[];
-  /** The start card's preview only: the template's agenda heading ("Dagordning"), above the items. */
+  info?: InfoRow[];
+  /** The format's agenda heading ("Dagordning"), above the items; absent when it has none. */
   agendaHeading?: string;
+  /**
+   * The start card's preview (lib/meetings/start-preview.ts previewDocument): what is still to come
+   * is drawn as bars, and the time is the planned one (`HH:MM`), or null: written when it starts.
+   */
+  preview?: { time: string | null };
+}
+
+export interface InfoRow {
+  label: string;
+  /** date / time / attendees: from the meeting; text: `value`. */
+  field: "date" | "time" | "attendees" | "text";
+  value?: string;
+}
+
+/** A Doc info cell's slug ("Närvarande" → "narvarande"), the `info.<slug>` anchor its row carries. */
+export const infoSlug = (label: string) =>
+  label
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** The format's info table as rows (the one rule for the meeting and its preview); undefined without one. */
+export function infoRows(table: string[] | null | undefined, valueOf: (slug: string) => string | undefined = () => undefined): InfoRow[] | undefined {
+  if (!table?.length) return undefined;
+  return table.map((label) => {
+    const slug = infoSlug(label);
+    if (slug === "datum" || slug === "date") return { label, field: "date" };
+    if (slug === "tid" || slug === "time") return { label, field: "time" };
+    if (slug === "narvarande" || slug === "present" || slug === "attendees") return { label, field: "attendees" };
+    const value = valueOf(slug);
+    return value ? { label, field: "text", value } : { label, field: "text" };
+  });
 }
 
 export type DocMeeting = Pick<MeetingRow, "id" | "started_at"> &
@@ -196,11 +231,18 @@ export function buildDocument(input: DocInput): MeetingDocument {
     .map((r) => clean(r.text).replace(/^Närvarande:\s*/i, ""))
     .filter(Boolean);
 
+  const infoText = (slug: string) => {
+    const row = input.rows.find((r) => !r.deleted_by_human && r.anchor === `info.${slug}`);
+    return row ? clean(row.text) || undefined : undefined;
+  };
+  const info = infoRows(profile.infoTable, infoText);
   const all = [...groups, notes, tasks];
   const fixed = { before: profile.intro ?? [], after: profile.outro ?? [], signatures: profile.signatures ?? [] };
   const hasFixed = fixed.before.length + fixed.after.length + fixed.signatures.length > 0;
   return {
     ...(hasFixed ? { fixed } : {}),
+    ...(info ? { info } : {}),
+    ...(profile.agendaHeading && groups.length ? { agendaHeading: profile.agendaHeading } : {}),
     title: clean(meeting.title ?? "") || null,
     startedAt: meeting.started_at,
     endedAt: meeting.ended_at ?? null,
