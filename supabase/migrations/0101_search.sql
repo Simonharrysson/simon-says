@@ -12,7 +12,7 @@
 --   fold å/ä/ö (a different letter in Swedish); pg_trgm is not needed at this size.
 --
 -- * search_term_queries(): one tsquery per word (sanitised again here: never raw tsquery text
---   from a caller). Rows match any word; Sök (p_all) keeps only meetings whose readable rows
+--   from a caller; at most 50 words looked at, 8 kept, stopwords dropped). Rows match any word; Sök (p_all) keeps only meetings whose readable rows
 --   together hold every word, Fråga ranks any.
 --
 -- * search_meetings(): as the signed-in user (auth.uid(), nothing when null), the hits in what the
@@ -40,28 +40,32 @@ create index segments_text_fts_idx on public.segments using gin (to_tsvector('si
 create index history_items_text_fts_idx on public.history_items using gin (to_tsvector('simple', text));
 
 -- ---------------------------------------------------------------------------------------------
--- The query: one tsquery per word. At most 8 words of 2–40 characters. A word that is a Swedish
--- or English stopword ("vad", "om", "the") is left out while other words remain (a search for
--- only "under" still searches for it). Each word matches as written and by its Swedish stem, as
--- a prefix from 3 characters on. Empty when nothing is left.
+-- The query: one tsquery per word. At most 50 words are looked at (more is refused) and at most 8
+-- of 2–40 characters are kept. A Swedish or English stopword ("vad", "om", "the") is left out,
+-- also on its own (a search of only stopwords finds nothing, at once). Each word matches as
+-- written and by its Swedish stem, as a prefix from 3 characters on. Empty when nothing is left.
 create function public.search_term_queries(p_terms text[])
 returns tsquery[]
 language plpgsql stable set search_path = ''
 as $$
 declare
   v_words tsquery[] := '{}';
-  v_stops tsquery[] := '{}';
   v_t text;
   v_s text;
   v_part tsquery;
   v_n int := 0;
 begin
-  foreach v_t in array coalesce(p_terms, '{}'::text[]) loop
+  if coalesce(cardinality(p_terms), 0) > 50 then
+    raise exception 'search: too many terms' using errcode = '22023';
+  end if;
+  foreach v_t in array coalesce(p_terms[1:50], '{}'::text[]) loop
     -- Never tsquery syntax: quotes, operators, weights, spaces and punctuation go.
     v_t := lower(regexp_replace(coalesce(v_t, ''), '[[:space:][:punct:]|&!<>():*''\\]', '', 'g'));
     continue when char_length(v_t) < 2 or char_length(v_t) > 40;
     v_n := v_n + 1;
     exit when v_n > 8;
+    continue when coalesce(cardinality(ts_lexize('swedish_stem', v_t)), 0) = 0
+      or coalesce(cardinality(ts_lexize('english_stem', v_t)), 0) = 0;
     if char_length(v_t) >= 3 then
       v_part := to_tsquery('simple', quote_literal(v_t) || ':*');
       v_s := (ts_lexize('swedish_stem', v_t))[1];
@@ -71,14 +75,9 @@ begin
     else
       v_part := to_tsquery('simple', quote_literal(v_t));
     end if;
-    if coalesce(cardinality(ts_lexize('swedish_stem', v_t)), 0) = 0
-      or coalesce(cardinality(ts_lexize('english_stem', v_t)), 0) = 0 then
-      v_stops := array_append(v_stops, v_part);
-    else
-      v_words := array_append(v_words, v_part);
-    end if;
+    v_words := array_append(v_words, v_part);
   end loop;
-  return case when cardinality(v_words) > 0 then v_words else v_stops end;
+  return v_words;
 end;
 $$;
 revoke all on function public.search_term_queries(text[]) from public, anon, authenticated;
@@ -143,6 +142,8 @@ declare
   v_q tsquery;
   v_all boolean := coalesce(p_all, true);
   v_limit int := least(greatest(coalesce(p_limit, 20), 1), 50);
+  -- Rows read per source (titles, notes, summaries, transcript, imports): a common word stays cheap.
+  v_cap int := 400;
   v_marks text := 'StartSel=' || chr(57344) || ', StopSel=' || chr(57345);
   -- A short line whole (never an amount or a name cut off its ends); a long one as a fragment.
   v_whole text := v_marks || ', HighlightAll=true';
@@ -160,90 +161,111 @@ begin
     v_q := case when v_q is null then v_part else v_q || v_part end;
   end loop;
 
+  -- Bounded work: visibility first (only meetings and protocols this user may read), then at
+  -- most v_cap rows per source, each row's text vectorised once, word coverage as one bool[] per
+  -- row (Sök: a meeting must hold every word across its rows), aggregated per meeting.
   return query
   with
-  raw as (
-    -- The title (or a Privat recording's context name when it has none).
-    select mt.id as mid, null::uuid as pid, 'title'::text as source, mt.title as body, null::text as item_id, null::bigint as at_ms, null::text as who,
-      ts_rank(to_tsvector('simple', coalesce(mt.title, '')), v_q)::float8 * 2 as rank
-    from public.meetings mt
-    where to_tsvector('simple', coalesce(mt.title, '')) @@ v_q
-    union all
-    select mt.id, null, 'title', c.name, null, null, null, ts_rank(to_tsvector('simple', c.name), v_q) * 2
-    from public.contexts c join public.meetings mt on mt.context_id = c.id
-    where mt.title is null and to_tsvector('simple', c.name) @@ v_q
-    union all
-    -- Note rows the app shows (visible()).
-    select n.meeting_id, null,
-      case n.section when 'decision' then 'decision' when 'action' then 'task' else 'note' end,
-      n.text, n.id, n.said_at_ms, null, ts_rank(to_tsvector('simple', n.text), v_q) * 1.5
-    from public.note_items n join public.meetings mt on mt.id = n.meeting_id
-    where to_tsvector('simple', n.text) @@ v_q
-      and not n.deleted_by_human
-      and coalesce(n.anchor, '') not like 'info.%'
-      and (n.anchor is null or (mt.agenda_roles ->> n.anchor) is distinct from 'checkin')
-      and length(btrim(n.text)) > 0
-    union all
-    -- A Privat recording's summary, decisions and facts.
-    select s.meeting_id, null, 'summary', x.body, null, null, null, ts_rank(to_tsvector('simple', x.body), v_q) * 1.2
-    from public.private_summaries s
-    cross join lateral (
-      select concat_ws(' ', s.summary, array_to_string(s.decisions, ' '), array_to_string(s.facts, ' ')) as body
-    ) x
-    where to_tsvector('simple', x.body) @@ v_q
-    union all
-    -- Transcript lines (checked against transcript_visible below).
-    select sg.meeting_id, null, 'transcript', sg.text, null, sg.start_ms, sm.display_name, ts_rank(to_tsvector('simple', sg.text), v_q)
-    from public.segments sg
-    join public.meetings mt on mt.id = sg.meeting_id
-    left join public.speaker_map sm on sm.meeting_id = sg.meeting_id and sm.el_session_id = sg.el_session_id and sm.speaker_label = sg.speaker
-    where to_tsvector('simple', sg.text) @@ v_q
-      and sg.tick_no is not null
-      and not public.search_in_checkin(mt.checkin_window, sg.start_ms)
-    union all
-    -- Imported protocols: their lines and their subject.
-    select null, hi.protocol_id, 'import', hi.text, null, null, null, ts_rank(to_tsvector('simple', hi.text), v_q)
-    from public.history_items hi
-    where to_tsvector('simple', hi.text) @@ v_q and not public.search_checkin_label(hi.topic)
-    union all
-    select null, hp.id, 'title', hp.subject, null, null, null, ts_rank(to_tsvector('simple', hp.subject), v_q) * 2
-    from public.history_protocols hp
-    where hp.subject is not null and to_tsvector('simple', hp.subject) @@ v_q
-  ),
-  -- The meetings among the hits the user may see; the transcript only where it may be read.
-  seen as (
-    select mt.id, mt.org_id, mt.context_id, mt.title, mt.started_at,
-      -- A shared org's transcript (0069), or the user's own Privat space (only its owner is a
-      -- member, and foretag_can_see below has checked membership).
+  vis as (
+    select mt.id, mt.org_id, mt.context_id, mt.title, mt.started_at, mt.agenda_roles, mt.checkin_window,
+      -- A shared org's transcript (0069), or the user's own Privat space (its owner is its only
+      -- member; foretag_can_see has checked membership).
       (o.kind = 'privat' or public.transcript_visible(v_uid, mt.id)) as transcript
-    from public.meetings mt
-    join public.orgs o on o.id = mt.org_id
-    where mt.id in (select r.mid from raw r where r.mid is not null)
+    from public.org_members m
+    join public.orgs o on o.id = m.org_id
+    join public.meetings mt on mt.org_id = m.org_id
+    where m.user_id = v_uid
       and mt.status = 'done' and not mt.is_test
       and public.foretag_can_see(v_uid, mt.id)
   ),
-  protocols as (
+  readable as (
     select hp.id, hp.org_id, hp.subject, hp.meeting_date
-    from public.history_protocols hp
-    where hp.id in (select r.pid from raw r where r.pid is not null)
-      and public.history_can_read(hp.org_id, hp.audience, hp.imported_by)
+    from public.org_members m
+    join public.history_protocols hp on hp.org_id = m.org_id
+    where m.user_id = v_uid and public.history_can_read(hp.org_id, hp.audience, hp.imported_by)
   ),
-  allowed as (
-    select r.*, s.id as gid, 'meeting'::text as gkind
-    from raw r join seen s on s.id = r.mid
-    where r.source <> 'transcript' or s.transcript
+  raw0 as (
+    (
+      -- The title (or a Privat recording's context name when it has none).
+      select v.id as gid, 'meeting'::text as gkind, 'title'::text as source, coalesce(v.title, c.name) as body,
+        null::text as item_id, null::bigint as at_ms, null::text as who, 2.0::float8 as weight
+      from vis v left join public.contexts c on c.id = v.context_id and v.title is null
+      where to_tsvector('simple', coalesce(v.title, c.name, '')) @@ v_q
+      limit v_cap
+    )
     union all
-    select r.*, p.id, 'import'
-    from raw r join protocols p on p.id = r.pid
+    (
+      -- Note rows the app shows (visible()).
+      select n.meeting_id, 'meeting', case n.section when 'decision' then 'decision' when 'action' then 'task' else 'note' end,
+        n.text, n.id, n.said_at_ms, null, 1.5
+      from public.note_items n join vis v on v.id = n.meeting_id
+      where to_tsvector('simple', n.text) @@ v_q
+        and not n.deleted_by_human
+        and coalesce(n.anchor, '') not like 'info.%'
+        and (n.anchor is null or (v.agenda_roles ->> n.anchor) is distinct from 'checkin')
+        and length(btrim(n.text)) > 0
+      limit v_cap
+    )
+    union all
+    (
+      -- A Privat recording's summary, decisions and facts.
+      select s.meeting_id, 'meeting', 'summary',
+        concat_ws(' ', s.summary, array_to_string(s.decisions, ' '), array_to_string(s.facts, ' ')), null, null, null, 1.2
+      from public.private_summaries s join vis v on v.id = s.meeting_id
+      where to_tsvector('simple', concat_ws(' ', s.summary, array_to_string(s.decisions, ' '), array_to_string(s.facts, ' '))) @@ v_q
+      limit v_cap
+    )
+    union all
+    (
+      -- Transcript lines where the user may read the transcript, never in a Må-runda window.
+      select sg.meeting_id, 'meeting', 'transcript', sg.text, null, sg.start_ms, sm.display_name, 1.0
+      from public.segments sg
+      join vis v on v.id = sg.meeting_id and v.transcript
+      left join public.speaker_map sm on sm.meeting_id = sg.meeting_id and sm.el_session_id = sg.el_session_id and sm.speaker_label = sg.speaker
+      where to_tsvector('simple', sg.text) @@ v_q
+        and sg.tick_no is not null
+        and not public.search_in_checkin(v.checkin_window, sg.start_ms)
+      limit v_cap
+    )
+    union all
+    (
+      -- Imported protocols: their lines…
+      select hi.protocol_id, 'import', 'import', hi.text, null, null, null, 1.0
+      from public.history_items hi join readable r on r.id = hi.protocol_id
+      where to_tsvector('simple', hi.text) @@ v_q and not public.search_checkin_label(hi.topic)
+      limit v_cap
+    )
+    union all
+    (
+      -- …and their subject.
+      select r.id, 'import', 'title', r.subject, null, null, null, 2.0
+      from readable r
+      where r.subject is not null and to_tsvector('simple', r.subject) @@ v_q
+      limit v_cap
+    )
   ),
-  -- Sök: every word somewhere in what this user may read of the meeting (never a hidden line).
+  -- Each row's vector once: its rank and which words it holds.
+  allowed as (
+    select r.gid, r.gkind, r.source, r.body, r.item_id, r.at_ms, r.who,
+      ts_rank(tv.v, v_q)::float8 * r.weight as rank,
+      array(select tv.v @@ u.q from unnest(v_parts) with ordinality as u(q, i) order by u.i) as cov
+    from raw0 r
+    cross join lateral (select to_tsvector('simple', coalesce(r.body, '')) as v) tv
+  ),
+  -- Sök: the meetings whose rows together hold every word.
+  full_cover as (
+    select x.gid
+    from (
+      select a.gid, k.i, bool_or(k.hit) as hit
+      from allowed a cross join lateral unnest(a.cov) with ordinality as k(hit, i)
+      group by a.gid, k.i
+    ) x
+    group by x.gid
+    having bool_and(x.hit) and count(*) = cardinality(v_parts)
+  ),
   covered as (
     select a.* from allowed a
-    where not v_all
-      or not exists (
-        select 1 from unnest(v_parts) as w(q)
-        where not exists (select 1 from allowed b where b.gid = a.gid and to_tsvector('simple', b.body) @@ w.q)
-      )
+    where not v_all or a.gid in (select f.gid from full_cover f)
   ),
   ranked as (
     select c.*, row_number() over (partition by c.gid order by c.rank desc, c.at_ms nulls last) as rn
@@ -262,8 +284,8 @@ begin
       -- Recency: today ×1.5, three months ago ×~1.0, a year ago ×~0.55.
       (g.best * (0.5 + exp(-greatest(extract(epoch from now() - coalesce(s.started_at, p.meeting_date::timestamptz))::float8, 0) / 86400.0 / 120.0)))::real as gscore
     from groups g
-    left join seen s on g.gkind = 'meeting' and s.id = g.gid
-    left join protocols p on g.gkind = 'import' and p.id = g.gid
+    left join vis s on g.gkind = 'meeting' and s.id = g.gid
+    left join readable p on g.gkind = 'import' and p.id = g.gid
     order by gscore desc, gat desc
     limit v_limit
   )
@@ -333,7 +355,12 @@ begin
   if p_ms is null or not public.transcript_visible(p_user, p_meeting_id) then
     return;
   end if;
-  select mt.checkin_window into v_window from public.meetings mt where mt.id = p_meeting_id;
+  -- A finished, real meeting only (as search_meetings).
+  select mt.checkin_window into v_window from public.meetings mt
+    where mt.id = p_meeting_id and mt.status = 'done' and not mt.is_test;
+  if not found then
+    return;
+  end if;
   return query
   with segs as (
     select s.el_session_id, s.segment_index, s.run_index, s.speaker, s.text, s.start_ms,

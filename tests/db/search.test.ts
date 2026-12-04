@@ -142,8 +142,10 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     expect(await ids(jonas, "rymdraketen kanelbulle", false)).toContain(devMeeting);
     // Every word somewhere in the meeting, not on one line: the title and a decision.
     expect(await ids(jonas, "sprintmöte rymdraketen")).toEqual([devMeeting]);
-    // A stopword alone is still searched; next to other words it is left out.
+    // Stopwords are left out: next to other words, and alone (nothing, at once).
     expect(await ids(maja, "den julfesten")).toEqual([allMeeting]);
+    expect(await ids(maja, "den")).toEqual([]);
+    expect(await ids(maja, "och den")).toEqual([]);
   });
 
   it("transcript lines only where the org shares its transcript, never in the Må-runda window", async () => {
@@ -187,6 +189,10 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     expect(await readLinesAt(admin, outsider.id, fMeeting, 60_000, 4)).toEqual([]);
     expect(await readLinesAt(admin, jonas.id, annaRecording, 10_000, 4)).toEqual([]);
     expect(await readLinesAt(admin, fmember.id, fMeeting, 61_000, 4)).toEqual([]);
+    // A meeting still running (or a Testmöte): nothing.
+    must("live", await admin.from("meetings").update({ status: "live" }).eq("id", fMeeting));
+    expect(await readLinesAt(admin, fmember.id, fMeeting, 60_000, 4)).toEqual([]);
+    must("done", await admin.from("meetings").update({ status: "done" }).eq("id", fMeeting));
     expect((await fmember.db.rpc("transcript_lines_at", { p_user: fmember.id, p_meeting_id: fMeeting, p_ms: 60_000, p_context: 2 })).error).not.toBeNull();
   });
 
@@ -202,6 +208,10 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     const { createClient } = await import("@supabase/supabase-js");
     const signedOut = createClient(process.env.LOCAL_SUPABASE_API_URL!, process.env.LOCAL_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
     expect((await signedOut.rpc("search_meetings", { p_terms: ["julfesten"], p_all: true, p_limit: 20 })).error).not.toBeNull();
+    // More than 50 words: refused.
+    const many = Array.from({ length: 51 }, (_, i) => `ord${i}`);
+    expect((await maja.db.rpc("search_meetings", { p_terms: many, p_all: true, p_limit: 20 })).error).not.toBeNull();
+    expect((await maja.db.rpc("search_meetings", { p_terms: many.slice(0, 50), p_all: true, p_limit: 20 })).error).toBeNull();
     // Syntax is never syntax.
     expect((await maja.db.rpc("search_meetings", { p_terms: ["julf:* | rymd:*", "!&()<->"], p_all: true, p_limit: 20 })).error).toBeNull();
     for (const fn of ["search_term_queries", "search_in_checkin", "search_checkin_label", "mcp_search_meetings"]) {
@@ -214,6 +224,36 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
               ? { p_topic: "x" }
               : { p_user: anna.id, p_terms: ["rymdraketen"], p_all: true, p_limit: 5 };
       expect((await maja.db.rpc(fn, args)).error, fn).not.toBeNull();
+    }
+  });
+
+  it("a common word over many lines stays fast and bounded", async () => {
+    const bulk = await meeting(forening, anna.id, "Bulkmöte");
+    const session = `el-${randomUUID()}`;
+    must("session", await admin.from("el_sessions").insert({ id: session, meeting_id: bulk, max_seconds: 36000 }));
+    for (let b = 0; b < 3; b++) {
+      must(
+        "bulk segments",
+        await admin.from("segments").insert(
+          Array.from({ length: 1000 }, (_, j) => {
+            const i = b * 1000 + j;
+            return { meeting_id: bulk, el_session_id: session, segment_index: i, run_index: 0, speaker: "speaker_0", text: `Styrelsen pratar om punkt ${i} igen`, start_ms: 1000 * i, end_ms: 1000 * i + 900, tick_no: 1 };
+          }),
+        ),
+      );
+    }
+    must(
+      "bulk notes",
+      await admin.from("note_items").insert(
+        Array.from({ length: 1500 }, (_, i) => ({ meeting_id: bulk, id: `b${i}`, section: "decision", text: `Styrelsen beslutar punkt ${i}`, deleted_by_human: false, position: i })),
+      ),
+    );
+    for (const all of [true, false]) {
+      const t0 = Date.now();
+      const r = await searchAsUser(fmember.db, "styrelsen punkt", { all });
+      expect(Date.now() - t0).toBeLessThan(3000);
+      const hit = r.find((x) => x.id === bulk)!;
+      expect(hit.hits.length).toBeLessThanOrEqual(3);
     }
   });
 });

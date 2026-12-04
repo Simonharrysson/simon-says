@@ -56,6 +56,7 @@ async function main() {
   const r = await askMeetings(question, {
     search: async () => RESULTS,
     takeQuota: async () => true,
+    ledgerOrg: async () => "",
     client,
     offline: true,
     onUsage: (u) => void (usage = u),

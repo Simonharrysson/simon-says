@@ -10,7 +10,7 @@ import { hitHref, hitTime, snippetText, topSnippets, type SearchHit, type Search
 // itself. No snippets: no call. Never logs the question, the snippets or the answer.
 //
 // Spend: oneShot checks KILL_SWITCH and the GLOBAL_DAILY_USD ledger first and books the usage on
-// the org of the best snippet (usage_daily). A per-user cap (ASK_DAILY_LIMIT a UTC day) is taken
+// the asking user's own Privat space (usage_daily), never on an org whose text was quoted. A per-user cap (ASK_DAILY_LIMIT a UTC day) is taken
 // before the call. Haiku 5.5, effort low: about $0.001 a question.
 
 /** Snippets sent to Claude. */
@@ -141,6 +141,8 @@ export interface AskDeps {
   search(question: string): Promise<SearchResult[]>;
   /** One of the user's ASK_DAILY_LIMIT questions today; false when used up. */
   takeQuota(): Promise<boolean>;
+  /** Where the call's usage is booked: the asking user's own Privat space (created if missing). */
+  ledgerOrg(): Promise<string>;
   client?: NotesClient;
   /** The usage of the call (scripts/ask-once.ts prints it). */
   onUsage?: (u: NotesUsage) => void;
@@ -168,7 +170,16 @@ export async function askMeetings(question: string, deps: AskDeps): Promise<AskO
     console.error(`ask: quota failed: ${(e as Error).message}`.slice(0, 200));
     return { state: "error" };
   }
-  const best = topSnippets(results, 1)[0]?.result;
+  let ledgerOrg: string | null = null;
+  if (!deps.offline) {
+    try {
+      ledgerOrg = await deps.ledgerOrg();
+    } catch (e) {
+      // No ledger row: no call (spend must always be booked).
+      console.error(`ask: ledger failed: ${(e as Error).message}`.slice(0, 200));
+      return { state: "error" };
+    }
+  }
   const r = await oneShot({
     label: "ask meetings",
     system: ASK_SYSTEM_PROMPT,
@@ -178,7 +189,7 @@ export async function askMeetings(question: string, deps: AskDeps): Promise<AskO
     maxTokens: 800,
     effort: "low",
     model: CHEAP_MODEL,
-    orgId: deps.offline ? null : (best?.orgId ?? null),
+    orgId: ledgerOrg,
     checkSpend: !deps.offline,
     client: deps.client,
     timeoutMs: 20_000,

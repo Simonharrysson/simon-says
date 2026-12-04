@@ -4,7 +4,7 @@ import { MARK_END, MARK_START, toResults } from "./query";
 
 // Fråga (0101) with a fake Claude client: the prompt treats meeting text as data, nothing found
 // makes no call, every kept sentence cites a snippet that was sent, the cap and the spend ledger
-// are asked first, usage lands on the best snippet's org. No network. Fictional data.
+// are asked first, usage lands on the asker's own Privat space. No network. Fictional data.
 
 const env = { KILL_SWITCH: false, GLOBAL_DAILY_USD: 25, ANTHROPIC_API_KEY: "test" };
 vi.mock("@/lib/env", () => ({ getEnv: () => env }));
@@ -119,10 +119,11 @@ describe("askMeetings", () => {
   const deps = (over: Partial<Parameters<typeof askMeetings>[1]> = {}) => ({
     search: async () => results,
     takeQuota: async () => true,
+    ledgerOrg: async () => "privat-1",
     ...over,
   });
 
-  it("answers with cited sentences only and shows only the cited sources; usage on the best snippet's org", async () => {
+  it("answers with cited sentences only and shows only the cited sources; usage on the asker's own Privat space", async () => {
     const c = claude({ found: true, sentences: [{ text: "Budgeten blir 12 000 kr.", sources: [1] }, { text: "Gissning.", sources: [] }] });
     const r = await askMeetings("Vad blev budgeten?", deps({ client: c.client as never }));
     expect(r).toEqual({
@@ -132,7 +133,7 @@ describe("askMeetings", () => {
     });
     expect(c.bodies).toHaveLength(1);
     expect(c.bodies[0].model).toBe("claude-haiku-5-5");
-    expect(recorded).toEqual([{ orgId: "o1", usd: expect.any(Number) }]);
+    expect(recorded).toEqual([{ orgId: "privat-1", usd: expect.any(Number) }]);
     expect(recorded[0].usd).toBeLessThan(0.01);
   });
 
@@ -154,6 +155,12 @@ describe("askMeetings", () => {
     expect(await askMeetings("Vad blev budgeten?", deps({ takeQuota: async () => false, client: c.client as never }))).toEqual({ state: "limit" });
     spent = 25;
     expect(await askMeetings("Vad blev budgeten?", deps({ client: c.client as never }))).toEqual({ state: "spend" });
+    expect(c.bodies).toHaveLength(0);
+  });
+
+  it("no ledger row: no call", async () => {
+    const c = claude({ found: true, sentences: [] });
+    expect(await askMeetings("Vad blev budgeten?", deps({ ledgerOrg: () => Promise.reject(new Error("db")), client: c.client as never }))).toEqual({ state: "error" });
     expect(c.bodies).toHaveLength(0);
   });
 

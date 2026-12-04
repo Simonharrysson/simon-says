@@ -3,6 +3,7 @@
 import { askMeetings, MAX_QUESTION, type AskOutcome } from "@/lib/search/ask";
 import type { SearchResult } from "@/lib/search/query";
 import { searchAsUser, takeAskQuota } from "@/lib/search/read";
+import { ensurePrivatSpace } from "@/lib/privat/space";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 // Sök and Fråga on Hem (0101), for the signed-in user only: the search runs on the user's own
@@ -35,5 +36,7 @@ export async function askMeetingsAction(question: string): Promise<AskOutcome> {
   return askMeetings(question, {
     search: (q) => searchAsUser(db, q, { all: false, limit: 15 }),
     takeQuota: () => takeAskQuota(user.id),
+    // The asker's own ledger row, never an org whose meeting was quoted.
+    ledgerOrg: () => ensurePrivatSpace(db),
   });
 }
