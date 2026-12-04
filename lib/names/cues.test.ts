@@ -108,3 +108,11 @@ describe("addressing vs introducing", () => {
     expect(findAddressed(pair, ["Bo Lund"])).toEqual([]);
   });
 });
+
+describe("the name Simon", () => {
+  it("is a name; only the app's 'Simon Says' is not", () => {
+    expect(findIntroductions([seg("speaker_0", "Hej, jag heter Simon.")]).map((i) => i.name)).toEqual(["Simon"]);
+    expect(addressedNames("Simon, du tar det?")).toEqual(["Simon"]);
+    expect(findIntroductions([seg("speaker_0", "Hej, jag heter Simon Says.")])).toEqual([]);
+  });
+});

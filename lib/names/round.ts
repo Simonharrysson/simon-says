@@ -195,6 +195,14 @@ export async function runNameRound(
       // "Inte samma person" (0084) was a person's decision: the round leaves that label alone.
       if (!isNamed(byLabel.get(target)) && !byLabel.get(target)?.split) open.add(target);
     }
+    // Later lines that may be a self-introduction, of labels nobody has named (a late joiner too).
+    const unnamed = (raw: string) => {
+      const target = resolveSpeaker(rows, raw).label;
+      return !isNamed(byLabel.get(target)) && !byLabel.get(target)?.split;
+    };
+    const lastMs = segments.length ? segments[segments.length - 1].start_ms : 0;
+    const later = await laterHints(sessionId, lastMs, unnamed);
+    for (const l of later) open.add(resolveSpeaker(rows, l.speaker).label);
     const taken = new Set(rows.filter((r) => isNamed(r) && !r.merged_into_label).map((r) => norm(r.display_name)));
     if (open.size === 0) {
       await event(meeting.id, { sessionId, ok: true, named: 0, skipped: "all named", forced: Boolean(opts.force) });
@@ -205,8 +213,6 @@ export async function runNameRound(
     try {
       // The calendar invitation's people (todo #14) as a hint; never for a Testmöte (people is empty).
       const invited = new Set(parseMeetingEvent((calendarRes?.data as { calendar_event?: unknown } | null)?.calendar_event)?.expected ?? []);
-      const lastMs = segments.length ? segments[segments.length - 1].start_ms : 0;
-      const later = await laterHints(sessionId, lastMs, (raw) => open.has(resolveSpeaker(rows, raw).label));
       found = await (opts.extract ?? extractNames)(segments, people.map((p) => p.name), {
         expected: people.filter((p) => invited.has(p.id)).map((p) => p.name),
         ...(later.length ? { later } : {}),

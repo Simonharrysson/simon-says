@@ -23,6 +23,8 @@ const tick = await import("@/lib/meetings/tick");
 const { applySmartNames, loadCandidates, loadSuggestions } = await import("@/lib/names/smart");
 const { createOrg } = await import("@/lib/db/orgs");
 const { namedMeetingCount, NUDGE_MEETINGS } = await import("@/lib/voice/nudge");
+const { runNameRound } = await import("@/lib/names/round");
+const { ingestSegments } = await import("@/lib/segments/ingest");
 
 const seg = (over: Partial<SegmentRead>): SegmentRead => ({
   el_session_id: "sess-a",
@@ -168,5 +170,25 @@ describe.skipIf(!hasLocalSupabase)("applySmartNames (0098)", () => {
     await name(true);
     expect(await namedMeetingCount(me.id)).toBe(NUDGE_MEETINGS);
     expect(await namedMeetingCount(owner.id)).toBe(0);
+  });
+
+  it("the name round reads an unclear later intro of a late joiner as a hint, in the same one call", async () => {
+    const m = await meeting();
+    await db().from("el_sessions").update({ name_round_at: null }).eq("id", m.sessionId);
+    const r = await ingestSegments(m.id, [
+      { elSessionId: m.sessionId, segmentIndex: 0, runIndex: 0, speaker: "speaker_0", text: "Välkomna allihop.", startMs: 0, endMs: 2000 },
+      { elSessionId: m.sessionId, segmentIndex: 1, runIndex: 0, speaker: "speaker_3", text: "Det är Omar Said.", startMs: 7 * 60_000, endMs: 7 * 60_000 + 2000 },
+    ]);
+    expect(r.stored).toBe(2);
+    const calls: { later?: unknown[] }[] = [];
+    const out = await runNameRound({ id: m.id, org_id: orgId }, m.sessionId, {
+      extract: async (_segs, _known, opts) => {
+        calls.push({ later: opts?.later });
+        return [{ elSessionId: m.sessionId, speakerLabel: "speaker_3", name: "Omar Said", needsConfirm: false }];
+      },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].later).toEqual([expect.objectContaining({ speaker: "speaker_3", text: "Det är Omar Said." })]);
+    expect(out).toMatchObject({ status: "ok", named: [expect.objectContaining({ speakerLabel: "speaker_3", name: "Omar Said" })] });
   });
 });

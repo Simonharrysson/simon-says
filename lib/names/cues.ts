@@ -55,13 +55,13 @@ const any = (...phrases: string[]) => `(?:${phrases.map(ci).join("|")})`;
 const START = "(?:^|[.!?…]\\s+)";
 const GREETING = `(?:${any("hej", "hejsan", "tjena", "hallå", "god morgon", "hi", "hello", "hey", "good morning")}(?:\\s+${any("allihop", "alla", "everyone", "all")})?[,!.]?\\s+)`;
 
-/** Words that look like a name after "I'm"/"Det är" but are not one. */
+/** Words that look like a name after "I'm"/"Det är" but are not one ("Says": the app, "Simon Says"). */
 const NOT_NAMES = new Set(
   [
     "jag", "det", "du", "vi", "ni", "han", "hon", "här", "nu", "inte", "bara", "också", "väl", "alltså", "ju",
     "sorry", "sure", "fine", "good", "great", "glad", "happy", "here", "not", "just", "also", "going", "back", "done",
     "ready", "the", "a", "an", "so", "okay", "ok", "really", "still", "very", "on", "in", "at", "from", "with",
-    "simon", "says", "google", "teams", "zoom", "meet",
+    "says", "google", "teams", "zoom", "meet",
   ].map((w) => w.toLocaleLowerCase("sv")),
 );
 

@@ -46,4 +46,7 @@ describe("pickName: self-introductions and being addressed", () => {
     expect(pickName({ ...addressed, split: true }, null)).toMatchObject({ name: null, source: "label" });
     expect(pickName({ name: null, suggestion: ADA }, null, tabBo)).toMatchObject({ name: BO.name, source: "channel", needsConfirm: true });
   });
+  it("rule 0 as for a person's naming: an intro for someone with an enrolled voice keeps a line's voice ≥ 85 out", () => {
+    expect(pickName({ ...intro, enrolled: true }, voice(BO, 90))).toMatchObject({ name: MIGUEL.name, source: "intro" });
+  });
 });

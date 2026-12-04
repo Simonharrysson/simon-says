@@ -81,10 +81,12 @@ export async function loadCandidates(meeting: { id: string; org_id: string; is_t
       .eq("org_id", meeting.org_id)
       .eq("is_test", false)
       .neq("id", meeting.id)
-      .order("created_at", { ascending: false })
+      .order("started_at", { ascending: false })
       .limit(EARLIER_MEETINGS),
   ]);
-  if (peopleRes.error) throw new Error(`candidates: people: ${peopleRes.error.message}`);
+  for (const [what, res] of Object.entries({ people: peopleRes, event: eventRes, earlier: earlierRes })) {
+    if (res.error) throw new Error(`candidates: ${what}: ${res.error.message}`);
+  }
   const people = (peopleRes.data ?? []) as { id: string; name: string }[];
   const out = new Map<string, Candidate>();
   const add = (name: string, personId: string | null) => {
@@ -147,28 +149,58 @@ export async function applySmartNames(
     const sessions = new Map(((sessionsRes.data ?? []) as { id: string; kind: string | null; name_round_at: string | null }[]).map((x) => [x.id, x]));
     // A Testmöte (meeting or session) never reads or grows the förening's people (Ruling 38).
     const test = Boolean(meeting.is_test) || [...sessions.values()].some((x) => x.kind === "test");
-    // The first minutes are the name round's (one Claude call, its own rules): self-introductions
-    // name labels from the lines after them, once that session's round has run.
+    // The first minutes are the name round's (one Claude call, its own rules). A clear intro names
+    // its label from a line the round never read: past its window, or heard after the round ran.
+    // One the round already read and named the same: confirmed as an intro (certain).
     const firstMs = new Map<string, number>();
     for (const l of lines) firstMs.set(l.el_session_id, Math.min(firstMs.get(l.el_session_id) ?? Infinity, l.start_ms));
-    const intros = sure.filter((i) => sessions.get(i.elSessionId)?.name_round_at && i.atMs - (firstMs.get(i.elSessionId) ?? 0) > MAX_SPAN_MS);
+    const inWindow = sure.filter((i) => i.atMs - (firstMs.get(i.elSessionId) ?? 0) <= MAX_SPAN_MS && sessions.get(i.elSessionId)?.name_round_at);
+    const heardAfterRound = new Set<string>();
+    for (const sessionId of new Set(inWindow.map((i) => i.elSessionId))) {
+      const at = sessions.get(sessionId)!.name_round_at!;
+      const res = await db()
+        .from("segments")
+        .select("start_ms")
+        .eq("el_session_id", sessionId)
+        .in("start_ms", inWindow.filter((i) => i.elSessionId === sessionId).map((i) => i.atMs))
+        .gt("created_at", at);
+      if (res.error) throw new Error(`intro lines: ${res.error.message}`);
+      for (const r of (res.data ?? []) as { start_ms: number }[]) heardAfterRound.add(`${sessionId}:${Number(r.start_ms)}`);
+    }
+    const unread = (i: (typeof sure)[number]) => i.atMs - (firstMs.get(i.elSessionId) ?? 0) > MAX_SPAN_MS || heardAfterRound.has(`${i.elSessionId}:${i.atMs}`);
     const candidates = test ? [] : (opts.candidates ?? (await loadCandidates(meeting)));
     const people = candidates.filter((c) => c.personId);
     let wrote = false;
 
     // 1. Clear self-introductions.
-    for (const intro of intros) {
+    for (const intro of sure) {
       const row = rowOf(intro.elSessionId, intro.speakerLabel);
       if (row?.split) continue; // "Inte samma person" was a person's decision
-      if (isNamed(row) && row!.named_by !== "round" && row!.named_by !== "intro") continue; // a person's naming wins
-      if (row?.named_by === "intro" && norm(row.display_name) === norm(intro.name)) continue;
-      if (row?.named_by === "intro") continue; // one certain name per label: never flip between two
+      if (isNamed(row) && row!.named_by !== "round") continue; // a person's naming wins; an intro stays
+      if (isNamed(row) && norm(row!.display_name) === norm(intro.name)) {
+        // The round heard the same: now certain, over a recognised voice (70–84).
+        const res = await db()
+          .from("speaker_map")
+          .update({ named_by: "intro", needs_confirm: false })
+          .eq("meeting_id", meeting.id)
+          .eq("el_session_id", intro.elSessionId)
+          .eq("speaker_label", intro.speakerLabel)
+          .eq("named_by", "round")
+          .eq("split", false);
+        if (res.error) throw new Error(`intro: ${res.error.message}`);
+        wrote = true;
+        continue;
+      }
+      if (!unread(intro)) continue; // the round read this line and decided otherwise (or will)
       if (takenElsewhere(intro.elSessionId, intro.speakerLabel, intro.name)) continue;
       // Ruling 36: link an exact existing person; add one only for a full name on a live meeting.
+      // A near match ("Leila Naser" vs "Leila Nasser") is a guess: keep what was said, link nobody,
+      // add nobody (as the round does); a person can confirm the spelling.
       const match = people.length ? matchKnown(intro.name, people.map((p) => p.name)) : { name: intro.name, exact: true };
       let personId = match.exact ? (people.find((p) => norm(p.name) === norm(match.name))?.personId ?? null) : null;
       const name = match.exact ? match.name : intro.name;
-      if (!personId && !test && isFullName(name)) {
+      const nearMatch = !match.exact || norm(match.name) !== norm(intro.name);
+      if (!personId && !test && !nearMatch && isFullName(name)) {
         try {
           personId = (await ensurePerson(meeting.org_id, name)).id;
         } catch (e) {
