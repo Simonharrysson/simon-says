@@ -15,7 +15,7 @@ import { PrivacyNote, type ImportResult } from "./HistoryImport";
 // 10 MB. No Google account needed. Each file goes straight to private storage (a signed upload
 // URL the server makes as the admin), is read back and split into meetings on the server, and
 // each meeting is read by Claude, one request at a time, so every row says where it is. Then the
-// caller proposes goals, exactly as after a Drive import.
+// caller says how many were read, exactly as after a Drive import.
 
 const MAX_FILES = 20;
 const MAX_BYTES = 10 * 1024 * 1024;

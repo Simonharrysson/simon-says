@@ -9,7 +9,7 @@ import { MAX_IMPORT_DOCS } from "@/lib/history/limits";
 import { MAX_BATCH_PROTOCOLS, reasonMessage } from "@/lib/history/progress";
 import { googleStatus } from "@/lib/history/read-doc";
 import { readPickedDocs } from "@/lib/history/read-picked";
-import { historySummary, ownDocIds, transcriptTabIds } from "@/lib/history/store";
+import { ownDocIds, transcriptTabIds } from "@/lib/history/store";
 import { checkTicket } from "@/lib/history/ticket";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -28,7 +28,7 @@ export type EstimateDoc = { docId: string; sections: number } | { docId: string;
  * sent anywhere: the admin has not confirmed yet. A Doc can hold several meetings (one section
  * each); Simon Says' own Docs and Docs with no reliable split are refused per Doc. Body
  * `{ docIds }` (1–MAX_IMPORT_DOCS), at most MAX_BATCH_PROTOCOLS meetings. → `{ docs, protocols,
- * mode, importUsd, digestUsd, totalUsd }`: up to DIRECT_MAX meetings are read directly, more go
+ * mode, importUsd, totalUsd }`: up to DIRECT_MAX meetings are read directly, more go
  * in one Anthropic batch at half price (lib/history/progress.ts).
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -59,19 +59,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   let own: Set<string>;
   let skipTabIds: Set<string>;
-  let ownMeetings: number;
-  let imported: number;
   try {
-    const [o, t, m, h] = await Promise.all([
-      ownDocIds(db, id, docIds),
-      transcriptTabIds(db, id),
-      db.from("meetings").select("id", { count: "exact", head: true }).eq("org_id", id).eq("is_test", false).in("status", ["done", "abandoned"]),
-      historySummary(db, id).catch(() => ({ count: 0 })),
-    ]);
+    const [o, t] = await Promise.all([ownDocIds(db, id, docIds), transcriptTabIds(db, id)]);
     own = o;
     skipTabIds = t;
-    ownMeetings = m.count ?? 0;
-    imported = h.count;
   } catch (err) {
     console.error(`history/estimate: ${(err as Error).message}`.slice(0, 200));
     return fail("error", 500, t("api.generic"));
@@ -98,8 +89,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return fail("google_unavailable", 502, t("api.googleUnavailable"));
   }
   if (chars.length > MAX_BATCH_PROTOCOLS) return fail("too_many", 400, t("api.tooManyMeetings", { count: chars.length, max: MAX_BATCH_PROTOCOLS }));
-  // The digest reads every meeting: these, the ones already imported and Simon Says' own.
-  const e = estimateImport(chars, ownMeetings + imported);
+  const e = estimateImport(chars);
   console.info(`history/estimate: ${docIds.length} docs, ${chars.length} protocols, ${docs.filter((d) => "error" in d).length} refused`);
-  return NextResponse.json({ docs, protocols: e.protocols, mode: e.mode, importUsd: e.importUsd, digestUsd: e.digestUsd, totalUsd: e.totalUsd }, { headers: noStore });
+  return NextResponse.json({ docs, protocols: e.protocols, mode: e.mode, importUsd: e.importUsd, totalUsd: e.totalUsd }, { headers: noStore });
 }

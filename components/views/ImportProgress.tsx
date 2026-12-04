@@ -310,16 +310,7 @@ export function ImportProgress({
         </Banner>
       )}
       {stopped && <Banner tone="danger">{stopped}</Banner>}
-      {job.status === "done" && job.mode === "batch" && job.proposalError && (
-        <Banner tone="warning" live={false}>
-          {job.proposalError === "too_few" ? tr("tooFew") : tr("proposalFailed")}
-        </Banner>
-      )}
-      {job.proposal && job.proposal.trimmed > 0 && (
-        <p className="text-sm text-ink-3 max-w-[68ch]">
-          {tr("trimmed", { meetings: job.proposal.meetings, trimmed: job.proposal.trimmed })}
-        </p>
-      )}
+      {/* No goals proposal any more (goals are made by people, 0095): the digest's outcome is not shown. */}
 
       <div className="flex flex-wrap gap-2">
         {pausedDirect && (

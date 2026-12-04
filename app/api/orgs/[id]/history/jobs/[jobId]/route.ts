@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 // Polling a batch is one Anthropic request; when it has ended, saving its results is DB writes
-// only (the goals digest is left to the cron).
+// only.
 export const maxDuration = 120;
 
 /**

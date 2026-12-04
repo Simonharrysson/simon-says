@@ -27,7 +27,6 @@ const WARM = [
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/estimate",
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/import",
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/jobs",
-  "/api/orgs/00000000-0000-4000-8000-000000000000/goals/propose",
   "/api/orgs/00000000-0000-4000-8000-000000000000/prepare",
   // Every other page and API route the specs reach. One compiled mid-run costs its first caller
   // seconds (8-12 s seen under four workers), on whichever spec happens to hit it first.
@@ -53,7 +52,7 @@ const WARM = [
   ...["", "/audio", "/corrections", "/doc-access", "/end", "/google-export", "/heartbeat", "/pause", "/resume", "/segments", "/share-link", "/speakers", "/tasks", "/tips", "/token"].map(
     (p) => `/api/meetings/00000000-0000-4000-8000-000000000000${p}`,
   ),
-  ...["", "/agenda-candidates", "/board-from-website", "/format", "/formats", "/formats/propose", "/formats/stadgar", "/goals", "/history", "/history/upload", "/invites", "/briefs", "/customers/done", "/customers/00000000-0000-4000-8000-000000000000", "/customers/00000000-0000-4000-8000-000000000000/logo", "/logo", "/meeting-folder", "/onboarding/formats", "/onboarding/stadgar", "/task-fields", "/templates", "/templates/00000000-0000-4000-8000-000000000000"].map(
+  ...["", "/agenda-candidates", "/board-from-website", "/format", "/formats", "/formats/propose", "/formats/stadgar", "/goals", "/goals/00000000-0000-4000-8000-000000000000", "/goals/suggestions/00000000-0000-4000-8000-000000000000", "/history", "/history/upload", "/invites", "/briefs", "/customers/done", "/customers/00000000-0000-4000-8000-000000000000", "/customers/00000000-0000-4000-8000-000000000000/logo", "/logo", "/meeting-folder", "/onboarding/formats", "/onboarding/stadgar", "/task-fields", "/templates", "/templates/00000000-0000-4000-8000-000000000000"].map(
     (p) => `/api/orgs/00000000-0000-4000-8000-000000000000${p}`,
   ),
   "/api/orgs/00000000-0000-4000-8000-000000000000/mote/00000000-0000-4000-8000-000000000000/ladda-ner",

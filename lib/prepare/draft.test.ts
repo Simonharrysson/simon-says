@@ -47,7 +47,7 @@ describe("buildDraft", () => {
 
 describe("Mål att ta upp (todo #12)", () => {
   const goals = [
-    { goalId: "g1", title: "Fler medlemmar till vårens event", kind: "quiet" as const, reason: "Inget nytt sedan 12 okt" },
+    { goalId: "g1", title: "Fler medlemmar till vårens event", kind: "quiet" as const, reason: "Senast nämnt 12 okt" },
     { goalId: "g2", title: "Ny lokal", kind: "decision" as const, reason: "Följ upp beslutet från förra veckan" },
   ];
 
@@ -55,7 +55,7 @@ describe("Mål att ta upp (todo #12)", () => {
     const items = buildDraft({ profile: VECKOMOTE, carried: [], ctx, topics: [{ label: "Sponsring", meetings: 3 }], goals });
     expect(items.map((i) => [i.id, i.label, i.role, i.on, i.reason ?? null]).slice(-4)).toEqual([
       ["topic:sponsring", "Sponsring", "topic", false, null],
-      ["goal:fler medlemmar till vårens event", "Mål: Fler medlemmar till vårens event", "topic", false, "Inget nytt sedan 12 okt"],
+      ["goal:fler medlemmar till vårens event", "Mål: Fler medlemmar till vårens event", "topic", false, "Senast nämnt 12 okt"],
       ["goal:ny lokal", "Mål: Ny lokal", "topic", false, "Följ upp beslutet från förra veckan"],
       ["std:other", "Övrigt", "other", true, null],
     ]);
@@ -70,7 +70,7 @@ describe("Mål att ta upp (todo #12)", () => {
     // Preparing again: today's reason comes from the fresh draft; a goal no longer suggested has none.
     const again = refreshDraft(saved, buildDraft({ profile: VECKOMOTE, carried: [], ctx, topics: [], goals: [goals[0]] }), new Set());
     expect(again.find((i) => i.id === "goal:ny lokal")!.reason).toBeUndefined();
-    expect(again.find((i) => i.id === "goal:fler medlemmar till vårens event")!.reason).toBe("Inget nytt sedan 12 okt");
+    expect(again.find((i) => i.id === "goal:fler medlemmar till vårens event")!.reason).toBe("Senast nämnt 12 okt");
     // An unticked goal no longer suggested (e.g. the admin removed it) is not offered again.
     const none = refreshDraft(saved, buildDraft({ profile: VECKOMOTE, carried: [], ctx, topics: [], goals: [] }), new Set());
     expect(none.some((i) => i.id === "goal:fler medlemmar till vårens event")).toBe(false);

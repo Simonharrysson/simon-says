@@ -28,14 +28,16 @@ describe("goalStems / mentions", () => {
 });
 
 describe("suggestGoals", () => {
-  it("a goal quiet for 4+ weeks while the förening met: 'Inget nytt sedan <date>' (last mention)", () => {
+  it("last mentioned 4+ weeks ago while the förening met: the plain fact 'Senast nämnt <date>' (0095)", () => {
     const meetings = [meeting(40, ["Medlemmar till vårens event"]), meeting(14, ["Kassan"]), meeting(7, ["Kassan"])];
-    expect(suggestGoals([MEMBERS], meetings, NOW)).toEqual([{ goalId: "g1", title: MEMBERS.title, kind: "quiet", reason: "Inget nytt sedan 17 okt" }]);
+    expect(suggestGoals([MEMBERS], meetings, NOW)).toEqual([{ goalId: "g1", title: MEMBERS.title, kind: "quiet", reason: "Senast nämnt 17 okt" }]);
+    // Never a status word.
+    expect(JSON.stringify(suggestGoals([MEMBERS], meetings, NOW))).not.toMatch(/Inget nytt|försenad|på väg/i);
   });
 
-  it("never mentioned: quiet since the goal was set", () => {
+  it("never mentioned: nothing to say, not offered", () => {
     const g = goal("g1", MEMBERS.title, 45);
-    expect(suggestGoals([g], [meeting(10, ["Kassan"])], NOW)[0].reason).toBe("Inget nytt sedan 12 okt");
+    expect(suggestGoals([g], [meeting(10, ["Kassan"])], NOW)).toEqual([]);
   });
 
   it("not quiet: mentioned within 4 weeks, or no meeting since (nothing to say)", () => {
@@ -54,18 +56,18 @@ describe("suggestGoals", () => {
     expect(suggestGoals([LOKAL], [meeting(35, [], ["Styrelsen söker ny lokal"]), meeting(3)], NOW)[0].kind).toBe("quiet");
   });
 
-  it("at most two; decisions first, then the longest-quiet; ties in the goals' own order", () => {
+  it("at most two; decisions first, then the longest since last mentioned; ties in the goals' own order", () => {
     const goals = [MEMBERS, LOKAL, BUDGET, goal("g4", "Sponsorer")];
     const meetings = [meeting(60, ["Budgeten balanseras"]), meeting(50, ["Sponsorer"]), meeting(6, ["Kassan"], ["Lokalen för styrelsen bokas"])];
     const out = suggestGoals(goals, meetings, NOW);
     expect(out.map((g) => [g.goalId, g.kind])).toEqual([
       ["g2", "decision"],
-      // g1 never mentioned (set 90 days ago) is quieter than g3 (60) and g4 (50).
-      ["g1", "quiet"],
+      // g1 never mentioned: not offered. g3 (last mentioned 60 days ago) before g4 (50).
+      ["g3", "quiet"],
     ]);
     // Same input, same answer.
     expect(suggestGoals(goals, meetings, NOW)).toEqual(out);
-    const tie = suggestGoals([goal("a", "Sponsorer"), goal("b", "Alumnnätverk")], [meeting(3)], NOW);
+    const tie = suggestGoals([goal("a", "Sponsorer"), goal("b", "Alumnnätverk")], [meeting(40, ["Sponsorer och alumnnätverk"]), meeting(3)], NOW);
     expect(tie.map((g) => g.goalId)).toEqual(["a", "b"]);
   });
 
@@ -74,9 +76,8 @@ describe("suggestGoals", () => {
     expect(suggestGoals([LOKAL], [m], NOW)[0]).toMatchObject({ kind: "decision", reason: "Följ upp beslutet från förra veckan" });
   });
 
-  it("a bounded window: never mentioned in it → quiet since the later of approval and the window's start", () => {
-    const out = suggestGoals([goal("g1", MEMBERS.title, 400)], [meeting(10, ["Kassan"])], NOW, { from: daysAgo(180) });
-    expect(out[0].reason).toBe("Inget nytt sedan 30 maj");
+  it("a bounded window: never mentioned in it → not offered (no claim without a mention)", () => {
+    expect(suggestGoals([goal("g1", MEMBERS.title, 400)], [meeting(10, ["Kassan"])], NOW, { from: daysAgo(180) })).toEqual([]);
   });
 
   it("no goals → nothing; meetings after `now` are ignored", () => {

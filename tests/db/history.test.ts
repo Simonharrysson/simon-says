@@ -225,13 +225,13 @@ describe.skipIf(!hasLocalSupabase)("who sees an import, and the goals made from 
     expect(await goalTitles(importer)).toEqual(["Mål från Bara jag"]);
   });
 
-  it("demotion: the user tier (built from Admins inputs) is removed; no Admins-derived content stays readable", async () => {
+  it("demotion: the user tier stays stored (0095: goals are never deleted) but no Admins-derived content stays readable", async () => {
     expect((await setGoals(otherAdmin, `user:${otherAdmin.id}`, "Mål från Admins-protokoll")).error).toBeNull();
     expect(await goalTitles(otherAdmin)).toEqual(["Mål från Admins-protokoll"]);
     await svc().from("org_members").update({ role: "member" }).eq("org_id", orgId).eq("user_id", otherAdmin.id);
     try {
       const { count } = await svc().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("tier", `user:${otherAdmin.id}`);
-      expect(count).toBe(0);
+      expect(count).toBe(1);
       const demoted = { userId: otherAdmin.id, isAdmin: false };
       expect((await listGoals(otherAdmin.db, orgId, demoted)).map((g) => g.title)).toEqual(["Nytt för alla"]);
       expect((await listGoals(svc(), orgId, demoted)).map((g) => g.title)).toEqual(["Nytt för alla"]);
@@ -242,11 +242,13 @@ describe.skipIf(!hasLocalSupabase)("who sees an import, and the goals made from 
     }
   });
 
-  it("leaving the org removes the user tier too", async () => {
+  it("leaving the org deletes the personal tier (0095, GDPR); the org's own goals stay", async () => {
     expect((await setGoals(otherAdmin, `user:${otherAdmin.id}`, "Går snart")).error).toBeNull();
+    const before = (await svc().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId).neq("tier", `user:${otherAdmin.id}`)).count;
     await svc().from("org_members").delete().eq("org_id", orgId).eq("user_id", otherAdmin.id);
     const { count } = await svc().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("tier", `user:${otherAdmin.id}`);
     expect(count).toBe(0);
+    expect((await svc().from("org_goals").select("id", { count: "exact", head: true }).eq("org_id", orgId).neq("tier", `user:${otherAdmin.id}`)).count).toBe(before);
     await svc().from("org_members").insert({ org_id: orgId, user_id: otherAdmin.id, role: "admin" });
   });
 
@@ -257,9 +259,12 @@ describe.skipIf(!hasLocalSupabase)("who sees an import, and the goals made from 
     expect(await goalTitles(outsider)).toEqual([]);
   });
 
-  it("removing the imported protocols removes the tiers they fed; alla stays", async () => {
+  it("removing the imported protocols never removes a goal, of any tier (0095)", async () => {
     expect((await importer.db.rpc("clear_history_protocols", { p_org_id: orgId })).error).toBeNull();
-    expect(await goalTitles(importer)).toEqual(["Nytt för alla"]);
-    expect(await goalTitles(otherAdmin)).toEqual(["Nytt för alla"]);
+    expect(await goalTitles(importer)).toEqual(["Mål från Bara jag"]);
+    expect(await goalTitles(otherAdmin)).toEqual(["Mål för admins"]);
+    expect(await goalTitles(member)).toEqual(["Nytt för alla"]);
+    const { data } = await svc().from("org_goals").select("tier").eq("org_id", orgId);
+    expect((data ?? []).map((r) => r.tier).sort()).toEqual(["admins", "alla", `user:${importer.id}`].sort());
   });
 });
