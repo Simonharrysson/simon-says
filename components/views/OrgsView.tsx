@@ -24,7 +24,7 @@ export interface OrgsViewProps {
 
 /**
  * /orgs: Organisationer (0072), one list, and "Skapa en organisation": a name only. Every new org
- * starts as "Alla ser alla möten"; who sees what is a setting (Inställningar › Funktioner, 0098).
+ * starts as "Alla ser alla möten"; who sees what is a setting (Inställningar › Funktioner, 0100).
  */
 export function OrgsView({ orgs, notice, createOrg, nameError }: OrgsViewProps) {
   const t = useTranslations("orgs");

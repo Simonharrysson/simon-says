@@ -1,4 +1,4 @@
-// "Vem ser vilka möten?" (Inställningar › Funktioner, 0098): one setting, derived from the org's
+// "Vem ser vilka möten?" (Inställningar › Funktioner, 0100): one setting, derived from the org's
 // kind and its tree switch, no column of its own. Pure.
 // * alla: every member sees every non-private meeting (groups_enabled off).
 // * grupper: each sees their group's meetings and the groups under it (groups_enabled on).
@@ -29,6 +29,10 @@ export function accessChoices(company: boolean, mayForetag: boolean): OrgAccess[
   return mayForetag ? ["alla", "grupper", "foretag"] : ["alla", "grupper"];
 }
 
-/** A change that needs a confirm first: one that opens meetings, or the one-way move to a Företag. */
-export const accessNeedsConfirm = (company: boolean, from: OrgAccess, to: OrgAccess): boolean =>
-  from !== to && (to === "alla" || (to === "foretag" && !company));
+/**
+ * A change that needs a confirm first: one that opens meetings, the one-way move to a Företag, or
+ * turning the tree on while some members have no admin-linked name (`unplaced`): they would then
+ * see only their own meetings.
+ */
+export const accessNeedsConfirm = (company: boolean, from: OrgAccess, to: OrgAccess, unplaced = 0): boolean =>
+  from !== to && (to === "alla" || (to === "foretag" && !company) || (from === "alla" && unplaced > 0));

@@ -86,7 +86,7 @@ import type { PersonRow } from "@/lib/groups/people";
 import { listTeams } from "@/lib/foretag/teams";
 import { readMeetingSeconds } from "@/lib/meetings/duration";
 import { hasTree, type GroupRow } from "@/lib/foretag/tree";
-import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
+import { addTreePersonAction, setCoHeadAction, setManagerAction } from "../../foretag-actions";
 import {
   addPersonAction,
   changeFormatAction,
@@ -394,6 +394,9 @@ export default async function OrgPage({
   const groupNames = modules.tree && tab === "moten" ? await safeGroupNames(db, id) : null;
   // People placed in the tree: the "Alla ser alla möten" confirm (Funktioner) says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
+  // Members no admin-linked name stands for: turning the tree on leaves them unplaced (0054).
+  const adminLinked = new Set(people.flatMap((p) => (p.member_user_id && !p.self_linked_at ? [p.member_user_id] : [])));
+  const unplaced = settings ? (members ?? []).filter((m) => !adminLinked.has(m.userId)).length : 0;
   const topLabel = (await getTranslations("foretag.teams"))("top");
   // Who the viewer's meetings are (0050), for an org with the tree, on Möten.
   const tv = await getTranslations("foretag.visibility");
@@ -513,7 +516,7 @@ export default async function OrgPage({
       membersEditPeople={!company}
       statusFlag={org.kind === "forening"}
       inviteFlag={org.kind === "forening"}
-      modulesSettings={settings ? <OrgModules org={org} modules={modules} access={accessOf(org)} mayForetag={canCreateForetag(userResult.data.user?.email)} placed={placed} /> : undefined}
+      modulesSettings={settings ? <OrgModules org={org} modules={modules} access={accessOf(org)} mayForetag={canCreateForetag(userResult.data.user?.email)} placed={placed} unplaced={unplaced} /> : undefined}
       tabs={{
         active: tab,
         href: (t) => orgTabHref(org.id, t),
@@ -569,7 +572,7 @@ export default async function OrgPage({
             groups={tree.groups}
             people={tree.people}
             members={members ?? []}
-            actions={{ setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction, setGroups: setGroupsAction }}
+            actions={{ setManager: setManagerAction, setCoHead: setCoHeadAction, addPerson: addTreePersonAction }}
           />
         ) : undefined
       }

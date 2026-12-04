@@ -21,7 +21,7 @@ import { calendarResult } from "@/lib/calendar/events";
 import { loadOnboarding } from "@/lib/onboarding/store";
 import { isStepFor, onboardingKind, resumeStep, stepFromNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
 import { orgTabHref } from "@/lib/orgs/tabs";
-import { addTreePersonAction, setCoHeadAction, setGroupsAction, setManagerAction } from "../../foretag-actions";
+import { addTreePersonAction, setCoHeadAction, setManagerAction } from "../../foretag-actions";
 import { appOrigin } from "@/lib/origin";
 import { boardRows } from "@/lib/people/board";
 import { peopleTree, type PersonRow } from "@/lib/groups/people";
@@ -186,7 +186,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
               groups={groups.groups}
               people={groups.people}
               members={members}
-              actions={{ ...treeActions, setGroups: setGroupsAction }}
+              actions={treeActions}
               hidden={{ from: "kom-igang" }}
             />
           </>

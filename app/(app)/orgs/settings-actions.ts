@@ -136,7 +136,7 @@ export async function setMeetingLanguageAction(orgId: string, language: MeetingL
 }
 
 /**
- * "Vem ser vilka möten?" (0098), admins only (here and in the database). "alla" / "grupper": the
+ * "Vem ser vilka möten?" (0100), admins only (here and in the database). "alla" / "grupper": the
  * tree switch (set_org_groups, which checks admin again). "foretag" from a förening: the allow-list
  * only (lib/foretag/gate.ts) and one way (set_org_foretag, the service role, which checks admin
  * again). A Företag keeps its kind and only switches its tree ("alla" off, "foretag" on). Nothing

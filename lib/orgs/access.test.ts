@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { accessChoices, accessNeedsConfirm, accessOf, isOrgAccess } from "./access";
 
-describe("Vem ser vilka möten? (0098)", () => {
+describe("Vem ser vilka möten? (0100)", () => {
   it("is derived from the kind and the tree switch", () => {
     expect(accessOf({ kind: "forening", groups_enabled: false })).toBe("alla");
     expect(accessOf({ kind: "forening", groups_enabled: true })).toBe("grupper");
@@ -29,6 +29,10 @@ describe("Vem ser vilka möten? (0098)", () => {
     expect(accessNeedsConfirm(true, "alla", "foretag")).toBe(false);
     expect(accessNeedsConfirm(false, "alla", "grupper")).toBe(false);
     expect(accessNeedsConfirm(false, "alla", "alla")).toBe(false);
+    // Members without an admin-linked name would see only their own: asked first.
+    expect(accessNeedsConfirm(false, "alla", "grupper", 2)).toBe(true);
+    expect(accessNeedsConfirm(true, "alla", "foretag", 1)).toBe(true);
+    expect(accessNeedsConfirm(false, "grupper", "foretag", 0)).toBe(true);
   });
 
   it("knows its values", () => {

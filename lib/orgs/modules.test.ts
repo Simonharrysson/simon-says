@@ -60,7 +60,7 @@ describe("orgModules (what an org has)", () => {
 });
 
 describe("switches and words", () => {
-  it("Funktioner: stadgar for a förening; the tree is the access setting (0098), not a switch", () => {
+  it("Funktioner: stadgar for a förening; the tree is the access setting (0100), not a switch", () => {
     expect(switchableModules("forening")).toEqual(["stadgar"]);
     expect(switchableModules("foretag")).toEqual([]);
     expect(switchableModules("annat")).toEqual([]);

@@ -58,16 +58,8 @@
     "offNow": "Off right now: every member sees every meeting.",
     "rootName": "Top group",
     "rootDefault": "Board",
-    "turnOn": "Organise as a tree",
-    "turnOnTitle": "Organise {org} as a tree?",
-    "turnOnText": "Everyone an admin has linked to a name in the list starts at the top and sees everything as before. Nothing changes until you draw who reports to whom.",
-    "turnOnUnplaced": "{count, plural, one {# member isn't linked by an admin (no name in the list, or linked themselves). They then only see meetings they start or attend, and lose access to meeting documents Simon Says shared, until you place them.} other {# members aren't linked by an admin (no name in the list, or linked themselves). They then only see meetings they start or attend, and lose access to meeting documents Simon Says shared, until you place them.}}",
-    "turningOn": "Turning on…",
     "onNow": "On: everyone sees their own team's meetings and every meeting of the teams below their level. At Start you choose which team the meeting is for.",
-    "turnOff": "Stop using the tree",
-    "turnOffTitle": "Stop using the tree?",
-    "turnOffText": "Everyone in the organisation will see every meeting that isn't private. Private meetings stay private: only those who attended and admins see them. The groups and places are kept if you turn it on again.",
-    "turningOff": "Turning off…"
+    "decideIn": "Turn it on or off under <link>Features › Who sees which meetings?</link>"
   },
   "tree": {
     "title": "People",

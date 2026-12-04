@@ -280,7 +280,7 @@ export async function treeAsList(page: Page): Promise<void> {
 }
 
 /**
- * "Vem ser vilka möten?" (0098): a new org is "Alla ser alla möten"; the allow-listed admin turns it
+ * "Vem ser vilka möten?" (0100): a new org is "Alla ser alla möten"; the allow-listed admin turns it
  * into a company under Inställningar › Funktioner (a confirm first: it is one way).
  */
 export async function chooseCompany(page: Page, db: SupabaseClient, id: string) {

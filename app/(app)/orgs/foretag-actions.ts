@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
 import { addPerson, archiveGroup, isCoHead, leaveCoHead, placeMember, placePerson, saveGroup, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
@@ -163,21 +162,3 @@ export async function renameForetagAction(form: FormData): Promise<void> {
   revalidatePath(`/orgs/${orgId}`);
 }
 
-/**
- * A förening's "Organisera i grupper" / "Sluta använda grupper" (0054, admins; the database
- * decides). On: the top group (`rootName`) and every linked person in it. Off: every member sees
- * every meeting again.
- */
-export async function setGroupsAction(form: FormData): Promise<void> {
-  const orgId = orgIdFrom(form);
-  const on = field(form, "on") === "1";
-  const db = await createSupabaseServerClient();
-  const t = await getTranslations({ locale: await getLocale(), namespace: "foretag.groups" });
-  const rootName = field(form, "rootName").trim() || t("rootDefault");
-  const { data, error } = await db.rpc("set_org_groups", { p_org_id: orgId, p_on: on, p_root_name: rootName.slice(0, 40) });
-  if (error) console.error(`set_org_groups: ${error.message}`);
-  if (error || data !== true) redirect(`/orgs/${orgId}?flik=installningar&del=styrelsen&fel=grupper`);
-  // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
-  reconcileAfter(orgId);
-  refresh(orgId);
-}

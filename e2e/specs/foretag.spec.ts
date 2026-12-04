@@ -56,7 +56,7 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await expectAccessible(page);
   await navFits(page);
   const create = page.getByRole("region", { name: "Skapa en organisation" });
-  // A name only (0098): no question about who sees what on the create form.
+  // A name only (0100): no question about who sees what on the create form.
   await expect(create.getByText("Grupper och egen kalender (test)")).toHaveCount(0);
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();

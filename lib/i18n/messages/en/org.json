@@ -255,7 +255,10 @@
       "toForetagWhat": "Everyone sees their group's meetings. Anyone without a place sees only their own. No guests, no status page, and only admins change people.",
       "toForetagDefaults": "The summary is e-mailed to those who can see the meeting, and tasks become suggestions.",
       "keep": "Nothing is deleted: every meeting and person stays.",
-      "toForetagConfirm": "Switch"
+      "toForetagConfirm": "Switch",
+      "toGrupperTitle": "Everyone sees their group's meetings?",
+      "unplaced": "{count, plural, one {# member isn't linked by an admin (no name in the list, or linked themselves). They then only see meetings they start or attend, and lose access to meeting documents Simon Says shared, until you place them.} other {# members aren't linked by an admin (no name in the list, or linked themselves). They then only see meetings they start or attend, and lose access to meeting documents Simon Says shared, until you place them.}}",
+      "toGrupperConfirm": "Turn on"
     }
   },
   "tabPeople": "People",

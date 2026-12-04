@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
 import { createOrg } from "@/lib/db/orgs";
 
-// 0098: "Vem ser vilka möten?" as a setting. Every new org is a förening ("Alla ser alla möten");
+// 0100: "Vem ser vilka möten?" as a setting. Every new org is a förening ("Alla ser alla möten");
 // set_org_foretag turns one into a Företag (the "(test)" choice): service role only (the app checks
 // the allow-list), an admin of the org only, one way, nothing deleted, and it never widens who sees
 // a meeting. Fictional data.
@@ -16,7 +16,7 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
 type Name = "anna" | "erik" | "jonas" | "olle";
 const NAMES: Name[] = ["anna", "erik", "jonas", "olle"];
 
-describe.skipIf(!hasLocalSupabase)("Vem ser vilka möten? (0098)", () => {
+describe.skipIf(!hasLocalSupabase)("Vem ser vilka möten? (0100)", () => {
   const u = {} as Record<Name, TestUser>;
   const db = () => adminClient();
 

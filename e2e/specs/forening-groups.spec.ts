@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { ADMIN_EMAIL } from "../env";
 import { ensureUser, expect, expectAccessible, test, treeAsList } from "../fixtures";
 
-// A förening with the tree (0054, people first since 0062): the admin turns it on in Inställningar
+// A förening with the tree (0054, people first since 0062): the admin turns it on in Funktioner (0100)
 // and draws who reports to whom with the same editor as a Företag: Dev reports to Hedda, Kim to
 // Kalle (both at the top). Dev starts a meeting "för Heddas team": Hedda sees it, Kim (a cousin)
 // never does, and the Doc is shared only with those who see it. A förening that never turns groups
@@ -35,24 +35,29 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
 
   const personId = async (orgId: string, name: string) => (must(name, await db.from("people").select("id").eq("org_id", orgId).eq("name", name).single()) as { id: string }).id;
 
-  // The admin turns the tree on in Inställningar.
+  // The admin turns the tree on in one place: Funktioner › Vem ser vilka möten? (0100). Medlemmar
+  // shows the tree's state and links there; no on/off button of its own.
   const { page: admin } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar&del=styrelsen`);
   // This spec drives the list's forms (the canvas: people-canvas.spec.ts).
   await treeAsList(admin);
   const section = admin.getByRole("region", { name: "Vem rapporterar till vem" });
   await expect(section.getByText("Av just nu: alla medlemmar ser alla möten.")).toBeVisible();
-  const dialog = admin.getByRole("dialog", { name: `Organisera ${org.name} i ett träd?` });
+  await expect(section.getByRole("button", { name: "Organisera i ett träd" })).toHaveCount(0);
+  await section.getByRole("link", { name: "Funktioner › Vem ser vilka möten?" }).click();
+  const access = admin.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
+  const dialog = admin.getByRole("dialog", { name: "Var och en ser sin grupps möten?" });
   // A click that lands before the page has hydrated opens nothing (the dialog is client-only): again.
   await expect(async () => {
-    await section.getByRole("button", { name: "Organisera i ett träd" }).click({ timeout: 2000 });
+    await access.getByText("Var och en ser sin grupps möten", { exact: true }).click({ timeout: 2000 });
     await expect(dialog).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
   // The admin account has no name in the list: told before anything changes. No team names asked for.
   await expect(dialog.getByText("1 medlem är inte kopplad av en admin", { exact: false })).toBeVisible();
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Organisera i ett träd" }).click();
+  await dialog.getByRole("button", { name: "Slå på" }).click();
+  await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", org.id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(true);
+  await admin.goto(`${org.url}?flik=installningar&del=styrelsen`);
   await expect(admin.getByLabel("Hedda Head rapporterar till")).toBeVisible({ timeout: 15_000 });
-  expect((must("org", await db.from("orgs").select("groups_enabled").eq("id", org.id).single()) as { groups_enabled: boolean }).groups_enabled).toBe(true);
 
   // People, not groups: Kalle (no account) at the top beside Hedda; Dev reports to Hedda, Kim to Kalle.
   const add = admin.getByRole("region", { name: "Lägg till person" });

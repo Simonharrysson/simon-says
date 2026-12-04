@@ -255,7 +255,10 @@
       "toForetagWhat": "Var och en ser sin grupps möten. Den som inte har en plats ser bara sina egna. Inga gäster, ingen statussida, och bara admins ändrar personer.",
       "toForetagDefaults": "Sammanfattningen mejlas till dem som ser mötet, och uppgifter blir förslag.",
       "keep": "Inget raderas: alla möten och personer finns kvar.",
-      "toForetagConfirm": "Byt"
+      "toForetagConfirm": "Byt",
+      "toGrupperTitle": "Var och en ser sin grupps möten?",
+      "unplaced": "{count, plural, one {# medlem är inte kopplad av en admin (inget namn i listan, eller kopplade sig själv). Hen ser då bara möten hen själv startar eller är med på, och förlorar åtkomsten till mötesdokument som Simon Says delat, tills du placerar hen.} other {# medlemmar är inte kopplade av en admin (inget namn i listan, eller kopplade sig själva). De ser då bara möten de själva startar eller är med på, och förlorar åtkomsten till mötesdokument som Simon Says delat, tills du placerar dem.}}",
+      "toGrupperConfirm": "Slå på"
     }
   },
   "tabPeople": "Personer",

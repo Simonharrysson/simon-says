@@ -73,7 +73,7 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect(sections.getByRole("link", { name: "Företaget", exact: true })).toHaveCount(0);
 
   const panel = page.getByRole("region", { name: "Funktioner" });
-  // Vem ser vilka möten? (0098): a company stays one; its only other choice is its tree off.
+  // Vem ser vilka möten? (0100): a company stays one; its only other choice is its tree off.
   // This admin is not on the Företag allow-list: the setting still shows and works.
   const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
   await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
@@ -130,14 +130,18 @@ test("a förening: Funktioner offers stadgar, and who sees which meetings from o
   await expect(panel.getByText("Förinställt: på")).toBeVisible();
   await expect(panel.getByText(/Förinställt för/)).toHaveCount(0);
 
-  // Vem ser vilka möten? (0098): a new förening is "Alla ser alla möten". Groups on straight away
-  // (nobody sees more); back to everyone asks first and says what opens.
+  // Vem ser vilka möten? (0100): a new förening is "Alla ser alla möten". Groups on asks first when
+  // a member has no admin-linked name (here the admin: they'd see only their own); back to
+  // everyone asks first and says what opens.
   const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
   const groupsOn = async () => (await db.from("orgs").select("groups_enabled").eq("id", org.id).single()).data?.groups_enabled;
   await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
   // The test choice: this admin is on the Företag allow-list (e2e's ADMIN_EMAIL).
   await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).not.toBeChecked();
   await access.getByText("Var och en ser sin grupps möten", { exact: true }).click();
+  const on = page.getByRole("dialog", { name: "Var och en ser sin grupps möten?" });
+  await expect(on.getByText("1 medlem är inte kopplad av en admin", { exact: false })).toBeVisible();
+  await on.getByRole("button", { name: "Slå på" }).click();
   await expect.poll(groupsOn, { timeout: 15_000 }).toBe(true);
   await expect(access.getByRole("radio", { name: "Var och en ser sin grupps möten" })).toBeChecked();
   await access.getByText("Alla ser alla möten", { exact: true }).click();

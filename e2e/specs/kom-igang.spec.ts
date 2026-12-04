@@ -6,10 +6,10 @@ import { chooseCompany, expect, expectAccessible, fake, test } from "../fixtures
 
 // Kom igång for every org (0073), short since the 2026-11-29 walkthrough: a new Företag lands in
 // the guide (Namn, logga och webbplats → Vilka jobbar här? → Kalender → Klart; what it is is
-// a setting under Funktioner, 0098, Koppla din AI is a link on the end screen; PR D retired Mötesdokument:
+// a setting under Funktioner, 0100, Koppla din AI is a link on the end screen; PR D retired Mötesdokument:
 // the notes live in Simon Says), skips and completes steps, leaves and comes back from "Fortsätt
 // konfigurera (n av 3)", and ends on the company page with the card gone and its own words (tab
-// title, Inställningar). The company is chosen under Inställningar › Funktioner (0098). A förening that chose "Annat" earlier keeps the teamet wording and the
+// title, Inställningar). The company is chosen under Inställningar › Funktioner (0100). A förening that chose "Annat" earlier keeps the teamet wording and the
 // tree step; no org reads about Google Drive in the guide (onboarding.spec.ts: the förening's walk).
 // Every step is screenshotted in light and dark (the test's output folder and `SHOTS_DIR` get the files) and audited
 // for double borders.
@@ -86,7 +86,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await create.getByRole("button", { name: "Skapa" }).click();
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
   const id = new URL(page.url()).pathname.split("/")[2];
-  // Who sees what is a setting (0098), not a question on the create form: the company's choice.
+  // Who sees what is a setting (0100), not a question on the create form: the company's choice.
   await chooseCompany(page, db, id);
   await page.goto(`/orgs/${id}/kom-igang`);
 
@@ -204,9 +204,10 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   await skip(page);
   await expect(page.getByRole("heading", { name: "Vilka är med?" })).toBeVisible();
   await skip(page);
-  // The tree, off until they turn it on (Organisera i ett träd).
+  // The tree, off until they turn it on: in one place, Funktioner › Vem ser vilka möten? (0100).
   await expect(page.getByRole("heading", { name: "Vilka jobbar här?" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Organisera i ett träd" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Funktioner › Vem ser vilka möten?" })).toHaveAttribute("href", `${org.url}?flik=installningar&del=funktioner`);
+  await expect(page.getByRole("button", { name: "Organisera i ett träd" })).toHaveCount(0);
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-personer");
   await skip(page);

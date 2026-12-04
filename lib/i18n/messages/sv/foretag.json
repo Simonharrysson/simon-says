@@ -58,16 +58,8 @@
     "offNow": "Av just nu: alla medlemmar ser alla möten.",
     "rootName": "Översta gruppen",
     "rootDefault": "Styrelsen",
-    "turnOn": "Organisera i ett träd",
-    "turnOnTitle": "Organisera {org} i ett träd?",
-    "turnOnText": "Alla som en admin har kopplat till ett namn i listan hamnar högst upp och ser allt som förut. Inget ändras förrän du ritar vem som rapporterar till vem.",
-    "turnOnUnplaced": "{count, plural, one {# medlem är inte kopplad av en admin (inget namn i listan, eller kopplade sig själv). Hen ser då bara möten hen själv startar eller är med på, och förlorar åtkomsten till mötesdokument som Simon Says delat, tills du placerar hen.} other {# medlemmar är inte kopplade av en admin (inget namn i listan, eller kopplade sig själva). De ser då bara möten de själva startar eller är med på, och förlorar åtkomsten till mötesdokument som Simon Says delat, tills du placerar dem.}}",
-    "turningOn": "Slår på…",
     "onNow": "På: var och en ser sitt teams möten och alla möten i team under sin nivå. Vid Starta väljer man vilket team mötet är för.",
-    "turnOff": "Sluta använda trädet",
-    "turnOffTitle": "Sluta använda trädet?",
-    "turnOffText": "Alla i organisationen kommer att se alla möten som inte är privata. Privata möten förblir privata: bara de som var med och admins ser dem. Grupperna och placeringarna sparas om ni slår på det igen.",
-    "turningOff": "Stänger av…"
+    "decideIn": "Slå på eller av under <link>Funktioner › Vem ser vilka möten?</link>"
   },
   "tree": {
     "title": "Personer",

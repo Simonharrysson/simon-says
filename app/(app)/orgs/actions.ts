@@ -55,7 +55,7 @@ function orgIdFrom(form: FormData): string {
 }
 
 /**
- * "Skapa en organisation": a name only. Every new org is a förening, "Alla ser alla möten" (0098);
+ * "Skapa en organisation": a name only. Every new org is a förening, "Alla ser alla möten" (0100);
  * an admin picks who sees what under Inställningar › Funktioner afterwards. A posted `kind` (the
  * old form's question) is ignored. Then the setup guide.
  */

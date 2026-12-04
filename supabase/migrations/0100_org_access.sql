@@ -1,4 +1,4 @@
--- 0098 (placeholder number: renumber at merge): "Vem ser vilka möten?" moves from the create form
+-- 0100: "Vem ser vilka möten?" moves from the create form
 -- to Inställningar › Funktioner. Every new org is created as a förening ("Alla ser alla möten");
 -- an admin picks the access afterwards. Additive: one new function, nothing existing changes.
 --

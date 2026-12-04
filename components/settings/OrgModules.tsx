@@ -11,7 +11,7 @@ import { accessChoices, accessNeedsConfirm, type OrgAccess } from "@/lib/orgs/ac
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
 import { SaveState, useSavedValue } from "./SaveState";
 
-// Inställningar › Funktioner (0072, 0098): "Vem ser vilka möten?" for every org (the one place to
+// Inställningar › Funktioner (0072, 0100): "Vem ser vilka möten?" for every org (the one place to
 // decide; the create form only asks for a name), and Stadgar for a förening (Kunder is gone, PR E).
 // One panel, rows split by dividers, the choices as tinted chips (no box in the box). Both save on
 // change. A choice that opens meetings ("Alla ser alla möten") or can't be undone (the Företag test)
@@ -26,6 +26,8 @@ export interface OrgModulesProps {
   mayForetag: boolean;
   /** People placed in the tree now: the "Alla ser alla möten" confirm says how many. */
   placed: number;
+  /** Members without an admin-linked name: turning the tree on asks first and says how many. */
+  unplaced: number;
 }
 
 function Row({ id, title, text, preset, control }: { id: string; title: string; text: string; preset: string; control: ReactNode }) {
@@ -65,7 +67,7 @@ function SavedSwitch({ orgId, module, on }: { orgId: string; module: "stadgar"; 
 }
 
 /** "Vem ser vilka möten?": the choices as chips; saved on change, after a confirm where it opens meetings or is one way. */
-function AccessRow({ orgId, company, access, mayForetag, placed }: { orgId: string; company: boolean; access: OrgAccess; mayForetag: boolean; placed: number }) {
+function AccessRow({ orgId, company, access, mayForetag, placed, unplaced }: { orgId: string; company: boolean; access: OrgAccess; mayForetag: boolean; placed: number; unplaced: number }) {
   const t = useTranslations("org.modules.access");
   const common = useTranslations("common");
   const saved = useSavedValue(access, async (value) => {
@@ -77,11 +79,14 @@ function AccessRow({ orgId, company, access, mayForetag, placed }: { orgId: stri
   const choices = accessChoices(company, mayForetag);
   const pick = (next: OrgAccess) => {
     if (next === saved.value) return;
-    if (accessNeedsConfirm(company, saved.value, next)) setAsking({ to: next, open: true });
+    if (accessNeedsConfirm(company, saved.value, next, unplaced)) setAsking({ to: next, open: true });
     else saved.change(next);
   };
   const close = () => setAsking((a) => (a ? { ...a, open: false } : null));
-  const toCompany = asking?.to === "foretag";
+  const toCompany = asking?.to === "foretag" && !company;
+  const toAlla = asking?.to === "alla";
+  const kind = toCompany ? "toForetag" : toAlla ? "toAlla" : "toGrupper";
+  const unplacedLine = !toAlla && saved.value === "alla" && unplaced > 0 ? <span className="font-medium text-ink">{t("unplaced", { count: unplaced })}</span> : null;
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0" data-module="access">
       <div className="flex items-start justify-between gap-4">
@@ -117,14 +122,20 @@ function AccessRow({ orgId, company, access, mayForetag, placed }: { orgId: stri
             }}
           >
             <DialogBody>
-              <DialogTitle>{t(toCompany ? "toForetagTitle" : "toAllaTitle")}</DialogTitle>
+              <DialogTitle>{t(`${kind}Title`)}</DialogTitle>
               <DialogDescription asChild>
                 {toCompany ? (
                   <div className="flex flex-col gap-2">
                     <span className="font-medium text-ink">{t("toForetagText")}</span>
                     <span>{t("toForetagWhat")}</span>
                     <span>{t("toForetagDefaults")}</span>
+                    {unplacedLine}
                     <span>{t("keep")}</span>
+                  </div>
+                ) : !toAlla ? (
+                  <div className="flex flex-col gap-2">
+                    <span>{t("grupperText")}</span>
+                    {unplacedLine}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
@@ -139,8 +150,8 @@ function AccessRow({ orgId, company, access, mayForetag, placed }: { orgId: stri
               <Button variant="ghost" onClick={close}>
                 {common("cancel")}
               </Button>
-              <Button type="submit" variant={toCompany ? "primary" : "danger"}>
-                {t(toCompany ? "toForetagConfirm" : "toAllaConfirm")}
+              <Button type="submit" variant={toAlla ? "danger" : "primary"}>
+                {t(`${kind}Confirm`)}
               </Button>
             </DialogFooter>
           </form>
@@ -150,7 +161,7 @@ function AccessRow({ orgId, company, access, mayForetag, placed }: { orgId: stri
   );
 }
 
-export function OrgModules({ org, modules, access, mayForetag, placed }: OrgModulesProps) {
+export function OrgModules({ org, modules, access, mayForetag, placed, unplaced }: OrgModulesProps) {
   const t = useTranslations("org.modules");
   const defaults = presetFor(presetOfKind(org.kind));
   const hint = (id: keyof Modules) => t("preset", { state: t(defaults[id] ? "on" : "off") });
@@ -160,7 +171,7 @@ export function OrgModules({ org, modules, access, mayForetag, placed }: OrgModu
     <Panel title={t("title")} titleId="modules-title">
       <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("intro")}</p>
       <ul className="flex flex-col divide-y divide-line" aria-labelledby="modules-title">
-        <AccessRow orgId={org.id} company={org.kind === "foretag"} access={access} mayForetag={mayForetag} placed={placed} />
+        <AccessRow orgId={org.id} company={org.kind === "foretag"} access={access} mayForetag={mayForetag} placed={placed} unplaced={unplaced} />
         {shown.includes("stadgar") && (
           <Row id="stadgar" title={t("stadgar")} text={t("stadgarText")} preset={hint("stadgar")} control={<SavedSwitch orgId={org.id} module="stadgar" on={modules.stadgar} />} />
         )}
