@@ -55,23 +55,6 @@ export async function createOrg(db: Db, name: string, exemptFor?: string): Promi
   return { ok: true, id: data.id };
 }
 
-/**
- * A new "annat" organisation for the signed-in user (0072, create_annat): the tree on, the creator
- * admin at the top. The förening limits apply (0063).
- */
-export async function createAnnat(db: Db, name: string, rootName: string, personName: string): Promise<CreateOrgResult> {
-  const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > 100) return { ok: false, reason: "invalid" };
-  const { data, error } = await db.rpc("create_annat", { p_name: trimmed, p_root_name: rootName.slice(0, 40), p_person_name: personName.slice(0, 100) });
-  if (error) {
-    if (error.message.includes("org limit reached")) return { ok: false, reason: "limit" };
-    if (error.message.includes("org creation cap reached")) return { ok: false, reason: "cap" };
-    fail("createAnnat", error);
-  }
-  if (typeof data !== "string") return { ok: false, reason: "invalid" };
-  return { ok: true, id: data };
-}
-
 /** The signed-in user's first name for their person row ("Simon"), else their address before @. */
 export function accountPersonName(user: { email?: string | null; user_metadata?: Record<string, unknown> }): string {
   const meta = user.user_metadata ?? {};

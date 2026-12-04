@@ -54,7 +54,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(rail.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
 });
 
-test("Funktioner: no Kunder switch and no Kunder tab, even with the old module on; the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
+test("Funktioner: no Kunder switch and no Kunder tab, even with the old module on; the tree asks first; a company stays one and has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
   const email = newEmail("funktioner");
   const userId = await ensureUser(db, email);
   const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
@@ -73,13 +73,18 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect(sections.getByRole("link", { name: "Företaget", exact: true })).toHaveCount(0);
 
   const panel = page.getByRole("region", { name: "Funktioner" });
+  // Vem ser vilka möten? (0100): a company stays one; its only other choice is its tree off.
+  // This admin is not on the Företag allow-list: the setting still shows and works.
+  const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
+  await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
+  await expect(access.getByRole("radio")).toHaveCount(2);
+  await expect(access.getByRole("radio", { name: "Var och en ser sin grupps möten" })).toHaveCount(0);
+  await expect(panel.getByText("Egen kalender går inte att stänga av.")).toBeVisible();
   // Kunder is gone from the UI (PR E): no switch.
-  await expect(panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).toBeVisible();
   await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   // Stadgar is a förening's: no switch here.
   await expect(panel.getByText("Stadgar och ert anteckningsformat")).toHaveCount(0);
   // The preset hint names no kind.
-  await expect(panel.getByText("Förinställt: på")).toBeVisible();
   await expect(panel.getByText(/Förinställt för/)).toHaveCount(0);
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await expectAccessible(page);
@@ -95,38 +100,64 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
   expect((must("org", await db.from("orgs").select("customers_enabled").eq("id", id).single()) as { customers_enabled: boolean }).customers_enabled).toBe(true);
 
-  // The tree (on for a company): the same switch; turning it off asks first and says what opens.
+  // The tree (on for a company): turning it off asks first and says what opens; the kind stays.
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
-  const tree = panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" });
-  await expect(tree).toBeChecked();
-  await tree.click();
-  const dialog = page.getByRole("dialog", { name: "Stänga av organisationsträdet?" });
-  await expect(dialog.getByText("Alla i organisationen kommer att se alla möten som inte är privata.")).toBeVisible();
+  const org = async () => must("org", await db.from("orgs").select("kind, groups_enabled").eq("id", id).single()) as { kind: string; groups_enabled: boolean };
+  await access.getByText("Alla ser alla möten", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Låta alla se alla möten?" });
+  await expect(dialog.getByText("Alla medlemmar ser då alla möten som inte är privata, även gruppernas.")).toBeVisible();
   await snap(page, "funktioner-trad-av");
   await dialog.getByRole("button", { name: "Avbryt" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(tree).toBeChecked();
-  expect((must("org", await db.from("orgs").select("groups_enabled").eq("id", id).single()) as { groups_enabled: boolean }).groups_enabled).toBe(true);
-  await tree.click();
-  await dialog.getByRole("button", { name: "Stäng av" }).click();
-  await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(false);
-  await expect(tree).not.toBeChecked();
-  // On again straight away (no question: nobody sees more).
-  await tree.click();
-  await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(true);
+  await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
+  expect(await org()).toEqual({ kind: "foretag", groups_enabled: true });
+  await access.getByText("Alla ser alla möten", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Låt alla se" }).click();
+  await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: false });
+  await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
+  // On again: its own question (nothing one way), then saved.
+  await access.getByText("Grupper och egen kalender (test)", { exact: true }).click();
+  await page.getByRole("dialog", { name: "Slå på trädet igen?" }).getByRole("button", { name: "Slå på" }).click();
+  await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: true });
 });
 
-test("a förening: Funktioner offers stadgar, and the tree from the same switch @phone", async ({ page, seedOrg }) => {
+test("a förening: Funktioner offers stadgar, and who sees which meetings from one setting @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg({ people: ["Erik Lund"] });
   await page.goto(`${org.url}?flik=installningar&del=funktioner`);
   const panel = page.getByRole("region", { name: "Funktioner" });
   await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).toBeChecked();
   await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
-  await expect(panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).not.toBeChecked();
-  // Stadgar's preset is on, the tree's off; the hint names no kind (PR E).
+  // Stadgar's preset is on; the hint names no kind (PR E).
   await expect(panel.getByText("Förinställt: på")).toBeVisible();
-  await expect(panel.getByText("Förinställt: av")).toBeVisible();
   await expect(panel.getByText(/Förinställt för/)).toHaveCount(0);
+
+  // Vem ser vilka möten? (0100): a new förening is "Alla ser alla möten". Every change asks first:
+  // groups on says what stops (links that no longer fit), back to everyone says what opens.
+  const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
+  const groupsOn = async () => (await db.from("orgs").select("groups_enabled").eq("id", org.id).single()).data?.groups_enabled;
+  await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
+  // The test choice: this admin is on the Företag allow-list (e2e's ADMIN_EMAIL).
+  await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).not.toBeChecked();
+  await access.getByText("Var och en ser sin grupps möten", { exact: true }).click();
+  const on = page.getByRole("dialog", { name: "Var och en ser sin grupps möten?" });
+  await expect(on.getByText("Länkar som inte längre stämmer slutar fungera.")).toBeVisible();
+  await expect(on.getByText("Möten som redan sparats i Google Docs ligger kvar i Drive-mappen.")).toBeVisible();
+  // Only an admin here, and admins see everything: nobody counted as without a place.
+  await expect(on.getByText(/inte kopplad av en admin/)).toHaveCount(0);
+  await on.getByRole("button", { name: "Slå på" }).click();
+  await expect.poll(groupsOn, { timeout: 15_000 }).toBe(true);
+  await expect(access.getByRole("radio", { name: "Var och en ser sin grupps möten" })).toBeChecked();
+  await access.getByText("Alla ser alla möten", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Låta alla se alla möten?" });
+  await expect(dialog.getByText("Alla medlemmar ser då alla möten som inte är privata, även gruppernas.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(access.getByRole("radio", { name: "Var och en ser sin grupps möten" })).toBeChecked();
+  expect(await groupsOn()).toBe(true);
+  await access.getByText("Alla ser alla möten", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Låt alla se" }).click();
+  await expect.poll(groupsOn, { timeout: 15_000 }).toBe(false);
+  await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
   // Stadgar off: the format card leaves Möten.
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();

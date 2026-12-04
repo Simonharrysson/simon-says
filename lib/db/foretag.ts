@@ -145,17 +145,6 @@ export async function placeMember(db: Db, orgId: string, userId: string, groupId
   return data !== null;
 }
 
-export type CreateForetagResult = { ok: true; id: string } | { ok: false; reason: "invalid" };
-
-/** A new company (service role; the caller checked the allow-list). */
-export async function createForetag(userId: string, name: string, rootName: string, personName: string): Promise<CreateForetagResult> {
-  const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > 100) return { ok: false, reason: "invalid" };
-  const { data, error } = await supabaseAdmin().rpc("create_foretag", { p_user: userId, p_name: trimmed, p_root_name: rootName, p_person_name: personName });
-  if (error) fail("create_foretag", error);
-  return { ok: true, id: data as string };
-}
-
 /** The accounts that can see a meeting (service role). */
 export async function viewerIds(meetingId: string): Promise<string[]> {
   const { data, error } = await supabaseAdmin().rpc("foretag_viewer_ids", { p_meeting_id: meetingId });

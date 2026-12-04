@@ -11,14 +11,5 @@
   "namePlaceholder": "t.ex. Ekbackens IF",
   "creating": "Skapar…",
   "create": "Skapa",
-  "limit": "Du kan ha högst 10 organisationer som du själv skapat. Att gå med i andras räknas inte.",
-  "toYours": "Till dina organisationer",
-  "kindLabel": "Vem ser vilka möten?",
-  "kindHint": "Det styr vad som är påslaget från början. Grupper slår ni på och av under Inställningar › Funktioner.",
-  "kinds": {
-    "forening": "Alla ser alla möten",
-    "foretag": "Grupper och egen kalender (test)",
-    "annat": "Var och en ser sin grupps möten"
-  },
-  "annatRootName": "Alla"
+  "toYours": "Till dina organisationer"
 }

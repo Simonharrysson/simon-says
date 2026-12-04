@@ -2,10 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
-import { addPerson, archiveGroup, createForetag, isCoHead, leaveCoHead, placeMember, placePerson, saveGroup, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
-import { canCreateForetag } from "@/lib/foretag/gate";
+import { addPerson, archiveGroup, isCoHead, leaveCoHead, placeMember, placePerson, saveGroup, setAccountManager, setCoHead, setManager } from "@/lib/db/foretag";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -34,28 +32,6 @@ function back(orgId: string, code?: string, form?: FormData): string {
 function refresh(orgId: string) {
   revalidatePath(`/orgs/${orgId}`);
   revalidatePath(`/orgs/${orgId}/kom-igang`);
-}
-
-/** The signed-in user's first name for their person row ("Simon"), else their address before @. */
-function personName(user: { email?: string | null; user_metadata?: Record<string, unknown> }): string {
-  const meta = user.user_metadata ?? {};
-  const full = [meta.full_name, meta.name].find((v): v is string => typeof v === "string" && v.trim().length > 0);
-  return (full ?? (user.email ?? "").split("@")[0] ?? "").trim().slice(0, 100);
-}
-
-/** "Skapa företag": only accounts on the allow-list until a DPA exists (lib/foretag/gate.ts). */
-export async function createForetagAction(form: FormData): Promise<void> {
-  const db = await createSupabaseServerClient();
-  const { data } = await db.auth.getUser();
-  const user = data.user;
-  if (!user || !canCreateForetag(user.email)) redirect("/orgs?fel=foretag");
-  const t = await getTranslations({ locale: await getLocale(), namespace: "foretag.list" });
-  const result = await createForetag(user.id, field(form, "name"), t("rootName"), personName(user) || t("rootName"));
-  if (!result.ok) redirect("/orgs?fel=invalid");
-  // The top rail shows Företag (and marks it) from the layout: re-render it with the new company.
-  revalidatePath("/", "layout");
-  // Straight into Kom igång (0073), like a new förening.
-  redirect(`/orgs/${result.id}/kom-igang`);
 }
 
 /** Ny grupp, or rename / move one (hidden `groupId`). `parentId` "" = at the top. */
@@ -186,21 +162,3 @@ export async function renameForetagAction(form: FormData): Promise<void> {
   revalidatePath(`/orgs/${orgId}`);
 }
 
-/**
- * A förening's "Organisera i grupper" / "Sluta använda grupper" (0054, admins; the database
- * decides). On: the top group (`rootName`) and every linked person in it. Off: every member sees
- * every meeting again.
- */
-export async function setGroupsAction(form: FormData): Promise<void> {
-  const orgId = orgIdFrom(form);
-  const on = field(form, "on") === "1";
-  const db = await createSupabaseServerClient();
-  const t = await getTranslations({ locale: await getLocale(), namespace: "foretag.groups" });
-  const rootName = field(form, "rootName").trim() || t("rootDefault");
-  const { data, error } = await db.rpc("set_org_groups", { p_org_id: orgId, p_on: on, p_root_name: rootName.slice(0, 40) });
-  if (error) console.error(`set_org_groups: ${error.message}`);
-  if (error || data !== true) redirect(`/orgs/${orgId}?flik=installningar&del=styrelsen&fel=grupper`);
-  // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
-  reconcileAfter(orgId);
-  refresh(orgId);
-}
