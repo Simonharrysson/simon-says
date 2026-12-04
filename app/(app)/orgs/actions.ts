@@ -4,7 +4,6 @@ import { removeCustomerLogos } from "@/lib/customers/logos";
 import { removeOrgAudio } from "@/lib/audio/storage";
 import { after } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
 import { getEnv } from "@/lib/env";
 import { isAdminEmail } from "@/lib/testmeeting/admin";
@@ -15,8 +14,6 @@ import {
   addPerson,
   addSelfPerson,
   claimPerson,
-  accountPersonName as personNameOf,
-  createAnnat,
   createOrg,
   isLinkedIn,
   nameCreator,
@@ -41,7 +38,6 @@ import { adoptFormat, chooseStandardFormat } from "@/lib/formats/store";
 import { endFromOrgPage } from "@/lib/meetings/end-from-org";
 import { deleteMeetingWithDoc, type DocOutcome } from "@/lib/meetings/delete";
 import { reconcileAfter } from "@/lib/foretag/reconcile";
-import { createForetagAction } from "./foretag-actions";
 import { END_BUDGET_MS, finishMeeting } from "@/lib/meetings/tick";
 import { validRole } from "@/lib/people/roles";
 import { LOGO_BUCKET, logoPath } from "@/lib/orgs/logo";
@@ -59,26 +55,16 @@ function orgIdFrom(form: FormData): string {
 }
 
 /**
- * "Skapa en organisation" (0072): a förening (default), "annat", or a Företag (the allow-list only,
- * lib/foretag/gate.ts, until a DPA exists). Then the setup guide.
+ * "Skapa en organisation": a name only. Every new org is a förening, "Alla ser alla möten" (0098);
+ * an admin picks who sees what under Inställningar › Funktioner afterwards. A posted `kind` (the
+ * old form's question) is ignored. Then the setup guide.
  */
 export async function createOrgAction(form: FormData): Promise<void> {
   // The organisation switcher (app layout) lists the user's orgs: re-read it after this.
   revalidatePath("/", "layout");
-  const kind = field(form, "kind");
-  if (kind === "foretag") return createForetagAction(form);
   const db = await createSupabaseServerClient();
   const { data } = await db.auth.getUser();
   const user = data.user;
-  if (kind === "annat") {
-    if (!user) redirect("/orgs?fel=invalid");
-    const name = field(form, "name").trim();
-    if (name.length < 1 || name.length > 100) redirect("/orgs?fel=invalid");
-    const t = await getTranslations({ locale: await getLocale(), namespace: "orgs" });
-    const r = await createAnnat(db, name, t("annatRootName"), personNameOf(user));
-    if (!r.ok) redirect(`/orgs?fel=${r.reason}`);
-    redirect(`/orgs/${r.id}/kom-igang`);
-  }
   // ADMIN_EMAILS skip the create limits (0041): the insert goes through the service role.
   const env = getEnv();
   const exempt = user && isAdminEmail(user.email, env.ADMIN_EMAILS, env.ALARM_EMAIL) ? user.id : undefined;

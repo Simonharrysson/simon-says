@@ -18,14 +18,15 @@ export interface OrgsViewProps {
   orgs: { id: string; name: string; role: "admin" | "member"; kind: OrgPreset; logoUrl?: string | null }[];
   notice: Notice | null;
   createOrg: FormAction;
-  /** The kinds this user may create: a Företag only on the allow-list (lib/foretag/gate.ts). */
-  kinds?: OrgPreset[];
   /** True when the last create failed validation (?fel=invalid), to mark the field. */
   nameError?: string;
 }
 
-/** /orgs: Organisationer (0072), one list with a small type label, and "Skapa en organisation". */
-export function OrgsView({ orgs, notice, createOrg, kinds = ["forening", "annat"], nameError }: OrgsViewProps) {
+/**
+ * /orgs: Organisationer (0072), one list, and "Skapa en organisation": a name only. Every new org
+ * starts as "Alla ser alla möten"; who sees what is a setting (Inställningar › Funktioner, 0098).
+ */
+export function OrgsView({ orgs, notice, createOrg, nameError }: OrgsViewProps) {
   const t = useTranslations("orgs");
   return (
     <div className="mx-auto w-full px-gutter max-w-[40rem] flex flex-col gap-8">
@@ -60,25 +61,7 @@ export function OrgsView({ orgs, notice, createOrg, kinds = ["forening", "annat"
       )}
 
       <Panel title={t("createTitle")} titleId="create-title" id="skapa" className="scroll-mt-24">
-        <form action={createOrg} className="flex flex-col gap-6">
-          {kinds.length > 1 && (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-sm font-medium">{t("kindLabel")}</legend>
-              {/* Tinted chips, no borders (never a box in the card). */}
-              <div className="flex flex-wrap gap-2">
-                {kinds.map((k, i) => (
-                  <label
-                    key={k}
-                    className="inline-flex min-h-10 cursor-pointer items-center rounded-full bg-sunk px-4 text-sm font-medium text-ink-2 transition-colors duration-150 ease-out hover:text-ink has-[:checked]:bg-ink has-[:checked]:text-on-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink active:scale-[0.98] motion-reduce:transition-none"
-                  >
-                    <input type="radio" name="kind" value={k} defaultChecked={i === 0} className="sr-only" />
-                    {t(`kinds.${k}`)}
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-ink-3">{t("kindHint")}</p>
-            </fieldset>
-          )}
+        <form action={createOrg}>
           <div className="flex items-end gap-2 max-[30rem]:flex-col max-[30rem]:items-stretch">
             <Field
               id="org-name"
@@ -95,7 +78,6 @@ export function OrgsView({ orgs, notice, createOrg, kinds = ["forening", "annat"
               {t("create")}
             </SubmitButton>
           </div>
-          <p className="text-xs text-ink-3">{t("limit")}</p>
         </form>
       </Panel>
     </div>

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
 import { auditBorders, formatOffenders } from "../border-audit";
-import { expect, expectAccessible, fake, test } from "../fixtures";
+import { chooseCompany, expect, expectAccessible, fake, test } from "../fixtures";
 
 // Kom igång for every org (0073), short since the 2026-11-29 walkthrough: a new Företag lands in
 // the guide (Namn, logga och webbplats → Vilka jobbar här? → Kalender → Klart; what it is was
@@ -82,13 +82,15 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   const name = `Guidebolaget ${Date.now().toString(36)}`;
   await page.goto("/orgs");
   const create = page.getByRole("region", { name: "Skapa en organisation" });
-  await create.getByText("Grupper och egen kalender (test)", { exact: true }).click();
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
-
-  // 1. Namn och ikon: the website field shown, the rest of Om oss behind a collapsed disclosure (as for every org). "Vad är ni?" was the create form's question, never asked again.
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
   const id = new URL(page.url()).pathname.split("/")[2];
+  // Who sees what is a setting (0098), not a question on the create form: the company's choice.
+  await chooseCompany(page, db, id);
+  await page.goto(`/orgs/${id}/kom-igang`);
+
+  // 1. Namn och ikon: the website field shown, the rest of Om oss behind a collapsed disclosure (as for every org). "Vad är ni?" is never asked.
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?", level: 1 })).toBeVisible();
   await expect(page.getByText("Steg 1 av 3")).toBeAttached();
   await expect(page.getByRole("radiogroup", { name: "Vad är ni?" })).toHaveCount(0);

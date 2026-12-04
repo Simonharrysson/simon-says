@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { isUuid } from "@/lib/db/ids";
 import { myRole, setSummarySettings, updateOrgSettings } from "@/lib/db/orgs";
 import type { SummaryMode } from "@/lib/db/types";
@@ -10,6 +10,10 @@ import { hasTree } from "@/lib/foretag/tree";
 import { orgDriveAccount } from "@/lib/google/drive-account";
 import { isDocMode, type DocMode } from "@/lib/orgs/doc-mode";
 import { isMeetingLanguage, type MeetingLanguage } from "@/lib/elevenlabs/language";
+import { accessChoices, accessOf, isOrgAccess, type OrgAccess } from "@/lib/orgs/access";
+import { canCreateForetag } from "@/lib/foretag/gate";
+import { reconcileAfter } from "@/lib/foretag/reconcile";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 // Inställningar's save-on-change controls (a switch, the summary's choices): each saves only what
 // changed and returns the outcome, so the page says "Sparat" only after it worked and can roll
@@ -128,5 +132,37 @@ export async function setMeetingLanguageAction(orgId: string, language: MeetingL
     return failed();
   }
   revalidatePath(`/orgs/${orgId}`);
+  return { ok: true };
+}
+
+/**
+ * "Vem ser vilka möten?" (0098), admins only (here and in the database). "alla" / "grupper": the
+ * tree switch (set_org_groups, which checks admin again). "foretag": the allow-list only
+ * (lib/foretag/gate.ts) and one way (set_org_foretag, the service role, which checks admin again).
+ * A Företag has no other choice. Nothing is deleted; who sees what follows (reconcileAfter).
+ */
+export async function setOrgAccessAction(orgId: string, access: OrgAccess): Promise<SettingResult> {
+  if (!isOrgAccess(access)) return failed();
+  const db = await adminDb(orgId);
+  if (!db) return failed();
+  const [{ data: org }, { data: auth }] = await Promise.all([db.from("orgs").select("kind, groups_enabled").eq("id", orgId).maybeSingle(), db.auth.getUser()]);
+  const user = auth.user;
+  if (!org || !user || org.kind === "privat") return failed();
+  const current = accessOf(org as { kind?: string | null; groups_enabled?: boolean | null });
+  if (current === access) return { ok: true };
+  if (!accessChoices(current, canCreateForetag(user.email)).includes(access)) return failed();
+  const t = await getTranslations({ locale: await getLocale(), namespace: "foretag" });
+  const { data, error } =
+    access === "foretag"
+      ? await supabaseAdmin().rpc("set_org_foretag", { p_user: user.id, p_org_id: orgId, p_root_name: t("list.rootName").slice(0, 40) })
+      : await db.rpc("set_org_groups", { p_org_id: orgId, p_on: access === "grupper", p_root_name: t("groups.rootDefault").slice(0, 40) });
+  if (error) console.error(`settings: access: ${error.message}`.slice(0, 200));
+  if (error || data !== true) return failed();
+  // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
+  reconcileAfter(orgId);
+  revalidatePath(`/orgs/${orgId}`);
+  revalidatePath(`/orgs/${orgId}/kom-igang`);
+  // A Företag's pages differ (Personer, the start screen): the layout's org list re-reads the kind.
+  if (access === "foretag") revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -46,9 +46,10 @@ export const presetOfKind = (kind: string | null | undefined): OrgPreset => (kin
 /**
  * The switches an admin may flip for an org of this kind (Inställningar › Funktioner). Kunder is
  * not one: the org page is about meetings (PR E). Its column and data stay; nothing shows them.
+ * The tree is not a switch either: it is "Vem ser vilka möten?" (lib/orgs/access.ts, 0098).
  */
 export function switchableModules(kind: string | null | undefined): OrgModuleId[] {
-  return presetOfKind(kind) === "forening" ? ["tree", "stadgar"] : ["tree"];
+  return presetOfKind(kind) === "forening" ? ["stadgar"] : [];
 }
 
 /** The columns `orgModules` reads (any may be absent on an older row: the kind's preset then). */

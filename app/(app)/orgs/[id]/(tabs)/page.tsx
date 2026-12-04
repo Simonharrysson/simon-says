@@ -77,6 +77,8 @@ import { loadMeetingCards } from "@/lib/meetings/cards";
 import type { MeetingCards } from "@/lib/meetings/takeaways";
 import { orgModules } from "@/lib/orgs/modules";
 import { OrgModules } from "@/components/settings/OrgModules";
+import { accessOf } from "@/lib/orgs/access";
+import { canCreateForetag } from "@/lib/foretag/gate";
 import { PeoplePanel } from "@/components/groups/PeoplePanel";
 import { boardRows } from "@/lib/people/board";
 import { ForeningGroups } from "@/components/groups/ForeningGroups";
@@ -390,7 +392,7 @@ export default async function OrgPage({
   const [shared, flags] = await Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]);
   // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
   const groupNames = modules.tree && tab === "moten" ? await safeGroupNames(db, id) : null;
-  // People placed in the tree: the Funktioner off confirm says how many.
+  // People placed in the tree: the "Alla ser alla möten" confirm (Funktioner) says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   const topLabel = (await getTranslations("foretag.teams"))("top");
   // Who the viewer's meetings are (0050), for an org with the tree, on Möten.
@@ -511,7 +513,7 @@ export default async function OrgPage({
       membersEditPeople={!company}
       statusFlag={org.kind === "forening"}
       inviteFlag={org.kind === "forening"}
-      modulesSettings={settings ? <OrgModules org={org} modules={modules} placed={placed} setTree={setGroupsAction} /> : undefined}
+      modulesSettings={settings ? <OrgModules org={org} modules={modules} access={accessOf(org)} mayForetag={canCreateForetag(userResult.data.user?.email)} placed={placed} /> : undefined}
       tabs={{
         active: tab,
         href: (t) => orgTabHref(org.id, t),

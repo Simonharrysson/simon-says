@@ -1,28 +1,31 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useOptimistic, useState, useTransition, type ReactNode } from "react";
-import { setOrgModuleAction } from "@/app/(app)/orgs/settings-actions";
+import { useState, type ReactNode } from "react";
+import { setOrgAccessAction, setOrgModuleAction } from "@/app/(app)/orgs/settings-actions";
 import { Button } from "@/components/ui/button";
-import type { FormAction } from "@/components/ui/ConfirmAction";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
-import { SubmitButton } from "@/components/ui/SubmitButton";
 import { Panel } from "@/components/ui/Panel";
 import { Switch } from "@/components/ui/switch";
+import { accessChoices, accessNeedsConfirm, type OrgAccess } from "@/lib/orgs/access";
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
 import { SaveState, useSavedValue } from "./SaveState";
 
-// Inställningar › Funktioner (0072): the org's module switches, bare. Vem ser vad for every kind,
-// Stadgar for a förening (Kunder is gone, PR E). One panel, rows split by dividers (no box in the
-// box). Stadgar saves on change (`setOrgModuleAction`). The tree is the same switch; turning it OFF
-// changes who sees what, so it opens a confirm first (`setGroupsAction`, set_org_groups).
+// Inställningar › Funktioner (0072, 0098): "Vem ser vilka möten?" for every org (the one place to
+// decide; the create form only asks for a name), and Stadgar for a förening (Kunder is gone, PR E).
+// One panel, rows split by dividers, the choices as tinted chips (no box in the box). Both save on
+// change. A choice that opens meetings ("Alla ser alla möten") or can't be undone (the Företag test)
+// asks first.
 
 export interface OrgModulesProps {
   org: { id: string; name: string; kind?: string | null };
   modules: Modules;
-  /** People placed in the tree now: the off confirm says how many. */
+  /** "Vem ser vilka möten?" now (lib/orgs/access.ts accessOf). */
+  access: OrgAccess;
+  /** On the Företag allow-list (lib/foretag/gate.ts): the "(test)" choice shows. */
+  mayForetag: boolean;
+  /** People placed in the tree now: the "Alla ser alla möten" confirm says how many. */
   placed: number;
-  setTree: FormAction;
 }
 
 function Row({ id, title, text, preset, control }: { id: string; title: string; text: string; preset: string; control: ReactNode }) {
@@ -61,67 +64,91 @@ function SavedSwitch({ orgId, module, on }: { orgId: string; module: "stadgar"; 
   );
 }
 
-/** "Vem ser vad": on at once; off only after the confirm says every non-private meeting opens. */
-function TreeSwitch({ orgId, on, placed, setTree }: { orgId: string; on: boolean; placed: number; setTree: FormAction }) {
-  const t = useTranslations("org.modules");
+/** "Vem ser vilka möten?": the choices as chips; saved on change, after a confirm where it opens meetings or is one way. */
+function AccessRow({ orgId, access, mayForetag, placed }: { orgId: string; access: OrgAccess; mayForetag: boolean; placed: number }) {
+  const t = useTranslations("org.modules.access");
   const common = useTranslations("common");
-  const [shown, setShown] = useOptimistic(on);
-  const [, startTransition] = useTransition();
-  const [confirming, setConfirming] = useState(false);
-  const post = (value: boolean) => {
-    const form = new FormData();
-    form.set("orgId", orgId);
-    form.set("on", value ? "1" : "0");
-    form.set("from", "forening");
-    startTransition(async () => {
-      setShown(value);
-      await setTree(form);
-    });
+  const saved = useSavedValue(access, async (value) => {
+    const r = await setOrgAccessAction(orgId, value);
+    return r.ok ? null : r.message;
+  });
+  const [asking, setAsking] = useState<OrgAccess | null>(null);
+  const choices = accessChoices(access, mayForetag);
+  const pick = (next: OrgAccess) => {
+    if (next === saved.value) return;
+    if (accessNeedsConfirm(saved.value, next)) setAsking(next);
+    else saved.change(next);
   };
   return (
-    <>
-      <Switch
-        id="module-tree"
-        checked={shown}
-        onCheckedChange={(v) => (v ? post(true) : setConfirming(true))}
-        aria-labelledby="module-tree-title"
-        aria-describedby="module-tree-text"
-      />
-      <Dialog open={confirming} onOpenChange={setConfirming}>
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0" data-module="access">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span id="module-access-title" className="font-medium">
+            {t("title")}
+          </span>
+          <span id="module-access-text" className="max-w-[60ch] text-sm text-ink-2">
+            {t(`${saved.value}Text`)}
+          </span>
+        </div>
+        <SaveState status={saved.status} className="flex-none" />
+      </div>
+      {/* Tinted chips, no borders (never a box in the card). */}
+      <div role="radiogroup" aria-labelledby="module-access-title" aria-describedby="module-access-text" className="flex flex-wrap gap-2">
+        {choices.map((k) => (
+          <label
+            key={k}
+            className="inline-flex min-h-10 cursor-pointer items-center rounded-full bg-sunk px-4 text-sm font-medium text-ink-2 transition-colors duration-150 ease-out hover:text-ink has-[:checked]:bg-ink has-[:checked]:text-on-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink active:scale-[0.98] motion-reduce:transition-none"
+          >
+            <input type="radio" name="access" value={k} checked={saved.value === k} onChange={() => pick(k)} className="sr-only" />
+            {t(k)}
+          </label>
+        ))}
+      </div>
+      {access === "foretag" && <span className="text-xs text-ink-3">{t("foretagFixed")}</span>}
+      <Dialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         <DialogContent>
           <form
             action={() => {
-              setConfirming(false);
-              post(false);
+              if (asking) saved.change(asking);
+              setAsking(null);
             }}
           >
             <DialogBody>
-              <DialogTitle>{t("treeOffTitle")}</DialogTitle>
+              <DialogTitle>{t(asking === "foretag" ? "toForetagTitle" : "toAllaTitle")}</DialogTitle>
               <DialogDescription asChild>
-                <div className="flex flex-col gap-2">
-                  <span className="font-medium text-ink">{t("treeOffText")}</span>
-                  <span>{t("treeOffPrivate")}</span>
-                  {placed > 0 && <span>{t("treeOffPlaced", { count: placed })}</span>}
-                </div>
+                {asking === "foretag" ? (
+                  <div className="flex flex-col gap-2">
+                    <span className="font-medium text-ink">{t("toForetagText")}</span>
+                    <span>{t("toForetagWhat")}</span>
+                    <span>{t("keep")}</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    <span className="font-medium text-ink">{t("toAllaText")}</span>
+                    <span>{t("toAllaPrivate")}</span>
+                    {placed > 0 && <span>{t("toAllaPlaced", { count: placed })}</span>}
+                  </div>
+                )}
               </DialogDescription>
             </DialogBody>
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>
+              <Button variant="ghost" onClick={() => setAsking(null)}>
                 {common("cancel")}
               </Button>
-              <SubmitButton variant="danger">{t("treeTurnOff")}</SubmitButton>
+              <Button type="submit" variant={asking === "foretag" ? "primary" : "danger"}>
+                {t(asking === "foretag" ? "toForetagConfirm" : "toAllaConfirm")}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
-    </>
+    </li>
   );
 }
 
-export function OrgModules({ org, modules, placed, setTree }: OrgModulesProps) {
+export function OrgModules({ org, modules, access, mayForetag, placed }: OrgModulesProps) {
   const t = useTranslations("org.modules");
-  const preset = presetOfKind(org.kind);
-  const defaults = presetFor(preset);
+  const defaults = presetFor(presetOfKind(org.kind));
   const hint = (id: keyof Modules) => t("preset", { state: t(defaults[id] ? "on" : "off") });
   const shown = switchableModules(org.kind);
 
@@ -129,15 +156,7 @@ export function OrgModules({ org, modules, placed, setTree }: OrgModulesProps) {
     <Panel title={t("title")} titleId="modules-title">
       <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("intro")}</p>
       <ul className="flex flex-col divide-y divide-line" aria-labelledby="modules-title">
-        {shown.includes("tree") && (
-          <Row
-            id="tree"
-            title={t("tree")}
-            text={t("treeText")}
-            preset={hint("tree")}
-            control={<TreeSwitch orgId={org.id} on={modules.tree} placed={placed} setTree={setTree} />}
-          />
-        )}
+        <AccessRow orgId={org.id} access={access} mayForetag={mayForetag} placed={placed} />
         {shown.includes("stadgar") && (
           <Row id="stadgar" title={t("stadgar")} text={t("stadgarText")} preset={hint("stadgar")} control={<SavedSwitch orgId={org.id} module="stadgar" on={modules.stadgar} />} />
         )}

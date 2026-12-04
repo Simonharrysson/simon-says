@@ -279,6 +279,22 @@ export async function treeAsList(page: Page): Promise<void> {
   if (page.url().startsWith("http")) await page.evaluate(() => window.localStorage.setItem("tree-view", "list"));
 }
 
+/**
+ * "Vem ser vilka möten?" (0098): a new org is "Alla ser alla möten"; the allow-listed admin turns it
+ * into a company under Inställningar › Funktioner (a confirm first: it is one way).
+ */
+export async function chooseCompany(page: Page, db: SupabaseClient, id: string) {
+  await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
+  const access = page.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
+  await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
+  await access.getByText("Grupper och egen kalender (test)", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Byta till grupper och egen kalender?" });
+  await expect(dialog.getByText("Det går inte att byta tillbaka.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Byt", exact: true }).click();
+  await expect.poll(async () => (await db.from("orgs").select("kind, groups_enabled").eq("id", id).single()).data, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: true });
+  await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
+}
+
 export interface Fixtures {
   /** Non-loopback requests this test's pages tried (aborted); must stay empty. */
   blocked: string[];

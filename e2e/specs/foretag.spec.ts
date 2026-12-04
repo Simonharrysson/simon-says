@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ownerOf } from "../../lib/groups/teams";
 import { ADMIN_EMAIL } from "../env";
-import { ensureUser, expect, expectAccessible, fake, test, treeAsList } from "../fixtures";
+import { chooseCompany, ensureUser, expect, expectAccessible, fake, test, treeAsList } from "../fixtures";
 
 // Företag (0050): the CEO (an allowed creator) creates a company and builds the tree in the UI,
 // a developer starts a meeting for Utveckling, and visibility follows the tree: the developer and
@@ -56,13 +56,15 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await expectAccessible(page);
   await navFits(page);
   const create = page.getByRole("region", { name: "Skapa en organisation" });
-  await create.getByText("Grupper och egen kalender (test)", { exact: true }).click();
+  // A name only (0098): no question about who sees what on the create form.
+  await expect(create.getByText("Grupper och egen kalender (test)")).toHaveCount(0);
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
-  // A new company starts in Kom igång (0073), like every org (kom-igang.spec.ts walks it).
+  // A new org starts in Kom igång (0073) (kom-igang.spec.ts walks it).
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?", level: 1 })).toBeVisible();
   const id = new URL(page.url()).pathname.split("/")[2];
+  await chooseCompany(page, db, id);
   await page.goto(`/orgs/${id}`);
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
   // Every org's pages sit under Organisationer; the back link leads there.
@@ -242,7 +244,7 @@ test("Företag: no Kunder switch, tab or customer page, even with the old module
   // Kunder is gone from the UI (PR E): no tab and no switch under Funktioner.
   await expect(ceo.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await ceo.goto(`${company.url}?flik=installningar&del=funktioner`);
-  await expect(ceo.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).toBeVisible();
+  await expect(ceo.getByRole("radiogroup", { name: "Vem ser vilka möten?" }).getByRole("radio", { name: "Grupper och egen kalender (test)" })).toBeChecked();
   await expect(ceo.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   // An org that had the module on keeps its data; still nothing customer-specific shows.
   must("customers on", await db.from("orgs").update({ customers_enabled: true }).eq("id", company.id));

@@ -11,14 +11,5 @@
   "namePlaceholder": "e.g. Ekbacken Sports Club",
   "creating": "Creating…",
   "create": "Create",
-  "limit": "You can have at most 10 organisations you created yourself. Joining others' doesn't count.",
-  "toYours": "To your organisations",
-  "kindLabel": "Who sees which meetings?",
-  "kindHint": "It sets what's on from the start. You turn groups on and off under Settings › Features.",
-  "kinds": {
-    "forening": "Everyone sees every meeting",
-    "foretag": "Groups and own calendar (test)",
-    "annat": "Everyone sees their group's meetings"
-  },
-  "annatRootName": "Everyone"
+  "toYours": "To your organisations"
 }
