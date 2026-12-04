@@ -180,6 +180,15 @@ export function prepFitsAudience(prep: Pick<MeetingPrep, "group_id" | "private">
   return prep.group_id === meeting.groupId && prep.private === meeting.private && !meeting.customerId;
 }
 
+/**
+ * The group the start screen preselects ("Möte för"): the starter's own, unless a whole-org agenda
+ * was prepared for this meeting; then the whole org, so the agenda shows by default (a group can
+ * still be picked; the agenda's switch then hides).
+ */
+export function startGroup(ownGroupId: string | null, prep: Pick<MeetingPrep, "group_id" | "private"> | null): string | null {
+  return prep && prep.group_id === null && !prep.private ? null : ownGroupId;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Editing (the editor's steps; pure, so they are tested)
 

@@ -26,7 +26,7 @@ import { listTeams } from "@/lib/foretag/teams";
 import { hasTree, treeRows } from "@/lib/foretag/tree";
 import { parseTemplateParam } from "@/lib/meetings/start-preview";
 import { localDate } from "@/lib/docs/create";
-import { pickPrep, prepIsForMeeting, slotFor, type MeetingPrep } from "@/lib/prep/model";
+import { pickPrep, prepIsForMeeting, slotFor, startGroup, type MeetingPrep } from "@/lib/prep/model";
 import { prepById, prepsOn, sharedPrep } from "@/lib/prep/store";
 
 export const dynamic = "force-dynamic";
@@ -194,7 +194,8 @@ export default async function NewMeetingPage({
           prepared={prep && prep.items.length ? { id: prep.id, labels: prep.items.map((i) => i.label) } : null}
           foretag={{
             groups: treeRows(groups).map(({ group, depth }) => ({ id: group.id, name: group.name, depth })),
-            initialGroupId: ((mine.data ?? [])[0] as { group_id: string } | undefined)?.group_id ?? null,
+            // A whole-org agenda prepared for this meeting: the whole company, so it shows (0096).
+            initialGroupId: startGroup(((mine.data ?? [])[0] as { group_id: string } | undefined)?.group_id ?? null, prep),
             event: offered,
           }}
         />
@@ -259,7 +260,8 @@ export default async function NewMeetingPage({
           tree && groupRows.length
             ? {
                 groups: groupRows.map(({ group, depth }) => ({ id: group.id, name: group.name, depth })),
-                initialGroupId: ((tree[1].data ?? [])[0] as { group_id: string } | undefined)?.group_id ?? null,
+                // A whole-org agenda prepared for this meeting: the whole förening, so it shows (0096).
+                initialGroupId: startGroup(((tree[1].data ?? [])[0] as { group_id: string } | undefined)?.group_id ?? null, prep),
               }
             : undefined
         }

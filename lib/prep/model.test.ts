@@ -4,7 +4,7 @@ import { buildDocument } from "@/lib/document/model";
 import { outlineAnchors } from "@/lib/privat/docless";
 import { nextMeetingState } from "@/lib/meetings/next-meeting";
 import { previewBlocks } from "@/lib/meetings/start-preview";
-import { addGoal, addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, initialItems, moveItem, normalizeItems, pickPrep, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
+import { addGoal, addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, startGroup, initialItems, moveItem, normalizeItems, pickPrep, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
 
 // Förbered möte, in the app (0096): the pure rules the editor, the routes, the start and the card share.
 
@@ -184,5 +184,15 @@ describe("starting from it (the security review's rules)", () => {
       canPrepare: true,
     });
     expect(state.kind === "prepared" && [state.prepared.date, state.prepared.time]).toEqual(["2026-12-10", "19:00"]);
+  });
+});
+
+describe("the start screen's group (Möte för)", () => {
+  it("the whole org when a whole-org agenda was prepared for this meeting, else the starter's own group", () => {
+    expect(startGroup("g-mine", { group_id: null, private: false })).toBeNull();
+    expect(startGroup("g-mine", null)).toBe("g-mine");
+    expect(startGroup("g-mine", { group_id: "g-other", private: false })).toBe("g-mine");
+    expect(startGroup("g-mine", { group_id: null, private: true })).toBe("g-mine");
+    expect(startGroup(null, null)).toBeNull();
   });
 });
