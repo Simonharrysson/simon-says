@@ -12,8 +12,6 @@ import { getEnv, pickerEnabled } from "@/lib/env";
 import { formatLabel, formatName } from "@/lib/formats/standard";
 import type { Locale } from "@/lib/i18n/config";
 import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
-import { goalLabel } from "@/lib/prepare/goals";
-import { goalSuggestionsFor } from "@/lib/prepare/goals-load";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { EVENT_ID, foretagEventNow, orgEvent } from "@/lib/calendar/load";
 import { orgMemberList } from "@/lib/db/members";
@@ -206,11 +204,9 @@ export default async function NewMeetingPage({
   // "Starta" on a calendar event (todo #14): its title for the consent step, read with the
   // starter's own grant (the start reads it again; nothing is taken from the URL but the id).
   // A förening with groups (0054): "Möte för" (the starter's own group preselected) and Privat möte.
-  const [def, rows, goals, picked, tree, preps] = await Promise.all([
+  const [def, rows, picked, tree, preps] = await Promise.all([
     orgDefaultFormat(db, orgId),
     listOrgFormats(db, orgId),
-    // Ticked goals go into the meeting (shared): the whole org's set only (0082).
-    goalSuggestionsFor(db, orgId, null),
     event ? orgEvent(user.id, org, event) : Promise.resolve(null),
     hasTree(org)
       ? Promise.all([
@@ -254,7 +250,6 @@ export default async function NewMeetingPage({
         formats={formats}
         initialFormat={initialFormat}
         pickerEnabled={pickerEnabled(getEnv())}
-        goals={goals.map((g) => ({ id: g.goalId, label: goalLabel(g.title), reason: g.reason }))}
         calendarEvent={picked ? { id: picked.id, title: picked.title } : null}
         groups={
           tree && groupRows.length

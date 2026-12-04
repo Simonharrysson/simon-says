@@ -15,7 +15,7 @@
   "digestingHeadline": "{done} of {total} read{failed} · finishing within about 10 min",
   "digestingDetail": "Claude has finished reading. The import finishes at the next run. You can close the page.",
   "cancelingHeadline": "{finished} of {total} done · cancelling",
-  "cancelingDetail": "Claude is stopping the batch. What has already been read is kept (it's paid for), but no goals are proposed. It usually takes a minute or so.",
+  "cancelingDetail": "Claude is stopping the batch. What has already been read is kept (it's paid for). It usually takes a minute or so.",
   "etaSoon": "time left is worked out in a moment",
   "etaNone": "no time estimate yet",
   "etaFirst": "time left is worked out when the first set of notes is done",

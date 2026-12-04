@@ -9,7 +9,7 @@ import { getOrg, myRole } from "@/lib/db/orgs";
 import { orgDefaultFormat } from "@/lib/formats/store";
 import { hasTree } from "@/lib/foretag/tree";
 import { initialItems, slotFor } from "@/lib/prep/model";
-import { carriedPreview, prepGoals, sharedPrep } from "@/lib/prep/store";
+import { carriedPreview, sharedPrep } from "@/lib/prep/store";
 import { validDate } from "@/lib/prepare/draft";
 import { proposedWhen } from "@/lib/prepare/when";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -72,12 +72,11 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
   }
 
   const def = await orgDefaultFormat(db, id);
-  const [prep, carried, goals] = await Promise.all([
+  const [prep, carried] = await Promise.all([
     sharedPrep(db, id, slotFor({ eventId, date })),
     // The start's own carry rule, for the meeting this agenda is for: the whole org's (no group is
     // chosen until the start), so a group meeting may carry its group's tasks instead (said in the editor).
     carriedPreview(id, date, { tree: hasTree(org), company: org.kind === "foretag", groupId: null, private: false, profile: def.profile, viewer: { id: user.id, db } }),
-    prepGoals(db, id),
   ]);
 
   return (
@@ -93,7 +92,6 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
         items={prep ? prep.items : initialItems(def.profile)}
         carried={carried}
         carryScoped={hasTree(org) || org.kind === "foretag"}
-        goals={goals}
         startHref={date === when.today ? `/meetings/ny/${org.id}${eventId ? `?event=${encodeURIComponent(eventId)}` : ""}` : null}
       />
     </>

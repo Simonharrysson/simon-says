@@ -299,7 +299,6 @@
     "pickFolderNamed": "Choose the meeting folder “{folder}”",
     "pickFolder": "Choose the meeting folder",
     "folderSaveFailed": "The meeting folder couldn't be saved. Try again.",
-    "goalsTitle": "Goals to raise",
     "lineTitle": "The meeting",
     "newInFolder": "New document in the meeting folder, format <strong>{format}</strong>",
     "looking": "Looking for an agenda…",

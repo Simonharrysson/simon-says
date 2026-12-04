@@ -62,10 +62,6 @@
   "toOrg": "Till {org}",
   "retryLater": "Försök igen om en liten stund.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
-  "tagGoal": "Mål",
-  "goalsTitle": "Mål att ta upp",
-  "goalsHint": "Organisationens mål som kan behöva en stund på mötet.",
-  "goalFallback": "Ett av organisationens mål",
   "inapp": {
     "untitled": "Nästa möte",
     "saving": "Sparar …",
@@ -82,7 +78,6 @@
     "notePlaceholder": "Valfritt. Visas under punkten.",
     "addPlaceholder": "T.ex. Budget för våren",
     "carriedHint": "Tas med när mötet startar.",
-    "addGoal": "Lägg till {label}",
     "timeLabel": "Tid (valfritt)",
     "done": "Klart",
     "start": "Starta mötet",

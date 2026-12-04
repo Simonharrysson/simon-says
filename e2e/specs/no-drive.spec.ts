@@ -10,7 +10,7 @@ import { expect, expectAccessible, fake, seedMeeting, test } from "../fixtures";
 // The protocol lives in Simon Says (PR D, every org): Inställningar › Möten has no place to choose,
 // only "Spara i Google Docs" (off) → Starta möte (no agenda step, no Doc, no Google call) → the live
 // page shows the running notes → Avsluta → the meeting page → Ladda ner as Word and as PDF (the
-// scripted decision inside, the Swedish name) → Översikt: two old minutes uploaded as files → goals.
+// scripted decision inside, the Swedish name) → Möten: two old minutes uploaded as files.
 // Screenshots (light, dark) are attached; every screen is audited for double borders.
 
 async function shot(page: Page, info: TestInfo, name: string, offenders: string[]) {
@@ -42,7 +42,7 @@ async function setUp({ seedOrg, newEmail, signedIn }: Pick<Parameters<Parameters
 }
 
 // One flow in three tests, each on a förening of its own (none near its timeout): the mode, a
-// meeting and its page; Ladda ner; old minutes as files → read, goals written by the admin.
+// meeting and its page; Ladda ner; old minutes as files → read.
 
 test("Simon Says document: no Google in the settings or the start → live notes without a Doc → meeting page @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
@@ -149,13 +149,13 @@ test("Ladda ner gives the meeting as Word and as PDF, without a Doc @phone", asy
 
 });
 
-test("old protocols uploaded as files → read; the admin writes the goals @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("old protocols uploaded as files on Möten → read @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
   const { org, page } = await setUp({ seedOrg, newEmail, signedIn }, info);
   const offenders: string[] = [];
 
-  // Översikt: old minutes as files (no Drive): one text file with two meetings, one Word file.
-  await page.goto(`${org.url}?flik=oversikt`);
+  // Möten: old minutes as files (no Drive): one text file with two meetings, one Word file.
+  await page.goto(org.url);
   await page.getByRole("button", { name: "Läs in gamla protokoll" }).click();
   await expect(page.getByText(/Ladda upp gamla protokoll som PDF, Word \(\.docx\) eller text/)).toBeVisible();
   const txt = ["Styrelsemöte 2025-09-02", "§1 Mötets öppnande", "§2 Beslut: hackathonet planeras till februari.", "", "Styrelsemöte 2025-09-16", "§1 Mötets öppnande", "§2 Att göra: Anna bokar lokal."].join("\n");
@@ -169,19 +169,16 @@ test("old protocols uploaded as files → read; the admin writes the goals @phon
   await shot(page, info, "upload", offenders);
   await page.getByRole("button", { name: "Läs in 2 filer" }).click();
 
-  // Both read (3 meetings), the files gone from storage. No goals proposal follows (0095): the
-  // admin writes the goal.
+  // Both read (3 meetings), the files gone from storage. Nothing about goals follows (removed).
   await expect(page.getByText(/protokoll inlästa\./)).toBeVisible({ timeout: 120_000 });
   expect(await fake.claudeCalls("extract")).not.toHaveLength(0);
   await expect.poll(async () => (await db.from("history_protocols").select("drive_file_id").eq("org_id", org.id)).data?.length).toBe(3);
   const { data: left } = await db.storage.from("protocol-uploads").list(org.id);
   expect(left ?? []).toHaveLength(0);
   await expect(page.getByText(/3 inlästa gamla protokoll/)).toBeVisible();
-  await page.getByRole("button", { name: "Lägg till mål" }).click();
-  await page.getByLabel("Mål 1", { exact: true }).fill("Ett hackathon i februari");
-  await page.getByRole("button", { name: "Spara målen" }).click();
-  await expect(page.getByRole("list", { name: "Mål" })).toContainText("Ett hackathon i februari");
-  await shot(page, info, "goals", offenders);
+  await expect(page.getByRole("button", { name: "Lägg till mål" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Mål", exact: true })).toHaveCount(0);
+  await shot(page, info, "imported", offenders);
 
   expect(offenders, offenders.join("\n")).toEqual([]);
 });

@@ -24,14 +24,15 @@ const FORENING = { kind: "forening" as const };
 const COMPANY = { kind: "foretag" as const };
 
 describe("onboarding steps", () => {
-  it("one short guide: four förening steps, no step that does nothing (PR D: no documents-place step)", () => {
-    expect(stepIdsFor()).toEqual(["namn", "styrelsen", "kalender", "protokoll"]);
+  it("one short guide: name, people, calendar (then the first meeting); no step that does nothing", () => {
+    // The default path stays minimal: no old meeting notes (a quiet button on Möten now).
+    expect(stepIdsFor()).toEqual(["namn", "styrelsen", "kalender"]);
     expect(stepIdsFor({ ...FORENING, preset: "forening" })).toEqual(stepIdsFor());
     // Asked on the create form, set at Klar, in Inställningar, per user: never a guide step.
     for (const ctx of [FORENING, COMPANY, { kind: "forening" as const, preset: "annat" as const }]) {
       for (const id of GUIDE_RETIRED) expect(isStepFor(ctx, id)).toBe(false);
     }
-    expect(GUIDE_RETIRED).toEqual(["typ", "mapp", "format", "roster", "ai"]);
+    expect(GUIDE_RETIRED).toEqual(["typ", "mapp", "format", "protokoll", "roster", "ai"]);
     // Their ids stay known: stored progress may name them (0073's check).
     for (const id of GUIDE_RETIRED) expect(isStepId(id)).toBe(true);
   });
@@ -116,8 +117,8 @@ describe("onboarding steps", () => {
 
   it("maps step numbers both ways, per org", () => {
     expect(stepNumber("namn")).toBe(1);
-    expect(stepFromNumber("4")).toBe("protokoll");
-    expect(stepFromNumber("5")).toBeNull();
+    expect(stepFromNumber("3")).toBe("kalender");
+    expect(stepFromNumber("4")).toBeNull();
     expect(stepFromNumber("0")).toBeNull();
     expect(stepFromNumber("x")).toBeNull();
     expect(stepNumber("kalender", COMPANY)).toBe(3);
@@ -133,8 +134,6 @@ describe("onboarding steps", () => {
     expect(stepOutcome("styrelsen", { people: 0 })).toBe("skipped");
     expect(stepOutcome("styrelsen", { people: 2 })).toBe("done");
     expect(stepOutcome("personer", { people: 0 })).toBe("skipped");
-    expect(stepOutcome("protokoll", { history: 0 })).toBe("skipped");
-    expect(stepOutcome("protokoll", { history: 3 })).toBe("done");
     // The name is there: a real choice.
     expect(stepOutcome("namn", {})).toBe("done");
     // Retired steps (Koppla din AI, Röster, …) never count as done.
@@ -156,7 +155,9 @@ describe("onboarding steps", () => {
   it("an org whose remaining steps are all handled shows no card, even without completedAt (the list got shorter)", () => {
     const old: OnboardingState = { done: ["typ", "namn", "styrelsen", "kalender", "mapp", "format"], skipped: ["protokoll"], completedAt: null, dismissedAt: null };
     expect(showCard(old)).toBe(false);
-    expect(showCard({ ...old, skipped: [] })).toBe(true);
+    // "protokoll" is retired: nothing left to do here either.
+    expect(showCard({ ...old, skipped: [] })).toBe(false);
+    expect(showCard({ ...old, done: ["namn", "styrelsen"], skipped: [] })).toBe(true);
     expect(showCard({ done: ["typ", "namn", "personer", "mapp"], skipped: ["kalender", "ai"], completedAt: null, dismissedAt: null }, COMPANY)).toBe(false);
   });
 });

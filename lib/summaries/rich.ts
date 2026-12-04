@@ -9,7 +9,6 @@ import { meetingTranscript, promptLine } from "@/lib/privat/send";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { parseStoredSummary, withNoteOwners, summarizeMeeting, talkShares, toStored, type StoredSummary, type SummarizeMeetingFn } from "./ai";
 import { promptNotes, type SummaryItem } from "./content";
-import { explicitGoals } from "./goals";
 
 // The structured summary of a förening's or Företag's meeting (0085), made once when the summary
 // e-mails are handled (lib/summaries/send.ts) and stored in meeting_ai_summaries (server-only). Never blocks the
@@ -129,22 +128,5 @@ export async function richSummary(
     console.error(`summary ${m.id}: store: ${saved.error.message}`.slice(0, 300));
     return { status: "none", reason: "store", ai: "store" };
   }
-  await suggestGoals(m.id, explicitGoals(answer.value.goals ?? [], transcript));
   return { status: "ready", summary, ai: "ok" };
-}
-
-/**
- * The goals someone explicitly named in the meeting become suggestions for the org's admins
- * with the line that was said (0095 add_goal_suggestions: skips existing and dismissed goals). Best effort: never blocks the
- * e-mails, never a second call; a database without 0095 only loses the suggestions. Logs counts only.
- */
-async function suggestGoals(meetingId: string, goals: { title: string; quote: string }[]): Promise<void> {
-  if (!goals.length) return;
-  try {
-    const { data, error } = await supabaseAdmin().rpc("add_goal_suggestions", { p_meeting_id: meetingId, p_goals: goals });
-    if (error) console.error(`summary ${meetingId}: goal suggestions: ${error.code ?? error.message}`.slice(0, 300));
-    else console.info(`summary ${meetingId}: ${Number(data) || 0} goal suggestion(s)`);
-  } catch (e) {
-    console.error(`summary ${meetingId}: goal suggestions: ${(e as Error).message}`.slice(0, 300));
-  }
 }

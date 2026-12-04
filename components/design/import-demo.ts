@@ -1,9 +1,9 @@
 import type { ItemView, JobView } from "@/lib/history/progress";
-import { OVERVIEW_NOW } from "./overview-demo";
 
 // /design: the protocol import's progress states (0036), with fake, illustrative data only.
 
-const now = OVERVIEW_NOW.getTime();
+// A fixed clock, so the demo never moves.
+const now = new Date("2026-11-24T18:42:00Z").getTime();
 const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
 export const IMPORT_DEMO_NOW = now;
 

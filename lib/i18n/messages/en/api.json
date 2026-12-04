@@ -39,8 +39,6 @@
   "pickStatutesAgain": "Choose the statutes in the Google picker again.",
   "statutesSpend": "Simon Says can't read the statutes right now. Try again tomorrow.",
   "statutesFailed": "Simon Says couldn't read the statutes. Try again.",
-  "goalsAdminsOnly": "Only admins can change the organisation's goals.",
-  "goalsSaveFailed": "The goals couldn't be saved. Try again.",
   "needsDriveAccess": "Simon Says needs read access to your Google Drive to show the meetings in your folders.",
   "historyAdminsOnly": "Only admins can import old meeting notes.",
   "pickFolder": "Choose a folder.",
@@ -80,7 +78,6 @@
   "invalidAgenda": "The agenda is invalid. Reload the page and try again.",
   "agendaSaveFailed": "The agenda couldn't be saved. Try again in a little while.",
   "pickDocs": "Choose between 1 and {max} documents.",
-  "goalsInvalid": "Each goal needs a title (at most 80 characters). At most {max} goals.",
   "pickFolders": "Choose between 1 and {max} folders.",
   "pickProtocols": "Choose between 1 and {max} sets of notes.",
   "tooManyMeetings": "The documents contain {count} meetings. Choose at most {max} at a time.",
@@ -180,7 +177,5 @@
   "prepOtherMeeting": "The prepared agenda is for another meeting. Start without it, or prepare this meeting.",
   "prepHidden": "Someone has already prepared this meeting, and you can't see that agenda. Ask whoever prepared it.",
   "driveConsent": "Simon Says needs access to the files you pick in Google Drive.",
-  "goalNotFound": "The goal no longer exists.",
-  "suggestionNotFound": "The suggestion no longer exists.",
-  "goalsFull": "At most 5 goals. Remove one first."
+  "suggestionNotFound": "The suggestion no longer exists."
 }

@@ -299,7 +299,6 @@
     "pickFolderNamed": "Välj mötesmappen ”{folder}”",
     "pickFolder": "Välj mötesmappen",
     "folderSaveFailed": "Mötesmappen kunde inte sparas. Försök igen.",
-    "goalsTitle": "Mål att ta upp",
     "lineTitle": "Mötet",
     "newInFolder": "Nytt dokument i mötesmappen, format <strong>{format}</strong>",
     "looking": "Letar efter dagordning…",

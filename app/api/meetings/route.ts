@@ -27,8 +27,7 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
   if (formatProfileId !== undefined && (typeof formatProfileId !== "string" || !isUuid(formatProfileId))) return null;
   if (formatKind !== undefined && !KINDS.includes(formatKind as (typeof KINDS)[number])) return null;
   if (transcriptInDoc !== undefined && typeof transcriptInDoc !== "boolean") return null;
-  const goalIds = opt("goalIds");
-  if (goalIds !== undefined && (!Array.isArray(goalIds) || goalIds.length > 2 || !goalIds.every((g) => typeof g === "string" && isUuid(g)))) return null;
+  // `goalIds` ("Mål att ta upp"): goals are gone; a stale tab's value is ignored.
   // "Starta" on a calendar event (todo #14): only its id; the server reads the event itself.
   const calendarEventId = opt("calendarEventId");
   if (calendarEventId !== undefined && (typeof calendarEventId !== "string" || !EVENT_ID.test(calendarEventId))) return null;
@@ -65,7 +64,6 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
     ...(calendarEventId !== undefined ? { calendarEventId: calendarEventId as string } : {}),
     ...(contextId !== undefined ? { contextId: contextId as string } : {}),
     ...(withDoc !== undefined ? { withDoc: withDoc as boolean } : {}),
-    ...(goalIds !== undefined ? { goalIds: goalIds as string[] } : {}),
     ...(prepId !== undefined ? { prepId: prepId as string } : {}),
     agendaDocId: agendaDocId as string | undefined,
     formatProfileId: formatProfileId as string | undefined,
@@ -77,11 +75,10 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
 /**
  * Start a meeting. Body: `{ "orgId": string, "consent": true, "agendaDocId"?: string,
  * "formatProfileId"?: uuid, "formatKind"?: "veckomote"|"styrelseprotokoll"|"enkel",
- * "transcriptInDoc"?: boolean, "goalIds"?: uuid[], "contextId"?: uuid, "withDoc"?: boolean,
+ * "transcriptInDoc"?: boolean, "contextId"?: uuid, "withDoc"?: boolean,
  * "calendarEventId"?: string, "groupId"?: uuid|null, "private"?: boolean, "docMode"?: "none" }` (docMode: "Skriv inte i
  * protokollet", no Google Doc for this meeting, any member) (groupId and private: a Företag, 0050, or a förening with groups, 0054; calendarEventId: "Starta" on a calendar event, todo #14; contextId and
- * withDoc: a Privat space only, 0045; goalIds: at most two goals ticked under "Mål att
- * ta upp", added as topic items to a new Doc in a format; todo #12) (consent: everyone in the room knows the meeting is
+ * withDoc: a Privat space only, 0045; a stale tab's `goalIds` is ignored: goals are gone) (consent: everyone in the room knows the meeting is
  * transcribed). With `agendaDocId` the meeting runs in the förening's own agenda Doc; without it
  * a new Doc in the chosen format (Enkel: today's Doc) is created in the caller's Drive and shared
  * with the org's other members. Returns `{ meetingId, docUrl, title, shareFailed, agenda,

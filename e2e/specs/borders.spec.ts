@@ -42,7 +42,6 @@ test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's pa
   // The tab (or section) marked current: that view's content is the one on screen.
   const tab = (name: string) => (p: Page) => p.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name, exact: true }).and(p.locator('[aria-current="page"]'));
   await visit(page, org.url, offenders, tab("Möten"));
-  await visit(page, `${org.url}?flik=oversikt`, offenders, tab("Översikt"));
   // A meeting's page: the recap, decisions and tasks.
   await visit(page, `${org.url}/mote/${meeting.id}`, offenders, (p) => p.getByRole("heading", { name: "Protokoll", exact: true }));
   // Förbered möte (0096): the agenda card, its rows, last meeting's open task under Från förra veckan.
@@ -52,7 +51,8 @@ test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's pa
     styrelsen: (p) => p.getByRole("list", { name: "Medlemmar", exact: true }),
     moten: (p) => p.getByRole("heading", { name: "Röster", exact: true }),
     "efter-motet": (p) => p.getByRole("group", { name: "Sammanfattning efter mötet" }),
-    funktioner: (p) => p.getByRole("heading", { name: "Funktioner", exact: true }),
+    // Fler funktioner (closed by default): `del=funktioner` opens it.
+    funktioner: (p) => p.getByRole("heading", { name: "Åtkomst och stadgar", exact: true }),
     radera: (p) => p.getByRole("heading", { name: "Radera organisationen" }),
   };
   for (const [del, ready] of Object.entries(sections)) {
@@ -88,7 +88,7 @@ test("no double borders: a company in Organisationer, its tabs, Funktioner and i
   await visit(page, `/orgs/${id}?flik=personer`, offenders, (p) =>
     p.locator('[data-person-card="Vera Dahl"], [data-person-row="Vera Dahl"]').filter({ visible: true }).first(),
   );
-  await visit(page, `/orgs/${id}?flik=installningar&del=funktioner`, offenders, (p) => p.getByRole("heading", { name: "Funktioner", exact: true }));
+  await visit(page, `/orgs/${id}?flik=installningar&del=funktioner`, offenders, (p) => p.getByRole("heading", { name: "Åtkomst och stadgar", exact: true }));
   await visit(page, `/meetings/ny/${id}`, offenders, (p) => p.getByRole("heading", { name: "Innan ni börjar" }));
 
   expect(offenders, "double borders (box in a box, or lines that touch)").toEqual([]);

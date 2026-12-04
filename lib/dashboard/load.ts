@@ -96,7 +96,8 @@ export interface OrgGoal {
 }
 
 /**
- * The ONE goal set `viewer` reads (0082: goals inherit the audience of the history they came
+ * LEGACY: goals are gone from the product (no page reads them); the table and its RLS stay, and
+ * the database tests read them through this. The ONE goal set `viewer` reads (0082: goals inherit the audience of the history they came
  * from; an admin's own tier, else admins for an admin, else alla). Picked here too, so it is the
  * same with the user's client (RLS picks it already) and the service role. `null` (a shared
  * artefact): the 'alla' set, read with the service role (a user's RLS may hide it behind theirs).
@@ -111,38 +112,4 @@ export async function listGoals(db: SupabaseClient, orgId: string, viewer: Reade
   const rows = (data ?? []) as unknown as OrgGoal[];
   const tier = goalTierFor(rows.map((r) => r.tier), viewer);
   return rows.filter((r) => r.tier === tier);
-}
-
-/** One open goal suggestion (0095), with the meeting it came from. */
-export interface OrgGoalSuggestion {
-  id: string;
-  title: string;
-  meetingId: string;
-  /** The meeting's start, for "Från mötet 3 dec". */
-  meetingAt: string | null;
-  /** The line that was said (shown under the suggestion). */
-  quote: string | null;
-}
-
-/**
- * The open goal suggestions the user may act on, newest first (at most `limit`). RLS: only an
- * admin who can see the suggestion's meeting reads it; anyone else gets none. Never throws: a
- * database without 0095 (or a read error) has none.
- */
-export async function listGoalSuggestions(db: SupabaseClient, orgId: string, limit = 3): Promise<OrgGoalSuggestion[]> {
-  const { data, error } = await db
-    .from("goal_suggestions")
-    .select("id, title, quote, meeting_id, meetings(started_at)")
-    .eq("org_id", orgId)
-    .eq("state", "open")
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error) {
-    if (error.code !== "42P01") console.error(`overview: goal suggestions: ${error.code ?? error.message}`.slice(0, 200));
-    return [];
-  }
-  return ((data ?? []) as unknown as { id: string; title: string; quote: string | null; meeting_id: string; meetings: { started_at: string | null } | { started_at: string | null }[] | null }[]).map((r) => {
-    const m = Array.isArray(r.meetings) ? r.meetings[0] : r.meetings;
-    return { id: r.id, title: r.title, meetingId: r.meeting_id, meetingAt: m?.started_at ?? null, quote: r.quote ?? null };
-  });
 }

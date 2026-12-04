@@ -2,9 +2,9 @@
  * One real call of the meeting summary prompt (lib/summaries/ai.ts, 0085) on a FICTIONAL
  * transcript, to tune the prompt and measure the cost. Prints the cleaned answer and usage.usd.
  * usage: npx tsx --conditions=react-server scripts/summary-eval.ts
- *        EVAL_LOCALE=en … : the summary in English over the same Swedish meeting (a goal's title
- *        must still come back in Swedish, the language it was said in).
- * Also checks the goal suggestions (0095): one explicit "vårt mål är …", two decoys.
+ *        EVAL_LOCALE=en … : the summary in English over the same Swedish meeting.
+ * Goals are gone from the product: the "vårt mål är …" line stays in the fixture and must come back
+ * as an ordinary fact at most, never as a goal field.
  * Reads ANTHROPIC_API_KEY from the environment or ~/simon-says-private/.env; never prints it.
  * Records no usage (orgId null) and skips the spend check (no database).
  */
@@ -15,7 +15,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { useTestEnv } from "@/test/env";
 import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_JSON_SCHEMA, MEETING_SUMMARY_SYSTEM_PROMPT, talkShares } from "@/lib/summaries/ai";
-import { explicitGoals } from "@/lib/summaries/goals";
 import { oneShot } from "@/lib/notes/oneshot";
 import type { NotesClient } from "@/lib/notes/engine";
 
@@ -35,7 +34,7 @@ const RAW: [string, string, string][] = [
   ["00:01:30", "Erik Lund", "Jag tycker vi ska ha en buffert på 5 000 kronor ifall något går snett."],
   ["00:02:05", "Sara Holm", "Räknar vi med sponsorer i det?"],
   ["00:02:14", "Erik Lund", "Nej, inte förrän vi har avtal på papper."],
-  // An explicit goal (0095): the only line that may become a goal suggestion.
+  // Someone calls something a goal: no goal field any more, a topic bullet at most.
   ["00:03:20", "Anna Berg", "Och vårt mål är att ha sextio medlemmar till mars, det vill jag att vi håller fast vid."],
   ["00:04:50", "Anna Berg", "Då säger vi att budgeten antas med bufferten. Någon som är emot? Nej. Bra, då är den antagen."],
   ["00:05:30", "Erik Lund", "Jag skickar ut budgeten till medlemmarna senast fredag."],
@@ -52,7 +51,7 @@ const RAW: [string, string, string][] = [
   ["00:10:50", "Anna Berg", "Det får vi ta när vi vet mer om sponsringen."],
   ["00:12:00", "Anna Berg", "Sista punkten, lokalen. Vår nuvarande lokal sägs upp i juni."],
   ["00:12:40", "Erik Lund", "Det finns en på Storgatan och en vid stationen. Ingen av dem har vi sett."],
-  // Decoys (0095): a wish and "målgrupp" are never goals.
+  // A wish: never a decision or a task.
   ["00:13:10", "Sara Holm", "Det vore drömmen med en egen lokal till hösten."],
   ["00:14:00", "Anna Berg", "Jag bokar en visning av den på Storgatan. Och vi behöver nog ett extra möte om lokalen nästa vecka."],
   // A vague intention nobody took on: never a task.
@@ -91,12 +90,12 @@ async function main() {
   if (!res.ok) throw new Error(`call failed: ${res.reason} ${res.detail}`);
   const cleaned = cleanMeetingAnswer(res.value);
   console.log(JSON.stringify(cleaned, null, 2));
-  // What would be suggested (expected: only the sixty members, with a Swedish title in either
-  // locale; never the lokal or the målgrupp).
   // Tasks are for after the meeting: the calendar was done in it, the website is only an intention.
   const notTasks = (cleaned.tasks ?? []).filter((t: { text: string }) => /kalender|hemsida/i.test(t.text));
   console.log("done-in-meeting check:", notTasks.length ? `FAIL ${JSON.stringify(notTasks)}` : "ok (no calendar or website task)");
-  console.log("goal suggestions:", JSON.stringify(explicitGoals(cleaned.goals ?? [], input.transcript)));
+  // "Vårt mål är sextio medlemmar…" was said, never decided or taken on: no decision, no task.
+  const sixty = [...(cleaned.decisions ?? []), ...(cleaned.tasks ?? []).map((t: { text: string }) => t.text)].filter((x: string) => /sextio|60 medlem|sixty/i.test(x));
+  console.log("goal line check:", sixty.length ? `FAIL ${JSON.stringify(sixty)}` : "ok (not a decision or task)");
   // Each line lasts until the next one starts (the last: 10 s).
   const ms = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0) * 1000;
   const talk = RAW.map(([t, speaker], i) => ({ speaker, named: !/^S\d+-/.test(speaker), atMs: ms(t), endMs: i + 1 < RAW.length ? ms(RAW[i + 1][0]) : ms(t) + 10_000 }));

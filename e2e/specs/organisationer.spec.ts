@@ -3,7 +3,7 @@ import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
 // Organisationer (0072): Föreningar and Företag are one concept. The top rail is Hem · Privat ·
 // Organisationer · Konto; /orgs lists every org with a small type label; /foretag redirects there
-// (301); Inställningar › Funktioner switches the modules, and the tabs follow (Kunder). Fictional data.
+// (301); Inställningar › Fler funktioner switches the modules, and the tabs follow (Kunder). Fictional data.
 
 const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
@@ -54,7 +54,7 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(rail.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
 });
 
-test("Funktioner: no Kunder switch and no Kunder tab, even with the old module on; the tree asks first; a company stays one and has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
+test("Fler funktioner: no Kunder switch and no Kunder tab, even with the old module on; the tree asks first; a company stays one and has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
   const email = newEmail("funktioner");
   const userId = await ensureUser(db, email);
   const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
@@ -72,7 +72,7 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect(sections.getByRole("link", { name: "Styrelsen och medlemmar" })).toHaveCount(0);
   await expect(sections.getByRole("link", { name: "Företaget", exact: true })).toHaveCount(0);
 
-  const panel = page.getByRole("region", { name: "Funktioner" });
+  const panel = page.getByRole("region", { name: "Åtkomst och stadgar" });
   // Vem ser vilka möten? (0100): a company stays one; its only other choice is its tree off.
   // This admin is not on the Företag allow-list: the setting still shows and works.
   const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
@@ -121,10 +121,10 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: true });
 });
 
-test("a förening: Funktioner offers stadgar, and who sees which meetings from one setting @phone", async ({ page, seedOrg, db }) => {
+test("a förening: Fler funktioner offers stadgar, and who sees which meetings from one setting @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg({ people: ["Erik Lund"] });
   await page.goto(`${org.url}?flik=installningar&del=funktioner`);
-  const panel = page.getByRole("region", { name: "Funktioner" });
+  const panel = page.getByRole("region", { name: "Åtkomst och stadgar" });
   await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).toBeChecked();
   await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   // Stadgar's preset is on; the hint names no kind (PR E).
@@ -158,14 +158,18 @@ test("a förening: Funktioner offers stadgar, and who sees which meetings from o
   await dialog.getByRole("button", { name: "Låt alla se" }).click();
   await expect.poll(groupsOn, { timeout: 15_000 }).toBe(false);
   await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
-  // Stadgar off: the format card leaves Möten.
+  // Stadgar off: the format card goes. It sits in Fler funktioner (remembered open since the link
+  // above), never in the Möten section itself.
   await page.goto(`${org.url}?flik=installningar&del=moten`);
-  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
+  await expect(page.locator('[data-settings-section="moten"]').getByRole("heading", { name: "Under mötet", exact: true })).toBeVisible();
+  await expect(page.locator('[data-settings-section="moten"]').getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
   await page.goto(`${org.url}?flik=installningar&del=funktioner`);
+  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
   await panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" }).click();
   await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).not.toBeChecked();
   await expect(panel.getByText("Sparat")).toBeVisible({ timeout: 15_000 });
-  await page.goto(`${org.url}?flik=installningar&del=moten`);
+  await page.reload();
+  await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).not.toBeChecked();
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
   await expectAccessible(page);
 });

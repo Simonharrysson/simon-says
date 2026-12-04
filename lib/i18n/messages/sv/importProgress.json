@@ -15,7 +15,7 @@
   "digestingHeadline": "{done} av {total} lästa{failed} · avslutas inom ca 10 min",
   "digestingDetail": "Claude har läst klart. Importen avslutas vid nästa körning. Du kan stänga sidan.",
   "cancelingHeadline": "{finished} av {total} klara · avbryter",
-  "cancelingDetail": "Claude stoppar omgången. Det som redan är läst sparas (det är betalt), men inga mål föreslås. Det brukar ta någon minut.",
+  "cancelingDetail": "Claude stoppar omgången. Det som redan är läst sparas (det är betalt). Det brukar ta någon minut.",
   "etaSoon": "tiden räknas ut om en stund",
   "etaNone": "ingen tidsuppskattning än",
   "etaFirst": "tiden räknas ut när första protokollet är klart",

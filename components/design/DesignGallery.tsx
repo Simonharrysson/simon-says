@@ -5,7 +5,7 @@ import { CallSetup, type CallShareError } from "@/components/live/CallSetup";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useCallback, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import type { Locale } from "@/lib/i18n/config";
-import { AgendaStepView, type AgendaFormatOption, type AgendaStepViewProps, type AgendaViewState, type GoalOption } from "@/components/live/AgendaStep";
+import { AgendaStepView, type AgendaFormatOption, type AgendaStepViewProps, type AgendaViewState } from "@/components/live/AgendaStep";
 import { LiveMeeting, type LiveMeetingProps } from "@/components/live/LiveMeeting";
 import type { LiveTip } from "@/components/live/TipsPanel";
 import { MeetingLanguageSetting } from "@/components/settings/MeetingLanguageSetting";
@@ -53,14 +53,12 @@ import { NextMeetingHero, type NextMeetingHeroProps } from "@/components/views/N
 import { MeetingMoreMenu } from "@/components/views/MeetingMoreMenu";
 import type { HeroState } from "@/lib/meetings/next-meeting";
 import type { DraftItem, MeetingType } from "@/lib/prepare/types";
-import { OverviewView, type GoalsPhase, type OverviewGoal, type OverviewViewProps } from "@/components/views/OverviewView";
-import type { Overview } from "@/lib/dashboard/overview";
+import { OldMinutesImport, type OldMinutesPhase } from "@/components/views/OldMinutesImport";
 import { StatusView } from "@/components/views/StatusView";
 import { STYRELSEPROTOKOLL, VECKOMOTE } from "@/lib/formats/standard";
 import { startTemplates } from "@/lib/meetings/start-preview";
 import { StadgarArsmote } from "@/components/views/StadgarArsmote";
 import { orgNotice, orgsNotice } from "@/lib/ui/messages";
-import { demoGoals, demoOverview, demoOverviewHistoryOnly, demoOverviewWithHistory, demoSuggestions, emptyOverview, OVERVIEW_NOW } from "./overview-demo";
 import { IMPORT_DEMO_NOW, largeDigesting, largeDone, largeRunning, largeStarted, smallFailed, smallRunning } from "./import-demo";
 import { designViews, type DesignGroup } from "./registry";
 import { onboardingRender } from "./onboarding-demo";
@@ -213,8 +211,8 @@ const demoImportFiles = {
   ],
 };
 
-/** The förening page on its Översikt tab (fictional data, overview-demo.ts). */
-function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, suggestions, historyCount }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; suggestions?: OverviewViewProps["suggestions"]; historyCount?: number }) {
+/** The förening page's Möten tab with "Läs in gamla protokoll" (admins), fictional. */
+function OldMinutesDemo({ phase, historyCount }: { phase?: OldMinutesPhase; historyCount?: number }) {
   return (
     <AppChrome>
       <OrgDetailView
@@ -226,11 +224,10 @@ function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, 
         meetings={meetings}
         notice={null}
         startMeetingHref="#"
-        tabs={{
-          active: "oversikt",
-          href: orgTabsHref,
-          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} suggestions={suggestions} historyCount={historyCount} initialGoalsPhase={goalsPhase} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
-        }}
+        tabs={{ active: "moten", href: orgTabsHref }}
+        importOld={
+          <OldMinutesImport orgId={ORG_ID} historyCount={historyCount} initial={phase} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} />
+        }
         actions={actions}
       />
     </AppChrome>
@@ -380,15 +377,10 @@ const agendaFormats: AgendaFormatOption[] = [
   { id: null, kind: "arsmote", name: "Årsmöte", isDefault: false },
   { id: null, kind: "enkel", name: "Enkel", isDefault: false },
 ];
-const agendaGoals: GoalOption[] = [
-  { id: "g2", label: "Mål: Ny lokal för styrelsen", reason: "Följ upp beslutet från förra veckan" },
-  { id: "g1", label: "Mål: Fler medlemmar till vårens event", reason: "Senast nämnt 12 okt" },
-];
 
 /** The agenda step in one state, with local state; Använd / Välj / Skapa nytt dokument work locally (no Picker). */
 function AgendaDemoStep({
   view,
-  goals,
   initial = { kind: "new" },
   panelOpen,
   inFolder = true,
@@ -396,7 +388,6 @@ function AgendaDemoStep({
   onChosen,
 }: {
   view: AgendaViewState;
-  goals?: GoalOption[];
   initial?: AgendaStepViewProps["chosen"];
   panelOpen?: boolean;
   inFolder?: boolean;
@@ -406,7 +397,6 @@ function AgendaDemoStep({
   const [chosen, setChosen] = useState<AgendaStepViewProps["chosen"]>(initial);
   const [formatValue, setFormatValue] = useState("id:f1");
   const [transcript, setTranscript] = useState(false);
-  const [goalIds, setGoalIds] = useState<string[]>(goals ? [goals[0].id] : []);
   useEffect(() => onChosen?.(chosen, transcript), [chosen, transcript, onChosen]);
   return (
     <AgendaStepView
@@ -428,9 +418,6 @@ function AgendaDemoStep({
       onNewDoc={() => setChosen({ kind: "new" })}
       onFormatChange={setFormatValue}
       onTranscriptChange={setTranscript}
-      goals={goals}
-      goalIds={goalIds}
-      onGoalChange={(id, on) => setGoalIds((ids) => (on ? [...ids, id] : ids.filter((x) => x !== id)))}
     />
   );
 }
@@ -465,11 +452,6 @@ const prepareDraft: DraftItem[] = [
   { id: "topic:hemsidan", label: "Hemsidan", role: "topic", source: "suggested", on: false, meetings: 2 },
   { id: "std:other", label: "Övrigt", role: "other", source: "standing", on: true, last: true },
 ];
-// "Mål att ta upp" (todo #12): two approved goals with why Simon Says brings them up.
-const goalMedlemmar: DraftItem = { id: "goal:fler medlemmar till vårens event", label: "Mål: Fler medlemmar till vårens event", role: "topic", source: "suggested", on: false, reason: "Senast nämnt 12 okt" };
-const goalLokal: DraftItem = { id: "goal:ny lokal för styrelsen", label: "Mål: Ny lokal för styrelsen", role: "topic", source: "suggested", on: false, reason: "Följ upp beslutet från förra veckan" };
-const prepareGoals: DraftItem[] = [...prepareDraft.slice(0, -1), goalLokal, goalMedlemmar, prepareDraft[prepareDraft.length - 1]];
-const prepareGoalTicked: DraftItem[] = [...prepareDraft.slice(0, 3), { ...goalLokal, on: true }, ...prepareDraft.slice(3, -1), goalMedlemmar, prepareDraft[prepareDraft.length - 1]];
 const prepareEdited: DraftItem[] = [
   prepareDraft[0],
   prepareDraft[1],
@@ -831,7 +813,7 @@ const meetingCards: MeetingCards = {
   ],
 };
 
-const orgTabsHref = (t: OrgTab) => (t === "oversikt" ? "/design?vy=org-overview" : t === "installningar" ? "/design?vy=org-settings" : "/design?vy=org-admin");
+const orgTabsHref = (t: OrgTab) => (t === "installningar" ? "/design?vy=org-settings" : "/design?vy=org-admin");
 
 const adminMembers: NonNullable<OrgDetailViewProps["members"]> = [
   { userId: ME, email: "anna.berg@example.com", role: "admin" },
@@ -1035,7 +1017,7 @@ const render: Record<string, () => ReactNode> = {
         notice={null}
         startMeetingHref="#"
         liveMeetingHref={() => "/design?vy=live"}
-        tabs={{ active: "moten", href: (t) => (t === "oversikt" ? "/design?vy=org-overview" : "/design?vy=org-member") }}
+        tabs={{ active: "moten", href: () => "/design?vy=org-member" }}
         actions={actions}
       />
     </AppChrome>
@@ -1110,19 +1092,18 @@ const render: Record<string, () => ReactNode> = {
       />
     </AppChrome>
   ),
-  "org-overview": () => <OverviewDemo />,
-  "org-overview-goals": () => <OverviewDemo goalsPhase={{ phase: "editor", goals: demoGoals }} />,
-  "org-overview-import-access": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access" } }} />,
-  "org-overview-import-declined": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access", consent: "nej" } }} />,
-  "org-overview-import-files": () => (
-    <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "files", folders: [{ id: "1DemoFolderAAAA", name: "Styrelsen" }], subfolders: true, initialFiles: demoImportFiles } }} />
+  "org-import": () => <OldMinutesDemo />,
+  "org-import-access": () => <OldMinutesDemo phase={{ phase: "import", initial: { phase: "access" } }} />,
+  "org-import-declined": () => <OldMinutesDemo phase={{ phase: "import", initial: { phase: "access", consent: "nej" } }} />,
+  "org-import-files": () => (
+    <OldMinutesDemo phase={{ phase: "import", initial: { phase: "files", folders: [{ id: "1DemoFolderAAAA", name: "Styrelsen" }], subfolders: true, initialFiles: demoImportFiles } }} />
   ),
-  "org-overview-import-progress": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: smallRunning, autoRun: true } }} />,
-  "org-overview-import-paused": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: smallRunning } }} />,
-  "org-overview-import-failed": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: smallFailed } }} />,
-  "org-overview-import-batch-confirm": () => (
-    <OverviewDemo
-      goalsPhase={{
+  "org-import-progress": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: smallRunning, autoRun: true } }} />,
+  "org-import-paused": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: smallRunning } }} />,
+  "org-import-failed": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: smallFailed } }} />,
+  "org-import-batch-confirm": () => (
+    <OldMinutesDemo
+      phase={{
         phase: "import",
         initial: {
           phase: "confirm",
@@ -1133,32 +1114,11 @@ const render: Record<string, () => ReactNode> = {
       }}
     />
   ),
-  "org-overview-import-batch-start": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeStarted } }} />,
-  "org-overview-import-batch-running": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeRunning } }} />,
-  "org-overview-import-batch-digesting": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDigesting } }} />,
-  "org-overview-import-batch-done": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDone } }} />,
-  "org-overview-suggestion": () => <OverviewDemo suggestions={demoSuggestions} />,
-  "org-overview-history": () => <OverviewDemo overview={demoOverviewWithHistory} historyCount={48} />,
-  "org-overview-history-only": () => <OverviewDemo overview={demoOverviewHistoryOnly} goals={[]} historyCount={48} />,
-  "org-overview-empty": () => (
-    <AppChrome>
-      <OrgDetailView
-        org={{ ...org, name: "Golfklubbens styrelse" }}
-        isAdmin={false}
-        userId={ME}
-        inviteUrl="https://simonsays.harrysson.co/join/Pq7Rt2Vw9z"
-        people={[]}
-        meetings={[]}
-        notice={null}
-        tabs={{
-          active: "oversikt",
-          href: (t) => (t === "oversikt" ? "/design?vy=org-overview-empty" : "/design?vy=org-member-empty"),
-          overview: <OverviewView orgId={ORG_ID} isAdmin={false} overview={emptyOverview} goals={[]} now={OVERVIEW_NOW} />,
-        }}
-        actions={actions}
-      />
-    </AppChrome>
-  ),
+  "org-import-batch-start": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeStarted } }} />,
+  "org-import-batch-running": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeRunning } }} />,
+  "org-import-batch-digesting": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDigesting } }} />,
+  "org-import-batch-done": () => <OldMinutesDemo phase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDone } }} />,
+  "org-import-history": () => <OldMinutesDemo historyCount={48} />,
   "format-card-admin": () => (
     <FormatCardDemo
       current={{ kind: "veckomote", name: "Veckomöte", id: null, profile: VECKOMOTE }}
@@ -1327,8 +1287,6 @@ const render: Record<string, () => ReactNode> = {
     />
   ),
   "prepare-draft-edited": () => <PrepareDemo phase={{ step: "draft" }} items={prepareEdited} />,
-  "prepare-draft-goals": () => <PrepareDemo phase={{ step: "draft" }} items={prepareGoals} />,
-  "prepare-draft-goal-added": () => <PrepareDemo phase={{ step: "draft" }} items={prepareGoalTicked} />,
   "prepare-draft-empty": () => <PrepareDemo phase={{ step: "draft" }} type="arsmote" items={[...arsmoteDraft, ...arsmoteLast]} />,
   "prepare-saving": () => <PrepareDemo phase={{ step: "draft", saving: true }} items={prepareEdited} />,
   "prepare-save-error": () => (
@@ -1581,7 +1539,6 @@ const render: Record<string, () => ReactNode> = {
   "live-agenda-none": () => <AgendaDemo view={{ state: "none" }} panelOpen />,
   "live-agenda-folder": () => <AgendaDemo view={{ state: "folder-unreachable", folderName: "Verksamhetsår 2026-2027" }} />,
   "live-agenda-off": () => <AgendaDemo view={{ state: "picker-off" }} inFolder={false} panelOpen />,
-  "live-agenda-new-goals": () => <AgendaDemo view={{ state: "none" }} goals={agendaGoals} panelOpen />,
   "live-starting": () => <LiveDemo phase="starting" />,
   "live-nameround": () => (
     <LiveDemo

@@ -62,10 +62,6 @@
   "toOrg": "Back to {org}",
   "retryLater": "Try again in a little while.",
   "offline": "We couldn't reach the server. Check the network and try again.",
-  "tagGoal": "Goal",
-  "goalsTitle": "Goals to raise",
-  "goalsHint": "The organisation's goals that may need some time at the meeting.",
-  "goalFallback": "One of the organisation's goals",
   "inapp": {
     "untitled": "Next meeting",
     "saving": "Saving …",
@@ -82,7 +78,6 @@
     "notePlaceholder": "Optional. Shown under the item.",
     "addPlaceholder": "E.g. Spring budget",
     "carriedHint": "Brought along when the meeting starts.",
-    "addGoal": "Add {label}",
     "timeLabel": "Time (optional)",
     "done": "Done",
     "start": "Start the meeting",

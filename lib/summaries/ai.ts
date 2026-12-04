@@ -13,13 +13,12 @@ import { fitTranscript } from "@/lib/privat/summary";
 
 export const MEETING_SUMMARY_SYSTEM_PROMPT = `You write the summary that the people of an organisation get by e-mail after one of their meetings, and that is shown at the top of the meeting's page. You get the organisation's name, the people who were present (when known), the notes that were kept live during the meeting (decisions, tasks, other notes) and the transcript (automatic speech recognition: may be garbled; each line is "[HH:MM:SS] speaker: text"; the speaker is a name, or a label like S1-speaker_0 when unknown).
 
-Answer with JSON only, every text in the requested language (except the goals: see "goals" below):
+Answer with JSON only, every text in the requested language:
 - gist: ONE sentence (at most 200 characters) with the core of what the meeting was about and came to.
 - topics: the subjects discussed, in the order they came up, at most 6. "name": 1–5 words. "bullets": 2–4 terse lines with the substance of what was said about it (facts, figures, conclusions, where it stands), at most ~12 words each.
 - decisions: what the meeting decided, one terse line each (at most ~12 words), at most 10. Only what was actually decided (said as decided, or written as a decision in the notes). Empty when nothing was decided.
 - tasks: things someone will do after the meeting, at most 15, including the tasks in the notes. Never something done during the meeting itself ("jag skickar det nu", "klart, jag har lagt in det") and never a vague intention nobody took on ("vi borde kanske …"): those belong in the topic bullets at most, as said. "text" starts with a verb ("Boka lokalen", "Skicka budgeten till Erik"). "owner": the person's name as given (prefer the spelling in the list of people present) when someone took it on or was given it; null when nobody in particular took it on or it is unclear who. "due": the deadline exactly as said ("fredag", "15 januari"), else null.
 - open_questions: questions raised and not answered in the meeting, at most 5.
-- goals: ONLY what someone in the meeting explicitly called a goal of the organisation, using the word itself ("det här är ett mål", "vårt mål är …", "målet är att …", "our goal is …"). At most 3; empty in almost every meeting. "title": the goal in at most 8 words, using the words that were said and ALWAYS in the language of the quoted line, whatever language the rest of the answer is in (said in Swedish: a Swedish title, "Sextio medlemmar till mars"; never translated). "said": the words with the goal word, copied exactly from one transcript line (only its text, without time and speaker), at most 200 characters. Never turn a decision, task, wish, plan, figure or target into a goal unless someone called it a goal; never a goal word from the notes alone.
 
 Rules:
 - Only facts that were said in the meeting or written in the notes. Never infer status, progress or outcomes, never guess, never judge, praise or evaluate people or ideas, never add advice. When unsure whether something was said or decided, leave it out.
@@ -36,7 +35,7 @@ const nullable = (type: "string" | "integer") => ({ anyOf: [{ type }, { type: "n
 export const MEETING_SUMMARY_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["gist", "topics", "decisions", "tasks", "open_questions", "goals"],
+  required: ["gist", "topics", "decisions", "tasks", "open_questions"],
   properties: {
     gist: { type: "string" },
     topics: {
@@ -59,29 +58,18 @@ export const MEETING_SUMMARY_JSON_SCHEMA = {
       },
     },
     open_questions: { type: "array", items: { type: "string" } },
-    goals: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["title", "said"],
-        properties: { title: { type: "string" }, said: { type: "string" } },
-      },
-    },
   },
 } as const;
 
 // No title (the meeting has one title, its own: lib/meetings/title.ts) and no minutes per topic
-// (not shown): an answer that still has them (an older prompt, a fake) loses them here.
-const AnswerSchema = z.object({
+// (not shown), and no goals (removed from the product): an answer that still has them (an older
+// prompt, a fake) loses them here.
+export const AnswerSchema = z.object({
   gist: z.string(),
   topics: z.array(z.object({ name: z.string(), bullets: z.array(z.string()) })),
   decisions: z.array(z.string()),
   tasks: z.array(z.object({ owner: z.string().nullable(), text: z.string(), due: z.string().nullable() })),
   open_questions: z.array(z.string()),
-  // Goals someone explicitly named (PR F, 0095): only ever a suggestion to the org's admins, never
-  // stored with the summary. An older answer (or a fake) without it has none.
-  goals: z.array(z.object({ title: z.string(), said: z.string() })).optional(),
 });
 export type MeetingSummaryAnswer = z.infer<typeof AnswerSchema>;
 
@@ -145,7 +133,7 @@ export function buildMeetingSummaryUserText(input: MeetingSummaryInput): string 
   const t = fitTranscript(input.transcript.map(line).filter(Boolean));
   const minutes = input.durationSeconds ? Math.max(1, Math.round(input.durationSeconds / 60)) : null;
   return [
-    `Language for every text you write (goal titles excepted: the language they were said in): ${input.locale === "en" ? "English" : "Swedish (svenska)"}`,
+    `Language for every text you write: ${input.locale === "en" ? "English" : "Swedish (svenska)"}`,
     `Organisation: ${line(input.orgName)}`,
     `Meeting started: ${input.startedAt}`,
     `Length: ${minutes ? `${minutes} minutes` : "unknown"}`,
@@ -186,10 +174,6 @@ export function cleanMeetingAnswer(a: MeetingSummaryAnswer): MeetingSummaryAnswe
       .filter((x) => x.text)
       .slice(0, 15),
     open_questions: list(a.open_questions, 5, 280),
-    goals: (a.goals ?? [])
-      .map((g) => ({ title: cut(g.title, 80), said: cut(g.said, 300) }))
-      .filter((g) => g.title && g.said)
-      .slice(0, 3),
   };
 }
 

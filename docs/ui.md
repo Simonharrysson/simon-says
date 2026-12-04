@@ -953,3 +953,20 @@ with the user's own client, ticks in `complete.ts`).
   people list ("Be en admin skriva in din e-postadress vid ditt namn").
 
 `/design`: `home`, `home-ticked`, `home-done`, `home-empty`, `home-all-done`, `org-meeting`.
+
+## Hem: Sök och Fråga (migration 0101)
+
+A search field at the top of Hem, in the first HTML (`components/home/MeetingSearch.tsx`; copy
+`home.search`). Logic: `lib/search/` (pure `query.ts`, reads in `read.ts`, Fråga in `ask.ts`).
+
+- **Sök** (free): Postgres full-text search as the user (`search_meetings`, 0101: the same rules
+  as the meeting pages, transcript lines only where `transcript_visible`). Results as you type
+  (250 ms pause) and on Enter, one row per meeting or imported protocol: title, space · day, up to
+  three lines with the matched words marked (private-use markers from `ts_headline`, rendered as
+  `<mark>`, never HTML). A decision or task with a moment links to `?moment=<id>` on the meeting
+  page, which opens its "Visa var det sades" sheet.
+- **Fråga** (one Haiku call, on Enter or the button only): the best 15 lines of an any-word search,
+  answered briefly in the question's language; every sentence cites numbered sources (links), and
+  a sentence without a valid source is dropped. Nothing found: "Vi hittar inget om det", no call.
+  50 questions per user and UTC day (`mcp_rate_take`), the global spend cap first.
+- Keyboard: Enter searches or asks, Esc clears, ↓/↑ move between the field and the results.

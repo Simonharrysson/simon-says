@@ -10,8 +10,8 @@ import type { ImportResult } from "@/components/views/HistoryImport";
 import { ProtocolUpload } from "@/components/views/ProtocolUpload";
 
 /**
- * Inställningar: "Läs in gamla protokoll" as files (0074), for an org page without Översikt's goals
- * card (a Företag). Admins only (the route checks). Says what came in when it is done.
+ * Inställningar: "Läs in gamla protokoll" as files (0074), as the quiet button on Möten also
+ * offers. Admins only (the route checks). Says what came in when it is done.
  */
 export function OldMinutesUpload({ orgId, tree }: { orgId: string; tree: boolean }) {
   const t = useTranslations("history.upload");

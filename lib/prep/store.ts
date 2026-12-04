@@ -7,8 +7,6 @@ import type { NoteItemRow } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { ownerLabel, resolveOwner, type RolePerson } from "@/lib/people/roles";
 import { followupSource, importedCarried } from "@/lib/prepare/carry-source";
-import { goalLabel } from "@/lib/prepare/goals";
-import { goalSuggestionsFor } from "@/lib/prepare/goals-load";
 import { latestSharedProtocol, protocolTasks } from "@/lib/prepare/protocol-source";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { PREP_COLUMNS, readItems, type CarriedLine, type CarryOrigin, type MeetingPrep, type PrepItem } from "./model";
@@ -224,8 +222,3 @@ export async function carriedPreview(
   }
 }
 
-/** "Mål att ta upp": the whole org's goals worth a moment (the agenda is shared, 0082). Never fails. */
-export async function prepGoals(db: SupabaseClient, orgId: string): Promise<{ id: string; label: string; reason: string }[]> {
-  const goals = await goalSuggestionsFor(db, orgId, null);
-  return goals.map((g) => ({ id: g.goalId, label: goalLabel(g.title), reason: g.reason }));
-}

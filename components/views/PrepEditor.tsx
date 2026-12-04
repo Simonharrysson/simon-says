@@ -11,7 +11,7 @@ import { IconArrowDown, IconCheck, IconPencil, IconPlus, IconTrash } from "@/com
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Panel } from "@/components/ui/Panel";
 import { intlTag, type Locale } from "@/lib/i18n/config";
-import { addGoal, addItem, moveItem, removeItem, renameItem, setNote, withPending, type CarriedLine, type CarryOrigin, type PrepItem } from "@/lib/prep/model";
+import { addItem, moveItem, removeItem, renameItem, setNote, withPending, type CarriedLine, type CarryOrigin, type PrepItem } from "@/lib/prep/model";
 import { cn } from "@/lib/utils";
 
 // "Förbered möte", in the app (0096): one calm page, no steps. The agenda (add, reorder, remove,
@@ -32,7 +32,6 @@ export interface PrepEditorProps {
   carried: { origin: CarryOrigin; lines: CarriedLine[] };
   /** The org has groups or customers: the preview is the whole org's rule; a group's or a customer's meeting carries its own. */
   carryScoped?: boolean;
-  goals: { id: string; label: string; reason: string }[];
   /** The meeting is today: "Starta mötet" beside Klart. */
   startHref: string | null;
 }
@@ -208,7 +207,6 @@ export function PrepEditor(props: PrepEditorProps) {
             : autosave.state.kind === "retrying"
               ? ti("retrying")
               : "";
-  const goals = props.goals.filter((g) => !items.some((i) => i.goalId === g.id));
   const heading = props.eventTitle || ti("untitled");
   const orgHref = `/orgs/${props.orgId}`;
 
@@ -325,36 +323,6 @@ export function PrepEditor(props: PrepEditorProps) {
           </form>
         )}
       </Panel>
-
-      {!lock && goals.length > 0 && (
-        <section className="flex flex-col gap-3" aria-labelledby={`${uid}-goals`}>
-          <div className="flex flex-col gap-1">
-            <h2 id={`${uid}-goals`} className="text-lg">
-              {t("goalsTitle")}
-            </h2>
-            <p className={hintClass}>{t("goalsHint")}</p>
-          </div>
-          <ul className="flex flex-col">
-            <Presence>
-              {goals.map((g) => (
-                <PresenceLi key={g.id}>
-                  <div className="pb-2 [li:last-child>&]:pb-0">
-                    <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg bg-sunk px-4 py-2">
-                      <span className="flex min-w-0 flex-col">
-                        <span className="wrap-anywhere">{g.label}</span>
-                        {g.reason && <span className={hintClass}>{g.reason}</span>}
-                      </span>
-                      <Button size="sm" variant="secondary" icon={<IconPlus />} aria-label={ti("addGoal", { label: g.label })} onClick={() => change(addGoal(items, g), { now: true })}>
-                        {t("add")}
-                      </Button>
-                    </div>
-                  </div>
-                </PresenceLi>
-              ))}
-            </Presence>
-          </ul>
-        </section>
-      )}
 
       {!props.eventId && !lock && (
         <div className="flex max-w-[12rem] flex-col gap-1">

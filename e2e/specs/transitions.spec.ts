@@ -97,7 +97,7 @@ test.describe("transitions", () => {
     await tabs.getByRole("link", { name: "Inställningar" }).click();
     const xs = (await frames).map(([x]) => x);
     const seen = xs.map(Math.round).join(",");
-    // It starts under Möten, ends under Inställningar, and passes through the tab between.
+    // It starts under Möten, ends under Inställningar, and slides through the positions between.
     expect(Math.abs(xs[0] - from), seen).toBeLessThan(2);
     expect(Math.abs(xs.at(-1)! - to), seen).toBeLessThan(2);
     expect(xs.some((x) => x > from + 4 && x < to - 4), seen).toBe(true);
@@ -229,8 +229,8 @@ test.describe("reduced motion", () => {
     await page.goto(org.url);
     const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
     await expect(tabs).toHaveAttribute("data-slider", "true");
-    await tabs.getByRole("link", { name: "Översikt" }).click();
-    await expect(tabs.getByRole("link", { name: "Översikt" })).toHaveAttribute("aria-current", "page");
+    await tabs.getByRole("link", { name: "Inställningar" }).click();
+    await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
     // No entrance ran, and the underline moves without a transition.
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.id === "enter").length)).toBe(0);
     const durations = await tabs.locator('[data-slider-mark="active"]').evaluate((el) => getComputedStyle(el).transitionDuration);

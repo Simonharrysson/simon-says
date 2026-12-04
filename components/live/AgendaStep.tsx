@@ -37,17 +37,6 @@ export interface AgendaChoice {
   formatKind: string | null;
   transcriptInDoc: boolean;
   confirmed: boolean;
-  /** A new Doc in a format: the goals ticked under "Mål att ta upp" (todo #12). */
-  goalIds?: string[];
-}
-
-/** "Mål att ta upp" on the start screen (todo #12): a goal Simon Says suggests, with why. */
-export interface GoalOption {
-  id: string;
-  /** "Mål: <titel>", as it would stand in the Doc. */
-  label: string;
-  /** Shown here only, never in the Doc. */
-  reason: string;
 }
 
 export type AgendaViewState =
@@ -123,10 +112,6 @@ export interface AgendaStepViewProps {
   onTranscriptChange: (on: boolean) => void;
   /** Focus the confirmed choice on mount (after "Skapa nytt dokument i stället", whose button is gone). */
   focusChoiceOnMount?: boolean;
-  /** A new Doc in a format: the goals to offer, and the ticked ones. */
-  goals?: GoalOption[];
-  goalIds?: string[];
-  onGoalChange?: (id: string, on: boolean) => void;
   /** The förening's meeting folder is reachable with this starter's grant: a new Doc lands there. */
   inFolder?: boolean;
   /** Started from a calendar event (todo #14): its title, the meeting's name on the line. */
@@ -165,7 +150,7 @@ const preparedDay = (date: string, locale: Locale) =>
  * Presentational: no fetching (the /design page renders every state with fake data). One line
  * says which meeting it will be (a new Doc until something better is known; it updates in place),
  * with a quiet offer under it (today's agenda, a suggestion, the folder) and "Byt", which opens
- * every other choice: the Picker, a new Doc, the transcript tab, goals and the format.
+ * every other choice: the Picker, a new Doc, the transcript tab and the format.
  */
 export function AgendaStepView(p: AgendaStepViewProps) {
   const t = useTranslations("live.agenda");
@@ -311,23 +296,6 @@ export function AgendaStepView(p: AgendaStepViewProps) {
               />
             )}
 
-            {p.chosen?.kind === "new" && formatKind !== "enkel" && (p.goals?.length ?? 0) > 0 && (
-              <fieldset className="flex flex-col gap-3">
-                <legend className="mb-1 font-medium">{t("goalsTitle")}</legend>
-                {p.goals!.map((g) => (
-                  <Check
-                    key={g.id}
-                    id={`${id}-goal-${g.id}`}
-                    title={g.label}
-                    checked={p.goalIds?.includes(g.id) ?? false}
-                    onCheckedChange={(on) => p.onGoalChange?.(g.id, on === true)}
-                    disabled={p.disabled}
-                  >
-                    {g.reason}
-                  </Check>
-                ))}
-              </fieldset>
-            )}
 
             {p.formats.length > 1 && !chosenPrepared && (
               <div className="flex max-w-[22rem] flex-col gap-1">
@@ -368,8 +336,6 @@ export interface AgendaStepProps {
   /** Pre-select this format override (kept across the remount after an agenda_* error). */
   initialFormat?: Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null;
   disabled?: boolean;
-  /** "Mål att ta upp" (todo #12): offered under a new Doc in a format, unticked. */
-  goals?: GoalOption[];
   /** Started from a calendar event: its title on the line. */
   eventTitle?: string | null;
   /**
@@ -392,16 +358,8 @@ export function AgendaStep(props: AgendaStepProps) {
  * an agenda Simon Says prepared (Förbered möte) and this starter can edit is offered first: it
  * needs no Picker.
  */
-/** The ticked goals, as toggled by the view. */
-function useGoalTicks() {
-  const [goalIds, setGoalIds] = useState<string[]>([]);
-  const onGoalChange = useCallback((id: string, on: boolean) => setGoalIds((ids) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id))), []);
-  return { goalIds, onGoalChange };
-}
-
-function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = null, startWithNewDoc = false, goals, eventTitle, footer }: AgendaStepProps) {
+function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = null, startWithNewDoc = false, eventTitle, footer }: AgendaStepProps) {
   const [formatValue, setFormatValue] = useState(() => initialValue(formats, initialFormat));
-  const { goalIds, onGoalChange } = useGoalTicks();
   const [prepared, setPrepared] = useState<PreparedSuggestion | null>(null);
   const [chosen, setChosen] = useState<AgendaStepViewProps["chosen"]>({ kind: "new" });
   /** The user chose something (or pressed Start): the start screen no longer picks by itself. */
@@ -432,9 +390,8 @@ function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = nul
       ...(usePrep ? { formatProfileId: null, formatKind: null } : formatFields(formats, formatValue)),
       transcriptInDoc: false,
       confirmed: chosen !== null,
-      goalIds: chosen?.kind === "new" ? goalIds : [],
     });
-  }, [formats, formatValue, onChange, chosen, prepared, goalIds]);
+  }, [formats, formatValue, onChange, chosen, prepared]);
   return (
     <AgendaStepView
       view={prepared ? { state: "prepared", prepared } : { state: "picker-off" }}
@@ -464,12 +421,6 @@ function AgendaStepOff({ orgId, formats, onChange, disabled, initialFormat = nul
       }}
       onTranscriptChange={() => {}}
       focusChoiceOnMount={startWithNewDoc}
-      goals={goals}
-      goalIds={goalIds}
-      onGoalChange={(id, on) => {
-        touched.current = true;
-        onGoalChange(id, on);
-      }}
     />
   );
 }
@@ -494,14 +445,12 @@ function AgendaStepOn({
   startWithNewDoc = false,
   initialFormat = null,
   disabled,
-  goals,
   eventTitle,
   onHumanDoc,
   footer,
 }: AgendaStepProps) {
   const t = useTranslations("live.agenda");
   const picker = usePicker();
-  const { goalIds, onGoalChange } = useGoalTicks();
   const [view, setView] = useState<AgendaViewState>({ state: "loading" });
   const [folderId, setFolderId] = useState<string | null>(null);
   const [folderName, setFolderName] = useState<string | null>(null);
@@ -574,9 +523,8 @@ function AgendaStepOn({
       ...(chosen?.kind === "agenda" && chosen.prepared ? { formatProfileId: null, formatKind: null } : formatFields(formats, formatValue)),
       transcriptInDoc: chosen?.kind === "agenda" && shareTranscript ? transcriptInDoc : false,
       confirmed: chosen !== null,
-      goalIds: chosen?.kind === "new" ? goalIds : [],
     });
-  }, [chosen, agendaDocId, formats, formatValue, transcriptInDoc, shareTranscript, onChange, goalIds]);
+  }, [chosen, agendaDocId, formats, formatValue, transcriptInDoc, shareTranscript, onChange]);
 
   const chooseDoc = (doc: { id: string; name: string }) => {
     touched.current = true;
@@ -657,12 +605,6 @@ function AgendaStepOn({
       inFolder={inFolder}
       eventTitle={eventTitle}
       footer={footer}
-      goals={goals}
-      goalIds={goalIds}
-      onGoalChange={(id, on) => {
-        touched.current = true;
-        onGoalChange(id, on);
-      }}
     />
   );
 }

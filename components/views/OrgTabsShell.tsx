@@ -8,8 +8,8 @@ import { useSlider } from "@/components/motion/Slider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MeetingCardsSkeleton } from "./MeetingCardsSkeleton";
 
-/** Föreningar: moten | oversikt | installningar. Företag (0050): moten | personer | installningar. */
-export type OrgTabId = "moten" | "oversikt" | "installningar" | "personer";
+/** moten | installningar, and personer with the tree (0050, 0072). */
+export type OrgTabId = "moten" | "installningar" | "personer";
 
 /** How long next keeps a full prefetch (staleTimes.static, 5 min): only then is it fetched again. */
 const KEPT_MS = 5 * 60_000;
@@ -90,6 +90,8 @@ export function OrgTabsShell({
 
   return (
     <>
+      {/* One tab (a member without the tree: Möten only) is no choice: no bar. */}
+      {tabs.length > 1 && (
       <nav ref={slider.ref} aria-label={label} className="relative -mt-2 flex gap-1 border-b border-line" data-slider={slider.ready || undefined} {...slider.hoverProps}>
         <span aria-hidden="true" data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0" style={slider.activeStyle}>
@@ -119,6 +121,7 @@ export function OrgTabsShell({
           </Link>
         ))}
       </nav>
+      )}
       {between}
       {tabs.map((tab) => {
         const panel = panels[tab.id];
@@ -167,16 +170,7 @@ function TabSkeleton({ tab, label, settingsNav }: { tab: OrgTabId; label: string
       <span className="sr-only" role="status">
         {label}
       </span>
-      {tab === "oversikt" ? (
-        <>
-          <div className="grid grid-cols-3 gap-4 max-md:grid-cols-1">
-            <Skeleton className="h-28 rounded-lg" />
-            <Skeleton className="h-28 rounded-lg" />
-            <Skeleton className="h-28 rounded-lg" />
-          </div>
-          <Skeleton className="h-56 rounded-lg" />
-        </>
-      ) : tab === "installningar" && !settingsNav ? (
+      {tab === "installningar" && !settingsNav ? (
         <>
           <Skeleton className="h-72 rounded-lg" />
           <Skeleton className="h-48 rounded-lg" />

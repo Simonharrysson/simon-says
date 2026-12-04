@@ -50,7 +50,21 @@ export async function readMoments(
     p_context: context,
   });
   if (error) throw new Error(`moments: ${error.message}`);
-  const rows = (data ?? []) as Row[];
+  return toLines(admin, meetingId, (data ?? []) as Row[]);
+}
+
+/**
+ * 0101: the transcript around the line starting at `atMs` (a search hit), read through
+ * transcript_lines_at() (0069's rule, nothing restated here). Empty when the user may not read it.
+ */
+export async function readLinesAt(admin: SupabaseClient, userId: string, meetingId: string, atMs: number, context = 0): Promise<MomentLine[]> {
+  const { data, error } = await admin.rpc("transcript_lines_at", { p_user: userId, p_meeting_id: meetingId, p_ms: atMs, p_context: context });
+  if (error) throw new Error(`moments: ${error.message}`);
+  return (await toLines(admin, meetingId, (data ?? []) as Row[])).get(`at:${atMs}`) ?? [];
+}
+
+async function toLines(admin: SupabaseClient, meetingId: string, rows: Row[]): Promise<Map<string, MomentLine[]>> {
+  const out = new Map<string, MomentLine[]>();
   if (!rows.length) return out;
   // Names as the transcript tab shows them: through merges, a named speaker by name.
   const { data: map, error: e2 } = await admin

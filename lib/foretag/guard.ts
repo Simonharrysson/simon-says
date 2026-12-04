@@ -4,7 +4,7 @@ import { isUuid } from "@/lib/db/ids";
 import { orgModules } from "@/lib/orgs/modules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-// Organisationer (0072): every org has the förening's features as its base (Förbered möte, goals,
+// Organisationer (0072): every org has the förening's features as its base (Förbered möte,
 // protocol import, the meeting folder); their service-role reads follow the tree like a förening
 // with groups (0054: prepare draws from whole-org meetings only). What stays kind-bound is the
 // stadgar module (formats, the learned format, stadgar: a förening only, and switchable there).

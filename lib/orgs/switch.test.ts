@@ -21,8 +21,8 @@ describe("switchHref", () => {
     expect(switchHref(admin, from("?flik=installningar&del=nope"))).toBe(`/orgs/${B}?flik=installningar`);
   });
 
-  it("keeps Översikt for everyone", () => {
-    expect(switchHref(member, from("?flik=oversikt"))).toBe(`/orgs/${B}?flik=oversikt`);
+  it("Översikt is no tab any more: Möten", () => {
+    expect(switchHref(member, from("?flik=oversikt"))).toBe(`/orgs/${B}`);
   });
 
   it("keeps Personer only where the module is on; Kunder is no tab any more", () => {
@@ -34,12 +34,12 @@ describe("switchHref", () => {
   });
 
   it("drops every other parameter", () => {
-    expect(switchHref(admin, from("?flik=oversikt&fel=namn&klart=x&kalender=ok&valkommen=1"))).toBe(`/orgs/${B}?flik=oversikt`);
+    expect(switchHref(company, from("?flik=personer&fel=namn&klart=x&kalender=ok&valkommen=1"))).toBe(`/orgs/${B}?flik=personer`);
     expect(switchHref(admin, from("?klart=x"))).toBe(`/orgs/${B}`);
   });
 
   it("del without Inställningar is dropped", () => {
-    expect(switchHref(admin, from("?flik=oversikt&del=moten"))).toBe(`/orgs/${B}?flik=oversikt`);
+    expect(switchHref(company, from("?flik=personer&del=moten"))).toBe(`/orgs/${B}?flik=personer`);
   });
 
   it("sub-pages and pages outside an org open the default tab", () => {
@@ -51,8 +51,8 @@ describe("switchHref", () => {
 
 describe("switcherTabs", () => {
   it("follows modules and role", () => {
-    expect(switcherTabs({ tree: false, isAdmin: false })).toEqual(["moten", "oversikt"]);
-    expect(switcherTabs({ tree: true, isAdmin: true })).toEqual(["moten", "oversikt", "personer", "installningar"]);
+    expect(switcherTabs({ tree: false, isAdmin: false })).toEqual(["moten"]);
+    expect(switcherTabs({ tree: true, isAdmin: true })).toEqual(["moten", "personer", "installningar"]);
   });
 });
 

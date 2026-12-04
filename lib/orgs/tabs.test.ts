@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isRetiredTab, isSettingsCode, orgTab, orgTabHref, settingsHref, settingsSection } from "./tabs";
+import { isRetiredTab, isSettingsCode, orgTab, orgTabHref, retiredTabHref, settingsHref, settingsSection } from "./tabs";
 
 describe("orgTab", () => {
   it("?flik= picks the tab; Inställningar only for admins", () => {
     expect(orgTab({ isAdmin: true })).toBe("moten");
-    expect(orgTab({ flik: "oversikt", isAdmin: false })).toBe("oversikt");
+    expect(orgTab({ flik: "oversikt", isAdmin: false })).toBe("moten");
     expect(orgTab({ flik: "installningar", isAdmin: true })).toBe("installningar");
     expect(orgTab({ flik: "installningar", isAdmin: false })).toBe("moten");
     expect(orgTab({ flik: "nagot", isAdmin: true })).toBe("moten");
@@ -17,6 +17,11 @@ describe("orgTab", () => {
     expect(orgTab({ flik: "kunder", isAdmin: false })).toBe("moten");
     expect(orgTab({ flik: "kunder", isAdmin: true })).toBe("moten");
     expect(isRetiredTab("kunder")).toBe(true);
+    // Översikt is gone too (goals removed): its links land on Möten, an open import kept.
+    expect(isRetiredTab("oversikt")).toBe(true);
+    expect(retiredTabHref("o", {})).toBe("/orgs/o");
+    expect(retiredTabHref("o", { import: "1", drive: "ok" })).toBe("/orgs/o?import=1&drive=ok");
+    expect(retiredTabHref("o", { import: "1", drive: "evil" })).toBe("/orgs/o?import=1");
     expect(isRetiredTab("moten")).toBe(false);
     expect(isRetiredTab(undefined)).toBe(false);
     expect(orgTab({ flik: "personer", isAdmin: true })).toBe("installningar");
@@ -33,7 +38,7 @@ describe("orgTab", () => {
     // Stepped down: no longer an admin, so Möten.
     expect(orgTab({ isAdmin: false, noticeCode: "admin-bort" })).toBe("moten");
     // An explicit tab wins.
-    expect(orgTab({ flik: "oversikt", isAdmin: true, noticeCode: "namn" })).toBe("oversikt");
+    expect(orgTab({ flik: "moten", isAdmin: true, noticeCode: "namn" })).toBe("moten");
   });
 });
 
@@ -47,7 +52,7 @@ describe("isSettingsCode", () => {
 describe("orgTabHref", () => {
   it("keeps the URLs stable", () => {
     expect(orgTabHref("o", "moten")).toBe("/orgs/o");
-    expect(orgTabHref("o", "oversikt")).toBe("/orgs/o?flik=oversikt");
+    expect(orgTabHref("o", "personer")).toBe("/orgs/o?flik=personer");
     expect(orgTabHref("o", "installningar")).toBe("/orgs/o?flik=installningar");
   });
 });
@@ -65,8 +70,9 @@ describe("settingsSection", () => {
     expect(settingsSection({ noticeCode: "admin-ny" })).toBe("styrelsen");
     expect(settingsSection({ noticeCode: "medlem-last_admin" })).toBe("styrelsen");
     expect(settingsSection({ noticeCode: "personnamn" })).toBe("styrelsen");
-    expect(settingsSection({ noticeCode: "grupper" })).toBe("styrelsen");
-    expect(settingsSection({ noticeCode: "grupp-arkiv" })).toBe("styrelsen");
+    // Grupper sit in Fler funktioner.
+    expect(settingsSection({ noticeCode: "grupper" })).toBe("funktioner");
+    expect(settingsSection({ noticeCode: "grupp-arkiv" })).toBe("funktioner");
     expect(settingsSection({ noticeCode: "sammanfattning" })).toBe("efter-motet");
     expect(settingsSection({ noticeCode: "kalender-ok" })).toBe("moten");
     expect(settingsSection({ noticeCode: "org-active" })).toBe("radera");

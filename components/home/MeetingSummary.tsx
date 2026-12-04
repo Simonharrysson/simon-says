@@ -1,14 +1,17 @@
 import { useTranslations } from "next-intl";
 import { Panel } from "@/components/ui/Panel";
+import { RememberedDisclosure } from "@/components/ui/RememberedDisclosure";
+import { TALK_TIME_COOKIE } from "@/lib/ui/disclosure";
 import type { StoredSummary } from "@/lib/summaries/ai";
 
 /**
  * The meeting's structured summary (0085) at the top of its page, the same one the e-mail was made
  * from: the gist, one block per topic discussed, the open questions and the talk time. Decisions
  * and tasks stay in their own panels below (from the notes, where tasks are ticked off). Inside the
- * card only row dividers and tinted bars: no box in the box.
+ * card only row dividers and tinted bars: no box in the box. Taltid is out of the way: a row that
+ * opens it, closed by default and remembered (`talkOpen`, its cookie read on the server).
  */
-export function MeetingSummary({ summary }: { summary: StoredSummary }) {
+export function MeetingSummary({ summary, talkOpen = false }: { summary: StoredSummary; talkOpen?: boolean }) {
   const t = useTranslations("home");
   // Without access to the transcript (forViewer) only the open questions may be left; none: no panel.
   if (!summary.gist && !summary.topics.length && !summary.openQuestions.length && !summary.talk.length) return null;
@@ -58,11 +61,8 @@ export function MeetingSummary({ summary }: { summary: StoredSummary }) {
         )}
 
         {summary.talk.length > 0 && (
-          <section aria-labelledby="ai-talk-title" className="flex flex-col gap-2 border-t border-line pt-4">
-            <h3 id="ai-talk-title" className="text-sm font-semibold text-ink-3">
-              {t("meeting.aiTalk")}
-            </h3>
-            <ul className="flex flex-col gap-2">
+          <RememberedDisclosure cookie={TALK_TIME_COOKIE} initialOpen={talkOpen} title={t("meeting.aiTalk")} className="border-t border-line pt-2" triggerClassName="text-ink-3">
+            <ul className="flex flex-col gap-2" aria-label={t("meeting.aiTalk")}>
               {summary.talk.map((x) => (
                 <li key={x.name} className="grid grid-cols-[minmax(0,8rem)_1fr_3rem] items-center gap-3 text-sm" aria-label={t("meeting.aiTalkLabel", { name: x.name, pct: x.pct })}>
                   <span className="truncate" aria-hidden="true">
@@ -77,7 +77,7 @@ export function MeetingSummary({ summary }: { summary: StoredSummary }) {
                 </li>
               ))}
             </ul>
-          </section>
+          </RememberedDisclosure>
         )}
 
         <p className="text-xs text-ink-3">{t("meeting.aiSource")}</p>

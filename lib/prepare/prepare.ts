@@ -27,7 +27,6 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { docUrl } from "@/lib/ui/meetings";
 import { followupSource, importedCarried } from "./carry-source";
 import { latestSharedProtocol, protocolTasks } from "./protocol-source";
-import { goalSuggestionsFor } from "./goals-load";
 import { followupKey, planCarried, planItemRanges, prepKey, prepMeeting, type DocLine, type Journal } from "./doc";
 import { runReprepare } from "./reprepare";
 import { preparedDocState } from "./stale";
@@ -143,18 +142,15 @@ async function sources(userDb: SupabaseClient, orgId: string, type: MeetingType,
     const items = await protocolTasks(db, orgId, protocol.id);
     if (items) carried = importedCarried(protocol.id, items, "followup", people, groupBy);
   }
-  // Recurring topics (Översikt) and "Mål att ta upp" (todo #12: the whole org's goal set, 0082:
-  // the Doc is shared, whoever prepares it); neither ever fails the draft.
+  // Recurring topics; never fails the draft.
   let topics: { label: string; meetings: number }[] = [];
-  const goalsP = goalSuggestionsFor(userDb, orgId, null, now);
   try {
     topics = recurringTopics(orgId, await loadOverviewInput(userDb, orgId));
   } catch (err) {
     console.error(`prepare: topics unavailable: ${(err as Error).message}`);
   }
-  const goals = await goalsP;
   const label = (owner: string) => ownerLabel(resolveOwner(owner, people), owner, groupBy);
-  const fresh = buildDraft({ profile, carried, ctx: { profile, ownerLabel: label }, topics, goals, ...(hasFollowup ? { origin: pick.origin } : {}) });
+  const fresh = buildDraft({ profile, carried, ctx: { profile, ownerLabel: label }, topics, ...(hasFollowup ? { origin: pick.origin } : {}) });
   return { profile, formatId, prevId: pick.use === "meeting" ? (prev?.id ?? null) : null, carried, people, ownerLabel: label, fresh };
 }
 

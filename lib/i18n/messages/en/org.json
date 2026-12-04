@@ -25,7 +25,6 @@
   "roleAdmin": "admin",
   "roleYou": "you",
   "tabMeetings": "Meetings",
-  "tabOverview": "Overview",
   "tabsLabel": "Organisation views",
   "starterFallback": "the person who started the meeting",
   "back": "Organisations",
@@ -149,8 +148,10 @@
       "moten": "Meetings",
       "efter-motet": "After the meeting",
       "radera": "Delete",
-      "funktioner": "Features"
+      "funktioner": "More features"
     },
+    "moreHint": "Groups, statutes, guests and more",
+    "moreSwitchesTitle": "Sharing and visibility",
     "detailsTitle": "Name, icon and about",
     "visibilityTitle": "Status page",
     "folderTitle": "Meeting documents",
@@ -227,7 +228,7 @@
   "inviteAttendees": "Send the notes to attendees without an account",
   "inviteAttendeesText": "Attendees without an account get their tasks by email. At most one reminder.",
   "modules": {
-    "title": "Features",
+    "title": "Access and statutes",
     "intro": "Nothing is deleted when you turn something off.",
     "on": "on",
     "off": "off",

@@ -59,7 +59,7 @@
     "rootName": "Top group",
     "rootDefault": "Board",
     "onNow": "On: everyone sees their own team's meetings and every meeting of the teams below their level. At Start you choose which team the meeting is for.",
-    "decideIn": "Turn it on or off under <link>Features › Who sees which meetings?</link>"
+    "decideIn": "Turn it on or off under <link>More features › Who sees which meetings?</link>"
   },
   "tree": {
     "title": "People",

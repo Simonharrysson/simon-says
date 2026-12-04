@@ -175,9 +175,10 @@ const sameProfileInput = (input: ProfileInput, saved: Partial<OrgProfile>) => {
 };
 
 /**
- * Inställningar → Föreningen: the editor with its Spara (text fields; the logo saves on its own),
- * and "Hämta styrelsen från webbplatsen" under it, which also starts by itself when Spara saved a
- * new website. Kom igång shares `useOrgDetails` but never fetches the website.
+ * Inställningar → Föreningen: the editor with its Spara (text fields; the logo saves on its own).
+ * `boardFetch` puts "Hämta styrelsen från webbplatsen" under it, started by itself when Spara saved
+ * a new website; the org page passes false (it sits in Fler funktioner, on a click only). Kom igång
+ * shares `useOrgDetails` but never fetches the website.
  */
 export function OrgDetailsForm({
   org,

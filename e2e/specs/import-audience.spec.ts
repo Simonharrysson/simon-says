@@ -2,10 +2,10 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, test } from "../fixtures";
 
 // "Vem ska se det här?" (0082): a förening with groups on (the tree) reads in old minutes as a
-// file. The pick starts on "Bara jag"; the importer's Översikt counts the protocol, a member's
+// file on Möten. The pick starts on "Bara jag"; the importer's Möten counts the protocol, a member's
 // does not, and the row is stored with that audience. Fictional data only.
 
-test("import with Bara jag: shows in the importer's Översikt, not a member's @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
+test("import with Bara jag: counted on the importer's Möten, not a member's @phone", async ({ seedOrg, newEmail, signedIn, db }, info) => {
   test.setTimeout(180_000);
   const admin = newEmail("audadmin");
   const member = newEmail("audmember");
@@ -13,7 +13,7 @@ test("import with Bara jag: shows in the importer's Översikt, not a member's @p
   // Groups on (the tree) and documents in Simon Says: "Läs in gamla protokoll" opens the file upload.
   expect((await db.from("orgs").update({ groups_enabled: true, doc_mode: "simon_says" }).eq("id", org.id)).error).toBeNull();
 
-  const { page } = await signedIn(admin, `${org.url}?flik=oversikt`);
+  const { page } = await signedIn(admin, org.url);
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
   const who = page.getByRole("radiogroup", { name: "Vem ska se det här?" });
   // A click that lands before the page has hydrated opens nothing (the picker is client-only): again.
@@ -33,14 +33,14 @@ test("import with Bara jag: shows in the importer's Översikt, not a member's @p
   expect(formatOffenders("audience", await auditBorders(page))).toEqual([]);
   await page.getByRole("button", { name: "Läs in 1 fil" }).click();
 
-  // Done, the protocol counts in the importer's Översikt.
+  // Done, the protocol counts on the importer's Möten.
   await expect(page.getByText(/1 protokoll inlästa\./)).toBeVisible({ timeout: 120_000 });
   await expect.poll(async () => (await db.from("history_protocols").select("audience").eq("org_id", org.id)).data).toEqual([{ audience: "me" }]);
   await page.reload();
   await expect(page.getByText(/1 inläst gammalt protokoll/)).toBeVisible();
 
-  // A member's Översikt: nothing imported.
-  const { page: memberPage } = await signedIn(member, `${org.url}?flik=oversikt`);
-  await expect(memberPage.getByText("När en admin har lagt till mål syns de här.")).toBeVisible();
+  // A member's Möten: nothing imported.
+  const { page: memberPage } = await signedIn(member, org.url);
+  await expect(memberPage.getByRole("heading", { name: "Personer" })).toBeVisible();
   await expect(memberPage.getByText(/inläst gammalt protokoll|inlästa gamla protokoll/)).toHaveCount(0);
 });

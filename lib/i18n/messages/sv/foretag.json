@@ -59,7 +59,7 @@
     "rootName": "Översta gruppen",
     "rootDefault": "Styrelsen",
     "onNow": "På: var och en ser sitt teams möten och alla möten i team under sin nivå. Vid Starta väljer man vilket team mötet är för.",
-    "decideIn": "Slå på eller av under <link>Funktioner › Vem ser vilka möten?</link>"
+    "decideIn": "Slå på eller av under <link>Fler funktioner › Vem ser vilka möten?</link>"
   },
   "tree": {
     "title": "Personer",

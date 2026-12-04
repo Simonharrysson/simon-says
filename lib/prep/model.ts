@@ -14,7 +14,7 @@ export interface PrepItem {
   role: ItemRole;
   /** The preparer's note under the item (optional; shown in the document under its heading). */
   note?: string;
-  /** "Mål att ta upp": the org_goals id it came from. */
+  /** LEGACY ("Mål att ta upp", goals are gone): the org_goals id a stored point came from. Read, never written. */
   goalId?: string;
 }
 
@@ -216,13 +216,6 @@ function closingStart(items: PrepItem[]): number {
   // The catch-all ("Övriga punkter", or the format's own "Övrigt" kept as a topic) stays after the new point.
   if (at > firstBody && items[at - 1].role === "topic" && (items[at - 1].label === OTHER_TOPICS || isOtherLabel(items[at - 1].label))) at--;
   return at;
-}
-
-/** A goal under "Mål att ta upp", added as a point ("Mål: …"); never twice. */
-export function addGoal(items: PrepItem[], goal: { id: string; label: string }): PrepItem[] {
-  if (items.some((i) => i.goalId === goal.id)) return items;
-  const added = addItem(items, goal.label, `goal:${goal.id}`);
-  return added.map((i) => (i.id === `goal:${goal.id}` ? { ...i, goalId: goal.id } : i));
 }
 
 export function moveItem(items: PrepItem[], id: string, dir: -1 | 1): PrepItem[] {

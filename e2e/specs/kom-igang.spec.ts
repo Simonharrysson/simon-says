@@ -6,10 +6,10 @@ import { chooseCompany, expect, expectAccessible, fake, test } from "../fixtures
 
 // Kom igång for every org (0073), short since the 2026-11-29 walkthrough: a new Företag lands in
 // the guide (Namn, logga och webbplats → Vilka jobbar här? → Kalender → Klart; what it is is
-// a setting under Funktioner, 0100, Koppla din AI is a link on the end screen; PR D retired Mötesdokument:
+// a setting under Fler funktioner, 0100, Koppla din AI is a link on the end screen; PR D retired Mötesdokument:
 // the notes live in Simon Says), skips and completes steps, leaves and comes back from "Fortsätt
 // konfigurera (n av 3)", and ends on the company page with the card gone and its own words (tab
-// title, Inställningar). The company is chosen under Inställningar › Funktioner (0100). A förening that chose "Annat" earlier keeps the teamet wording and the
+// title, Inställningar). The company is chosen under Inställningar › Fler funktioner (0100). A förening that chose "Annat" earlier keeps the teamet wording and the
 // tree step; no org reads about Google Drive in the guide (onboarding.spec.ts: the förening's walk).
 // Every step is screenshotted in light and dark (the test's output folder and `SHOTS_DIR` get the files) and audited
 // for double borders.
@@ -158,7 +158,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await expect(page.getByRole("link", { name: "Koppla din AI" })).toHaveAttribute("href", "/installningar#ai");
   await expectAccessible(page);
   await shoot(page, info, "5-klart");
-  await page.getByRole("link", { name: "Till översikten" }).click();
+  await page.getByRole("link", { name: "Till organisationen" }).click();
 
   // Finished: the card is gone, and the progress was saved for this org.
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
@@ -172,7 +172,8 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   // Inställningar in the one set of words (PR E): never "Föreningens …" or "Företagets …".
   await page.goto(`/orgs/${id}?flik=installningar`);
   await expect(page.getByRole("navigation", { name: "Organisationens vyer" })).toBeVisible();
-  await expect(page.getByLabel("Namn", { exact: true })).toHaveValue(name);
+  // Fler funktioner was left open (chosen there above, remembered): its people form has a Namn too.
+  await expect(page.getByRole("region", { name: "Namn, ikon och om oss" }).getByLabel("Namn", { exact: true })).toHaveValue(name);
   await expect(page.getByLabel(/Föreningens namn|Företagets namn/)).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Organisationen", exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Organisation · Simon Says");
@@ -204,9 +205,9 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   await skip(page);
   await expect(page.getByRole("heading", { name: "Vilka är med?" })).toBeVisible();
   await skip(page);
-  // The tree, off until they turn it on: in one place, Funktioner › Vem ser vilka möten? (0100).
+  // The tree, off until they turn it on: in one place, Fler funktioner › Vem ser vilka möten? (0100).
   await expect(page.getByRole("heading", { name: "Vilka jobbar här?" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Funktioner › Vem ser vilka möten?" })).toHaveAttribute("href", `${org.url}?flik=installningar&del=funktioner`);
+  await expect(page.getByRole("link", { name: "Fler funktioner › Vem ser vilka möten?" })).toHaveAttribute("href", `${org.url}?flik=installningar&del=funktioner`);
   await expect(page.getByRole("button", { name: "Organisera i ett träd" })).toHaveCount(0);
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-personer");
@@ -266,30 +267,35 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   await expect(page.getByRole("region", { name: /Fortsätt konfigurera/ })).toHaveCount(0);
 });
 
-test("old notes as files in the guide, no Google Drive anywhere, Starta första mötet @phone", async ({ page, seedOrg }, info) => {
+test("a fresh förening's guide stays minimal: name, people, calendar, then Starta första mötet; no Google Drive anywhere @phone", async ({ page, seedOrg }, info) => {
   await sizeFor(page, info);
   const org = await seedOrg();
-  // PR D: no Mötesdokument step; the guide never names Google Drive or a Google Doc.
+  // An old link to the retired old-notes step lands on the guide's own steps (three of them).
   await page.goto(`${org.url}/kom-igang?steg=protokoll`);
-
-  // Era tidigare möten: files, not Google Drive (bug 4); no cost talk while the beta is free (D).
-  await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toBeVisible();
-  await expect(page.getByText(/PDF, Word eller text\. Gärna ett helt verksamhetsår/)).toBeVisible();
+  await expect(page.getByText("Steg 1 av 3")).toBeAttached();
+  // Nothing advanced pushed: no old notes, no tree, no stadgar, no Google Drive or Doc.
+  await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toHaveCount(0);
   await expect(page.getByText(/Google Drive/)).toHaveCount(0);
   await expect(page.getByText(/i ett Google-dokument/)).toHaveCount(0);
-  await expect(page.getByText(/kostar/)).toHaveCount(0);
-  await expect(page.getByText("Välj filer eller dra hit dem")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toHaveCount(0);
   await expectAccessible(page);
-  await shoot(page, info, "upload-protokoll");
-  await page.getByRole("button", { name: "Klar", exact: true }).click();
+  await shoot(page, info, "forening-steg-1");
+  // Name → people → calendar, each skipped: the calendar is the last step, then Klart.
+  await skip(page);
+  await expect(page.getByRole("heading", { name: "Vilka är med?" })).toBeVisible();
+  await skip(page);
+  await expect(page.getByRole("heading", { name: "Ska vi hålla koll på era möten?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Klar", exact: true })).toBeVisible();
+  await skip(page);
 
   // Klart: started, never prepared (Förbered möte wrote an agenda Doc).
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Starta första mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}`);
   await expect(page.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
   await expect(page.getByText(/^Mötesdokument:/)).toHaveCount(0);
-  await shoot(page, info, "upload-klart");
+  await expect(page.getByText(/^Era tidigare möten:/)).toHaveCount(0);
+  await expect(page.getByText(/Protokollen skrivs som/)).toHaveCount(0);
+  await shoot(page, info, "forening-klart");
   await page.getByRole("link", { name: "Till organisationen" }).click();
 
   // The förening page: no card after Klar (bug 3); Möten's empty state promises no Google Doc (bug 4).

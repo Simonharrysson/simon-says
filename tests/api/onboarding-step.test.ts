@@ -72,8 +72,9 @@ describe.skipIf(!hasLocalSupabase)("Kom igång steps (walkthrough 2026-11-29)", 
   it("bug 3: Klar on the last step finishes the guide with steps left, and sets Veckomöte", async () => {
     m.db = admin.db;
     expect((await orgDefaultFormat(admin.db, orgId)).id).toBeNull();
-    // Mötesdokument (retired with PR D) is never handled, and Klar finishes.
-    expect(await stepAction(orgId, "protokoll", "done", { finish: true })).toEqual({ ok: true, how: "skipped" });
+    // Kalender is the last step (old notes retired); not connected, so skipped, and Klar finishes.
+    // Mötesdokument (retired with PR D) is never handled.
+    expect(await stepAction(orgId, "kalender", "done", { finish: true })).toEqual({ ok: true, how: "skipped" });
     const r = await row(orgId);
     expect(r.completed_at).not.toBeNull();
     expect(r.done).not.toContain("mapp");
@@ -86,7 +87,7 @@ describe.skipIf(!hasLocalSupabase)("Kom igång steps (walkthrough 2026-11-29)", 
     if (!r.ok) throw new Error("org");
     await adminClient().from("orgs").update({ doc_mode: "simon_says" }).eq("id", r.id);
     m.db = admin.db;
-    expect(await stepAction(r.id, "protokoll", "skipped", { finish: true })).toEqual({ ok: true, how: "skipped" });
+    expect(await stepAction(r.id, "kalender", "skipped", { finish: true })).toEqual({ ok: true, how: "skipped" });
     expect((await row(r.id)).completed_at).not.toBeNull();
     expect((await orgDefaultFormat(admin.db, r.id)).profile.kind).toBe("veckomote");
   });

@@ -14,7 +14,7 @@ import { SettingsSections } from "./SettingsSections";
  * MeetingFolderSetting, FormatCard, VoicesSetting) and links here once a step is done.
  */
 export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record<string, ReactNode>; rotateInvite: ReactNode }) {
-  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, templatesSettings, folderSettings, calendarSettings, voiceSettings, languageSettings, summarySettings, groupSettings, modulesSettings } = props;
+  const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, templatesSettings, folderSettings, calendarSettings, voiceSettings, languageSettings, summarySettings, groupSettings, modulesSettings, boardFromWebsite } = props;
   const t = useTranslations("org");
   const w = useOrgWords();
   const tasks = useTranslations("tasks.settings");
@@ -26,20 +26,13 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
       <SaveStatesProvider>
       <SettingsSections
         notice={props.settingsSection ?? null}
+        moreOpen={props.moreFeaturesOpen}
         sections={{
           foreningen: (
             <>
               {detailsSettings && (
                 <Panel title={s("detailsTitle")} titleId="details-title">
                   {detailsSettings}
-                </Panel>
-              )}
-              {/* The status page (0072: a förening only). */}
-              {props.statusFlag !== false && (
-                <Panel title={s("visibilityTitle")} titleId="visibility-title">
-                  <OrgFlag name="show_on_status" id="settings-status" title={t("showOnStatus")}>
-                    {t("showOnStatusText")}
-                  </OrgFlag>
                 </Panel>
               )}
               {reopenKomIgang}
@@ -51,8 +44,6 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
                 <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("boardText")}</p>
                 {boardList?.(memberControls, rotateInvite)}
               </Panel>
-              {/* Grupper (0054): opt-in, right under the people it organises. */}
-              {groupSettings}
             </>
           ),
           moten: (
@@ -62,7 +53,6 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
                   {templatesSettings}
                 </Panel>
               )}
-              {formatCard}
               {folderSettings && (
                 <Panel title={s("folderTitle")} titleId="folder-title">
                   {folderSettings}
@@ -70,9 +60,6 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
               )}
               <Panel title={s("duringTitle")} titleId="during-title">
                 <div className="flex max-w-[44rem] flex-col gap-5">
-                  <OrgFlag name="share_transcript" id="settings-share" title={t("shareTranscript")}>
-                    {t("shareTranscriptText")}
-                  </OrgFlag>
                   <OrgFlag name="require_task_fields" id="settings-tasks" title={tasks("label")}>
                     {tasks("hint")}
                   </OrgFlag>
@@ -88,21 +75,46 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
               {calendarSettings && <Panel>{calendarSettings}</Panel>}
             </>
           ),
-          "efter-motet": summarySettings ? (
+          "efter-motet": summarySettings ? <Panel>{summarySettings}</Panel> : null,
+          // Fler funktioner (closed by default, under the sections): what most organisations never
+          // need. Each works as before; it is only out of the way.
+          funktioner: (
             <>
-              <Panel>{summarySettings}</Panel>
-              {/* The growth loop (0067): the starter can still turn it off per meeting at Starta. A förening only (0072). */}
-              {props.inviteFlag !== false && (
-                <Panel title={t("inviteAttendeesTitle")} titleId="invite-attendees-title">
-                  <OrgFlag name="invite_attendees" id="settings-invite-attendees" title={t("inviteAttendees")}>
-                    {t("inviteAttendeesText")}
-                  </OrgFlag>
-                </Panel>
-              )}
+              {/* Vem ser vilka möten? (with the Företag test choice) and Stadgar (0072). */}
+              {modulesSettings}
+              {/* Grupper (0054): who reports to whom. */}
+              {groupSettings}
+              {/* The stadgar module: formats and the learned format, a förening's. */}
+              {formatCard}
+              <Panel title={s("moreSwitchesTitle")} titleId="more-switches-title">
+                <ul className="flex max-w-[44rem] flex-col divide-y divide-line">
+                  <li className="py-4 first:pt-0 last:pb-0">
+                    <OrgFlag name="share_transcript" id="settings-share" title={t("shareTranscript")}>
+                      {t("shareTranscriptText")}
+                    </OrgFlag>
+                  </li>
+                  {/* The growth loop (0067): the starter can still turn it off per meeting at Starta. A förening only (0072). */}
+                  {props.inviteFlag !== false && (
+                    <li className="py-4 first:pt-0 last:pb-0">
+                      <OrgFlag name="invite_attendees" id="settings-invite-attendees" title={t("inviteAttendees")}>
+                        {t("inviteAttendeesText")}
+                      </OrgFlag>
+                    </li>
+                  )}
+                  {/* The status page (0072: a förening only). */}
+                  {props.statusFlag !== false && (
+                    <li className="py-4 first:pt-0 last:pb-0">
+                      <OrgFlag name="show_on_status" id="settings-status" title={t("showOnStatus")}>
+                        {t("showOnStatusText")}
+                      </OrgFlag>
+                    </li>
+                  )}
+                </ul>
+              </Panel>
+              {/* "Hämta styrelsen från webbplatsen" (a förening's): only on a click here. */}
+              {boardFromWebsite}
             </>
-          ) : null,
-          // Funktioner (0072): the module switches.
-          funktioner: modulesSettings ?? null,
+          ),
           radera: (
             <Panel title={w("deleteOrgTitle")} titleId="danger-title" className="shadow-[0_0_0_1px_color-mix(in_srgb,var(--red)_40%,var(--line))]">
               <div className="flex flex-wrap items-center justify-between gap-4">

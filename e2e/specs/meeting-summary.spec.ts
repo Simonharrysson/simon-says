@@ -2,7 +2,7 @@ import { auditBorders, formatOffenders } from "../border-audit";
 import { expect, expectAccessible, seedMeeting, test } from "../fixtures";
 
 // The structured summary (0085) at the top of a finished meeting's page, from a stored fixture
-// (no Claude call): the gist, Diskussion, Öppna frågor and Taltid, above Beslut. All of it is drawn
+// (no Claude call): the gist, Diskussion, Öppna frågor and Taltid (behind a click), above Beslut. All of it is drawn
 // from what was said: only while the förening shares its transcript (transcript_visible, 0069);
 // otherwise no panel at all. Light and dark, desktop and phone. Fictional data.
 
@@ -43,6 +43,18 @@ test("the meeting page shows the summary above Beslut; without the transcript no
   await expect(discussion).not.toContainText("14 min");
   await expect(discussion).toContainText("En buffert på 5 000 kr föreslogs.");
   await expect(panel.getByRole("region", { name: "Öppna frågor" })).toContainText(SUMMARY.openQuestions[0]);
+  // Taltid is closed by default: one click opens it, and it stays open on the next visit.
+  const talk = panel.getByRole("button", { name: "Taltid" });
+  await expect(talk).toHaveAttribute("aria-expanded", "false");
+  await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeHidden();
+  // A click that lands before the page has hydrated opens nothing (client-only): again, while closed.
+  await expect(async () => {
+    if ((await talk.getAttribute("aria-expanded")) !== "true") await talk.click({ timeout: 2000 });
+    await expect(talk).toHaveAttribute("aria-expanded", "true", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeVisible();
+  await page.reload();
+  await expect(panel.getByRole("button", { name: "Taltid" })).toHaveAttribute("aria-expanded", "true");
   await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeVisible();
   // Above the notes' decisions.
   const [summaryBox, decisionsBox] = await Promise.all([panel.boundingBox(), page.getByRole("heading", { name: "Protokoll", exact: true }).boundingBox()]);

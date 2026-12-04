@@ -65,7 +65,7 @@ export function buildServer(ctx: Omit<ToolCtx, "ids">, audit: { store: McpStore;
     {
       title: "Search meetings and recordings",
       description:
-        "Find the user's finished meetings and Privat recordings, newest first. Without query: the latest ones. With query: those whose title, notes or (Privat) summary contain the words, with a short matching snippet. Filter by org_id, a Privat context_id and a date range. Returns meeting_id for get_meeting. Paginated (next_cursor).",
+        "Find the user's finished meetings and Privat recordings, newest first. Without query: the latest ones. With query: those whose title, notes, (Privat) summary or, where the organisation shares it, transcript contain the words (word forms and prefixes match), with a short matching snippet. Filter by org_id, a Privat context_id and a date range. Returns meeting_id for get_meeting. Paginated (next_cursor).",
       inputSchema: {
         query: z.string().max(100).optional().describe("Words to look for (case-insensitive substring), 2-100 characters"),
         org_id: uuid.optional().describe("Only this space (from list_spaces)"),

@@ -46,8 +46,11 @@ export function OrgMeetingView({
   document,
   documentDemo,
   share,
+  talkOpen = false,
 }: {
   page: OrgMeetingPage;
+  /** Taltid was left open (its cookie): the summary shows it open from the first paint. */
+  talkOpen?: boolean;
   /** The meeting's protocol (PR A): replaces the decisions list; editable for members. */
   document?: DocumentView | null;
   /** "Dela" (0092): present for someone who may share the protocol (lib/share/links.ts ShareState). */
@@ -239,7 +242,7 @@ export function OrgMeetingView({
             )}
           </Panel>
 
-          {page.aiSummary && <MeetingSummary summary={page.aiSummary} />}
+          {page.aiSummary && <MeetingSummary summary={page.aiSummary} talkOpen={talkOpen} />}
 
           {document ? (
             <DocumentPanel

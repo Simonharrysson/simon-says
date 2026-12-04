@@ -19,7 +19,7 @@ import { stopParam } from "@/lib/ui/limit-copy";
 import { ContextPicker, type CreateContext, type PrivatChoice } from "@/components/privat/ContextPicker";
 import { GroupPicker, type ForetagChoice, type ForetagEventOffer } from "@/components/foretag/GroupPicker";
 import { humanDocTurnsOn, ProtocolChoice, protocolDefaultOn, ProtocolSwitchRow, type ProtocolReason } from "./ProtocolChoice";
-import { AgendaStep, missingItemsText, type AgendaChoice, type AgendaFormatOption, type GoalOption } from "./AgendaStep";
+import { AgendaStep, missingItemsText, type AgendaChoice, type AgendaFormatOption } from "./AgendaStep";
 import { PreparedStart, type PreparedStartInfo } from "./PreparedStart";
 import { CallSetup, type CallShareError } from "./CallSetup";
 import type { StartError } from "./ConsentStep";
@@ -152,8 +152,6 @@ export interface LiveMeetingControllerProps {
   initialFormat?: Pick<AgendaChoice, "formatProfileId" | "formatKind"> | null;
   /** The Google Picker is configured; off: only a new Doc (as before A11). */
   pickerEnabled?: boolean;
-  /** New meeting: "Mål att ta upp" for a new Doc (todo #12). */
-  goals?: GoalOption[];
   /** New meeting from "Starta" on a calendar event (todo #14): its id (sent to the server) and title (shown). */
   calendarEvent?: { id: string; title: string } | null;
   /**
@@ -756,7 +754,6 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
             formatKind: choice?.formatKind ?? (props.docless ? (keptFormat?.formatKind ?? null) : null),
             transcriptInDoc: choice?.agendaDocId ? choice.transcriptInDoc : null,
             // Only for a new Doc in a format; the server re-reads the titles.
-            ...(!choice?.agendaDocId && choice?.goalIds?.length ? { goalIds: choice.goalIds } : {}),
             // The server reads the event again with the starter's own grant.
             ...(props.calendarEvent ? { calendarEventId: props.calendarEvent.id } : {}),
             // A förening with groups: who the meeting is for.
@@ -1477,7 +1474,6 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
                   initialFormat={keptFormat}
                   disabled={phase === "starting"}
                   onChange={setAgenda}
-                  goals={props.goals}
                   eventTitle={props.calendarEvent?.title ?? null}
                   onHumanDoc={props.protocol ? onHumanDoc : undefined}
                   footer={props.protocol ? <ProtocolSwitchRow on={false} onChange={onNoDocChange} disabled={phase === "starting"} focusKey={noDocFlips} /> : undefined}
