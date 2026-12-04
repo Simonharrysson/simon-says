@@ -61,7 +61,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const meeting = await runnableMeeting((await params).id);
   if (meeting instanceof Response) return meeting;
   const transcript = await maySeeTranscript(meeting);
-  // The live topic (0100_realtime.sql) only with transcript access: speakers, lines, corrections.
+  // The live topic (0099_realtime.sql) only with transcript access: speakers, lines, corrections.
   const userId = transcript ? (await (await createSupabaseServerClient()).auth.getUser()).data.user?.id : undefined;
   const signals = userId ? await signalChannels(meeting.id, userId, { live: true }) : null;
   return NextResponse.json({ ...(await loadSpeakerView(meeting, transcript)), signals }, { headers: noStore });

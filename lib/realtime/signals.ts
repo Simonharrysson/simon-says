@@ -1,4 +1,4 @@
-// Live updates (0100_realtime.sql): the database sends a bare signal ("notes changed") on a private
+// Live updates (0099_realtime.sql): the database sends a bare signal ("notes changed") on a private
 // Realtime channel per meeting, and the page re-reads through the usual API route. Pure helpers
 // here (topics, payload check, burst coalescing, fallback timing); the browser side is
 // lib/realtime/browser.ts.

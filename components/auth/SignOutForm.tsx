@@ -5,7 +5,7 @@ import { resetRealtime } from "@/lib/realtime/browser";
 
 /**
  * The one form for leaving an account: "Logga ut" and "Byt konto" (any FormAction). Before the
- * action runs it drops every live listen on this tab (0100_realtime.sql), so nothing the old
+ * action runs it drops every live listen on this tab (0099_realtime.sql), so nothing the old
  * account listened to keeps listening into the next one.
  */
 export function SignOutForm({ onSubmit, ...props }: ComponentProps<"form">) {

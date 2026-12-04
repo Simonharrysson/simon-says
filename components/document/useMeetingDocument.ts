@@ -9,7 +9,7 @@ import type { DocumentPerson } from "./MeetingDocument";
 
 /**
  * How often an open page re-reads the document when live signals are DOWN (the old pace).
- * While they flow (0100_realtime.sql) the re-read follows each change, and the poll is a calm
+ * While they flow (0099_realtime.sql) the re-read follows each change, and the poll is a calm
  * fallback (fallbackMs: a minute).
  */
 export const DOCUMENT_POLL_MS = 8_000;
@@ -19,7 +19,7 @@ interface DocumentView {
   people: DocumentPerson[];
   canEdit: boolean;
   untickable?: string[];
-  /** The secret topic to listen on (0100_realtime.sql), from this viewer's own read. */
+  /** The secret topic to listen on (0099_realtime.sql), from this viewer's own read. */
   signals?: (SignalConn & { doc: string }) | null;
 }
 

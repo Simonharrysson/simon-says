@@ -23,7 +23,7 @@ export interface DocumentView {
   canEdit: boolean;
   /** Task lines (ids, copies too) this editor may not tick: the page shows their box read-only. */
   untickable: string[];
-  /** Where to listen for changes (0100_realtime.sql): added by the route/page after this read passed. */
+  /** Where to listen for changes (0099_realtime.sql): added by the route/page after this read passed. */
   signals?: SignalChannels | null;
 }
 

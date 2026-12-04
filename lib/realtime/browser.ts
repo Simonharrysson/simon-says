@@ -3,7 +3,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { signalKind, type SignalKind } from "./signals";
 
-// The browser's Realtime connection (0100_realtime.sql). ANONYMOUS (the public anon key): no login
+// The browser's Realtime connection (0099_realtime.sql). ANONYMOUS (the public anon key): no login
 // token ever reaches JS. It listens on public Broadcast channels whose names are server-made
 // secrets, handed out by the app's own authorised reads. One channel per topic, shared by every
 // hook on the page; the socket closes when nothing listens any more.

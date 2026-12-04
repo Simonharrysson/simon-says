@@ -2,11 +2,11 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// Static guards for live signals (0100_realtime.sql): Simon's rule is no login token in the
+// Static guards for live signals (0099_realtime.sql): Simon's rule is no login token in the
 // browser and no minted JWTs; a signal must never block a write.
 
 const root = join(__dirname, "..", "..");
-const migration = readFileSync(join(root, "supabase/migrations/0100_realtime.sql"), "utf8");
+const migration = readFileSync(join(root, "supabase/migrations/0099_realtime.sql"), "utf8");
 
 describe("live signals: guards", () => {
   it("there is no token endpoint", () => {

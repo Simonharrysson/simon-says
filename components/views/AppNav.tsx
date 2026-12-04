@@ -97,7 +97,7 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
           {email}
         </span>
       )}
-      {/* Signing out drops every live listen first (0100_realtime.sql). */}
+      {/* Signing out drops every live listen first (0099_realtime.sql). */}
       <SignOutForm action={signOut} className="max-md:hidden">
         <SubmitButton variant="ghost" size="sm" pendingLabel={t("signingOut")}>
           {t("signOut")}

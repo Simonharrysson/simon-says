@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "./browser";
 import type { SignalKind } from "./signals";
 
-/** Where to listen: the project URL, the public anon key and the secret topics (0100_realtime.sql). */
+/** Where to listen: the project URL, the public anon key and the secret topics (0099_realtime.sql). */
 export interface SignalConn {
   url: string;
   key: string;

@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, anonClient, createTestUser, hasLocalSupabase, seedMeeting, type TestUser } from "@/test/local-supabase";
 import { createOrg } from "@/lib/db/orgs";
 
-// Live signals (0100_realtime.sql): the secret topics reach only viewers whose own read passed,
+// Live signals (0099_realtime.sql): the secret topics reach only viewers whose own read passed,
 // the live topic only with transcript access, they rotate when access may shrink, and the signal
 // triggers never block a write. Every name here is fictional.
 

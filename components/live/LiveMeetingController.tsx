@@ -36,7 +36,7 @@ import type { EndAsk } from "./EndTasksDialog";
 
 /** Notes count as stale when runs posted this long ago have not reached the Doc yet. */
 const STALE_AFTER_MS = 3 * 60_000;
-// Live signals (0100_realtime.sql): the page re-reads when the database says something changed.
+// Live signals (0099_realtime.sql): the page re-reads when the database says something changed.
 // The *_POLL_MS paces below are the fallback while the signals are down; while they flow, every
 // poll slows to fallbackMs (30–60 s), a safety net for a missed signal.
 /** How often the page re-reads the meeting while the final pass runs elsewhere. */
@@ -895,14 +895,14 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     [closeNameRound],
   );
 
-  // Live signals for this meeting (0100_realtime.sql), as the user (RLS): each kind re-reads what
+  // Live signals for this meeting (0099_realtime.sql), as the user (RLS): each kind re-reads what
   // it concerns through the usual route, coalesced (a notes write is one read, not twenty).
   const signalHandlers = useRef<{ onSignal: (kind: SignalKind) => void; onRejoin: () => void }>({ onSignal: () => {}, onRejoin: () => {} });
   const signalsOn = Boolean(meeting?.id) && (phase === "name-round" || phase === "live" || phase === "paused" || phase === "ending");
   // Joined: set by the listen below (it needs the document's topic, read further down).
   const [signalsUp, setSignalsUp] = useState(false);
   // The live topic (speakers, lines, corrections): only from the speakers read, only with
-  // transcript access (0100_realtime.sql). Null when signed out or access went away.
+  // transcript access (0099_realtime.sql). Null when signed out or access went away.
   const [liveSignals, setLiveSignals] = useState<(SignalConn & { doc: string; live?: string }) | null>(null);
 
   const speakersUrl = meeting ? `/api/meetings/${meeting.id}/speakers` : null;

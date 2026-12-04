@@ -2,7 +2,7 @@ import "server-only";
 import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
-// The secret channel names a viewer listens on (0100_realtime.sql). Handed out ONLY after the
+// The secret channel names a viewer listens on (0099_realtime.sql). Handed out ONLY after the
 // viewer's own read passed (the document read: may see the meeting; the speakers read with
 // transcript access: may see the live topic). The browser listens anonymously (anon key) on a
 // public Broadcast channel by that name: no login token ever reaches JS. The topics rotate when
