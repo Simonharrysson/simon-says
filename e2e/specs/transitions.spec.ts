@@ -97,7 +97,7 @@ test.describe("transitions", () => {
     await tabs.getByRole("link", { name: "Inställningar" }).click();
     const xs = (await frames).map(([x]) => x);
     const seen = xs.map(Math.round).join(",");
-    // It starts under Möten, ends under Inställningar, and passes through the tab between.
+    // It starts under Möten, ends under Inställningar, and slides through the positions between.
     expect(Math.abs(xs[0] - from), seen).toBeLessThan(2);
     expect(Math.abs(xs.at(-1)! - to), seen).toBeLessThan(2);
     expect(xs.some((x) => x > from + 4 && x < to - 4), seen).toBe(true);

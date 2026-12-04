@@ -93,7 +93,9 @@ async function main() {
   // Tasks are for after the meeting: the calendar was done in it, the website is only an intention.
   const notTasks = (cleaned.tasks ?? []).filter((t: { text: string }) => /kalender|hemsida/i.test(t.text));
   console.log("done-in-meeting check:", notTasks.length ? `FAIL ${JSON.stringify(notTasks)}` : "ok (no calendar or website task)");
-  console.log("no goals check:", "goals" in (res.value as object) ? "FAIL (the answer has goals)" : "ok");
+  // "Vårt mål är sextio medlemmar…" was said, never decided or taken on: no decision, no task.
+  const sixty = [...(cleaned.decisions ?? []), ...(cleaned.tasks ?? []).map((t: { text: string }) => t.text)].filter((x: string) => /sextio|60 medlem|sixty/i.test(x));
+  console.log("goal line check:", sixty.length ? `FAIL ${JSON.stringify(sixty)}` : "ok (not a decision or task)");
   // Each line lasts until the next one starts (the last: 10 s).
   const ms = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0) * 1000;
   const talk = RAW.map(([t, speaker], i) => ({ speaker, named: !/^S\d+-/.test(speaker), atMs: ms(t), endMs: i + 1 < RAW.length ? ms(RAW[i + 1][0]) : ms(t) + 10_000 }));

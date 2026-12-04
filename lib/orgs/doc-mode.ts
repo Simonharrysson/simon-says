@@ -22,7 +22,7 @@ export const startsDocless = (org: { doc_mode?: string | null; kind?: string | n
 /**
  * The start options a docless org meeting keeps: everything about WHO the meeting is for (group,
  * Privat möte, attendees, calendar event, test, capture) and which template it follows (a format
- * profile or a standard kind, goals ticked as items: the in-app document is built from it);
+ * profile or a standard kind: the in-app document is built from it);
  * everything that needs a Doc (an agenda Doc, a transcript tab, a Privat Doc) is dropped
  * server-side, so a stale page can never ask for it.
  */

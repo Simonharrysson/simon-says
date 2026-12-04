@@ -21,8 +21,7 @@ test("Hämta styrelsen: suggestions from the website, added only after confirmin
   await expect(page.getByText("Vi hittade på er webbplats:")).toHaveCount(0);
   expect((await db.from("website_fetches").select("outcome").eq("org_id", org.id)).data).toEqual([]);
 
-  // Fler funktioner › Personer från webbplatsen: one click reads the site.
-  await page.reload();
+  // Fler funktioner › Personer från webbplatsen (there as soon as the website is saved): one click reads the site.
   await openMoreFeatures(page);
   const card = page.getByRole("region", { name: "Personer från webbplatsen" });
   await card.getByRole("button", { name: "Hämta namn från webbplatsen" }).click();
@@ -69,7 +68,6 @@ test("Hämta styrelsen: an unreadable website fails softly and saving still work
   await form.getByLabel("Webbplats").fill("finns-inte-alls.example");
   await form.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(form.getByText("Sparat")).toBeVisible();
-  await page.reload();
   await openMoreFeatures(page);
   const card = page.getByRole("region", { name: "Personer från webbplatsen" });
   await card.getByRole("button", { name: "Hämta namn från webbplatsen" }).click();
@@ -94,7 +92,6 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   await panel.getByLabel("Webbplats").fill("bolaget-exempel.example");
   await panel.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(panel.getByText("Sparat")).toBeVisible();
-  await page.reload();
   await openMoreFeatures(page);
   await expect(page.getByRole("region", { name: "Personer från webbplatsen" })).toHaveCount(0);
   await expectAccessible(page);

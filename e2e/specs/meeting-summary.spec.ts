@@ -47,7 +47,11 @@ test("the meeting page shows the summary above Beslut; without the transcript no
   const talk = panel.getByRole("button", { name: "Taltid" });
   await expect(talk).toHaveAttribute("aria-expanded", "false");
   await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeHidden();
-  await talk.click();
+  // A click that lands before the page has hydrated opens nothing (client-only): again, while closed.
+  await expect(async () => {
+    if ((await talk.getAttribute("aria-expanded")) !== "true") await talk.click({ timeout: 2000 });
+    await expect(talk).toHaveAttribute("aria-expanded", "true", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   await expect(panel.getByRole("listitem", { name: "Anna Berg: 62 procent av taltiden" })).toBeVisible();
   await page.reload();
   await expect(panel.getByRole("button", { name: "Taltid" })).toHaveAttribute("aria-expanded", "true");

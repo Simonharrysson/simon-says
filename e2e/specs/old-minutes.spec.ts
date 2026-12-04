@@ -28,8 +28,11 @@ test("Läs in gamla protokoll sits on Möten for admins; goals show nowhere; ?fl
   expect(formatOffenders("moten-import", await auditBorders(page))).toEqual([]);
 
   // One click opens it.
-  await page.getByRole("button", { name: "Läs in gamla protokoll" }).click();
-  await expect(page.getByRole("region", { name: "Läs in gamla protokoll" })).toBeVisible();
+  const region = page.getByRole("region", { name: "Läs in gamla protokoll" });
+  await expect(async () => {
+    if (!(await region.isVisible())) await page.getByRole("button", { name: "Läs in gamla protokoll" }).click({ timeout: 2000 });
+    await expect(region).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
   expect(formatOffenders("moten-import-open", await auditBorders(page))).toEqual([]);
 
   // A member: no import, no goals.

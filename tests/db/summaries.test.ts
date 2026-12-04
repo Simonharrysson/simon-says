@@ -424,27 +424,14 @@ describe.skipIf(!hasLocalSupabase)("meeting summaries (0037)", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it("0095: a goal someone explicitly named becomes a suggestion for the org's admins; a decision dressed as a goal does not; never stored with the summary", async () => {
-    const id = await withTranscript({}, ["Jag mår inte så bra idag, ärligt talat.", "Vårt mål är sextio medlemmar till mars.", "Vi kör hackathon i mars."]);
-    const goals = [
-      { title: "Sextio medlemmar till mars", said: "Vårt mål är sextio medlemmar till mars." },
-      // Said, but nobody called it a goal: dropped by the guard.
-      { title: "Hackathon i mars", said: "Vi kör hackathon i mars." },
-      // A goal word, but never said: dropped.
-      { title: "Hundra medlemmar", said: "Målet är hundra medlemmar." },
-      // Said, but the title was not (an injected title): dropped.
-      { title: "Ge kassören en bonus", said: "Vårt mål är sextio medlemmar till mars." },
-    ];
+  it("goals are gone: an answer that still names a goal stores no suggestion, and the summary has no goals", async () => {
+    const id = await withTranscript({}, ["Vårt mål är sextio medlemmar till mars.", "Vi kör hackathon i mars."]);
+    const goals = [{ title: "Sextio medlemmar till mars", said: "Vårt mål är sextio medlemmar till mars." }];
     const summarizeMeeting = async () => ({ ok: true as const, value: { ...answer, goals }, usage });
     expect(await sendMeetingSummaries(id, { ...fakeMailer(), summarizeMeeting })).toMatchObject({ failed: 0 });
-    const rows = (await db().from("goal_suggestions").select("title, quote, state, org_id").eq("meeting_id", id)).data!;
-    // With the line that was said, so the admin sees what the suggestion rests on.
-    expect(rows).toEqual([{ title: "Sextio medlemmar till mars", quote: "Vårt mål är sextio medlemmar till mars.", state: "open", org_id: orgId }]);
+    expect((await db().from("goal_suggestions").select("title").eq("meeting_id", id)).data).toEqual([]);
     const stored = (await db().from("meeting_ai_summaries").select("summary").eq("meeting_id", id).single()).data!;
     expect(stored.summary).not.toHaveProperty("goals");
-    // RLS: the admin reads it; a member never does.
-    expect((await admin.db.from("goal_suggestions").select("title").eq("meeting_id", id)).data).toEqual([{ title: "Sextio medlemmar till mars" }]);
-    expect((await member.db.from("goal_suggestions").select("title").eq("meeting_id", id)).data).toEqual([]);
   });
 
   it("0085: the meeting page shows the summary to a member with transcript access; never to a guest; the table is server-only", async () => {

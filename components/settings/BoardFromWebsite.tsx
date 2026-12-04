@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { websiteLabel } from "@/lib/orgs/profile";
 import type { BoardSuggestion } from "@/lib/website/board";
 
-// "Hämta styrelsen från webbplatsen" (föreningar, Inställningar → Föreningen): asks the server to
+// "Hämta styrelsen från webbplatsen" (föreningar, Inställningar › Fler funktioner): asks the server to
 // read the saved website, then shows who it found as a list the admin checks, corrects and adds.
 // Nothing is saved until "Lägg till"; each person is added with the normal board action (name and
 // role only: no e-mail is ever guessed). A failure is one quiet sentence; the settings still work.

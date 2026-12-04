@@ -64,7 +64,7 @@ export function mergeRequiredItems(profile: FormatProfile): FixedItem[] {
  * Default items in Doc order: fixed items (required ones merged in, not "last"), the catch-all,
  * then the "last" ones. One catch-all per agenda: a format with its own ("Övrigt", "Övriga frågor")
  * gets no "Övriga punkter" beside it, and its own takes that place (after every other item, a
- * goal added for the meeting included) unless the format keeps it among the "last" ones.
+ * point added for the meeting included) unless the format keeps it among the "last" ones.
  */
 function defaultItems(profile: FormatProfile): { label: string; role: ItemRole }[] {
   const fixed = mergeRequiredItems(profile);

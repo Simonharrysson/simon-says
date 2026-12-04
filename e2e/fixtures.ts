@@ -285,8 +285,11 @@ export async function treeAsList(page: Page): Promise<void> {
  */
 export async function openMoreFeatures(page: Page): Promise<void> {
   const toggle = page.getByRole("button", { name: /^Fler funktioner/ });
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  // A click that lands before the page has hydrated opens nothing (client-only): again, while closed.
+  await expect(async () => {
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click({ timeout: 2000 });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**

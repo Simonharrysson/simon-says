@@ -41,8 +41,11 @@ export function RememberedDisclosure({
     if (forceOpen) setOpen(true);
   }
   useEffect(() => {
-    if (forceOpen) root.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [forceOpen]);
+    if (!forceOpen) return;
+    // Opened by a link: remembered as open, so a refresh or a form's redirect keeps it.
+    document.cookie = `${cookie}=1; path=/; max-age=31536000; samesite=lax`;
+    root.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [forceOpen, cookie]);
 
   const change = (next: boolean) => {
     setOpen(next);

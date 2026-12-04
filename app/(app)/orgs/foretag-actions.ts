@@ -19,13 +19,13 @@ function orgIdFrom(form: FormData): string {
 }
 
 /**
- * Where a refusal comes back: a Företag's Personer & grupper, a förening's Inställningar
- * (`from=forening`, 0054), or Kom igång's people step (`from=kom-igang`, 0073).
+ * Where a refusal comes back: a Företag's Personer & grupper, a förening's Inställningar ›
+ * Fler funktioner (`from=forening`, 0054), or Kom igång's people step (`from=kom-igang`, 0073).
  */
 function back(orgId: string, code?: string, form?: FormData): string {
   const from = form ? field(form, "from") : "";
   if (from === "kom-igang") return `/orgs/${orgId}/kom-igang?steg=personer${code ? `&fel=${code}` : ""}`;
-  return `/orgs/${orgId}?flik=${from === "forening" ? "installningar&del=styrelsen" : "personer"}${code ? `&fel=${code}` : ""}`;
+  return `/orgs/${orgId}?flik=${from === "forening" ? "installningar&del=funktioner" : "personer"}${code ? `&fel=${code}` : ""}`;
 }
 
 /** The org page and its Kom igång guide (whose people step shows the same tree). */
