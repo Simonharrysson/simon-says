@@ -37,7 +37,7 @@ export interface PrepEditorProps {
   startHref: string | null;
 }
 
-type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "retrying" } | { kind: "blocked"; reason: "forbidden" | "used" };
+type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind: "retrying" } | { kind: "blocked"; reason: "forbidden" | "used"; message: string | null };
 
 const SAVE_DELAY_MS = 600;
 const RETRY_MS = 4000;
@@ -83,8 +83,10 @@ function useAutosave(orgId: string, base: { date: string; eventId: string | null
       const res = await req;
       if (res.ok) next = { kind: "saved" };
       else if (res.status === 403 || res.status === 409) {
+        // Never retried: who may write, a used agenda, or one the caller can't see; the server's words say which.
         stopped.current = true;
-        next = { kind: "blocked", reason: res.status === 403 ? "forbidden" : "used" };
+        const json = (await res.json().catch(() => null)) as { message?: unknown } | null;
+        next = { kind: "blocked", reason: res.status === 403 ? "forbidden" : "used", message: typeof json?.message === "string" ? json.message : null };
       } else throw new Error(String(res.status));
     } catch {
       // Not saved: try again in a while with the newest state.
@@ -193,8 +195,9 @@ export function PrepEditor(props: PrepEditorProps) {
     router.push(href);
   };
 
-  const status =
-    blocked?.reason === "used"
+  const status = blocked?.message
+    ? blocked.message
+    : blocked?.reason === "used"
       ? ti("used")
       : blocked?.reason === "forbidden"
         ? ti("forbidden")

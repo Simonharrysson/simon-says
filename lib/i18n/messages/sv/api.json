@@ -186,5 +186,6 @@
   "prepEventGone": "Kalenderhändelsen finns inte längre. Gå tillbaka och välj mötet igen.",
   "prepSaveFailed": "Dagordningen kunde inte sparas. Försök igen om en liten stund.",
   "prepGone": "Den förberedda dagordningen finns inte längre. Ladda om sidan och starta igen.",
-  "prepAudience": "Den förberedda dagordningen gäller ett annat möte. Välj samma grupp, eller starta utan den."
+  "prepOtherMeeting": "Den förberedda dagordningen gäller ett annat möte. Starta utan den, eller förbered det här mötet.",
+  "prepHidden": "Någon har redan förberett det här mötet, och den dagordningen syns inte för dig. Fråga den som förberedde det."
 }

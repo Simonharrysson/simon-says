@@ -86,8 +86,9 @@ test("Förbered möte: prepare in the app → start → the document begins with
   const { data: carried } = await db.from("note_items").select("text, anchor").eq("meeting_id", meetingId).eq("anchor", followup.key);
   expect((carried ?? []).map((r) => r.text)).toContain("Boka lokal till hackathonet");
   // The prep is this meeting's now: never offered again.
-  const { data: prep } = await db.from("meeting_preps").select("used_meeting_id").eq("org_id", org.id).single();
+  const { data: prep } = await db.from("meeting_preps").select("used_meeting_id, used_at").eq("org_id", org.id).single();
   expect(prep!.used_meeting_id).toBe(meetingId);
+  expect(prep!.used_at).not.toBeNull();
   expect(await fake.files(org.name)).toHaveLength(0);
 });
 
@@ -114,11 +115,11 @@ test("Förbered möte: any member may prepare; the card shows the agenda to ever
   await expect(card.getByRole("link", { name: "Ändra" })).toHaveAttribute("href", `/orgs/${org.id}/forbered?datum=${date}`);
   await expectAccessible(adminPage);
 
-  // "Starta mötet" on the card starts from this very agenda, also before its day.
+  // "Starta mötet" before the agenda's day starts today's meeting: never another meeting's agenda.
+  await expect(card.getByRole("link", { name: "Starta mötet" })).not.toHaveAttribute("href", /forberedd=/);
   await card.getByRole("link", { name: "Starta mötet" }).click();
   await expect(adminPage.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible({ timeout: 30_000 });
-  await expect(adminPage.getByRole("list", { name: "Förberedd dagordning" })).toContainText("Vårfesten");
-  await expect(adminPage.getByRole("switch", { name: "Starta med den" })).toBeChecked();
+  await expect(adminPage.getByRole("list", { name: "Förberedd dagordning" })).toHaveCount(0);
 
   // The saved row: the member's, the whole org's.
   const { data: rows } = await db.from("meeting_preps").select("slot, private, group_id, items").eq("org_id", org.id);

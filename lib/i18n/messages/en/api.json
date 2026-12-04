@@ -186,5 +186,6 @@
   "prepEventGone": "The calendar event is gone. Go back and pick the meeting again.",
   "prepSaveFailed": "The agenda could not be saved. Try again in a moment.",
   "prepGone": "The prepared agenda is gone. Reload the page and start again.",
-  "prepAudience": "The prepared agenda is for another meeting. Pick the same group, or start without it."
+  "prepOtherMeeting": "The prepared agenda is for another meeting. Start without it, or prepare this meeting.",
+  "prepHidden": "Someone has already prepared this meeting, and you can't see that agenda. Ask whoever prepared it."
 }

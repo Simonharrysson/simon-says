@@ -32,7 +32,8 @@ export interface MeetingPrep {
   private: boolean;
   items: PrepItem[];
   prepared_by: string | null;
-  used_meeting_id: string | null;
+  /** When a meeting started from it (0096): set once by the server, never cleared. */
+  used_at: string | null;
   updated_at: string;
 }
 
@@ -47,7 +48,7 @@ export interface CarriedLine {
   owner: string | null;
 }
 
-export const PREP_COLUMNS = "id, org_id, slot, meeting_date, meeting_time, title, group_id, private, items, prepared_by, used_meeting_id, updated_at";
+export const PREP_COLUMNS = "id, org_id, slot, meeting_date, meeting_time, title, group_id, private, items, prepared_by, used_at, updated_at";
 
 export const MAX_ITEMS = 40;
 export const LABEL_MAX = 200;
@@ -152,8 +153,8 @@ export function slotFor(at: { eventId?: string | null; date: string }): string {
  * event-prep of that date (prepared from the calendar, started from "Starta" before its time).
  * Never a used one.
  */
-export function pickPrep<P extends Pick<MeetingPrep, "slot" | "meeting_date" | "used_meeting_id">>(preps: P[], at: { eventId?: string | null; date: string }): P | null {
-  const open = preps.filter((p) => !p.used_meeting_id);
+export function pickPrep<P extends Pick<MeetingPrep, "slot" | "meeting_date" | "used_at">>(preps: P[], at: { eventId?: string | null; date: string }): P | null {
+  const open = preps.filter((p) => !p.used_at);
   if (at.eventId) {
     const own = open.find((p) => p.slot === `event:${at.eventId}`);
     if (own) return own;
@@ -163,6 +164,20 @@ export function pickPrep<P extends Pick<MeetingPrep, "slot" | "meeting_date" | "
   if (at.eventId) return null;
   const events = open.filter((p) => p.slot.startsWith("event:") && p.meeting_date === at.date);
   return events.length === 1 ? events[0] : null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Starting from it (lib/meetings/start.ts checks both; the start screen offers by them)
+
+/** Was this prep made for the meeting being started: its calendar event, or today? */
+export function prepIsForMeeting(prep: Pick<MeetingPrep, "slot" | "meeting_date">, at: { calendarEventId: string | null; today: string }): boolean {
+  if (at.calendarEventId && prep.slot === `event:${at.calendarEventId}`) return true;
+  return prep.meeting_date === at.today;
+}
+
+/** Does the meeting's audience equal the prep's: the same group, the same Privat möte, no customer? */
+export function prepFitsAudience(prep: Pick<MeetingPrep, "group_id" | "private">, meeting: { groupId: string | null; private: boolean; customerId: string | null }): boolean {
+  return prep.group_id === meeting.groupId && prep.private === meeting.private && !meeting.customerId;
 }
 
 // ---------------------------------------------------------------------------------------------

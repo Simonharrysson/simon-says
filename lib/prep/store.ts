@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { carriesImports, carryScope } from "@/lib/agenda/carry-scope";
-import { carriedItems, openTasks, previousMeeting } from "@/lib/agenda/followup";
+import { carriedItems, openTasks, previousMeeting, userReadsProtocol, userSeesMeeting } from "@/lib/agenda/followup";
 import { localDate } from "@/lib/docs/create";
 import type { NoteItemRow } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
@@ -32,7 +32,7 @@ export async function upcomingPreps(db: SupabaseClient, orgId: string, today: st
     .select(PREP_COLUMNS)
     .eq("org_id", orgId)
     .gte("meeting_date", today)
-    .is("used_meeting_id", null)
+    .is("used_at", null)
     .order("meeting_date", { ascending: true })
     .order("meeting_time", { ascending: true, nullsFirst: true })
     .limit(20);
@@ -45,7 +45,7 @@ export async function upcomingPreps(db: SupabaseClient, orgId: string, today: st
 
 /** The caller's visible preps of one day (the start screen's lookup). */
 export async function prepsOn(db: SupabaseClient, orgId: string, date: string): Promise<MeetingPrep[]> {
-  const { data, error } = await db.from("meeting_preps").select(PREP_COLUMNS).eq("org_id", orgId).eq("meeting_date", date).is("used_meeting_id", null).limit(20);
+  const { data, error } = await db.from("meeting_preps").select(PREP_COLUMNS).eq("org_id", orgId).eq("meeting_date", date).is("used_at", null).limit(20);
   if (error) {
     if (!missingTable(error.code)) console.error(`meeting_preps: by date: ${error.message}`);
     return [];
@@ -72,7 +72,7 @@ export async function sharedPrep(db: SupabaseClient, orgId: string, slot: string
     .eq("slot", slot)
     .is("group_id", null)
     .eq("private", false)
-    .is("used_meeting_id", null)
+    .is("used_at", null)
     .maybeSingle();
   if (error) {
     if (!missingTable(error.code)) console.error(`meeting_preps: by slot: ${error.message}`);
@@ -83,7 +83,7 @@ export async function sharedPrep(db: SupabaseClient, orgId: string, slot: string
 
 export type SavePrepResult =
   | { ok: true; prep: MeetingPrep }
-  | { ok: false; error: "forbidden" | "used" | "missing" | "failed" };
+  | { ok: false; error: "forbidden" | "used" | "missing" | "failed" | "hidden" };
 
 /**
  * Save the shared prep of a slot (autosave): update the row when it exists, else insert it. The
@@ -105,29 +105,50 @@ export async function savePrep(
   for (let attempt = 0; attempt < 2; attempt++) {
     const existing = await sharedPrep(db, orgId, slot);
     if (existing) {
-      if (existing.used_meeting_id) return { ok: false, error: "used" };
+      if (existing.used_at) return { ok: false, error: "used" };
       const values = { items: input.items, ...(input.time !== undefined ? { meeting_time: input.time } : {}) };
-      const { data, error } = await db.from("meeting_preps").update(values).eq("id", existing.id).is("used_meeting_id", null).select(PREP_COLUMNS);
+      const { data, error } = await db.from("meeting_preps").update(values).eq("id", existing.id).is("used_at", null).select(PREP_COLUMNS);
       if (error) return failure(error);
       const row = (data ?? [])[0] as Record<string, unknown> | undefined;
       if (row) return { ok: true, prep: asPrep(row) };
       // Seen but not written: a meeting started from it just now, or RLS (may not start here).
       const now = await prepById(db, orgId, existing.id);
-      return { ok: false, error: now?.used_meeting_id ? "used" : "forbidden" };
+      return { ok: false, error: now?.used_at ? "used" : "forbidden" };
     }
     const at = await input.created();
     if (!at) return { ok: false, error: "gone" };
+    const isEvent = slot.startsWith("event:");
+    // A person writes the items (and a date's time); a date's day comes from its slot (the trigger).
     const { data, error } = await db
       .from("meeting_preps")
-      .insert({ org_id: orgId, slot, meeting_date: at.date, meeting_time: input.time !== undefined ? input.time : at.time, title: at.title, items: input.items })
+      .insert({ org_id: orgId, slot, items: input.items, ...(isEvent ? {} : { meeting_time: input.time !== undefined ? input.time : at.time }) })
       .select(PREP_COLUMNS)
       .single();
-    // Someone else made it just now: update theirs.
-    if (error?.code === "23505") continue;
+    if (error?.code === "23505") {
+      // Someone else made it just now: update theirs. Still there and still unseen: it is an
+      // agenda this caller may not see (a meeting they can't see), never a retry loop.
+      if (attempt === 0) continue;
+      return { ok: false, error: "hidden" };
+    }
     if (error) return failure(error);
-    return { ok: true, prep: asPrep(data as Record<string, unknown>) };
+    const row = data as Record<string, unknown>;
+    if (!isEvent) return { ok: true, prep: asPrep(row) };
+    // A calendar event's day, time and title are the server's, read from the calendar (never the
+    // request): written with the service role, right after the caller's own insert passed RLS.
+    const { data: dated, error: dateError } = await supabaseAdmin()
+      .from("meeting_preps")
+      .update({ meeting_date: at.date, meeting_time: at.time, title: at.title })
+      .eq("id", row.id as string)
+      .select(PREP_COLUMNS)
+      .single();
+    if (dateError) {
+      console.error(`meeting_preps: event day: ${dateError.message}`);
+      await supabaseAdmin().from("meeting_preps").delete().eq("id", row.id as string);
+      return { ok: false, error: "failed" };
+    }
+    return { ok: true, prep: asPrep(dated as Record<string, unknown>) };
   }
-  return { ok: false, error: "failed" };
+  return { ok: false, error: "hidden" };
 }
 
 function failure(error: { code?: string; message: string }): SavePrepResult {
@@ -154,7 +175,7 @@ function failure(error: { code?: string; message: string }): SavePrepResult {
 export async function carriedPreview(
   orgId: string,
   date: string,
-  opts: { tree: boolean; company: boolean; groupId: string | null; private: boolean; profile: FormatProfile; now?: Date },
+  opts: { tree: boolean; company: boolean; groupId: string | null; private: boolean; profile: FormatProfile; now?: Date; viewer: { id: string; db: SupabaseClient } },
 ): Promise<{ origin: CarryOrigin; lines: CarriedLine[] }> {
   try {
     const db = supabaseAdmin();
@@ -162,12 +183,18 @@ export async function carriedPreview(
     const groupBy = opts.profile.tasksSection?.groupBy ?? "role";
     const scope = carryScope({ tree: opts.tree, company: opts.company, groupId: opts.groupId, private: opts.private, customerId: null });
     if (scope === "none") return { origin: { kind: "none" }, lines: [] };
-    const [prev, protocol, ppl] = await Promise.all([
+    const [found, shared, ppl] = await Promise.all([
       previousMeeting(orgId, false, now, db, false, scope ?? undefined),
       carriesImports(scope) ? latestSharedProtocol(db, orgId, date, opts.tree) : Promise.resolve(null),
       db.from("people").select("id, name, role").eq("org_id", orgId),
     ]);
     if (ppl.error) throw new Error(ppl.error.message);
+    // Only what the viewer may see themselves (the start checks the starter the same way): the
+    // meeting by the meetings rule, the protocol by its audience (their own client, RLS).
+    const [prev, protocol] = await Promise.all([
+      found && (await userSeesMeeting(opts.viewer.id, found.id, db)) ? found : null,
+      shared && (await userReadsProtocol(opts.viewer.db, shared.id)) ? shared : null,
+    ]);
     const people = (ppl.data ?? []) as RolePerson[];
     const pick = followupSource({
       prev: prev ? { id: prev.id, date: prev.startedAt ? localDate(new Date(prev.startedAt)) : "0000-00-00" } : null,

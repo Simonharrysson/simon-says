@@ -61,7 +61,7 @@ test("Simon Says document: no Google in the settings or the start → live notes
 
   // Möten: Starta, and Förbered in the app (0096: no Doc, nothing in Google).
   await page.goto(org.url);
-  await expect(page.getByRole("link", { name: /Förbered/ }).first()).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
+  await expect(page.locator('section[data-hero="unprepared"]').getByRole("link", { name: "Förbered nästa möte", exact: true })).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
   await page.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
 
   // The start screen: no agenda step, says where the notes go.

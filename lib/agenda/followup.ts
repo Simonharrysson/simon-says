@@ -334,3 +334,27 @@ export async function propagateDone(
   }
   return updated;
 }
+
+/**
+ * May `userId` see this earlier meeting (the meetings rule: foretag_can_see, 0050/0054/0072)?
+ * "Från förra veckan" carries (or previews) a meeting's tasks only to someone who may see it.
+ * Service role; any failure is a no.
+ */
+export async function userSeesMeeting(userId: string, meetingId: string, db: SupabaseClient = supabaseAdmin()): Promise<boolean> {
+  const { data, error } = await db.rpc("foretag_can_see", { p_user: userId, p_meeting_id: meetingId });
+  if (error) {
+    console.error(`followup: visibility: ${error.message}`);
+    return false;
+  }
+  return data === true;
+}
+
+/** May the caller (their own client: RLS, the protocol's audience) read this imported protocol? */
+export async function userReadsProtocol(userDb: SupabaseClient, protocolId: string): Promise<boolean> {
+  const { data, error } = await userDb.from("history_protocols").select("id").eq("id", protocolId).limit(1);
+  if (error) {
+    console.error(`followup: protocol visibility: ${error.message}`);
+    return false;
+  }
+  return (data ?? []).length === 1;
+}

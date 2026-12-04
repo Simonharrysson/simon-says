@@ -61,6 +61,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (res.ok) return NextResponse.json({ id: res.prep.id, updatedAt: res.prep.updated_at }, { headers: noStore });
   if (res.error === "forbidden") return fail("forbidden", 403, t("api.prepForbidden"));
   if (res.error === "used") return fail("used", 409, t("api.prepUsed"));
+  // Someone prepared this meeting for an audience the caller isn't in: said plainly, never retried.
+  if (res.error === "hidden") return fail("hidden", 403, t("api.prepHidden"));
   if (res.error === "gone") return fail("event_gone", 404, t("api.prepEventGone"));
   return fail("save_failed", 500, t("api.prepSaveFailed"));
 }

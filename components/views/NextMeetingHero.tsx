@@ -272,8 +272,9 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
         </>
       );
       extra = calendarLine();
-      // 0096: the start uses this very agenda (re-read as the starter), also on another day than its own.
-      const startParams = [...(state.event?.now ? [`event=${encodeURIComponent(state.event.id)}`] : []), ...(p.id ? [`forberedd=${p.id}`] : [])];
+      // 0096: the start uses this very agenda (re-read as the starter) on its own day; on another
+      // day "Starta mötet" starts that day's meeting (the start refuses another meeting's agenda).
+      const startParams = [...(state.event?.now ? [`event=${encodeURIComponent(state.event.id)}`] : []), ...(p.id && p.date === today ? [`forberedd=${p.id}`] : [])];
       const startHref = `/meetings/ny/${orgId}${startParams.length ? `?${startParams.join("&")}` : ""}`;
       const changeHref = `/orgs/${orgId}/forbered?datum=${p.date}${p.eventId ? `&event=${encodeURIComponent(p.eventId)}` : ""}`;
       const agendaLinks = (

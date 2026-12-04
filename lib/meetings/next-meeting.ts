@@ -118,8 +118,14 @@ export function nextMeetingState(input: HeroInput): HeroState {
   if (live) return { kind: "live", meetingId: live.id };
   if (running[0]) return { kind: "ending", meetingId: running[0].id };
 
+  // A calendar event's agenda is on the event's day as it is now (it may have moved since): its
+  // current start, when the calendar answered (0096).
+  const current = input.prepared.map((p) => {
+    const ev = p.eventId ? input.events?.find((e) => e.id === p.eventId) : undefined;
+    return ev ? { ...p, date: ev.date, time: ev.time } : p;
+  });
   // The next prepared agenda (today or later), soonest first.
-  const prepared = input.canPrepare ? (input.prepared.filter((p) => p.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null) : null;
+  const prepared = input.canPrepare ? (current.filter((p) => p.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null) : null;
 
   // Just ended: the newest finished real meeting, ended within the window (never "in the future").
   // A Testmöte never takes the card. Once the next meeting is prepared (a later day), that wins.

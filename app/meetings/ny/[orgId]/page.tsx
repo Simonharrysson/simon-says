@@ -15,7 +15,7 @@ import { listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
 import { goalLabel } from "@/lib/prepare/goals";
 import { goalSuggestionsFor } from "@/lib/prepare/goals-load";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { foretagEventNow, orgEvent } from "@/lib/calendar/load";
+import { EVENT_ID, foretagEventNow, orgEvent } from "@/lib/calendar/load";
 import { orgMemberList } from "@/lib/db/members";
 import { customerDomain, ownDomains } from "@/lib/foretag/customers";
 import { createContextAction } from "@/app/(app)/privat/actions";
@@ -26,14 +26,19 @@ import { listTeams } from "@/lib/foretag/teams";
 import { hasTree, treeRows } from "@/lib/foretag/tree";
 import { parseTemplateParam } from "@/lib/meetings/start-preview";
 import { localDate } from "@/lib/docs/create";
-import { pickPrep } from "@/lib/prep/model";
-import { prepById, prepsOn } from "@/lib/prep/store";
+import { pickPrep, prepIsForMeeting, slotFor, type MeetingPrep } from "@/lib/prep/model";
+import { prepById, prepsOn, sharedPrep } from "@/lib/prep/store";
 
 export const dynamic = "force-dynamic";
 
 /** Förbered möte (0096): the agenda the Nästa möte card started from (`?forberedd=`, any day), else today's; RLS either way. */
-function startPreps(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string, forberedd: string | undefined) {
-  return forberedd && isUuid(forberedd) ? prepById(db, orgId, forberedd).then((p) => (p && !p.used_meeting_id ? [p] : [])) : prepsOn(db, orgId, localDate(new Date()));
+async function startPreps(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string, forberedd: string | undefined, eventId: string | null): Promise<MeetingPrep[]> {
+  const today = localDate(new Date());
+  // Only the meeting being started: its calendar event's agenda, or today's (the start checks the same).
+  const asked = forberedd && isUuid(forberedd) ? await prepById(db, orgId, forberedd) : null;
+  if (asked && !asked.used_at && prepIsForMeeting(asked, { calendarEventId: eventId, today })) return [asked];
+  const [day, ev] = await Promise.all([prepsOn(db, orgId, today), eventId ? sharedPrep(db, orgId, slotFor({ eventId, date: today })) : Promise.resolve(null)]);
+  return ev && !day.some((p) => p.id === ev.id) ? [ev, ...day] : day;
 }
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("common"))("metaNewMeeting"), robots: { index: false, follow: false } };
@@ -147,9 +152,9 @@ export default async function NewMeetingPage({
       db.from("people").select("name, member_user_id").eq("org_id", orgId),
       template && "formatProfileId" in template ? listOrgFormats(db, orgId) : Promise.resolve([]),
       // Förbered möte (0096): the card's agenda (`?forberedd=`), else today's, as this starter sees it.
-      startPreps(db, orgId, forberedd),
+      startPreps(db, orgId, forberedd, null),
     ]);
-    const prep = forberedd && isUuid(forberedd) ? (preps[0] ?? null) : pickPrep(preps, { date: localDate(new Date()) });
+    const prep = pickPrep(preps, { date: localDate(new Date()) }) ?? (preps.length === 1 ? preps[0] : null);
     // Only a format of this company (the start re-checks it, lib/meetings/start.ts).
     const initialFormat =
       template && "formatProfileId" in template
@@ -214,10 +219,10 @@ export default async function NewMeetingPage({
       : Promise.resolve(null),
     // Förbered möte (0096): the agenda the Nästa möte card started from (`?forberedd=`, any day),
     // else today's this starter can see (RLS either way).
-    startPreps(db, orgId, forberedd),
+    startPreps(db, orgId, forberedd, event && EVENT_ID.test(event) ? event : null),
   ]);
   // The one rule the Nästa möte card follows too: the event's own agenda, else the day's.
-  const prep = forberedd && isUuid(forberedd) ? (preps[0] ?? null) : pickPrep(preps, { eventId: event && picked ? picked.id : null, date: localDate(new Date()) });
+  const prep = pickPrep(preps, { eventId: event && picked ? picked.id : null, date: localDate(new Date()) }) ?? (preps.length === 1 && forberedd ? preps[0] : null);
   const groupRows = tree ? treeRows(tree[0]) : [];
   const formats = startFormats(def, rows, await getLocale());
   // The template picked on the Nästa möte card: preselected only when this förening offers it

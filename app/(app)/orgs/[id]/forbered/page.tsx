@@ -75,7 +75,7 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
     sharedPrep(db, id, slotFor({ eventId, date })),
     // The start's own carry rule, for the meeting this agenda is for: the whole org's (no group is
     // chosen until the start), so a group meeting may carry its group's tasks instead (said in the editor).
-    carriedPreview(id, date, { tree: hasTree(org), company: org.kind === "foretag", groupId: null, private: false, profile: def.profile }),
+    carriedPreview(id, date, { tree: hasTree(org), company: org.kind === "foretag", groupId: null, private: false, profile: def.profile, viewer: { id: user.id, db } }),
     prepGoals(db, id),
   ]);
 

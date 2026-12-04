@@ -4,7 +4,7 @@ import { buildDocument } from "@/lib/document/model";
 import { outlineAnchors } from "@/lib/privat/docless";
 import { nextMeetingState } from "@/lib/meetings/next-meeting";
 import { previewBlocks } from "@/lib/meetings/start-preview";
-import { addGoal, addItem, FOLLOWUP_ID, initialItems, moveItem, normalizeItems, pickPrep, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
+import { addGoal, addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, initialItems, moveItem, normalizeItems, pickPrep, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
 
 // Förbered möte, in the app (0096): the pure rules the editor, the routes, the start and the card share.
 
@@ -88,7 +88,7 @@ describe("normalizeItems (the request body)", () => {
 });
 
 describe("which prep a meeting has (the card and the start screen)", () => {
-  const p = (slot: string, date: string, used: string | null = null) => ({ slot, meeting_date: date, used_meeting_id: used });
+  const p = (slot: string, date: string, used: string | null = null) => ({ slot, meeting_date: date, used_at: used });
 
   it("the event's own, else the day's; never a used one", () => {
     const preps = [p("date:2026-12-08", "2026-12-08"), p("event:ev1", "2026-12-08")];
@@ -154,5 +154,35 @@ describe("the Nästa möte card", () => {
     });
     expect(state.kind).toBe("prepared");
     expect(state.kind === "prepared" && state.event?.id).toBe("ev2");
+  });
+});
+
+describe("starting from it (the security review's rules)", () => {
+  it("only the meeting it was prepared for: its calendar event, or its day", () => {
+    const ev = { slot: "event:ev1", meeting_date: "2026-12-08" };
+    expect(prepIsForMeeting(ev, { calendarEventId: "ev1", today: "2026-12-04" })).toBe(true);
+    expect(prepIsForMeeting(ev, { calendarEventId: "ev2", today: "2026-12-04" })).toBe(false);
+    expect(prepIsForMeeting(ev, { calendarEventId: null, today: "2026-12-08" })).toBe(true);
+    expect(prepIsForMeeting({ slot: "date:2026-12-08", meeting_date: "2026-12-08" }, { calendarEventId: null, today: "2026-12-04" })).toBe(false);
+  });
+
+  it("a whole-org agenda only for a whole-org meeting (no group, not private, no customer)", () => {
+    const whole = { group_id: null, private: false };
+    expect(prepFitsAudience(whole, { groupId: null, private: false, customerId: null })).toBe(true);
+    expect(prepFitsAudience(whole, { groupId: "g1", private: false, customerId: null })).toBe(false);
+    expect(prepFitsAudience(whole, { groupId: null, private: true, customerId: null })).toBe(false);
+    expect(prepFitsAudience(whole, { groupId: null, private: false, customerId: "c1" })).toBe(false);
+  });
+
+  it("the card shows a calendar event's agenda on the event's day as it is now (it moved)", () => {
+    const state = nextMeetingState({
+      meetings: [],
+      prepared: [{ date: "2026-12-08", time: "18:00", eventId: "ev1", items: ["Vårfest"] }],
+      events: [{ id: "ev1", title: "Styrelsemöte", date: "2026-12-10", time: "19:00", now: false }],
+      now: new Date("2026-12-04T10:00:00Z"),
+      today: "2026-12-04",
+      canPrepare: true,
+    });
+    expect(state.kind === "prepared" && [state.prepared.date, state.prepared.time]).toEqual(["2026-12-10", "19:00"]);
   });
 });
