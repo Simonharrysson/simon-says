@@ -250,7 +250,9 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
 
   // The förening page's card, in teamet's words; Dölj hides it for good. Every step is handled now
   // (the card would be gone), so one is left open again to bring it back.
-  await db.from("org_onboarding").update({ skipped: ["namn", "styrelsen"] }).eq("org_id", org.id);
+  // Every step handled finishes the guide (markStep sets completed_at): reopening one clears it too.
+  expect((await db.from("org_onboarding").select("completed_at").eq("org_id", org.id).single()).data?.completed_at).toBeTruthy();
+  await db.from("org_onboarding").update({ skipped: ["namn", "styrelsen"], completed_at: null }).eq("org_id", org.id);
   await page.goto(org.url);
   const card = page.getByRole("region", { name: /Fortsätt konfigurera/ });
   await expect(card.getByRole("heading", { name: "Fortsätt konfigurera (3 av 4)" })).toBeVisible();
