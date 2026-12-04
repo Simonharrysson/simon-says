@@ -5,6 +5,7 @@ import type { FormatProfile } from "@/lib/formats/schema";
 import { ownerLabel, resolveOwner, type RolePerson } from "@/lib/people/roles";
 import { isLegacyCheckin, isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
 import { stockholmDay } from "@/lib/notes/tasks";
+import { isAppTopicMeeting, isTopicDoc } from "@/lib/notes/topics";
 
 // The meeting's protocol as the app shows it (spec 2026-12-02 "The protocol lives in Simon Says",
 // PR A): one model for the live page, the meeting page and (later) the start card's preview.
@@ -68,7 +69,7 @@ export interface MeetingDocument {
 }
 
 export type DocMeeting = Pick<MeetingRow, "id" | "started_at"> &
-  Partial<Pick<MeetingRow, "ended_at" | "title" | "agenda_outline" | "agenda_labels" | "agenda_roles" | "layout">>;
+  Partial<Pick<MeetingRow, "ended_at" | "title" | "agenda_outline" | "agenda_labels" | "agenda_roles" | "layout" | "doc_id" | "section_ranges">>;
 
 export interface DocInput {
   meeting: DocMeeting;
@@ -159,6 +160,9 @@ export function agendaOrder(meeting: DocMeeting, rows: NoteItemRow[]): { key: st
   return out;
 }
 
+/** A topic-led meeting: a topic Doc, or Standard / Privat without a Doc (lib/notes/topics.ts). */
+const topicLed = (meeting: DocMeeting) => isTopicDoc(meeting) || isAppTopicMeeting(meeting);
+
 export function buildDocument(input: DocInput): MeetingDocument {
   const { meeting, profile } = input;
   const people = input.people ?? [];
@@ -194,7 +198,9 @@ export function buildDocument(input: DocInput): MeetingDocument {
     endedAt: meeting.ended_at ?? null,
     attendees,
     groups: notes.lines.length ? [...groups, notes] : groups,
-    tasks: profile.tasksSection || tasks.lines.length ? tasks : null,
+    // A topic-led meeting (Standard, Privat) writes "Att göra" lazily, as its Doc does (PR #115):
+    // only once there is a task. Every other format keeps its tasks section, empty or not.
+    tasks: tasks.lines.length || (profile.tasksSection && !topicLed(meeting)) ? tasks : null,
     empty: all.every((g) => g.lines.length === 0),
   };
 }

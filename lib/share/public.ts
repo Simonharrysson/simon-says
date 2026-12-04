@@ -28,7 +28,7 @@ export interface PublicDeps {
 const defaultDeps: PublicDeps = { admin: supabaseAdmin };
 
 /** The columns the protocol needs: no ids beyond the meeting's own (kept server-side), no Doc, no audio. */
-const MEETING_COLUMNS = "id, started_at, ended_at, title, agenda_outline, agenda_labels, agenda_roles, layout, format_profile_id, org_id";
+const MEETING_COLUMNS = "id, started_at, ended_at, title, agenda_outline, agenda_labels, agenda_roles, layout, format_profile_id, org_id, doc_id, section_ranges";
 
 export async function loadSharedMeeting(token: unknown, deps: PublicDeps = defaultDeps): Promise<SharedMeeting | null> {
   if (!isShareToken(token)) return null;
