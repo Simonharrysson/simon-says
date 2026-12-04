@@ -272,15 +272,16 @@ describe("the topics prompt (topic Docs)", () => {
   // Pinned on purpose (the topic-led Standard, 2026-12-03): any change to the prompt or schema is deliberate.
   // Schema re-pinned 2026-12-03: `topic` moved right after `section` (the topic loop, notes-topics.test.ts).
   // Re-pinned for the topic deadlock fix (no topic-creating op, never wait for a key; eval 2026-12-03).
-  it("hashes as pinned; v1 and agenda prompts and schemas stay byte-identical", () => {
-    expect(sha(TOPICS_SYSTEM_PROMPT)).toBe("fd9576b3fdb0193c9b86c5f5e945036f7611e8fc33df5c17f916ffa18a8d3323");
-    expect(sha(TOPICS_SYSTEM_PROMPT_AGENT_TASKS)).toBe("9d71dc83e1933574d9c6b1e7daddee2ee0cc74e073c60768ed9b1a74b7c814ae");
+  // All six prompts re-pinned for tasks done in the meeting (2026-12-04); the schemas are unchanged.
+  it("hashes as pinned (prompts and schemas)", () => {
+    expect(sha(TOPICS_SYSTEM_PROMPT)).toBe("4198db169610640219d1762212243243146a0dc8920ad5bf787f2dc9e9230acf");
+    expect(sha(TOPICS_SYSTEM_PROMPT_AGENT_TASKS)).toBe("fc1f99374944fceca336c884eb9107d33c7c5e598986aadd78207635e3f995b1");
     expect(sha(JSON.stringify(TOPIC_OPS_JSON_SCHEMA))).toBe("2c83134c29e119c4b202e9254144ca4c65f2666ff4a69df22e8cf32cc902bc69");
-    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
+    expect(sha(SYSTEM_PROMPT)).toBe("9660572d307b92717e15d2e3ef098769321a22260b53395c4530571e70733243");
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("9e5680ad26ae1b81bfc35e53674f451fd2eeae8795a14b2a5a669d3a42ac50b6");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("f5a895148781f10771afdf4b1ea2c9bf5bf0acf03d44254f9214d37263917511");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("99f0f3ce7d3e982501c979989206495802b1af23cefea48b9e2349a6fd3ca2ab");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("82a95fa2e76f6687651b7664af7f16650b23058d11fbab31a40c11698162f0ba");
     expect(TOPIC_OPS_JSON_SCHEMA.properties.ops.items.properties.topic).toEqual({ type: "string" });
     expect(AGENDA_OPS_JSON_SCHEMA.properties.ops.items.properties).not.toHaveProperty("topic");
   });

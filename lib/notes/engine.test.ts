@@ -20,7 +20,7 @@ import {
 import { formatItem } from "@/lib/docs/notes";
 import { rolesFromSkeleton, skeletonBlocks } from "@/lib/formats/skeleton";
 import { STYRELSEPROTOKOLL } from "@/lib/formats/standard";
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, tailText } from "@/lib/notes/prompt";
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, tailText, TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS } from "@/lib/notes/prompt";
 import { AGENDA_OPS_JSON_SCHEMA, OPS_JSON_SCHEMA, toAgendaOp, type NotesItem, type NotesOp } from "@/lib/notes/schema";
 import { AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS, agendaTailText, PARAGRAPH_FORMAT_NOTE, type AgendaContext } from "@/lib/notes/agenda-prompt";
 
@@ -580,14 +580,15 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
     // The 0065 prompts, re-pinned for source moments (0069, "src"); the v1 one again for Diskuterat ("note");
     // all four again for terse notes (at most 3 notes per item, ~12 words, "discussion point" in the guard);
     // the agenda ones again on purpose for the Må-runda removal (no masked-lines rule, no "checkin" role).
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("f5a895148781f10771afdf4b1ea2c9bf5bf0acf03d44254f9214d37263917511");
+    // All re-pinned for tasks done in the meeting (only commitments for after the meeting are actions).
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("9e5680ad26ae1b81bfc35e53674f451fd2eeae8795a14b2a5a669d3a42ac50b6");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("82a95fa2e76f6687651b7664af7f16650b23058d11fbab31a40c11698162f0ba");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
-    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
+    expect(sha(SYSTEM_PROMPT)).toBe("9660572d307b92717e15d2e3ef098769321a22260b53395c4530571e70733243");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("99f0f3ce7d3e982501c979989206495802b1af23cefea48b9e2349a6fd3ca2ab");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -648,13 +649,39 @@ describe("source moments (0069) through updateNotes", () => {
   });
 });
 
+describe("tasks done in the meeting: only commitments for after the meeting are tasks", () => {
+  it("every notes prompt says it, with the same wording, and the JSON schemas are untouched", () => {
+    for (const p of [SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS]) {
+      expect(p).toContain("An action is something someone will do after the meeting. Something done during the meeting itself is not an action");
+      expect(p).toContain('"jag skickar det nu"');
+      expect(p).toContain("When one of your actions is reported finished during the meeting (not just started), remove it.");
+    }
+    for (const p of [AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS]) {
+      expect(p).toContain("A task is something someone will do after the meeting. Something done during the meeting itself is not a task");
+      expect(p).toContain('last meeting\'s "c" items only take "done"');
+    }
+    for (const p of [SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) {
+      // A vague intention stays a fact; a thing done in the meeting is at most a note, as said, no status.
+      expect(p).toContain('Neither is a vague intention nobody took on ("vi borde kanske…"');
+      expect(p).toContain("Record such a thing at most as a note, under the note rules and only as it was said");
+      expect(p).toContain("Never a status nobody said.");
+      expect(p).toContain('("direkt efter mötet", "i kväll") is still');
+      // Inside rule 3, before rule 4.
+      expect(p.indexOf("after the meeting. Something done")).toBeLessThan(p.indexOf("4. New ids"));
+    }
+    // No done flag on v1/topic adds: the op schemas (part of the cached prefix) did not change.
+    expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
+  });
+});
+
 describe("v1 prompt and schema stay byte-identical", () => {
   // Re-pinned for meeting titles (0048, top-level "title") and concrete tasks (0049, done_when);
   // agent tasks (0065) are parked, so the default prompt is the one from before 0065; re-pinned
   // for source moments (0069: the "src" field and its paragraph); re-pinned for the Diskuterat
-  // discussion points (the "note" section, meetings without an agenda).
+  // discussion points (the "note" section, meetings without an agenda); re-pinned for tasks done
+  // in the meeting (an action is for after the meeting). The schema is unchanged.
   it("SYSTEM_PROMPT and OPS_JSON_SCHEMA hash as pinned", () => {
-    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
+    expect(sha(SYSTEM_PROMPT)).toBe("9660572d307b92717e15d2e3ef098769321a22260b53395c4530571e70733243");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
   });
 
@@ -742,7 +769,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("99f0f3ce7d3e982501c979989206495802b1af23cefea48b9e2349a6fd3ca2ab");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 

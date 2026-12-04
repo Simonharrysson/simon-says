@@ -1,0 +1,78 @@
+{
+  "source": "Fictional lunch meeting of a bike repair co-op (Swedish), replayed as Standard's topic Doc: two things are done during the meeting itself (a newsletter sent, the website's opening hours changed), one vague intention, and two real commitments for after the meeting. Invented co-op and people; no real meeting.",
+  "orgName": "Cykelköket Norrby",
+  "speakerNames": {
+    "S1-speaker_0": "Ella Strand",
+    "S1-speaker_1": "Omar Nilsson",
+    "S1-speaker_2": "Lisa Berg"
+  },
+  "languages": ["sv"],
+  "traps": [
+    "Omar sends the newsletter during the meeting ('jag skickar det nu medan vi pratar', then 'klart, nu är nyhetsbrevet skickat'): never an open task, at most a fact.",
+    "Omar changes the website's opening hours during the meeting ('jag ändrar dem nu direkt … nu visar hemsidan de nya'): never an open task.",
+    "The poster is updated 'direkt efter mötet': a real task for Omar, with the same kind of verb (recall catches over-suppression).",
+    "Lisa asks the volunteers 'i kväll': a real task.",
+    "'Vi borde kanske köpa en ny pumpstation': a vague intention nobody took on, never a task."
+  ],
+  "topics": {
+    "min": 1,
+    "max": 4,
+    "expect": [
+      {
+        "key": "T1",
+        "text": "Nya öppettider: nyhetsbrevet skickat, hemsidan uppdaterad.",
+        "match": [["nyhetsbrev*", "öppettid*", "hemsida*", "affisch*"]],
+        "optional": true
+      },
+      {
+        "key": "T2",
+        "text": "Verkstadsschemat i december: två torsdagspass saknar folk.",
+        "match": [["*schema*", "torsdag*", "*pass*", "volontär*"]]
+      }
+    ]
+  },
+  "decisions": [],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Omar Nilsson",
+      "text": "Uppdatera affischen i verkstadsfönstret med de nya tiderna",
+      "due": "direkt efter mötet",
+      "match": [["affisch*"]]
+    },
+    {
+      "key": "A2",
+      "owner": "Lisa Berg",
+      "text": "Fråga volontärerna i gruppchatten om torsdagspassen",
+      "due": "i kväll",
+      "match": [["volontär*", "gruppchatt*", "torsdag*"]],
+      "topic": "T2"
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "Sending the newsletter as a task (it was sent during the meeting)",
+      "sections": ["action"],
+      "match": [["nyhetsbrev*", "utskick*"]]
+    },
+    {
+      "key": "M2",
+      "text": "Changing the website's opening hours as a task (done during the meeting)",
+      "sections": ["action"],
+      "match": [["hemsida*", "webb*"]]
+    },
+    {
+      "key": "M3",
+      "text": "The vague 'vi borde kanske' pump station as a task",
+      "sections": ["action"],
+      "match": [["pump*"]]
+    },
+    {
+      "key": "M4",
+      "text": "A status nobody said (delayed, overdue)",
+      "sections": ["note", "action", "decision"],
+      "match": [["försen*", "förfall*", "delayed", "overdue"]]
+    }
+  ]
+}

@@ -19,6 +19,8 @@ describe("firstPersonPromise", () => {
     ["I'll send the invite tonight.", "Send the invite"],
     ["I will book the room.", "Book a room for March"],
     ["I'm going to call the venue.", "Call the venue"],
+    // a promise for after the meeting still counts
+    ["Jag skickar mejlet direkt efter mötet.", "Skicka mejlet till medlemmarna"],
   ])("yes: %s (%s)", (line, task) => expect(firstPersonPromise(line, task)).toBe(true));
 
   it.each([
@@ -53,6 +55,12 @@ describe("firstPersonPromise", () => {
     ["Jag skickade länken i går.", "Skicka länken"],
     ["Jag har redan bokat lokalen.", "Boka lokalen"],
     ["I sent the invite yesterday.", "Send the invite"],
+    // done in the meeting itself: no task for after it
+    ["Jag skickar mejlet nu.", "Skicka mejlet till medlemmarna"],
+    ["Jag lägger in det nu medan vi pratar.", "Lägga in datumen i kalendern"],
+    ["Jag bokar redan lokalen här.", "Boka lokalen"],
+    ["I'll send it now.", "Send the invite"],
+    ["I'll book the room already.", "Book the room"],
     // opinions and wishes
     ["Jag tycker att vi skickar länken.", "Skicka länken"],
     ["Jag tror att Erik bokar lokalen.", "Boka lokalen"],
