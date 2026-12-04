@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPERATORS } from "../env";
 import { expect, expectAccessible, fake, queuePick, seedMeeting, test } from "../fixtures";
 
@@ -5,11 +7,31 @@ import { expect, expectAccessible, fake, queuePick, seedMeeting, test } from "..
 // and the service admin's Testmöte menu (the Nästa möte card's "Mer"). Format, settings and Radera live in the sections of the
 // admin's Inställningar tab (`?flik=installningar&del=…`).
 
-test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone", async ({ page, seedOrg, db }) => {
-  const org = await seedOrg();
-  // PR D: the meeting folder is where "Spara i Google Docs" saves, shown only while that is on.
-  await db.from("orgs").update({ google_export: true }).eq("id", org.id);
-  await page.goto(`${org.url}?flik=installningar&del=moten`);
+/** The förening's Google account the e2e fake's consent screen picks (drive-account.spec.ts). */
+const ACCOUNT = "styrelsen@forening.e2e.test";
+
+/**
+ * "Spara i Google Docs" on, then its folder card's only way in: "Koppla Google-konto" (the
+ * förening's own account; the admin's own Drive is never offered, the export can't use it).
+ */
+async function connectOrgAccount(page: Page, db: SupabaseClient, orgId: string) {
+  // PR D: the meeting folder is where "Spara i Google Docs" saves, shown only while that is on
+  // (an org that turned it on before; turning it on now asks for the account first).
+  await db.from("orgs").update({ google_export: true }).eq("id", orgId);
+  await page.goto(`/orgs/${orgId}?flik=installningar&del=moten`);
+  const folderPanel = page.locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) });
+  await expect(folderPanel.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
+  await folderPanel.getByRole("button", { name: "Koppla Google-konto" }).click();
+  await expect(page).toHaveURL(/flik=installningar&del=moten&drivekonto=ok/);
+  return folderPanel;
+}
+
+test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone", async ({ seedOrg, db, signedIn, newEmail }) => {
+  // A new admin: signed in with identity only, no Drive grant of their own (since 2026-12-04).
+  // The Picker opens the förening's account they connect, never asking for their own Drive.
+  const email = newEmail("mapp");
+  const org = await seedOrg({ admin: email });
+  const { page } = await signedIn(email, `${org.url}?flik=installningar&del=moten`);
   const card = page.locator("section", { has: page.getByRole("heading", { name: "Mötesformat" }) });
   await expect(card).toBeVisible();
 
@@ -23,14 +45,18 @@ test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone",
   await card.getByRole("button", { name: "Byt", exact: true }).click();
   await expect(card.getByText("Styrelseprotokoll", { exact: true })).toBeVisible();
 
-  // Välj mötesmapp: the Picker hands back a folder the admin owns.
-  const folder = await fake.createDoc({ name: `Möten ${org.name}`, mimeType: "application/vnd.google-apps.folder" });
+  // Välj mötesmapp: the Picker, in the förening's account, hands back a folder of that account.
+  const folderPanel = await connectOrgAccount(page, db, org.id);
+  const folder = await fake.createDoc({ name: `Möten ${org.name}`, mimeType: "application/vnd.google-apps.folder", owner: ACCOUNT });
   await queuePick(page, [{ id: folder.id, name: folder.name, mimeType: "application/vnd.google-apps.folder" }]);
-  const folderPanel = page.locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) });
-  await folderPanel.getByRole("button", { name: "Välj en delad mapp" }).click();
-  await expect(folderPanel.getByText(folder.name)).toBeVisible();
+  await folderPanel.getByRole("button", { name: `Välj mapp i ${ACCOUNT}` }).click();
+  await expect(folderPanel.getByText(folder.name)).toBeVisible({ timeout: 20_000 });
   const { data } = await db.from("orgs").select("meeting_folder_id").eq("id", org.id).single();
   expect(data?.meeting_folder_id).toBe(folder.id);
+  // Opened in the förening's account: no consent for the admin's own Drive on the way.
+  const opened = await page.evaluate(() => (window as unknown as { __e2ePickerOpened: { account: string }[] }).__e2ePickerOpened.at(-1));
+  expect(opened?.account).toBe(ACCOUNT);
+  await expect(page).not.toHaveURL(/drivefil=/);
 });
 
 test("a deep link ?flik=installningar&del=… opens that section on a fresh load, rendered by the server @phone", async ({ page, seedOrg }) => {
@@ -60,12 +86,8 @@ test("a deep link ?flik=installningar&del=… opens that section on a fresh load
 
 test("the Picker opens inside the viewport on a scrolled page, a full-screen sheet on a phone @phone", async ({ page, seedOrg, db }) => {
   const org = await seedOrg();
-  // PR D: the folder's Picker shows only while "Spara i Google Docs" is on.
-  await db.from("orgs").update({ google_export: true }).eq("id", org.id);
-  await page.goto(`${org.url}?flik=installningar&del=moten`);
-  const button = page
-    .locator("section", { has: page.getByRole("heading", { name: "Mötesdokument", exact: true }) })
-    .getByRole("button", { name: "Välj en delad mapp" });
+  // The folder's Picker: "Spara i Google Docs" on and the förening's account connected.
+  const button = (await connectOrgAccount(page, db, org.id)).getByRole("button", { name: `Välj mapp i ${ACCOUNT}` });
   await expect(button).toBeVisible();
   // Push the page down by a screen and a half and scroll to the button: the page is well scrolled
   // when the Picker opens, whatever the viewport.

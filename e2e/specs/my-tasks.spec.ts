@@ -65,7 +65,10 @@ test("Mina uppgifter: my tasks from two föreningar and Privat; tick one → ✓
   ) as { id: string };
   must("privat task", await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Läsa kap 4", mine: true }));
 
-  const { page } = await signedIn(email, "/hem");
+  // The meeting's Doc was made with its starter's own Drive grant (since PR D a new meeting has no
+  // Doc; only an older one does, started by someone who granted Drive at sign-in): "✓ klart" is
+  // written with that grant (lib/home/complete.ts).
+  const { page } = await signedIn(email, "/hem", { legacy: true });
   await expect(page.getByRole("heading", { name: "Hem", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mina uppgifter", level: 2 })).toBeVisible();
   const list = page.getByRole("list", { name: "Mina uppgifter" });

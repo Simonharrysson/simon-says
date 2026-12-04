@@ -114,4 +114,30 @@ describe("meeting export (0074)", () => {
     const paras = protocolParagraphs(doc, { name: "Hook & Look" }).map((p) => p.text);
     expect(paras.indexOf("Anna visar siffrorna")).toBe(paras.indexOf("Budget för våren") + 1);
   });
+
+  // The document's lines carry ✓ (a decision, a task's "✓ klart") and ☐ (a task), which the PDF's
+  // built-in font lacks: the PDF says them in words instead of "?". Word keeps the marks as they are.
+  it("the PDF says the document's ✓ and ☐ in words, never as ?", async () => {
+    const model = {
+      ...exportModel(page),
+      sections: [
+        {
+          heading: "Anteckningar",
+          note: [],
+          lines: ["– Kassan är god", "✓ Vi köper nya flaggor", "☐ Kassör: Boka lokal (fredag).", "☐ Ordförande: Skicka kallelsen. ✓ klart"],
+        },
+      ],
+    };
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(await meetingPdf(model))), { mergePages: true });
+    const flat = text.replace(/\s+/g, " ");
+    expect(flat).toContain("– Kassan är god");
+    expect(flat).toContain("Beslut: Vi köper nya flaggor");
+    expect(flat).toContain("•  Kassör: Boka lokal (fredag).".replace(/\s+/g, " "));
+    expect(flat).toContain("• Ordförande: Skicka kallelsen. (Klar)");
+    expect(flat).not.toContain("?");
+
+    const { value } = await mammoth.extractRawText({ buffer: await meetingDocx(model) });
+    expect(value).toContain("✓ Vi köper nya flaggor");
+    expect(value).toContain("☐ Kassör: Boka lokal (fredag).");
+  });
 });
