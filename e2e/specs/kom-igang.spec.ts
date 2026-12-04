@@ -58,10 +58,10 @@ async function frames(page: Page, info: TestInfo, name: string) {
 
 /**
  * The moment moves nothing (CLS 0): with every animation held at its first frame and then at its
- * end, the footer's Fortsätt is in the same place.
+ * end, the footer's main button (Fortsätt, or Klar on the last step) is in the same place.
  */
-async function expectFooterStill(page: Page) {
-  const fortsatt = page.getByRole("button", { name: "Fortsätt", exact: true });
+async function expectFooterStill(page: Page, name: "Fortsätt" | "Klar") {
+  const fortsatt = page.getByRole("button", { name, exact: true });
   const at = async (end: boolean) => {
     await page.evaluate((e) => document.getAnimations().forEach((a) => (a.pause(), (a.currentTime = e ? (a.effect?.getComputedTiming().endTime as number) || 0 : 0))), end);
     return fortsatt.boundingBox();
@@ -224,10 +224,14 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   const rail = page.getByRole("list", { name: "Kom igång" });
   await expect(rail.locator("li").nth(3).locator("[data-done-fill]")).toHaveCount(1);
   await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("kalender");
-  // Nothing moved while the moment played (CLS 0).
-  await expectFooterStill(page);
+  // Nothing moved while the moment played (CLS 0). Kalender is the guide's last step since PR D
+  // retired Mötesdokument, so its footer says Klar.
+  await expectFooterStill(page, "Klar");
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-kalender");
+  // Still gone once the step is saved and the router has the refreshed page (it used to write the
+  // address it loaded with back).
+  await expect(page).not.toHaveURL(/kalender=ok/);
 
   // Arriving connected (a reload): the done state, calmly, with no celebration replayed.
   await page.reload();
@@ -246,7 +250,9 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
 
   // The förening page's card, in teamet's words; Dölj hides it for good. Every step is handled now
   // (the card would be gone), so one is left open again to bring it back.
-  await db.from("org_onboarding").update({ skipped: ["namn", "styrelsen"] }).eq("org_id", org.id);
+  // Every step handled finishes the guide (markStep sets completed_at): reopening one clears it too.
+  expect((await db.from("org_onboarding").select("completed_at").eq("org_id", org.id).single()).data?.completed_at).toBeTruthy();
+  await db.from("org_onboarding").update({ skipped: ["namn", "styrelsen"], completed_at: null }).eq("org_id", org.id);
   await page.goto(org.url);
   const card = page.getByRole("region", { name: /Fortsätt konfigurera/ });
   await expect(card.getByRole("heading", { name: "Fortsätt konfigurera (3 av 4)" })).toBeVisible();

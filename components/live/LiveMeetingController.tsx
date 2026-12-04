@@ -1347,7 +1347,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
                 disabled={phase === "starting"}
               />
             )}
-            <DoclessStartNote />
+            <DoclessStartNote eventTitle={props.calendarEvent?.title ?? null} />
           </div>
         ) : props.meeting === null ? (
           <div className="flex flex-col gap-6">
@@ -1482,15 +1482,21 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   );
 }
 
-/** The start screen of a förening without Google Drive (0074): what happens, said plainly. */
-function DoclessStartNote() {
+/**
+ * The start screen of an org meeting (every org since PR D: the notes live in Simon Says): what
+ * happens, said plainly, and the calendar event it starts from ("Starta" on the Nästa möte card),
+ * as the Doc path's agenda step said it.
+ */
+function DoclessStartNote({ eventTitle }: { eventTitle: string | null }) {
   const t = useTranslations("live.notes");
+  const tCal = useTranslations("calendar");
   return (
     // Plain text inside the consent card: a card here would be a box in a box.
     <section aria-labelledby="docless-start-title" className="flex flex-col gap-2">
       <h2 id="docless-start-title" className="text-lg tracking-[-0.02em]">
         {t("startTitle")}
       </h2>
+      {eventTitle && <p className="font-medium wrap-anywhere">{tCal("fromCalendar", { title: eventTitle })}</p>}
       <p className="text-ink-2">{t("startText")}</p>
       <p className="text-sm text-ink-3">{t("startFormat")}</p>
     </section>
