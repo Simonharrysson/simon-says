@@ -43,7 +43,7 @@
     "kinds_txt": "Text",
     "kinds_md": "Markdown",
     "view": "Visa fil",
-    "viewLabel": "Visa filen för {name}",
+    "viewLabel": "Visa fil för {name}",
     "rename": "Byt namn",
     "renameLabel": "Byt namn på {name}",
     "save": "Spara",

@@ -175,7 +175,7 @@ test("Mallar: rename shows the new name on the start card; delete asks first and
   await input.fill("Padelmöte");
   await panel.getByRole("button", { name: "Spara" }).click();
   await expect(panel.getByRole("listitem").filter({ hasText: "Padelmöte" })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Visa filen för Padelmöte" })).toHaveAttribute("href", `/api/orgs/${org.id}/templates/${seeded.id}`);
+  await expect(panel.getByRole("link", { name: "Visa fil för Padelmöte" })).toHaveAttribute("href", `/api/orgs/${org.id}/templates/${seeded.id}`);
 
   await page.goto(org.url);
   await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button", { name: "Padelmöte" })).toBeVisible();

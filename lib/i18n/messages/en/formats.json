@@ -43,7 +43,7 @@
     "kinds_txt": "Text",
     "kinds_md": "Markdown",
     "view": "View file",
-    "viewLabel": "View the file for {name}",
+    "viewLabel": "View file for {name}",
     "rename": "Rename",
     "renameLabel": "Rename {name}",
     "save": "Save",
