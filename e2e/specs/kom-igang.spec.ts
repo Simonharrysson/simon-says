@@ -158,7 +158,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await expect(page.getByRole("link", { name: "Koppla din AI" })).toHaveAttribute("href", "/installningar#ai");
   await expectAccessible(page);
   await shoot(page, info, "5-klart");
-  await page.getByRole("link", { name: "Till översikten" }).click();
+  await page.getByRole("link", { name: "Till organisationen" }).click();
 
   // Finished: the card is gone, and the progress was saved for this org.
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
