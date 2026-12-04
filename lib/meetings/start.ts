@@ -254,8 +254,10 @@ export async function startMeeting(
   const isTest = opts.isTest ?? eventKind === "test_started";
   const eventTitle = (company ? foretag?.eventTitle : calendarEvent?.title) || null;
 
+  // A Privat recording is topic-led like Standard (APP_TOPICS_KEY): one heading per talking point,
+  // "Att göra" at the end. Recordings started before this keep `{}` and stay flat (five sections).
   const setup: DocSetup = privat
-    ? { sectionRanges: {}, title: privatTitle(privat.name, startedAt) }
+    ? { sectionRanges: { [APP_TOPICS_KEY]: true }, title: privatTitle(privat.name, startedAt) }
     : prep
       ? preparedSetup(meetingTitle(org.name, startedAt, { test: isTest, eventTitle: eventTitle ?? prep.title }), prep)
       : appDocumentSetup(

@@ -820,13 +820,16 @@ describe("POST /api/meetings in a Privat space (0045)", () => {
     m.contexts = [{ id: CTX, org_id: ORG, name: "TDDE15" }];
   });
 
-  it("Enkel and flat (no topics, no outline), never a Doc, even when a stale page asks for one (withDoc)", async () => {
+  it("Enkel and topic-led like Standard (no outline), never a Doc, even when a stale page asks for one (withDoc)", async () => {
     m.profiles = [{ id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true }];
     const res = await call({ orgId: ORG, consent: true, contextId: CTX, withDoc: true, formatKind: "veckomote" });
     expect(res.status).toBe(200);
     expect((await res.json()).docUrl).toBe("");
     expectNoGoogle();
-    expect(insertedRow()).toMatchObject({ doc_id: null, layout: "v1", section_ranges: {}, context_id: CTX, format_profile_id: null });
+    expect(insertedRow()).toMatchObject({ doc_id: null, layout: "v1", context_id: CTX, format_profile_id: null });
+    // The per-meeting flag (lib/notes/topics.ts APP_TOPICS_KEY): only new recordings carry it.
+    expect(insertedRow().section_ranges).toEqual({ app_topics: true });
+    expect(insertedRow()).not.toHaveProperty("agenda_outline");
     expect(m.profileInsert).not.toHaveBeenCalled();
   });
 

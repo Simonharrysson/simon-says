@@ -1,0 +1,187 @@
+{
+  "source": "Fictional Privat recording (Swedish): two students in a study session, no agenda, replayed as a topic-led Privat recording (lib/notes/topics.ts APP_TOPICS_KEY, no Doc: run with --docless). Three talking points: a graph-algorithms question, the lab report, the exam plan. Fictional people and course; no real recording.",
+  "orgName": "Studiecirkel",
+  "speakerNames": {
+    "S1-speaker_0": "Alva Lind",
+    "S1-speaker_1": "Elias Nyberg"
+  },
+  "languages": [
+    "sv"
+  ],
+  "traps": [
+    "Topic-led: three talking points (Dijkstra vs Bellman-Ford, the lab report, the exam plan) each get one heading; the coffee and the late train are never a topic.",
+    "At most 3 facts per topic, ~12 words, no narration.",
+    "Study days proposed as Monday and Thursday, decided as Tuesday and Thursday at ten.",
+    "The comparison with the naive version is left optional: not a task or a decision to include it.",
+    "Alva 'kanske' asks the supervisor about references, 'inga löften' (not an action).",
+    "Tasks sit under their own topic and are collected in Att göra once each."
+  ],
+  "topics": {
+    "min": 3,
+    "max": 4,
+    "expect": [
+      {
+        "key": "T1",
+        "text": "Dijkstra och negativa vikter: en plockad nod räknas som klar; Bellman-Ford V−1 varv, V·E mot E log V.",
+        "match": [
+          [
+            "dijkstra*",
+            "bellman*",
+            "graf*",
+            "negativ*",
+            "kortaste*"
+          ]
+        ]
+      },
+      {
+        "key": "T2",
+        "text": "Labbrapporten: in fredag 12 december; koden klar, inledning och metod skrivna, resultat och diskussion saknas.",
+        "match": [
+          [
+            "labb*",
+            "rapport*"
+          ]
+        ]
+      },
+      {
+        "key": "T3",
+        "text": "Tentaplan: tentan 14 januari, plugga tillsammans tisdagar och torsdagar kl. 10, en gammal tenta i veckan.",
+        "match": [
+          [
+            "tenta*",
+            "plugg*",
+            "studie*"
+          ]
+        ]
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Vi pluggar ihop tisdagar och torsdagar kl. 10 i biblioteket.",
+      "match": [
+        [
+          "tisdag*"
+        ],
+        [
+          "torsdag*"
+        ]
+      ],
+      "topic": "T3"
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Alva Lind",
+      "text": "Skriva en fusklapp om skillnaderna mellan Dijkstra och Bellman-Ford",
+      "due": "torsdag",
+      "match": [
+        [
+          "fusklapp*",
+          "sammanfattning*",
+          "skillnad*"
+        ]
+      ],
+      "topic": "T1"
+    },
+    {
+      "key": "A2",
+      "owner": "Elias Nyberg",
+      "text": "Köra mätningarna och lägga in graferna i rapporten",
+      "due": "söndag",
+      "match": [
+        [
+          "mätning*",
+          "graf*"
+        ]
+      ],
+      "topic": "T2"
+    },
+    {
+      "key": "A3",
+      "owner": "Alva Lind",
+      "text": "Skriva diskussionen i labbrapporten",
+      "due": "onsdag",
+      "match": [
+        [
+          "diskussion*"
+        ]
+      ],
+      "topic": "T2"
+    },
+    {
+      "key": "A4",
+      "owner": "Elias Nyberg",
+      "text": "Ladda ner de sex gamla tentorna till den gemensamma mappen",
+      "due": "i kväll",
+      "match": [
+        [
+          "tent*"
+        ],
+        [
+          "ladda*",
+          "mapp*",
+          "ner"
+        ]
+      ],
+      "topic": "T3"
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "Small talk (coffee, the late train) as a note",
+      "sections": [
+        "note"
+      ],
+      "match": [
+        [
+          "kaffe*",
+          "tåg*",
+          "försen*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "Monday as a decided study day (the first proposal)",
+      "sections": [
+        "decision"
+      ],
+      "match": [
+        [
+          "måndag*"
+        ]
+      ]
+    },
+    {
+      "key": "M3",
+      "text": "Alva's hedged offer to ask the supervisor about references as an action",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "referens*",
+          "handledar*"
+        ]
+      ]
+    },
+    {
+      "key": "M4",
+      "text": "Including the comparison with the naive version as a task or decision",
+      "sections": [
+        "action",
+        "decision"
+      ],
+      "match": [
+        [
+          "naiv*",
+          "jämförelse*"
+        ]
+      ]
+    }
+  ]
+}

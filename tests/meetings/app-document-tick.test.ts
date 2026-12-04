@@ -29,7 +29,8 @@ vi.mock("@/lib/env", async (importOriginal) => {
 const tick = await import("@/lib/meetings/tick");
 const { createOrg } = await import("@/lib/db/orgs");
 const { ingestSegments } = await import("@/lib/segments/ingest");
-const { TOPICS_SYSTEM_PROMPT } = await import("@/lib/notes/prompt");
+const { SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT } = await import("@/lib/notes/prompt");
+const { ensurePrivatSpace } = await import("@/lib/privat/space");
 const { AGENDA_SYSTEM_PROMPT } = await import("@/lib/notes/agenda-prompt");
 const { buildRequest } = await import("@/lib/notes/engine");
 
@@ -56,6 +57,7 @@ describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
   /** A meeting as startMeeting leaves it since PR D: no Doc fields at all. */
   async function appMeeting(extra: Record<string, unknown>) {
     const id = randomUUID();
+    // extra may name another org (a Privat space) and its starter.
     const { error } = await adminClient()
       .from("meetings")
       .insert({
@@ -166,6 +168,57 @@ describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
     expect(rows.find((r) => r.id === "n5-t")).toMatchObject({ anchor: "tasks", copy_of: "n5" });
     m = await read(id);
     expect(m.section_ranges).toMatchObject({ topic_labels: { "ag-1": "Lokalen", "ag-2": "Sommarfesten" } });
+  });
+
+  describe("a Privat recording (fictional study group)", () => {
+    let recorder: TestUser;
+    let space: string;
+    let contextId: string;
+    beforeAll(async () => {
+      recorder = await createTestUser("privtopics");
+      space = await ensurePrivatSpace(recorder.db);
+      const { data, error } = await recorder.db.from("contexts").insert({ org_id: space, name: "Studiecirkel" }).select("id").single();
+      if (error) throw new Error(error.message);
+      contextId = data.id;
+    });
+    const privatMeeting = (sectionRanges: Record<string, unknown>) =>
+      appMeeting({ org_id: space, started_by: recorder.id, context_id: contextId, layout: "v1", section_ranges: sectionRanges });
+
+    it("a new one (the flag) is topic-led like Standard: lines under their topic, tasks copied to Att göra", async () => {
+      const { id, sessionId } = await privatMeeting({ app_topics: true });
+      await say(id, sessionId, "Kapitel fyra handlar om grafer och jag läser kapitel fem till fredag", 1000);
+      const grafer: Topic = { key: "ag-1", label: "Grafer" };
+      const f = fakes(() => ({
+        items: [
+          { id: "n3", section: "note", text: "Kapitel 4 handlar om grafer", anchor: "ag-1" },
+          { id: "n4", section: "action", text: "Läsa kapitel 5", owner: "Alva Lind", due: "fredag", anchor: "ag-1" },
+        ],
+        topics: [grafer],
+      }));
+      expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+      expect(f.calls[0].topics).toEqual([]);
+      expect(buildRequest(f.calls[0]).system).toBe(TOPICS_SYSTEM_PROMPT);
+      const m = await read(id);
+      expect(m.section_ranges).toMatchObject({ app_topics: true, topic_labels: { "ag-1": "Grafer" } });
+      expect(m.agenda_outline).toEqual([{ key: "ag-1", label: "Grafer", role: "topic" }]);
+      const rows = await noteRows(id);
+      expect(rows.find((r) => r.id === "n3")).toMatchObject({ anchor: "ag-1", kind: "note" });
+      expect(rows.find((r) => r.id === "n4")).toMatchObject({ anchor: "ag-1", kind: "task" });
+      expect(rows.find((r) => r.id === "n4-t")).toMatchObject({ anchor: "tasks", copy_of: "n4" });
+    });
+
+    it("one started before (no flag) keeps its flat layout: the v1 prompt, no topics, no outline", async () => {
+      const { id, sessionId } = await privatMeeting({});
+      await say(id, sessionId, "Kapitel fyra handlar om grafer", 1000);
+      const f = fakes(() => ({ items: [{ id: "n3", section: "note", text: "Kapitel 4 handlar om grafer" }] }));
+      expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+      expect(f.calls[0].topics).toBeUndefined();
+      expect(buildRequest(f.calls[0]).system).toBe(SYSTEM_PROMPT);
+      const m = await read(id);
+      expect(m.agenda_outline ?? null).toBeNull();
+      expect((await noteRows(id)).find((r) => r.id === "n3")).toMatchObject({ section: "note" });
+      expect((await noteRows(id)).some((r) => r.id.endsWith("-t"))).toBe(false);
+    });
   });
 
   it("a person's app edit reaches the engine as a locked line and is never rewritten or removed", async () => {
