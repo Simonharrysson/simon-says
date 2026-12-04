@@ -229,6 +229,9 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   await expectFooterStill(page, "Klar");
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-kalender");
+  // Still gone once the step is saved and the router has the refreshed page (it used to write the
+  // address it loaded with back).
+  await expect(page).not.toHaveURL(/kalender=ok/);
 
   // Arriving connected (a reload): the done state, calmly, with no celebration replayed.
   await page.reload();
