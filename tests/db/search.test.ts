@@ -89,12 +89,15 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     otherMeeting = await meeting(grannar, outsider.id, "Rymdraketen hos grannarna");
     must("gnote", await admin.from("note_items").insert({ meeting_id: otherMeeting, id: "d1", section: "decision", text: "Julfesten och kanotuthyrningen" }));
 
-    // Anna's Privat recording, with a transcript (never searchable: transcript_visible excludes Privat).
+    // Anna's Privat recording, with a transcript: searchable by Anna only, never in its Må-runda window.
     annaPrivat = must("privat", await anna.db.rpc("ensure_my_privat_space")) as string;
     const ctx = (must("ctx", await admin.from("contexts").insert({ org_id: annaPrivat, name: "Kurs TDDE99" }).select("id").single()) as { id: string }).id;
-    annaRecording = await meeting(annaPrivat, anna.id, null, { context_id: ctx, doc_id: null, notes_tab_id: null });
+    annaRecording = await meeting(annaPrivat, anna.id, null, { context_id: ctx, doc_id: null, notes_tab_id: null, checkin_window: { startMs: 100_000, endMs: 200_000, closed: true } });
     must("summary", await admin.from("private_summaries").insert({ meeting_id: annaRecording, context_id: ctx, summary: "Tentamen om bayesiska nätverk", decisions: ["Plugga kapitel fyra"], facts: [] }));
-    await transcript(annaRecording, [{ text: "Hemlig privat kanotuthyrningen", ms: 10_000 }]);
+    await transcript(annaRecording, [
+      { text: "Hemlig privat kanotuthyrningen", ms: 10_000 },
+      { text: "Privat måendet i fönstret", ms: 150_000 },
+    ]);
 
     // Imports: one for every member, one only for Anna ("Bara jag").
     const protocol = async (audience: string, text: string) => {
@@ -156,12 +159,35 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     must("on", await admin.from("orgs").update({ share_transcript: true }).eq("id", forening));
   });
 
-  it("Privat: the owner finds the summary (never the transcript); nobody else finds anything", async () => {
+  it("Privat: the owner finds the summary and their own transcript; nobody else finds anything", async () => {
     const [r] = await searchAsUser(anna.db, "bayesiska", { all: true });
     expect(r).toMatchObject({ id: annaRecording, orgKind: "privat", contextName: "Kurs TDDE99" });
     expect(r.hits[0].source).toBe("summary");
-    expect(await ids(anna, "hemlig privat")).toEqual([]);
-    for (const u of [jonas, fmember, outsider]) expect(await ids(u, "bayesiska")).toEqual([]);
+    const [own] = await searchAsUser(anna.db, "hemlig privat", { all: true });
+    expect(own.id).toBe(annaRecording);
+    expect(own.hits.map((h) => [h.source, snippetText(h.text)])).toEqual([["transcript", "Hemlig privat kanotuthyrningen"]]);
+    // Never a line in the recording's Må-runda window.
+    expect(await ids(anna, "måendet fönstret")).toEqual([]);
+    for (const u of [jonas, fmember, outsider]) {
+      expect(await ids(u, "bayesiska")).toEqual([]);
+      expect(await ids(u, "hemlig privat")).toEqual([]);
+      expect((await searchForUser(admin, u.id, "hemlig privat", { all: true })).map((x) => x.id)).toEqual([]);
+    }
+    // Through MCP, for Anna: her own.
+    expect((await searchForUser(admin, anna.id, "hemlig privat", { all: true })).map((x) => x.id)).toEqual([annaRecording]);
+  });
+
+  it("a transcript hit opens the sheet at that line: the shared org's members only, never Privat or the Må-runda window", async () => {
+    const { readLinesAt } = await import("@/lib/meetings/moments");
+    const lines = await readLinesAt(admin, fmember.id, fMeeting, 60_000, 4);
+    expect(lines.filter((l) => l.source).map((l) => [l.text, l.speaker])).toEqual([["Vi pratar om kanotuthyrningen nu", "Karin Sjö"]]);
+    // The line in the window is never context either.
+    expect(lines.map((l) => l.text)).not.toContain("Jag mår dåligt, kanotuthyrningen stressar mig");
+    expect(await readLinesAt(admin, fmember.id, fMeeting, 150_000, 4)).toEqual([]);
+    expect(await readLinesAt(admin, outsider.id, fMeeting, 60_000, 4)).toEqual([]);
+    expect(await readLinesAt(admin, jonas.id, annaRecording, 10_000, 4)).toEqual([]);
+    expect(await readLinesAt(admin, fmember.id, fMeeting, 61_000, 4)).toEqual([]);
+    expect((await fmember.db.rpc("transcript_lines_at", { p_user: fmember.id, p_meeting_id: fMeeting, p_ms: 60_000, p_context: 2 })).error).not.toBeNull();
   });
 
   it("imports by their audience, never a Må-runda line", async () => {

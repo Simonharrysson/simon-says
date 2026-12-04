@@ -92,9 +92,10 @@ describe("links", () => {
     expect(resultHref({ ...r, kind: "import", id: "p1" })).toBe("/orgs/o1?flik=oversikt");
   });
 
-  it("a decision with a moment opens its sheet; a transcript line opens the meeting", () => {
+  it("a decision with a moment or a transcript line opens the sheet there; Privat opens the recording", () => {
     expect(hitHref(r, r.hits[0])).toBe("/orgs/o1/mote/m1?moment=d1");
-    expect(hitHref(r, r.hits[1])).toBe("/orgs/o1/mote/m1");
+    expect(hitHref(r, r.hits[1])).toBe("/orgs/o1/mote/m1?at=290000");
+    expect(hitHref({ ...r, orgKind: "privat" }, r.hits[1])).toBe("/privat/mote/m1");
     expect(hitHref(r, { ...r.hits[0], atMs: null })).toBe("/orgs/o1/mote/m1");
     expect(hitHref({ ...r, orgKind: "privat" }, r.hits[0])).toBe("/privat/mote/m1");
   });

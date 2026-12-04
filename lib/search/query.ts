@@ -153,12 +153,17 @@ export function resultHref(r: Pick<SearchResult, "kind" | "id" | "orgId" | "orgK
 
 /**
  * Where a hit opens: a decision or task with a known moment opens its "Visa var det sades" sheet
- * on the org meeting page (`?moment=<item id>`); everything else opens the meeting.
+ * on the org meeting page (`?moment=<item id>`), a transcript line the same sheet at that line
+ * (`?at=<ms>`); everything else (a Privat recording: no sheet there) opens the meeting.
  */
 export function hitHref(r: Pick<SearchResult, "kind" | "id" | "orgId" | "orgKind">, h: Pick<SearchHit, "source" | "itemId" | "atMs">): string {
   const base = resultHref(r);
   if (r.kind === "meeting" && r.orgKind !== "privat" && h.itemId && h.atMs !== null && (h.source === "decision" || h.source === "task" || h.source === "note")) {
     return `${base}?moment=${encodeURIComponent(h.itemId)}`;
+  }
+  // A transcript line in an org meeting opens the transcript there (0101 transcript_lines_at).
+  if (r.kind === "meeting" && r.orgKind !== "privat" && h.source === "transcript" && h.atMs !== null) {
+    return `${base}?at=${Math.max(0, Math.round(h.atMs))}`;
   }
   return base;
 }

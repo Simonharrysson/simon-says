@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { transcriptMomentAction } from "@/app/(app)/orgs/moment-actions";
+import { transcriptAtAction, transcriptMomentAction } from "@/app/(app)/orgs/moment-actions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MomentLine } from "@/lib/meetings/moments";
@@ -37,7 +37,8 @@ export function MomentsProvider({ meetingId, children }: { meetingId: string; ch
     (itemId: string) => {
       cache.current.set(itemId, { state: "loading" });
       rerender((n) => n + 1);
-      transcriptMomentAction(meetingId, itemId)
+      // "at:<ms>": a search hit on a transcript line (0101); otherwise a decision's or task's id.
+      (itemId.startsWith("at:") ? transcriptAtAction(meetingId, Number(itemId.slice(3))) : transcriptMomentAction(meetingId, itemId))
         .then((r) => cache.current.set(itemId, r.ok ? { state: "ok", lines: r.lines } : { state: "error" }))
         .catch(() => cache.current.set(itemId, { state: "error" }))
         .finally(() => rerender((n) => n + 1));
@@ -62,13 +63,26 @@ export function MomentsProvider({ meetingId, children }: { meetingId: string; ch
   useEffect(() => {
     const url = new URL(window.location.href);
     const id = url.searchParams.get("moment");
+    const at = url.searchParams.get("at");
+    const drop = (key: string) => {
+      url.searchParams.delete(key);
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    };
+    // `?at=<ms>`: a transcript line a search found; the sheet opens there (focus returns to the page heading).
+    if (at && /^\d{1,10}$/.test(at)) {
+      drop("at");
+      const heading = document.querySelector<HTMLElement>("h1") ?? document.body;
+      show({ itemId: `at:${Number(at)}`, saidAtMs: Number(at) }, heading);
+      return;
+    }
     if (!id) return;
     const el = document.querySelector<HTMLElement>(`[data-moment="${CSS.escape(id)}"]`);
     if (!el) return;
-    url.searchParams.delete("moment");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    drop("moment");
     el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     el.click();
+    // Once, on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const load = open ? (cache.current.get(open.itemId) ?? { state: "loading" as const }) : null;

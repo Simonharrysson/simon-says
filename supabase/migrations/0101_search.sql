@@ -24,8 +24,8 @@
 --   - a note row: the app's visible() (lib/home/tasks.ts): never deleted by a human, never an
 --     info cell, never under an old meeting's stored Må-runda item (agenda_roles 'checkin');
 --   - a Privat recording's summary (private_summaries, is_meeting_member = the same rule);
---   - a transcript line: transcript_visible (0069: a member of an org that shares its transcript,
---     never a Privat space), a line the notes engine was sent (tick_no), never inside an old
+--   - a transcript line: transcript_visible (0069: a member of an org that shares its transcript)
+--     or the user's own Privat space (its owner is its only member), a line the notes engine was sent (tick_no), never inside an old
 --     meeting's Må-runda window (the wider of 0069's rule and lib/meetings/legacy-checkin.ts);
 --   - an imported protocol: history_can_read (0082's audience), never a line under a Må-runda
 --     label (isCheckinLabel).
@@ -213,8 +213,11 @@ begin
   -- The meetings among the hits the user may see; the transcript only where it may be read.
   seen as (
     select mt.id, mt.org_id, mt.context_id, mt.title, mt.started_at,
-      public.transcript_visible(v_uid, mt.id) as transcript
+      -- A shared org's transcript (0069), or the user's own Privat space (only its owner is a
+      -- member, and foretag_can_see below has checked membership).
+      (o.kind = 'privat' or public.transcript_visible(v_uid, mt.id)) as transcript
     from public.meetings mt
+    join public.orgs o on o.id = mt.org_id
     where mt.id in (select r.mid from raw r where r.mid is not null)
       and mt.status = 'done' and not mt.is_test
       and public.foretag_can_see(v_uid, mt.id)
@@ -309,3 +312,44 @@ end;
 $$;
 revoke all on function public.mcp_search_meetings(uuid, text[], boolean, int) from public, anon, authenticated;
 grant execute on function public.mcp_search_meetings(uuid, text[], boolean, int) to service_role;
+
+-- A search hit on a transcript line opens the meeting there (the "Visa var det sades" sheet): the
+-- line starting at p_ms with p_context (0–10) lines around it, under 0069's rule exactly
+-- (transcript_visible; the same lines as transcript_moment_lines: sent to the notes engine, never
+-- in a Må-runda window). Nothing when p_user may not read the transcript or no line starts there.
+-- Service role only (the app's server action passes the signed-in user's id).
+create function public.transcript_lines_at(p_user uuid, p_meeting_id uuid, p_ms bigint, p_context int)
+returns table (
+  item_id text, el_session_id text, segment_index int, run_index int,
+  speaker text, text text, start_ms bigint, is_source boolean
+)
+language plpgsql stable security definer set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_ctx int := least(greatest(coalesce(p_context, 0), 0), 10);
+  v_window jsonb;
+begin
+  if p_ms is null or not public.transcript_visible(p_user, p_meeting_id) then
+    return;
+  end if;
+  select mt.checkin_window into v_window from public.meetings mt where mt.id = p_meeting_id;
+  return query
+  with segs as (
+    select s.el_session_id, s.segment_index, s.run_index, s.speaker, s.text, s.start_ms,
+      row_number() over (order by s.start_ms, es.started_at, s.el_session_id, s.segment_index, s.run_index) as rn
+    from public.segments s
+    join public.el_sessions es on es.id = s.el_session_id
+    where s.meeting_id = p_meeting_id
+      and s.tick_no is not null
+      and not public.search_in_checkin(v_window, s.start_ms)
+  ),
+  target as (select min(sg.rn) as rn from segs sg where sg.start_ms = p_ms)
+  select 'at:' || p_ms, sg.el_session_id, sg.segment_index, sg.run_index, sg.speaker, sg.text, sg.start_ms, sg.start_ms = p_ms
+  from segs sg, target t
+  where t.rn is not null and sg.rn between t.rn - v_ctx and t.rn + v_ctx
+  order by sg.rn;
+end;
+$$;
+revoke all on function public.transcript_lines_at(uuid, uuid, bigint, int) from public, anon, authenticated;
+grant execute on function public.transcript_lines_at(uuid, uuid, bigint, int) to service_role;
