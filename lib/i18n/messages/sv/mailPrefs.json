@@ -40,9 +40,5 @@
   "invalidBannerTitle": "Vi känner inte igen länken",
   "invalidBannerText": "Den kan ha klippts av i mejlet. Öppna länken längst ner i mejlet igen, eller logga in och välj under Konto.",
   "errorBannerTitle": "Dina val gick inte att hämta just nu",
-  "errorBannerText": "Ladda om sidan om en stund. Valen du gjort tidigare gäller fortfarande.",
-  "briefForeningar": {
-    "label": "Även inför möten i delade kalendrar",
-    "description": "Även för möten i organisationens delade kalender. Av från början."
-  }
+  "errorBannerText": "Ladda om sidan om en stund. Valen du gjort tidigare gäller fortfarande."
 }

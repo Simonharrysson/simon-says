@@ -306,11 +306,14 @@ test("Inställningar › Möten: no document tiles; Google only as Spara i Googl
   await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
   await expectAccessible(page);
   await shoot(page, info, "installningar-moten");
-  // On: the meeting folder (and the förening's own account) to save into.
+  // On: the meeting folder to save into, in the förening's own account. Without one yet, the card
+  // asks for that account first; the admin's own Drive is never offered (the export can't use it).
   await db.from("orgs").update({ google_export: true }).eq("id", org.id);
   await page.reload();
   await expect(page.getByRole("switch", { name: "Spara i Google Docs" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mötesdokument", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Koppla Google-konto" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Välj en delad mapp" })).toHaveCount(0);
   await expectAccessible(page);
   await shoot(page, info, "installningar-moten-export");
 });

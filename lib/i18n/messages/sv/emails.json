@@ -55,31 +55,6 @@
       "source": "Sammanfattat av Simon Says från det som sades och antecknades på mötet."
     }
   },
-  "brief": {
-    "subject": "Inför {title} kl {time}",
-    "preview": "Senast ni sågs: {date}.",
-    "previewNoLast": "Det viktigaste inför mötet.",
-    "title": "Inför {title}",
-    "lead": "Hej {first}! {group} ses kl {time}. Det här är vad Simon Says har från era möten.",
-    "leadNoName": "{group} ses kl {time}. Det här är vad Simon Says har från era möten.",
-    "last": "Senast ni sågs",
-    "lastLine": "{date}: {title}",
-    "decisions": "Beslut att ha i huvudet",
-    "promised": "Utlovat",
-    "open": "Öppna uppgifter",
-    "agenda": "Förberedd dagordning",
-    "openAgenda": "Öppna dagordningen",
-    "dueOn": "senast {day}",
-    "unassigned": "Ingen ansvarig",
-    "you": "Du",
-    "more": "… och {count} till",
-    "from": "från mötet {date}",
-    "button": "Öppna senaste mötet",
-    "buttonText": "Öppna senaste mötet: {url}",
-    "why": "Du får det här mejlet för att mötet finns i din kopplade kalender och du är med i {space} på Simon Says.",
-    "unsubscribe": "Inga mejl inför möten",
-    "unsubscribeText": "Inga mejl inför möten: {url}"
-  },
   "meetingInvite": {
     "subject": "{starter} bjöd in dig till \"{title}\"",
     "reminderSubject": "(Påminnelse) {starter} bjöd in dig till \"{title}\"",

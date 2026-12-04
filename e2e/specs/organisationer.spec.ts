@@ -62,7 +62,9 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   const { page } = await signedIn(email, `/orgs/${id}?flik=installningar&del=funktioner`);
   // One set of words for every organisation (PR E), a company too.
   const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
-  await expect(page.getByRole("navigation", { name: "Organisationens vyer" })).toHaveCount(0);
+  // The views are named for every organisation alike: no company-only "Företagets vyer".
+  await expect(tabs).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Företagets vyer" })).toHaveCount(0);
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
   await expect(sections.getByRole("link", { name: "Medlemmar", exact: true })).toBeVisible();
   await expect(sections.getByRole("link", { name: "Organisationen", exact: true })).toBeVisible();
