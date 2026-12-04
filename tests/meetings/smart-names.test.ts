@@ -185,6 +185,7 @@ describe.skipIf(!hasLocalSupabase)("applySmartNames (0098)", () => {
     const m = await meeting();
     const before = await people();
     const segs = [
+      seg({ el_session_id: m.sessionId, speaker: "speaker_0", text: "Välkomna.", start_ms: 0 }),
       seg({ el_session_id: m.sessionId, segment_index: 1, speaker: "speaker_1", text: "Hej, jag heter Nils Nyman.", start_ms: late }),
       seg({ el_session_id: m.sessionId, segment_index: 2, speaker: "speaker_2", text: "Hej, jag heter Magnus Ek.", start_ms: late + 5000 }),
     ];
@@ -205,7 +206,10 @@ describe.skipIf(!hasLocalSupabase)("applySmartNames (0098)", () => {
   it("a label with a different confident name gets the intro as a suggestion, never an overwrite", async () => {
     const m = await meeting();
     await db().from("speaker_map").insert({ meeting_id: m.id, el_session_id: m.sessionId, speaker_label: "speaker_1", display_name: "Magnus Ek", named_by: "round", needs_confirm: false });
-    const segs = [seg({ el_session_id: m.sessionId, segment_index: 1, speaker: "speaker_1", text: "Hej, jag heter Miguel Ruiz.", start_ms: late })];
+    const segs = [
+      seg({ el_session_id: m.sessionId, speaker: "speaker_0", text: "Välkomna.", start_ms: 0 }),
+      seg({ el_session_id: m.sessionId, segment_index: 1, speaker: "speaker_1", text: "Hej, jag heter Miguel Ruiz.", start_ms: late }),
+    ];
     await applySmartNames({ id: m.id, org_id: orgId }, segs, await rows(m.id));
     expect((await rows(m.id)).find((r) => r.speaker_label === "speaker_1")).toMatchObject({ display_name: "Magnus Ek", named_by: "round", suggested_name: "Miguel Ruiz", name_source: null });
   });
