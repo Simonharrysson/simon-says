@@ -80,7 +80,6 @@ const orgTones: Record<string, Notice["tone"]> = {
   "leder-tillsammans": "danger",
   "leder-har-team": "danger",
   "leder-flytta": "danger",
-  kundnamn: "danger",
   // A förening's groups (0054)
   grupper: "danger",
 };

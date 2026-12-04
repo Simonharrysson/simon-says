@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CalendarEvent } from "@/lib/calendar/events";
-import { briefsForUser, eligibleSpaces, type BriefDeps, type BriefHistory, type BriefMail, type BriefScope, type BriefSpace, type BriefState, type BriefUser } from "./run";
+import { briefsForUser, briefsPossible, eligibleSpaces, type BriefDeps, type BriefHistory, type BriefMail, type BriefScope, type BriefSpace, type BriefState, type BriefUser } from "./run";
 import { briefEventKey, declinedBy, inBriefWindow, invitedTo } from "./window";
 
 const NOW = new Date("2026-11-27T12:50:00Z");
@@ -116,6 +116,18 @@ describe("which spaces may brief (default on for Företag, opt-in for föreninga
     expect(eligibleSpaces(user({ spaces: [{ ...forening, customers: true }] })).foretag).toEqual([{ ...forening, customers: true }]);
     expect(eligibleSpaces(user({ spaces: [{ ...forening, kind: "privat", customers: true }] })).foretag).toEqual([]);
     expect(eligibleSpaces(user({ spaces: [{ ...forening, kind: "privat" }] })).calendars).toEqual([]);
+  });
+});
+
+describe("briefsPossible: Konto offers Inför möten only where it can fire (PR E)", () => {
+  it("a shared org calendar (the förening opt-in counted as on); none without one", () => {
+    expect(briefsPossible(user())).toBe(true);
+    expect(briefsPossible(user({ briefForeningar: false }))).toBe(true);
+    expect(briefsPossible(user({ spaces: [{ ...company, customers: false }] }))).toBe(false);
+    expect(briefsPossible(user({ spaces: [{ ...company, customers: false, calendarId: SHARED }] }))).toBe(true);
+    expect(briefsPossible(user({ spaces: [{ ...forening, calendarId: null }] }))).toBe(false);
+    expect(briefsPossible(user({ spaces: [{ ...forening, kind: "privat" }] }))).toBe(false);
+    expect(briefsPossible(user({ spaces: [] }))).toBe(false);
   });
 });
 

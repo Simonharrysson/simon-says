@@ -34,7 +34,7 @@
       "text": "You have left the organisation. Documents already shared with you stay in your Drive."
     },
     "foretag": {
-      "text": "Your account can't create companies yet. During the trial it's invite only. E-mail simon@harrysson.co."
+      "text": "Your account can't create this kind of organisation yet. During the trial it's invite only. E-mail simon@harrysson.co."
     },
     "foretag-raderat": {
       "text": "The organisation has been deleted. The Google Docs stay in Drive."
@@ -148,9 +148,6 @@
     },
     "placering": {
       "text": "The person couldn't be placed. Reload the page and try again."
-    },
-    "kundnamn": {
-      "text": "The customer's name couldn't be saved. There may already be a customer with that name."
     },
     "grupper": {
       "text": "The groups couldn't be turned on or off. Try again."

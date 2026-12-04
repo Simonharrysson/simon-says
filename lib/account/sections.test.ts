@@ -103,6 +103,8 @@ describe("pre-paint script", () => {
 describe("Mejl summary", () => {
   it("counts the switches that are on", () => {
     expect(mailSummary({ allOff: false, off: [] })).toEqual({ on: 6, total: 6 });
+    // "Inför möten" not offered (no shared org calendar, PR E): not counted.
+    expect(mailSummary({ allOff: false, off: [] }, undefined, ["meeting_brief"])).toEqual({ on: 5, total: 5 });
     expect(mailSummary({ allOff: false, off: ["invite"] }, true)).toEqual({ on: 6, total: 7 });
     expect(mailSummary({ allOff: false, off: ["meeting_brief"] }, true)).toEqual({ on: 5, total: 7 });
     expect(mailSummary({ allOff: false, off: [] }, false)).toEqual({ on: 6, total: 7 });

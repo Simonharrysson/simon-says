@@ -129,7 +129,8 @@
     "g3People": "Erik",
     "meeting": "Sprint meeting in Development",
     "sees": "Sees the meeting",
-    "notSees": "Doesn't see it"
+    "notSees": "Doesn't see it",
+    "pilot": "Groups where everyone connects their own calendar are in testing, invite only. <link>Get in touch</link>."
   },
   "privat": {
     "title": "And for everything else worth remembering",

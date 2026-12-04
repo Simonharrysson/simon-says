@@ -4,7 +4,7 @@ import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
 // Kunder (0086, PR E): the org page is about meetings, so there is no Kunder tab, no grid on
 // Översikt and no customer page (an old link lands on Möten); imported meetings show as Möten
-// cards. The customer data and its API stay.
+// cards. The customer data stays; the edit API answers 410.
 // Fictional data only (the fake Claude answers the briefs, e2e/fakes/claude.ts).
 
 const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
@@ -73,7 +73,7 @@ test("Kunder: no tab, the imports are Möten cards; the old customer page lands 
   await expect(page.getByRole("list", { name: "Möten" }).getByRole("article", { name: "Kvarnbacken Bageri" })).toHaveCount(2);
 });
 
-test("Kunder: the old page is gone for everyone; an admin may still set the website by API; a member never reaches an admin's private customer", async ({ db, signedIn, newEmail }) => {
+test("Kunder: the old page and the edit API are gone for everyone; the data stays", async ({ db, signedIn, newEmail }) => {
   test.setTimeout(90_000);
   const admin = await ensureUser(db, ADMIN_EMAIL);
   const id = must("create", await db.rpc("create_foretag", { p_user: admin, p_name: `Byrå ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Admin Adminsson" })) as string;
@@ -83,17 +83,18 @@ test("Kunder: the old page is gone for everyone; an admin may still set the webs
   must("join", await db.from("org_members").insert({ org_id: id, user_id: member, role: "member" }));
   const priv = (must("private customer", await db.from("contexts").insert({ org_id: id, name: "Hemlig Kund", tier: `user:${admin}` }).select("id").single()) as { id: string }).id;
 
-  // A member can't read it, not even by its address: the old page lands on Möten, and the API refuses.
+  // A member can't read it, not even by its address: the old page lands on Möten; the edit API is gone (410).
   const { page: m } = await signedIn(memberEmail, `/orgs/${id}/kund/${priv}`);
   await expect(m).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(m.getByText("Hemlig Kund")).toHaveCount(0);
-  expect((await m.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "exempel.example" } })).status()).toBe(404);
+  expect((await m.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "exempel.example" } })).status()).toBe(410);
 
-  // The admin's old page lands on Möten too; the data API stays: a host name only, anything else is refused.
+  // The admin's old page lands on Möten too; the edit API is gone (410) and changes nothing.
   const { page } = await signedIn(ADMIN_EMAIL, `/orgs/${id}/kund/${priv}`);
   await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(page.getByRole("heading", { name: "Hemlig Kund", level: 1 })).toHaveCount(0);
-  expect((await page.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "http://10.0.0.1:8080/x" } })).status()).toBe(400);
-  expect((await page.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "https://www.hemlig-kund.example/om" } })).status()).toBe(200);
-  await expect.poll(async () => (await db.from("contexts").select("website, logo_at").eq("id", priv).single()).data).toEqual({ website: "hemlig-kund.example", logo_at: null });
+  expect((await page.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "https://www.hemlig-kund.example/om" } })).status()).toBe(410);
+  expect((await page.request.post(`/api/orgs/${id}/customers/done`, { data: {} })).status()).toBe(410);
+  // The data stays as it was.
+  expect((await db.from("contexts").select("name, website").eq("id", priv).single()).data).toEqual({ name: "Hemlig Kund", website: null });
 });

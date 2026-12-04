@@ -135,6 +135,9 @@ export function LandingView({ user, signIn }: LandingViewProps) {
             [t("organisationer.point3Title"), t("organisationer.point3Text")],
           ]}
         />
+        <p className="mt-4 text-sm text-ink-3">
+          {t.rich("organisationer.pilot", { link: (chunks) => <a href={mailto(t("pricing.mailSubject"))}>{chunks}</a> })}
+        </p>
       </Split>
 
       {/* ---------- Privat ---------- */}

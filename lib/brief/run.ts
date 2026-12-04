@@ -113,6 +113,16 @@ export function eligibleSpaces(user: BriefUser): { calendars: BriefSpace[]; fore
   return { calendars, foretag };
 }
 
+/**
+ * Can "Inför möten" fire for this user at all (Konto shows the setting only then)? A space with a
+ * shared calendar, the förening opt-in counted as on (the user may still turn it on). Customer
+ * briefs are gone (PR E), so a user without any shared org calendar has none.
+ */
+export function briefsPossible(user: BriefUser): boolean {
+  const { calendars, foretag } = eligibleSpaces({ ...user, briefForeningar: true });
+  return calendars.length > 0 || foretag.length > 0;
+}
+
 interface Candidate {
   event: CalendarEvent;
   key: string;

@@ -86,7 +86,7 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
 
-  // 1. Namn och ikon (the website field open, as for every org): "Vad är ni?" was the create form's question, never asked again.
+  // 1. Namn och ikon: the website field shown, the rest of Om oss behind a collapsed disclosure (as for every org). "Vad är ni?" was the create form's question, never asked again.
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
   const id = new URL(page.url()).pathname.split("/")[2];
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?", level: 1 })).toBeVisible();
@@ -94,6 +94,9 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   await expect(page.getByRole("radiogroup", { name: "Vad är ni?" })).toHaveCount(0);
   await expect(page.getByText(/ändrar bara orden i guiden/)).toHaveCount(0);
   await expect(page.getByLabel("Namn", { exact: true })).toHaveValue(name);
+  // Om oss and the other links stay collapsed until opened; the website is the one shown.
+  await expect(page.getByRole("button", { name: /Om organisationen och fler länkar/ })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByLabel("Om oss")).toBeHidden();
   await page.getByLabel(/Webbplats/).fill("guidebolaget.example");
   await expectNoCutLabels(page);
   await expectAccessible(page);

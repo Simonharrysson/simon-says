@@ -299,7 +299,7 @@ export function Onboarding(p: OnboardingProps) {
             if (!error) await finish("namn", "done");
           })}
         >
-          <LogoStep {...details.fields} profileOpen />
+          <LogoStep {...details.fields} />
         </OnboardingShell>
       );
     case "styrelsen":

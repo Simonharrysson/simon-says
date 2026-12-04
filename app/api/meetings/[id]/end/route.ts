@@ -5,7 +5,6 @@ import { memberRole } from "@/lib/db/orgs";
 import { canEndMeeting } from "@/lib/meetings/access";
 import { claimEnd, END_BUDGET_MS, finishMeeting, saveLateTaskAnswers } from "@/lib/meetings/tick";
 import { parseEndStats, parseTaskAnswers } from "@/lib/notes/tasks";
-import { rebuildBriefs } from "@/lib/history/briefs-rebuild";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +12,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 const noStore = { "cache-control": "no-store" };
-/** The longest a brief build may take (its Claude call's timeout plus reads), in seconds. */
-const BRIEF_BUILD_S = 230;
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: noStore });
 
 /**
@@ -30,7 +27,6 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
  * 'end_tasks', by the request that claims the end. Best effort: logging never fails the end.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const startedAt = Date.now();
   const { id } = await params;
   const supabase = await createSupabaseServerClient();
   const {
@@ -66,14 +62,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     after(() =>
       finishMeeting(meeting.id, { deadlineAt })
         .then((r) => {
+          // No briefs build here any more (PR E): nothing shows the Kunder briefs, and each build
+          // was a Claude call per meeting end.
           if (r !== "done") console.warn(`end ${meeting.id}: final pass ${r}; the cron retries`);
-          // 0086: the briefs (Kunder) get this meeting now, as the one who ended it, when this
-          // function has the time left for one build; else the live page's "done" and the next
-          // Kunder open rebuild them.
-          else if (Date.now() - startedAt < (maxDuration - BRIEF_BUILD_S) * 1000)
-            return rebuildBriefs(supabase, meeting.org_id, user, role === "admin").then((b) => {
-              if (!b.ok) console.warn(`end ${meeting.id}: briefs ${b.error}`);
-            });
         })
         .catch((e) => console.error(`end ${meeting.id}: final pass failed: ${(e as Error).message}`)),
     );

@@ -129,7 +129,8 @@
     "g3People": "Erik",
     "meeting": "Sprintmöte i Utveckling",
     "sees": "Ser mötet",
-    "notSees": "Ser det inte"
+    "notSees": "Ser det inte",
+    "pilot": "Grupper där var och en kopplar sin egen kalender är under test, bara för inbjudna. <link>Hör av dig</link>."
   },
   "privat": {
     "title": "Och för allt annat du vill minnas",

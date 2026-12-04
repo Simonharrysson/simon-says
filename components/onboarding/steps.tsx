@@ -219,10 +219,14 @@ function ProfileSection({
 
 function ProfileDisclosure({ value, onChange, errors, id }: { value: ProfileInput; onChange: (field: keyof ProfileInput, text: string) => void; errors?: ProfileErrors; id: string }) {
   const pt = useTranslations("profile");
-  const [open, setOpen] = useState(() => Object.values(value).some((v) => v.trim()) || Boolean(errors && Object.values(errors).some(Boolean)));
-  const shown = open || Boolean(errors && Object.values(errors).some(Boolean));
+  // The website is always shown (the one link most orgs have); the rest behind the disclosure.
+  const rest = (["about", "facebook", "instagram"] as const);
+  const restError = Boolean(errors && rest.some((f) => errors[f]));
+  const [open, setOpen] = useState(() => rest.some((f) => value[f].trim()) || restError);
+  const shown = open || restError;
   return (
     <div className="flex flex-col gap-4 border-t border-line pt-6">
+      <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={["website"]} />
       <button
         type="button"
         className="-mx-2 inline-flex min-h-10 items-center gap-2 self-start rounded-md px-2 text-sm font-medium text-ink hover:bg-sunk max-md:min-h-11"
@@ -235,7 +239,7 @@ function ProfileDisclosure({ value, onChange, errors, id }: { value: ProfileInpu
       </button>
       <div id={`${id}-profile`} hidden={!shown}>
         <p className={cn(hintClass, "mb-4 max-w-[40rem]")}>{pt("onboardingHint")}</p>
-        <OrgProfileFields value={value} onChange={onChange} errors={errors} />
+        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={[...rest]} />
       </div>
     </div>
   );

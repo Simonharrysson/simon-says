@@ -12,9 +12,9 @@ import { Switch } from "@/components/ui/switch";
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
 import { SaveState, useSavedValue } from "./SaveState";
 
-// Inställningar › Funktioner (0072): the org's module switches, bare. Kunder and Vem ser vad for
-// every kind, Stadgar for a förening. One panel, rows split by dividers (no box in the box). Kunder
-// and Stadgar save on change (`setOrgModuleAction`). The tree is the same switch; turning it OFF
+// Inställningar › Funktioner (0072): the org's module switches, bare. Vem ser vad for every kind,
+// Stadgar for a förening (Kunder is gone, PR E). One panel, rows split by dividers (no box in the
+// box). Stadgar saves on change (`setOrgModuleAction`). The tree is the same switch; turning it OFF
 // changes who sees what, so it opens a confirm first (`setGroupsAction`, set_org_groups).
 
 export interface OrgModulesProps {
@@ -42,7 +42,7 @@ function Row({ id, title, text, preset, control }: { id: string; title: string; 
   );
 }
 
-function SavedSwitch({ orgId, module, on }: { orgId: string; module: "customers" | "stadgar"; on: boolean }) {
+function SavedSwitch({ orgId, module, on }: { orgId: string; module: "stadgar"; on: boolean }) {
   const saved = useSavedValue(on, async (value) => {
     const r = await setOrgModuleAction(orgId, module, value);
     return r.ok ? null : r.message;
