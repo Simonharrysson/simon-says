@@ -20,8 +20,19 @@ describe("hasDriveFile", () => {
 });
 
 describe("GOOGLE_SCOPES", () => {
-  it("is exactly openid email profile drive.file", () => {
-    expect(GOOGLE_SCOPES).toEqual(["openid", "email", "profile", DRIVE_FILE]);
+  it("sign-in asks for identity only: openid email profile, nothing in Drive", () => {
+    expect(GOOGLE_SCOPES).toEqual(["openid", "email", "profile"]);
+    expect(GOOGLE_SCOPES.some((s) => s.includes("/auth/drive") || s.includes("/auth/calendar"))).toBe(false);
+  });
+
+  it("the person's own Drive consent (moment of use) is identity plus drive.file only", async () => {
+    const { USER_DRIVE_SCOPES } = await import("./scopes");
+    expect(USER_DRIVE_SCOPES).toEqual(["openid", "email", "profile", DRIVE_FILE]);
+  });
+
+  it("the org's Drive account (Spara i Google Docs) is openid email drive.file, never wider", async () => {
+    const { DRIVE_ACCOUNT_SCOPES } = await import("./scopes");
+    expect(DRIVE_ACCOUNT_SCOPES).toEqual(["openid", "email", DRIVE_FILE]);
   });
 });
 
@@ -48,9 +59,9 @@ describe("hasDriveReadonly", () => {
     expect(hasDriveReadonly(null)).toBe(false);
   });
 
-  it("the import asks for the sign-in scopes plus drive.readonly; sign-in never asks for it", async () => {
-    const { IMPORT_SCOPES, DRIVE_READONLY } = await import("./scopes");
-    expect(IMPORT_SCOPES).toEqual([...GOOGLE_SCOPES, DRIVE_READONLY]);
+  it("the import asks for the person's Drive scopes plus drive.readonly; sign-in never asks for it", async () => {
+    const { IMPORT_SCOPES, DRIVE_READONLY, USER_DRIVE_SCOPES } = await import("./scopes");
+    expect(IMPORT_SCOPES).toEqual([...USER_DRIVE_SCOPES, DRIVE_READONLY]);
     expect(GOOGLE_SCOPES).not.toContain(DRIVE_READONLY);
   });
 });

@@ -21,6 +21,12 @@ export const STATE_TTL_SECONDS = 600;
 /** Where the admin came from (and returns to). */
 export type DriveAccountReturn = "kom-igang" | "installningar";
 
+/**
+ * Why the consent was asked: `export` is turning on "Spara i Google Docs" (the setting is saved
+ * only once the consent succeeded; a cancel leaves it off). Absent: connect or switch the account.
+ */
+export type DriveAccountIntent = "export";
+
 export function returnPath(orgId: string, from: DriveAccountReturn): string {
   return from === "kom-igang" ? `/orgs/${orgId}/kom-igang?steg=mapp` : `/orgs/${orgId}?flik=installningar&del=moten`;
 }
@@ -37,6 +43,8 @@ interface SealedState {
   /** PKCE code verifier. */
   v: string;
   r: DriveAccountReturn;
+  /** Intent (DriveAccountIntent), sealed with the rest so the answer can't change it. */
+  i?: DriveAccountIntent;
   /** Expiry, epoch ms. */
   e: number;
 }
@@ -44,17 +52,37 @@ interface SealedState {
 const b64url = (b: Buffer) => b.toString("base64url");
 
 /** A new flow: the cookie value (encrypted, AES-GCM authenticates it) and Google's authorize URL. */
-export function startDriveAccountFlow(input: { userId: string; orgId: string; from: DriveAccountReturn; loginHint?: string | null; now?: number }): {
+export function startDriveAccountFlow(input: {
+  userId: string;
+  orgId: string;
+  from: DriveAccountReturn;
+  loginHint?: string | null;
+  intent?: DriveAccountIntent | null;
+  now?: number;
+}): {
   cookie: string;
   url: string;
 } {
   const nonce = b64url(randomBytes(24));
   const verifier = b64url(randomBytes(48));
-  const sealed: SealedState = { n: nonce, u: input.userId, o: input.orgId, v: verifier, r: input.from, e: (input.now ?? Date.now()) + STATE_TTL_SECONDS * 1000 };
+  const sealed: SealedState = {
+    n: nonce,
+    u: input.userId,
+    o: input.orgId,
+    v: verifier,
+    r: input.from,
+    ...(input.intent === "export" ? { i: "export" as const } : {}),
+    e: (input.now ?? Date.now()) + STATE_TTL_SECONDS * 1000,
+  };
   return { cookie: encrypt(JSON.stringify(sealed)), url: authorizeUrl({ state: nonce, verifier, loginHint: input.loginHint ?? null }) };
 }
 
-/** Google's consent screen: pick an account, drive.file only, a refresh token every time. */
+/**
+ * Google's consent screen: pick an account, drive.file only, a refresh token every time. Deliberately
+ * without include_granted_scopes: the org's stored token must carry drive.file and identity only,
+ * never the connecting admin's own calendar.readonly or drive.readonly grants (Google would add
+ * every earlier grant of that account to this token).
+ */
 export function authorizeUrl(input: { state: string; verifier: string; loginHint: string | null }): string {
   const fake = e2eGoogleRoot();
   const url = new URL(fake ? `${fake}o/oauth2/v2/auth` : "https://accounts.google.com/o/oauth2/v2/auth");
@@ -77,7 +105,9 @@ export function authorizeUrl(input: { state: string; verifier: string; loginHint
   return url.toString();
 }
 
-export type StateCheck = { ok: true; orgId: string; verifier: string; from: DriveAccountReturn } | { ok: false; reason: "missing" | "invalid" | "expired" | "state" | "user" };
+export type StateCheck =
+  | { ok: true; orgId: string; verifier: string; from: DriveAccountReturn; intent: DriveAccountIntent | null }
+  | { ok: false; reason: "missing" | "invalid" | "expired" | "state" | "user" };
 
 /** The callback's checks of the cookie against the answer and the session. */
 export function checkDriveAccountState(cookie: string | undefined, state: string | null, userId: string | null, now = Date.now()): StateCheck {
@@ -96,7 +126,7 @@ export function checkDriveAccountState(cookie: string | undefined, state: string
   const b = Buffer.from(s.n);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return { ok: false, reason: "state" };
   if (!userId || userId !== s.u) return { ok: false, reason: "user" };
-  return { ok: true, orgId: s.o, verifier: s.v, from: s.r === "kom-igang" ? "kom-igang" : "installningar" };
+  return { ok: true, orgId: s.o, verifier: s.v, from: s.r === "kom-igang" ? "kom-igang" : "installningar", intent: s.i === "export" ? "export" : null };
 }
 
 export interface ConnectedAccount {

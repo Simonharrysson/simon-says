@@ -2,12 +2,15 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
+import { startDriveConsent } from "@/app/(app)/drive-consent-actions";
 import { pickerViews, type DocsView, type PickerMode } from "@/lib/google/picker-views";
 
 // The Google Picker (drive.file): the user picks a Doc or a folder in Google's own dialog, which
 // grants our app access to exactly that file. The access token comes from
 // POST /api/google/picker-token (the user's own grant, or the förening's Drive account for the
-// admin who connected it; never the refresh token). The tabs (Min enhet, Delade med mig, Delade
+// admin who connected it; never the refresh token). Sign-in asks for no Drive (2026-12-04): with no
+// grant yet, the server answers `drive_consent` and the browser goes to Google's consent for the
+// person's own Drive (drive.file only) at that moment, then comes back to the same page. The tabs (Min enhet, Delade med mig, Delade
 // enheter) come from lib/google/picker-views.ts.
 
 export type { PickerMode };
@@ -103,7 +106,18 @@ function loadPicker(): Promise<PickerNs> {
   return loading;
 }
 
-type PickerCopy = { offline: string; failed: string };
+/**
+ * A route answered `drive_consent` (this person has no Drive grant of their own): go to Google's
+ * consent for drive.file and come back to this page. False when it could not start.
+ */
+export async function askDriveConsent(): Promise<boolean> {
+  const consent = await startDriveConsent(`${window.location.pathname}${window.location.search}`).catch(() => ({ url: null }));
+  if (!consent.url) return false;
+  window.location.assign(consent.url);
+  return true;
+}
+
+type PickerCopy = { offline: string; failed: string; toGoogle: string };
 
 async function pickerToken(copy: PickerCopy, orgId: string | undefined): Promise<{ accessToken: string; developerKey: string; appId: string }> {
   let res: Response;
@@ -120,6 +134,11 @@ async function pickerToken(copy: PickerCopy, orgId: string | undefined): Promise
   const json = (await res.json().catch(() => null)) as
     | { accessToken?: string; developerKey?: string; appId?: string; error?: string; message?: string }
     | null;
+  if (json?.error === "drive_consent") {
+    // No Drive grant yet: ask Google now, for the files this person picks, and come back here.
+    if (!(await askDriveConsent())) throw new PickerError("picker_failed", copy.failed);
+    throw new PickerError("drive_consent", copy.toGoogle);
+  }
   if (!res.ok || !json?.accessToken || !json.developerKey || !json.appId) {
     throw new PickerError(json?.error ?? "picker_failed", json?.message ?? copy.failed);
   }
@@ -156,7 +175,7 @@ export function usePicker(scope: { orgId?: string } = {}): {
         throw new PickerError("picker_load", t("loadFailed"));
       }),
       // In a förening: the server decides whose Drive the Picker shows (its connected account, for the admin who connected it).
-      pickerToken({ offline: t("offline"), failed: t("failed") }, scope.orgId),
+      pickerToken({ offline: t("offline"), failed: t("failed"), toGoogle: t("toGoogle") }, scope.orgId),
     ]);
     setReady(true);
 

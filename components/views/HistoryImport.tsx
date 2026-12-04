@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { requestDriveAccess } from "@/app/(app)/orgs/drive-access";
-import { PickerError, usePicker, type PickedFile } from "@/components/google/Picker";
+import { askDriveConsent, PickerError, usePicker, type PickedFile } from "@/components/google/Picker";
 import { Banner } from "@/components/ui/Banner";
 import { Button, Spinner } from "@/components/ui/button";
 import { IconGoogle } from "@/components/ui/icons";
@@ -150,7 +150,9 @@ export function HistoryImport({
           ...(files.every((f) => f.ticket) ? { tickets: Object.fromEntries(files.map((f) => [f.id, f.ticket])) } : {}),
         }),
       });
-      const json = (await res.json().catch(() => null)) as (ImportEstimate & { message?: string }) | null;
+      const json = (await res.json().catch(() => null)) as (ImportEstimate & { message?: string; error?: string }) | null;
+      // No Drive grant of their own yet: Google's consent now (the Picker asks the same way).
+      if (json?.error === "drive_consent" && (await askDriveConsent())) return;
       if (!res.ok || !json || typeof json.totalUsd !== "number" || !Array.isArray(json.docs)) {
         setView({ phase: "error", message: json?.message ?? t("readFailed"), back });
         return;
@@ -196,7 +198,8 @@ export function HistoryImport({
           ...(picked.length && picked.every((f) => f.ticket) ? { tickets: Object.fromEntries(picked.map((f) => [f.id, f.ticket])) } : {}),
         }),
       });
-      const json = (await res.json().catch(() => null)) as { job?: JobView; message?: string } | null;
+      const json = (await res.json().catch(() => null)) as { job?: JobView; message?: string; error?: string } | null;
+      if (json?.error === "drive_consent" && (await askDriveConsent())) return;
       if (!res.ok || !json?.job) {
         setView({ phase: "error", message: json?.message ?? t("startFailed"), back });
         return;

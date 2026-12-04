@@ -129,6 +129,7 @@ export function MeetingFolderDetails({
       onPick={folder.pick}
       pickReady={folder.ready}
       drive={{ view: driveAccount, result: driveResult, stuckShares, stuckOwners, orgId, from, connect: connectDriveAccount, disconnect: disconnectDriveAccount }}
+      exportOnly={from === "installningar"}
     />
   );
 }

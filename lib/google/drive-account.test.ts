@@ -124,4 +124,10 @@ describe("storeOrgDriveAccount", () => {
     expect(r).toEqual({ replaced: { email: "styrelsen@ekdala.test", connectedBy: "u-admin" } });
     expect(g.upserts[1]).toMatchObject({ replaced_by: "u-other", replaced_email: "styrelsen@ekdala.test", replaced_at: expect.any(String) });
   });
+
+  it("the same admin switching to another Google account is a replacement too (the other admins are told)", async () => {
+    const r = await storeOrgDriveAccount({ orgId: ORG, connectedBy: "u-admin", googleSub: "sub-private", googleEmail: "anna.privat@ekdala.test", refreshToken: "r", scope: "s" });
+    expect(r).toEqual({ replaced: { email: "styrelsen@ekdala.test", connectedBy: "u-admin" } });
+    expect(g.upserts[0]).toMatchObject({ google_sub: "sub-private", replaced_by: "u-admin", replaced_email: "styrelsen@ekdala.test", folder_id: null });
+  });
 });

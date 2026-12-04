@@ -83,9 +83,15 @@ made tests flaky, and the rules below keep them out:
   Närvarande lines instead.
 - **Sign-in**: "Logga in med Google" runs the real server action; the browser's request to
   Supabase's `/auth/v1/authorize` is answered by the spec (`e2e/fixtures.ts`) with a redirect
-  to `GET /api/e2e/login?email=…@e2e.test&next=…`, which signs the user in with a magic link
-  and stores a fake Google refresh token. `nextLogin.cancel = true` instead returns Google's
-  "cancelled" to the real `/auth/callback`.
+  to `GET /api/e2e/login?email=…@e2e.test&next=…`, which signs the user in with a magic link.
+  Like a real sign-in (identity only) it stores no Google token; `&legacy=1` (the shared admin in
+  `global-setup.ts`, `signedIn(email, next, { legacy: true })`) stands for a user who granted
+  Drive at sign-in before. The Picker's moment-of-use Drive consent (`atkomst=drivefil`) is
+  answered the same way (`&drivefil=1`, back with `?drivefil=ok`). `nextLogin.cancel = true`
+  instead returns Google's "cancelled" to the real `/auth/callback`.
+- **The org's Drive account** (Google's own code flow, "Spara i Google Docs"): the fake's consent
+  screen answers for `login_hint` (else `styrelsen@forening.e2e.test`); an address with `+deny`
+  cancels. `fake.authorizations(account)` lists what the app asked Google for (scope, hint, flags).
 - **Google Picker**: `https://apis.google.com/js/api.js` is answered with `e2e/fakes/picker.js`;
   `queuePick(page, files)` sets what the next Picker "picks".
 - **Control API** (`http://127.0.0.1:4010/__e2e/…`): create Drive files and Docs, read a Doc's

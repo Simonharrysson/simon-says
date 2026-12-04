@@ -1,13 +1,5 @@
 {
   "login": {
-    "drive": {
-      "title": "Kryssa i rutan för Google Drive",
-      "text": "Rutan för Google Drive var inte ikryssad. Utan den kan vi inte skapa mötesdokumentet i din Drive. Vi ser bara de filer Simon Says själv skapar. Din inbjudan ligger kvar."
-    },
-    "refresh": {
-      "title": "Google skickade ingen nyckel",
-      "text": "Vi fick inte behörighet att skriva i dina dokument när du inte är vid datorn. Logga in igen så brukar det lösa sig."
-    },
     "avbrutet": {
       "title": "Inloggningen avbröts",
       "text": "Inget hände. Du kan försöka igen när du vill."

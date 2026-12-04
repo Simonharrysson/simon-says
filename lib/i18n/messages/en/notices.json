@@ -1,13 +1,5 @@
 {
   "login": {
-    "drive": {
-      "title": "Tick the box for Google Drive",
-      "text": "The box for Google Drive wasn't ticked. Without it we can't create the meeting document in your Drive. We only see the files Simon Says creates itself. Your invitation is still there."
-    },
-    "refresh": {
-      "title": "Google didn't send a key",
-      "text": "We didn't get permission to write in your documents while you're away from the computer. Signing in again usually fixes it."
-    },
     "avbrutet": {
       "title": "Sign-in was cancelled",
       "text": "Nothing happened. You can try again whenever you like."

@@ -12,7 +12,7 @@
     "sendFailed": "The invitations couldn't be sent. Try again."
   },
   "pickerOff": "The Google picker isn't set up yet.",
-  "googleAuthLost": "The connection to your Google account has expired. Sign out and in again.",
+  "googleAuthLost": "Access to your Google Drive has expired. Pick the file in Drive again to grant it.",
   "googleUnavailable": "We couldn't reach Google right now. Try again in a little while.",
   "docShareFailed": "We couldn't share the document with you. Ask the person who started the meeting to share it.",
   "meetingNotFound": "The meeting doesn't exist.",
@@ -173,6 +173,7 @@
   "templateDocless": "The template couldn't be saved. Try again.",
   "parseBusy": "Lots of files are being read right now. Try again in a moment.",
   "libPrepareGone": "Prepare meeting is gone. Pick a template when you start the meeting.",
+  "driveConsent": "Simon Says needs access to the files you pick in Google Drive.",
   "goalNotFound": "The goal no longer exists.",
   "suggestionNotFound": "The suggestion no longer exists.",
   "goalsFull": "At most 5 goals. Remove one first."

@@ -9,6 +9,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 /**
  * Start Google sign-in. The PKCE verifier lands in a cookie; /auth/callback finishes it and
  * returns to the form's `next` path (e.g. an invite link) when it is a safe same-site path.
+ * Identity only (GOOGLE_SCOPES): no Drive, no offline access, so no refresh token is issued and
+ * none is stored. Without `prompt=consent`, someone who granted Drive before is never asked again.
  */
 export async function signInWithGoogle(formData?: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
@@ -20,8 +22,9 @@ export async function signInWithGoogle(formData?: FormData): Promise<void> {
     options: {
       redirectTo: callback,
       scopes: GOOGLE_SCOPES.join(" "),
-      // offline + consent: Google returns a refresh token on every sign-in.
-      queryParams: { access_type: "offline", prompt: "consent select_account" },
+      // Only the account choice. Drive is asked for where it is used (USER_DRIVE_SCOPES, the org's
+      // Drive account), never here.
+      queryParams: { prompt: "select_account" },
     },
   });
   if (error || !data.url) redirect("/login?fel=start");

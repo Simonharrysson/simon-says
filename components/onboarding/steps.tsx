@@ -686,6 +686,11 @@ export interface FolderStepProps {
   /** False until the page is hydrated: the pick buttons stay disabled (a press before then is lost). */
   pickReady?: boolean;
   drive?: FolderDriveAccount;
+  /**
+   * Under "Spara i Google Docs": only the org's folder counts (the export never writes into anyone's
+   * own Drive), so the automatic documents are not offered.
+   */
+  exportOnly?: boolean;
 }
 
 /** One form posting the förening and where to return (connect / renew / switch). */
@@ -724,7 +729,9 @@ export function FolderStep(p: FolderStepProps) {
   const account = p.drive?.view ?? null;
   // The Picker shows the förening's account only to the admin who connected it: someone else picking
   // in their own Drive would take the folder away from the account.
-  const canPick = p.pickerEnabled && (!account || (account.mine && !account.lost));
+  // Under the export only the org's account counts: no pick in the admin's own Drive.
+  const canPick = p.pickerEnabled && (account ? account.mine && !account.lost : !p.exportOnly);
+  const connectLabel = p.exportOnly ? t("account.connect") : t("account.other");
   const result = p.drive?.result ?? null;
   const locale = useLocale();
   const stuck = p.drive?.stuckShares ?? 0;
@@ -778,7 +785,7 @@ export function FolderStep(p: FolderStepProps) {
         // No folder: the automatic default (a Doc in the starter's Drive, shared with whoever may
         // see the meeting), with a shared folder as the quiet second choice.
         <>
-          <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />
+          {!p.exportOnly && <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />}
           {p.pickerEnabled && (
             <div className="flex flex-col items-start gap-3">
               <div className="flex flex-col gap-1">
@@ -791,7 +798,7 @@ export function FolderStep(p: FolderStepProps) {
                     {account ? t("pickIn", { email: account.email }) : t("pick")}
                   </Button>
                 )}
-                {p.drive && !account && <DriveConnectForm drive={p.drive} label={t("account.other")} variant="ghost" />}
+                {p.drive && !account && <DriveConnectForm drive={p.drive} label={connectLabel} variant={p.exportOnly ? "secondary" : "ghost"} />}
               </div>
             </div>
           )}
@@ -825,8 +832,8 @@ export function FolderStep(p: FolderStepProps) {
       ) : (
         p.folderSet && (
           <div className="flex flex-col items-start gap-2 text-sm text-ink-3">
-            <p>{t("account.otherHint")}</p>
-            <DriveConnectForm drive={p.drive} label={t("account.other")} variant="secondary" />
+            {!p.exportOnly && <p>{t("account.otherHint")}</p>}
+            <DriveConnectForm drive={p.drive} label={connectLabel} variant="secondary" />
           </div>
         )
       ))}

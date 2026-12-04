@@ -97,6 +97,9 @@ export default async function PrivacyPage() {
             <li>{t("stored.privat")}</li>
             <li>{t("stored.overview")}</li>
             <li>{t("stored.history")}</li>
+            <li>
+              {t.rich("stored.orgDrive", { link: (chunks) => <a href="https://myaccount.google.com/connections">{chunks}</a> })}
+            </li>
             <li>{t("stored.drive")}</li>
             <li>{t("stored.calendar")}</li>
             <li>{t("stored.foretag")}</li>

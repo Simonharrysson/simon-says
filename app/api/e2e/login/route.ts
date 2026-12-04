@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { e2eMode } from "@/lib/e2e/guard";
 import { storeCalendarToken, storeGoogleToken, storeImportToken } from "@/lib/google/client";
-import { CALENDAR_SCOPES, GOOGLE_SCOPES, IMPORT_SCOPES } from "@/lib/google/scopes";
+import { CALENDAR_SCOPES, IMPORT_SCOPES, USER_DRIVE_SCOPES } from "@/lib/google/scopes";
 import { safeNextPath, withParam } from "@/lib/next-path";
 import { appOrigin } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -18,10 +18,12 @@ const TEST_DOMAIN = "@e2e.test";
  *
  * `GET /api/e2e/login?email=<x>@e2e.test&next=/path`: creates the user on first use, signs in
  * with a magic link verified here (the session lands in the same httpOnly cookies the callback sets),
- * stores a fake Google refresh token with the sign-in scopes (the fake Google server knows it),
- * and redirects to `next` like the callback does. `&drive=1` stands in for the protocol import's
- * drive.readonly consent instead: it also stores the import token and returns `next?drive=ok`.
- * `&kalender=1` stands in for "Koppla kalender" the same way (`next?kalender=ok`).
+ * and redirects to `next` like the callback does. Like a real sign-in (identity only, 2026-12-04) it
+ * stores NO Google token. `&legacy=1`: a user who granted drive.file at sign-in before (their token,
+ * stored then, is still there). `&drivefil=1` stands in for the moment-of-use Drive consent
+ * (`/auth/callback?atkomst=drivefil`): it stores the drive.file token and returns `next?drivefil=ok`.
+ * `&drive=1` stands in for the protocol import's drive.readonly consent: it stores the import token
+ * and returns `next?drive=ok`. `&kalender=1` stands in for "Koppla kalender" the same way.
  */
 const failed = (what: string, message: string | undefined) => {
   console.error(`e2e login: ${what}: ${message}`);
@@ -55,11 +57,13 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return failed("sign-in", error.message);
   }
-  await storeGoogleToken(userId, `e2e-refresh:${email}`, GOOGLE_SCOPES.join(" "));
+  const flag = (name: string) => request.nextUrl.searchParams.get(name) === "1";
+  if (flag("legacy") || flag("drivefil")) await storeGoogleToken(userId, `e2e-refresh:${email}`, USER_DRIVE_SCOPES.join(" "));
   // A real sign-in comes with a Google identity (the invite claim, 0067, requires one); the local
   // seed's test function adds it (it exists only in a local/CI database).
   const identity = await admin.rpc("test_add_google_identity", { p_user: userId });
   if (identity.error) console.warn(`e2e login: google identity: ${identity.error.message}`);
+  if (flag("drivefil")) return NextResponse.redirect(`${appOrigin()}${withParam(next, "drivefil", "ok")}`);
   if (request.nextUrl.searchParams.get("drive") === "1") {
     await storeImportToken(userId, `e2e-refresh:${email}`, IMPORT_SCOPES.join(" "));
     return NextResponse.redirect(`${appOrigin()}${withParam(next, "drive", "ok")}`);

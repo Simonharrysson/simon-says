@@ -50,6 +50,7 @@
     "doc_changed": "The document has changed since you chose it.",
     "doc_unreadable": "Simon Says can no longer read the document.",
     "google_auth_lost": "The access to Google Drive has expired. Give access again and try once more.",
+    "drive_consent": "Simon Says needs access to your Drive files. Allow access and try again.",
     "no_date": "No date was found in the minutes.",
     "refusal": "Claude didn't want to read these particular minutes.",
     "malformed": "Claude's answer couldn't be used.",

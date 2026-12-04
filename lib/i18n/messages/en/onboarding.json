@@ -267,13 +267,14 @@
     "pickIn": "Choose folder in {email}",
     "account": {
       "other": "Use another Google account",
+      "connect": "Connect a Google account",
       "otherHint": "Is the folder in the association's own Google account?",
       "line": "Documents live in {email}",
       "switch": "Switch account",
       "disconnect": "Disconnect",
       "disconnecting": "Disconnecting …",
       "disconnectTitle": "Disconnect {email}?",
-      "disconnectText": "New documents then go to the Drive of whoever starts the meeting. Existing documents stay in {email}.",
+      "disconnectText": "Nothing is saved to Google Docs until an account is connected again. Existing documents stay in {email}. You remove the access completely in the Google account.",
       "pickInAccount": "Choose the meeting folder in {email}, and new documents go there.",
       "otherAdmin": "Another admin connected this account and chooses the folder. Switch account to do it yourself.",
       "lostTitle": "The Drive connection needs renewing",
@@ -299,7 +300,7 @@
     "sharedTitleTeam": "Do you already have a shared folder?",
     "sharedText": "Choose it, and the documents go there.",
     "sharedTextTeam": "Choose it, and the documents go there.",
-    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} in documents {email} owns couldn't be removed yet. We keep trying by ourselves, and it usually works once {email} signs in again. You can also remove them under Share in Google Drive."
+    "stuckOwner": "{count, plural, one {# document share} other {# document shares}} in documents {email} owns couldn't be removed yet. We keep trying by ourselves. You can also remove them under Share in Google Drive."
   },
   "format": {
     "preview": [

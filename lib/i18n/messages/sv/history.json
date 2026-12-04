@@ -50,6 +50,7 @@
     "doc_changed": "Dokumentet har ändrats sedan du valde det.",
     "doc_unreadable": "Simon Says kan inte läsa dokumentet längre.",
     "google_auth_lost": "Åtkomsten till Google Drive har gått ut. Ge åtkomst igen och försök på nytt.",
+    "drive_consent": "Simon Says behöver åtkomst till dina Drive-filer. Ge åtkomst och försök igen.",
     "no_date": "Inget datum hittades i protokollet.",
     "refusal": "Claude ville inte läsa just det här protokollet.",
     "malformed": "Svaret från Claude gick inte att använda.",

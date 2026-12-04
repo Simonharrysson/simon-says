@@ -76,6 +76,15 @@ export async function guardContext(context: BrowserContext, blocked: string[], n
       const email = url.searchParams.get("login_hint") ?? nextLogin.email ?? "";
       return `${APP_URL}/api/e2e/login?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}&drive=1`;
     }
+    if (redirectTo.searchParams.get("atkomst") === "drivefil") {
+      // The person's own Drive (drive.file) at the moment of use: as the signed-in user (login_hint).
+      const email = url.searchParams.get("login_hint") ?? nextLogin.email ?? "";
+      if (nextLogin.cancel) {
+        redirectTo.searchParams.set("error", "access_denied");
+        return redirectTo.toString();
+      }
+      return `${APP_URL}/api/e2e/login?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}&drivefil=1`;
+    }
     if (redirectTo.searchParams.get("atkomst") === "kalender") {
       // "Koppla kalender": the calendar.readonly consent, as the signed-in user (login_hint).
       const email = url.searchParams.get("login_hint") ?? nextLogin.email ?? "";
@@ -207,6 +216,18 @@ export const fake = {
     const res = await fetch(`${FAKE_URL}/__e2e/google/files?nameContains=${encodeURIComponent(nameContains)}`);
     return (await res.json()) as { id: string; name: string; mimeType: string; parents: string[]; owner: string; trashed: boolean }[];
   },
+  /** The consent screens Google showed for `account` (the org's Drive account flow): scope and parameters asked for. */
+  async authorizations(account: string) {
+    return (await (await fetch(`${FAKE_URL}/__e2e/google/authorizations?account=${encodeURIComponent(account)}`)).json()) as {
+      at: string;
+      account: string;
+      scope: string;
+      loginHint: string | null;
+      includeGrantedScopes: string | null;
+      prompt: string | null;
+      accessType: string | null;
+    }[];
+  },
   /** The Google Docs and Drive calls made with `email`'s grant (method and path only). */
   async googleRequests(email: string) {
     return (await (await fetch(`${FAKE_URL}/__e2e/google/requests?user=${encodeURIComponent(email)}`)).json()) as { at: string; user: string; method: string; path: string }[];
@@ -268,7 +289,8 @@ export interface Fixtures {
   /** A unique test address. */
   newEmail: (label: string) => string;
   /** A second browser (own cookies) signed in as `email`, guarded like the main one. */
-  signedIn: (email: string, next?: string) => Promise<{ context: BrowserContext; page: Page }>;
+  /** A fresh sign-in: identity only, no Google token (as every sign-in since 2026-12-04). `legacy`: a user who granted Drive at sign-in before. */
+  signedIn: (email: string, next?: string, opts?: { legacy?: boolean }) => Promise<{ context: BrowserContext; page: Page }>;
 }
 
 export const test = base.extend<Fixtures>({
@@ -304,8 +326,8 @@ export const test = base.extend<Fixtures>({
   },
   signedIn: async ({ browser, blocked }, use) => {
     const opened: BrowserContext[] = [];
-    await use(async (email, next = "/orgs") => {
-      const { context, page } = await signedInContext(browser, blocked, email, next);
+    await use(async (email, next = "/orgs", opts = {}) => {
+      const { context, page } = await signedInContext(browser, blocked, email, next, opts);
       opened.push(context);
       return { context, page };
     });
@@ -313,7 +335,7 @@ export const test = base.extend<Fixtures>({
   },
 });
 
-export async function signedInContext(browser: Browser, blocked: string[], email: string, next = "/orgs") {
+export async function signedInContext(browser: Browser, blocked: string[], email: string, next = "/orgs", opts: { legacy?: boolean } = {}) {
   const context = await browser.newContext({
     baseURL: APP_URL,
     locale: "sv-SE",
@@ -323,7 +345,7 @@ export async function signedInContext(browser: Browser, blocked: string[], email
   });
   await guardContext(context, blocked, { email });
   const page = await context.newPage();
-  await page.goto(`/api/e2e/login?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`);
+  await page.goto(`/api/e2e/login?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}${opts.legacy ? "&legacy=1" : ""}`);
   return { context, page };
 }
 

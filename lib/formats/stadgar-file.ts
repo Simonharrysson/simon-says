@@ -44,7 +44,8 @@ export async function readStadgarFile(userId: string, fileId: string, logLabel: 
       return { ok: false, error: "drive_account_lost", status: 409, message: "Drive-kopplingen behöver förnyas. Välj ”Förnya” vid mötesmappen." };
     }
     if (err instanceof GoogleAuthLostError) {
-      return { ok: false, error: "google_auth_lost", status: 401, message: "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen." };
+      // No Drive grant of their own (sign-in asks for none): the Picker asks for drive.file next time.
+      return { ok: false, error: "drive_consent", status: 401, message: "Simon Says behöver åtkomst till filerna du väljer i Google Drive." };
     }
     const status = googleStatus(err);
     if (status === 403 || status === 404) {

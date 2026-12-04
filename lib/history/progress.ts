@@ -39,6 +39,7 @@ export const REASON_CODES = [
   "doc_changed",
   "doc_unreadable",
   "google_auth_lost",
+  "drive_consent",
   "no_date",
   "refusal",
   "malformed",

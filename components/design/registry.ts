@@ -22,7 +22,6 @@ export const designViews: DesignView[] = [
   { id: "tokens", title: "Färger och typografi", group: "Grunder" },
   { id: "primitives", title: "Komponenter", group: "Grunder" },
   { id: "login", title: "Logga in", group: "Sidor" },
-  { id: "login-drive", title: "Logga in · Drive-rutan saknades", group: "Sidor" },
   { id: "login-kod", title: "Logga in · inloggningen blev inte klar", group: "Sidor" },
   { id: "orgs-empty", title: "Föreningar · tomt", group: "Sidor" },
   { id: "orgs", title: "Föreningar · med fel", group: "Sidor" },
