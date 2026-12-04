@@ -57,6 +57,7 @@
     "previewLabel": "The document it creates: {name}",
     "standardTemplate": "Standard",
     "preparedText": "The agenda is ready.",
-    "preparedTitle": "Prepared meeting"
+    "preparedTitle": "Prepared meeting",
+    "standardSummary": "No set agenda: topics are added as you go"
   }
 }

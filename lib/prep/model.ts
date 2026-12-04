@@ -1,6 +1,6 @@
 import type { ItemRole } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
-import { OTHER_TOPICS, skeletonOutline } from "@/lib/formats/skeleton";
+import { isOtherLabel, OTHER_TOPICS, skeletonOutline } from "@/lib/formats/skeleton";
 
 // "Förbered möte", in the app (0096): the prepared agenda of an upcoming meeting, edited in Simon
 // Says and saved per meeting (`meeting_preps`). Pure: the editor, the routes, the start and the
@@ -113,12 +113,23 @@ export function normalizeItems(raw: unknown): PrepItem[] | null {
 /** Stored items (jsonb) as the app reads them: anything malformed is left out, never thrown. */
 export function readItems(raw: unknown): PrepItem[] {
   if (!Array.isArray(raw)) return [];
-  return raw.flatMap((r) => normalizeItems([r]) ?? []).slice(0, MAX_ITEMS);
+  return withoutDuplicateOther(raw.flatMap((r) => normalizeItems([r]) ?? []).slice(0, MAX_ITEMS));
 }
 
 /**
- * A new agenda's items: the format's own (its items in order, "Övriga punkter" and the ones it
- * keeps last), with "Från förra veckan" first after the procedural opening when the format has
+ * One catch-all per agenda. A prep saved before the rule may hold both the default "Övriga
+ * punkter" and the format's own "Övrigt": the default goes, but only when nobody touched it (still
+ * the format's item, its name, no note, no goal). Anything the preparer wrote stays.
+ */
+export function withoutDuplicateOther(items: PrepItem[]): PrepItem[] {
+  const untouched = (i: PrepItem) => i.id.startsWith("f:") && i.role === "topic" && i.label === OTHER_TOPICS && !i.note && !i.goalId;
+  if (!items.some((i) => untouched(i)) || !items.some((i) => !untouched(i) && isOtherLabel(i.label))) return items;
+  return items.filter((i) => !untouched(i));
+}
+
+/**
+ * A new agenda's items: the format's own (its items in order, one catch-all — its own "Övrigt" or
+ * else "Övriga punkter" — and the ones it keeps last), with "Från förra veckan" first after the procedural opening when the format has
  * none (Standard and Tom have no follow-up item of their own).
  */
 export function initialItems(profile: FormatProfile): PrepItem[] {
@@ -202,7 +213,8 @@ function closingStart(items: PrepItem[]): number {
   if (firstBody < 0) return items.length;
   let at = items.length;
   while (at > firstBody && (items[at - 1].role === "other" || items[at - 1].role === "procedural")) at--;
-  if (at > firstBody && items[at - 1].role === "topic" && items[at - 1].label === OTHER_TOPICS) at--;
+  // The catch-all ("Övriga punkter", or the format's own "Övrigt" kept as a topic) stays after the new point.
+  if (at > firstBody && items[at - 1].role === "topic" && (items[at - 1].label === OTHER_TOPICS || isOtherLabel(items[at - 1].label))) at--;
   return at;
 }
 
