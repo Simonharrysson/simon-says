@@ -17,7 +17,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
   return { ...mod, getEnv: () => base };
 });
 
-const { loadCallPeople } = await import("@/lib/names/channels");
+const { loadCallPeople, saveCallGuests } = await import("@/lib/names/channels");
 const { createOrg } = await import("@/lib/db/orgs");
 
 describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
@@ -43,7 +43,7 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
     ids.bo = await add("Bo Berg", null);
   });
 
-  async function meeting(opts: { call?: boolean; calendar?: unknown; guests?: { email: string; name: string | null; response?: string }[] } = {}) {
+  async function meeting(opts: { call?: boolean; guests?: { others: number; person_id?: string | null; name?: string | null } } = {}) {
     const db = adminClient();
     const id = randomUUID();
     const { error } = await db.from("meetings").insert({
@@ -55,11 +55,10 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
       status: "live",
       consent_confirmed_at: new Date().toISOString(),
       ...(opts.call !== false ? { capture_source: "call" } : {}),
-      ...(opts.calendar ? { calendar_event: opts.calendar } : {}),
     });
     if (error) throw new Error(error.message);
-    for (const g of opts.guests ?? []) {
-      const { error: ge } = await db.from("meeting_calendar_guests").insert({ meeting_id: id, email: g.email, name: g.name, response: g.response ?? "accepted" });
+    if (opts.guests) {
+      const { error: ge } = await db.from("meeting_call_guests").insert({ meeting_id: id, ...opts.guests });
       if (ge) throw new Error(ge.message);
     }
     return id;
@@ -78,7 +77,7 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
   });
 
   it("each session's mic is whoever recorded it; the calendar's one other person names the tab of the starter's sessions only", async () => {
-    const m = await meeting({ calendar: { title: "Möte", expected: [ids.starter, ids.bo], declined: [], others: 1, sole: ids.bo } });
+    const m = await meeting({ guests: { others: 1, person_id: ids.bo, name: "Bo" } });
     const mine = await session(m, starter.id);
     const theirs = await session(m, other.id);
     const old = await session(m, null);
@@ -92,22 +91,36 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
   });
 
   it("one guest outside the people list: their calendar name; without a name, nobody", async () => {
-    const named = await meeting({ calendar: { title: "Möte", expected: [ids.starter], declined: [], others: 1 }, guests: [{ email: "gast@example.org", name: "Gunnel Gäst" }] });
+    const named = await meeting({ guests: { others: 1, name: "Gunnel Gäst" } });
     const s1 = await session(named, starter.id);
     expect((await loadCallPeople(named))!.tab.get(s1)).toEqual({ name: "Gunnel Gäst", personId: null });
-    const unnamed = await meeting({ calendar: { title: "Möte", expected: [ids.starter], declined: [], others: 1 }, guests: [{ email: "gast@example.org", name: null }] });
+    const unnamed = await meeting({ guests: { others: 1, name: null } });
     const s2 = await session(unnamed, starter.id);
     expect((await loadCallPeople(unnamed))!.tab.has(s2)).toBe(false);
   });
 
-  it("two others, or an event stored before 0097 (no count): no tab name", async () => {
-    const two = await meeting({ calendar: { title: "Möte", expected: [ids.starter, ids.bo], declined: [], others: 2 }, guests: [{ email: "gast@example.org", name: "Gunnel Gäst" }] });
+  it("two others, or no calendar event: no tab name", async () => {
+    const two = await meeting({ guests: { others: 2 } });
     const s1 = await session(two, starter.id);
     expect((await loadCallPeople(two))!.tab.has(s1)).toBe(false);
-    const before = await meeting({ calendar: { title: "Möte", expected: [ids.starter, ids.bo], declined: [] } });
+    const before = await meeting();
     const s2 = await session(before, starter.id);
     const call = (await loadCallPeople(before))!;
     expect(call.tab.has(s2)).toBe(false);
     expect(call.mic.get(s2)?.name).toBe("Ada Andersson");
+  });
+
+  it("saveCallGuests: the count and the one other from any calendar's guest list, the starter left out", async () => {
+    const m = await meeting();
+    await saveCallGuests(m, orgId, { id: starter.id, email: starter.email }, [
+      { email: starter.email, name: "Ada", response: "accepted" },
+      { email: "bo@example.org", name: "Bo Berg", response: "accepted" },
+    ]);
+    const s1 = await session(m, starter.id);
+    expect((await loadCallPeople(m))!.tab.get(s1)).toEqual({ name: "Bo Berg", personId: ids.bo });
+    const { data } = await adminClient().from("meeting_call_guests").select("others, person_id").eq("meeting_id", m).single();
+    expect(data).toEqual({ others: 1, person_id: ids.bo });
+    // Members never read it (server only).
+    expect((await starter.db.from("meeting_call_guests").select("meeting_id")).error).not.toBeNull();
   });
 });

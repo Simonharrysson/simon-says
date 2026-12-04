@@ -7,7 +7,6 @@ import { calendarApi, type CalendarApi } from "./api";
 import {
   eventForNow,
   matchAttendees,
-  otherAttendees,
   NOW_WINDOW_MS,
   upcomingEvents,
   type CalendarEvent,
@@ -199,7 +198,6 @@ export async function meetingEventForStart(input: {
   now?: Date;
   timeoutMs?: number;
 }): Promise<MeetingCalendarEvent | null> {
-  const starter = { userId: input.userId, email: input.memberEmails.get(input.userId) ?? null };
   const { org } = input;
   if (!org.calendar_id || !isOrgCalendarId(org.calendar_id)) return null;
   const now = input.now ?? new Date();
@@ -219,9 +217,8 @@ export async function meetingEventForStart(input: {
     return {
       title: event.title,
       ...matchAttendees(event.attendees, input.people, input.memberEmails),
-      ...otherAttendees(event.attendees, input.people, input.memberEmails, starter),
-      // Never the starter as a "guest" (one without a people row): they are no invitee to the loop.
-      guests: unmatchedGuests(event.attendees, input.people, input.memberEmails).filter((g) => !starter.email || g.email !== starter.email),
+      guests: unmatchedGuests(event.attendees, input.people, input.memberEmails),
+      attendees: event.attendees,
     };
   } catch (err) {
     if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: start lookup failed", (err as Error)?.message);
@@ -286,13 +283,13 @@ export interface ForetagGuest {
  * kalenderhändelsen?"). Nothing is attached unless the starter confirms. Null when not connected,
  * nothing is now, or on any failure.
  */
-export async function foretagEventNow(userId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[] } | null> {
+export async function foretagEventNow(userId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[]; attendees: CalendarEvent["attendees"] } | null> {
   try {
     const api = await userCalendarApi(userId, 3000);
     const from = new Date(now.getTime() - 12 * 3600_000);
     const to = new Date(now.getTime() + NOW_WINDOW_MS + 60_000);
     const event = eventForNow(await api.listEvents("primary", from, to, 50), now, null);
-    return event ? { id: event.id, title: event.title, guests: guestsOf(event) } : null;
+    return event ? { id: event.id, title: event.title, guests: guestsOf(event), attendees: event.attendees } : null;
   } catch (err) {
     if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: företag event lookup failed", (err as Error)?.message);
     return null;
@@ -300,12 +297,12 @@ export async function foretagEventNow(userId: string, now = new Date()): Promise
 }
 
 /** The confirmed event, read again at the start with the starter's grant (only while it is "now"). */
-export async function foretagEventById(userId: string, eventId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[] } | null> {
+export async function foretagEventById(userId: string, eventId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[]; attendees: CalendarEvent["attendees"] } | null> {
   if (!EVENT_ID.test(eventId)) return null;
   try {
     const event = await (await userCalendarApi(userId, 3000)).getEvent("primary", eventId);
     if (!event || !eventForNow([event], now, null)) return null;
-    return { id: event.id, title: event.title, guests: guestsOf(event) };
+    return { id: event.id, title: event.title, guests: guestsOf(event), attendees: event.attendees };
   } catch (err) {
     if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: företag event read failed", (err as Error)?.message);
     return null;

@@ -23,6 +23,8 @@ export interface ForetagStart {
   attendees: { userId: string; source: "starter" | "calendar" }[];
   customerId: string | null;
   eventTitle: string | null;
+  /** The confirmed event's whole guest list (0097, a video call's tab side); never stored as is. */
+  eventAttendees?: import("@/lib/calendar/events").CalendarAttendee[];
   /** Accounts that will see the meeting: the Doc is shared only with these. */
   viewers: Set<string>;
   members: OrgMember[];
@@ -80,7 +82,7 @@ export async function planForetagStart(input: {
       attendees.map((a) => a.userId),
     ),
   );
-  return { ok: true, plan: { groupId, private: priv, attendees, customerId, eventTitle: event?.title || null, viewers, members } };
+  return { ok: true, plan: { groupId, private: priv, attendees, customerId, eventTitle: event?.title || null, ...(event ? { eventAttendees: event.attendees } : {}), viewers, members } };
 }
 
 /**

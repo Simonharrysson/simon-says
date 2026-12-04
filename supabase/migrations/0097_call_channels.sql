@@ -12,16 +12,32 @@
 -- * el_sessions.recorded_by: the user whose browser minted the session (the token route). The mic
 --   side is that person: another member may take a meeting over. Null for sessions from before
 --   this migration (their mic lines then name nobody).
+-- * meeting_call_guests: at the start of a call meeting, how many others the meeting's calendar
+--   event lists (the starter left out, declined guests too) and, when exactly one, who: a person
+--   id and/or the name the calendar gives them. Any org kind, any calendar (the förening's, a
+--   Företag's confirmed event, the starter's own). Service role only (a guest's name never sits
+--   where members read). Goes with the meeting.
 -- * ingest_segments: the same function and signature as 0081, now also writing `channel` (an
 --   unknown value becomes null instead of refusing the batch). The old app sends no channel.
 --
--- Strictly additive: two nullable columns and the redefined function; the old app ignores both
--- columns. Apply before deploying the new app: it reads segments.channel for call meetings (room
+-- Strictly additive: two nullable columns, one new table and the redefined function; the old app
+-- ignores them. Apply before deploying the new app: it reads segments.channel for call meetings (room
 -- meetings never read it) and writes el_sessions.recorded_by (best effort).
 
 alter table public.segments add column channel text check (channel in ('mic', 'tab'));
 
 alter table public.el_sessions add column recorded_by uuid references auth.users (id) on delete set null;
+
+create table public.meeting_call_guests (
+  meeting_id uuid primary key references public.meetings (id) on delete cascade,
+  others int not null check (others >= 0),
+  person_id uuid references public.people (id) on delete set null,
+  name text check (name is null or char_length(name) between 1 and 120),
+  created_at timestamptz not null default now()
+);
+alter table public.meeting_call_guests enable row level security;
+revoke all on table public.meeting_call_guests from public, anon, authenticated, service_role;
+grant select, insert, update, delete on table public.meeting_call_guests to service_role;
 
 create or replace function public.ingest_segments(p_meeting_id uuid, p_rows jsonb, p_merges jsonb)
 returns jsonb
