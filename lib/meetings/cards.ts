@@ -7,7 +7,7 @@ import { visible, type HomeNoteRow } from "@/lib/home/tasks";
 import { isDecision, isTask } from "@/lib/meetings/summary";
 import { parseStoredSummary, type StoredSummary } from "@/lib/summaries/ai";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { importTitle, isSummaryTopic, meetingCard, type AiCardSource, type ImportedCard, type MeetingCardContent, type MeetingCards } from "./takeaways";
+import { importTitle, isCheckinTopic, isSummaryTopic, meetingCard, type AiCardSource, type ImportedCard, type MeetingCardContent, type MeetingCards } from "./takeaways";
 
 export type { ImportedCard, MeetingCards } from "./takeaways";
 
@@ -109,6 +109,14 @@ export interface MeetingCardsInput {
  */
 export async function loadMeetingCards(db: SupabaseClient, input: MeetingCardsInput, admin: SupabaseClient = supabaseAdmin()): Promise<MeetingCards> {
   const ids = input.meetings.map((m) => m.id);
+  // The imports are read alongside the meetings (they need nothing from them). Imports are extra:
+  // a failed read leaves them out, never the meetings.
+  const importsRead = input.userId
+    ? importedCards(db, input).catch((err: Error) => {
+        console.error(`meeting cards: imports: ${err.message}`.slice(0, 200));
+        return [] as ImportedCard[];
+      })
+    : Promise.resolve([] as ImportedCard[]);
   try {
     const [rows, roles, allowed] = await Promise.all([
       ids.length ? itemRows(db, ids) : Promise.resolve([]),
@@ -134,11 +142,7 @@ export async function loadMeetingCards(db: SupabaseClient, input: MeetingCardsIn
         attendees: own.filter((r) => r.section === "attendees" || r.kind === "attendee").map((r) => r.text),
       });
     }
-    const imported = input.userId ? await importedCards(db, input).catch((err: Error) => {
-      // Imports are extra: a failed read leaves them out, never the meetings.
-      console.error(`meeting cards: imports: ${err.message}`.slice(0, 200));
-      return [] as ImportedCard[];
-    }) : [];
+    const imported = await importsRead;
     return { ok: true, cards, imported };
   } catch (err) {
     console.error(`meeting cards: ${(err as Error).message}`.slice(0, 200));
@@ -163,8 +167,10 @@ async function importedCards(db: SupabaseClient, input: MeetingCardsInput): Prom
   return meetings
     .filter((m) => m.id && m.items.length)
     .map((m) => {
-      const of = (k: string) => m.items.filter((i) => i.kind === k && !isSummaryTopic(i.topic));
-      const summaryLine = m.items.find((i) => i.kind !== "topic" && isSummaryTopic(i.topic))?.text ?? null;
+      // Nothing said under a Må-runda heading shows (as the Översikt: importedUnderCheckin).
+      const items = m.items.filter((i) => !isCheckinTopic(i.topic));
+      const of = (k: string) => items.filter((i) => i.kind === k && !isSummaryTopic(i.topic));
+      const summaryLine = items.find((i) => i.kind !== "topic" && isSummaryTopic(i.topic))?.text ?? null;
       const card = meetingCard({
         notesTitle: importTitle(m.subject, of("topic").map((i) => i.text), input.and),
         decisions: of("decision").map((i) => i.text),

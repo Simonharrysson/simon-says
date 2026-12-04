@@ -34,6 +34,7 @@ import { blockedRevocationCount } from "@/lib/foretag/reconcile";
 import { canRunTestMeeting } from "@/lib/testmeeting/admin";
 import { orgNotice } from "@/lib/ui/messages";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -138,19 +139,22 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     // rules decide every write (0062/0063).
     const list = tree ? peopleTree(tree.people, tree.groups, members, userId) : [];
     return (
-      <Onboarding
-        {...common}
-        org={orgProps}
-        invites={[]}
-        inviterName=""
-        historyCount={0}
-        peopleTree={
-          <>
-            {noticeNode}
-            <PeopleTree orgId={id} isAdmin people={list} actions={treeActions} hidden={{ from: "kom-igang" }} />
-          </>
-        }
-      />
+      <>
+        <Fresh />
+        <Onboarding
+          {...common}
+          org={orgProps}
+          invites={[]}
+          inviterName=""
+          historyCount={0}
+          peopleTree={
+            <>
+              {noticeNode}
+              <PeopleTree orgId={id} isAdmin people={list} actions={treeActions} hidden={{ from: "kom-igang" }} />
+            </>
+          }
+        />
+      </>
     );
   }
 
@@ -168,32 +172,35 @@ export default async function OnboardingPage({ params, searchParams }: { params:
   const groups = org.groups_enabled ? tree : { groups: [], people: [] as PersonRow[] };
 
   return (
-    <Onboarding
-      {...common}
-      org={orgProps}
-      invites={invites}
-      inviterName={inviterNameFor(people.find((x) => x.member_user_id === userId)?.name, user.data.user?.user_metadata)}
-      driveAccount={driveAccountView(driveAccount, userId, org.meeting_folder_id ?? null, memberNames(people, members))}
-      stuckShares={stuckShares}
-      driveResult={driveResultOf(drivekonto)}
-      peopleTree={
-        groups ? (
-          <>
-            {noticeNode}
-            <ForeningGroups
-              org={org}
-              userId={userId}
-              groups={groups.groups}
-              people={groups.people}
-              members={members}
-              actions={{ ...treeActions, setGroups: setGroupsAction }}
-              hidden={{ from: "kom-igang" }}
-            />
-          </>
-        ) : undefined
-      }
-      formatName={stadgar ? (format?.id ? formatName(format.profile.kind, locale) : null) : undefined}
-      historyCount={history.count}
-    />
+    <>
+      <Fresh />
+      <Onboarding
+        {...common}
+        org={orgProps}
+        invites={invites}
+        inviterName={inviterNameFor(people.find((x) => x.member_user_id === userId)?.name, user.data.user?.user_metadata)}
+        driveAccount={driveAccountView(driveAccount, userId, org.meeting_folder_id ?? null, memberNames(people, members))}
+        stuckShares={stuckShares}
+        driveResult={driveResultOf(drivekonto)}
+        peopleTree={
+          groups ? (
+            <>
+              {noticeNode}
+              <ForeningGroups
+                org={org}
+                userId={userId}
+                groups={groups.groups}
+                people={groups.people}
+                members={members}
+                actions={{ ...treeActions, setGroups: setGroupsAction }}
+                hidden={{ from: "kom-igang" }}
+              />
+            </>
+          ) : undefined
+        }
+        formatName={stadgar ? (format?.id ? formatName(format.profile.kind, locale) : null) : undefined}
+        historyCount={history.count}
+      />
+    </>
   );
 }

@@ -7,6 +7,7 @@ import { getOrg, listPeople, myRole } from "@/lib/db/orgs";
 import { claimable, isLinked, parseWhoamiError, suggestedName } from "@/lib/people/whoami";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { addSelfAction, claimPersonAction } from "../../actions";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,15 +37,18 @@ export default async function WhoamiPage({ params, searchParams }: { params: Pro
   if (isLinked(people, user.id)) redirect(`/orgs/${id}`);
 
   return (
-    <WhoamiView
-      orgId={id}
-      orgName={org.name}
-      people={claimable(people, user.email)}
-      adding={ny === "1"}
-      error={parseWhoamiError(fel)}
-      suggestedName={suggestedName(user.user_metadata)}
-      claim={claimPersonAction}
-      addSelf={addSelfAction}
-    />
+    <>
+      <Fresh />
+      <WhoamiView
+        orgId={id}
+        orgName={org.name}
+        people={claimable(people, user.email)}
+        adding={ny === "1"}
+        error={parseWhoamiError(fel)}
+        suggestedName={suggestedName(user.user_metadata)}
+        claim={claimPersonAction}
+        addSelf={addSelfAction}
+      />
+    </>
   );
 }

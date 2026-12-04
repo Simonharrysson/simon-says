@@ -1,4 +1,6 @@
-import { MEETING_TITLE_MAX } from "./title";
+import { normLabel } from "@/lib/agenda/scan";
+import { isCheckinLabel } from "./legacy-checkin";
+import { isRealTopic, MEETING_TITLE_MAX } from "./title";
 
 // A meeting card on the org page's Möten tab: the title, who was there and at most three
 // takeaways. Pure; the server-only loader (lib/meetings/cards.ts) decides what each viewer may
@@ -123,7 +125,8 @@ export function pickTakeaways(src: CardSource): Takeaway[] {
   if (ai) {
     for (const d of ai.decisions) add("decision", d);
     add("gist", ai.gist);
-    for (const t of ai.topics) add("point", t.bullets.find((b) => oneLine(b)) ?? t.name);
+    // A Må-runda is never a takeaway (isCheckinTopic).
+    for (const t of ai.topics) if (!isCheckinTopic(t.name)) add("point", t.bullets.find((b) => oneLine(b)) ?? t.name);
     if (out.length) for (const t of ai.tasks ?? []) add("task", shortTask(t.text, t.owner, locale));
   }
   // An AI summary that said nothing at all (too short a transcript): the notes, as for everyone else.
@@ -166,9 +169,13 @@ export function meetingCard(src: CardSource): MeetingCardContent {
   };
 }
 
-/** An imported protocol's card title: "Revelo – budget och SumUp", the subject or the topics alone, or null. */
+/**
+ * An imported protocol's card title: "Revelo – budget och SumUp", its stored subject (0083) or its
+ * first two real topics alone, or null (the card shows the date). Fixed items (Godkänn dagordning,
+ * Må-runda, Från förra veckan, Övrigt…: `isRealTopic`) never name a protocol.
+ */
 export function importTitle(subject: string | null | undefined, topics: string[], and: string): string | null {
-  const names = [...new Set(topics.map((t) => oneLine(t, 60)).filter((t): t is string => Boolean(t)))].slice(0, 2);
+  const names = [...new Set(topics.filter(isRealTopic).map((t) => oneLine(t, 60)).filter((t): t is string => Boolean(t)))].slice(0, 2);
   // An ordinary capitalised first word goes lower-case mid-title ("Budget" → "budget"); "SumUp", "IT-frågor" stay.
   const lower = (s: string) => (/^\p{Lu}\p{Ll}+(?:\s|$)/u.test(s) ? s.charAt(0).toLocaleLowerCase("sv") + s.slice(1) : s);
   const joined = names.length ? [names[0], ...names.slice(1).map(lower)].join(` ${and} `) : null;
@@ -176,6 +183,9 @@ export function importTitle(subject: string | null | undefined, topics: string[]
   if (subj && joined) return oneLine(`${subj} – ${lower(joined)}`, MEETING_TITLE_MAX);
   return oneLine(subj ?? joined, MEETING_TITLE_MAX);
 }
+
+/** A heading that names a Må-runda / check-in: nothing under it is shown on a card (lib/meetings/legacy-checkin.ts). */
+export const isCheckinTopic = (topic: string | null | undefined): boolean => Boolean(topic && isCheckinLabel(normLabel(topic)));
 
 /** A topic heading that marks a protocol's own summary ("Sammanfattning"). */
 export const isSummaryTopic = (topic: string | null | undefined) => /^\s*(sammanfattning|summering|summary)\b/i.test(topic ?? "");

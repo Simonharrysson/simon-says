@@ -18,6 +18,7 @@ import { VoiceEnroll } from "@/components/views/VoiceEnroll";
 import { getEnv } from "@/lib/env";
 import { loadMyVoice } from "@/lib/voice/profile";
 import { deleteMyVoiceAction, revokeConnectionAction, saveEmailPrefsAction, saveLocaleAction } from "./actions";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 
@@ -43,62 +44,65 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   // Kopplade AI-assistenter: for everyone while MCP is on, and for anyone who still has a connection.
   const showAi = mcpConfigured() || ai.connections.length > 0;
   return (
-    <AccountView
-      userId={user.id}
-      openSections={[
-        ...(kalender ? (["kalender"] as const) : []),
-        ...(fel === "aterkalla" ? (["ai"] as const) : []),
-        ...(rost || fel === "rost" ? (["rost"] as const) : []),
-      ]}
-      email={user.email ?? ""}
-      signOut={signOut}
-      emailPrefs={emailPrefs}
-      saveEmailPrefs={saveEmailPrefsAction}
-      saveLocale={saveLocaleAction}
-      localeFailed={fel === "sprak"}
-      ai={
-        showAi
-          ? {
-              connected: ai.connections.length,
-              node: (
-                <AiConnections
-                  connections={ai.connections}
-                  revoke={revokeConnectionAction}
-                  revokeFailed={fel === "aterkalla"}
-                  mcpUrl={resourceUri(appOrigin())}
-                />
-              ),
-            }
-          : undefined
-      }
-      voice={
-        showVoice
-          ? {
-              enrolled: Boolean(myVoice?.enrolled),
-              node: (
-                <VoiceEnroll
-                  enrolledAt={myVoice?.enrolled ? myVoice.createdAt : null}
-                  loadFailed={myVoice === null}
-                  deleteVoice={deleteMyVoiceAction}
-                  deleted={rost === "borttagen"}
-                  deleteFailed={fel === "rost"}
-                />
-              ),
-            }
-          : undefined
-      }
-      calendar={{
-        connected: calendarConnected,
-        node: (
-          <CalendarConnect
-            connected={calendarConnected}
-            connect={requestCalendarAccess}
-            disconnect={disconnectCalendar}
-            back="/installningar"
-            result={calendarResult(kalender)}
-          />
-        ),
-      }}
-    />
+    <>
+      <Fresh />
+      <AccountView
+        userId={user.id}
+        openSections={[
+          ...(kalender ? (["kalender"] as const) : []),
+          ...(fel === "aterkalla" ? (["ai"] as const) : []),
+          ...(rost || fel === "rost" ? (["rost"] as const) : []),
+        ]}
+        email={user.email ?? ""}
+        signOut={signOut}
+        emailPrefs={emailPrefs}
+        saveEmailPrefs={saveEmailPrefsAction}
+        saveLocale={saveLocaleAction}
+        localeFailed={fel === "sprak"}
+        ai={
+          showAi
+            ? {
+                connected: ai.connections.length,
+                node: (
+                  <AiConnections
+                    connections={ai.connections}
+                    revoke={revokeConnectionAction}
+                    revokeFailed={fel === "aterkalla"}
+                    mcpUrl={resourceUri(appOrigin())}
+                  />
+                ),
+              }
+            : undefined
+        }
+        voice={
+          showVoice
+            ? {
+                enrolled: Boolean(myVoice?.enrolled),
+                node: (
+                  <VoiceEnroll
+                    enrolledAt={myVoice?.enrolled ? myVoice.createdAt : null}
+                    loadFailed={myVoice === null}
+                    deleteVoice={deleteMyVoiceAction}
+                    deleted={rost === "borttagen"}
+                    deleteFailed={fel === "rost"}
+                  />
+                ),
+              }
+            : undefined
+        }
+        calendar={{
+          connected: calendarConnected,
+          node: (
+            <CalendarConnect
+              connected={calendarConnected}
+              connect={requestCalendarAccess}
+              disconnect={disconnectCalendar}
+              back="/installningar"
+              result={calendarResult(kalender)}
+            />
+          ),
+        }}
+      />
+    </>
   );
 }

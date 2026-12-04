@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { meetingCard } from "./takeaways";
-import { agendaTitle, cleanMeetingTitle, meetingTitle } from "./title";
+import { agendaTitle, cleanMeetingTitle, isRealTopic, meetingTitle } from "./title";
 
 describe("cleanMeetingTitle", () => {
   it("keeps a short title as it is", () => {
@@ -50,10 +50,49 @@ describe("agendaTitle", () => {
     expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning" }, agenda_roles: { "ag-1": "procedural" } }, "och")).toBeNull();
     expect(agendaTitle({}, "och")).toBeNull();
   });
+
+  it("is null when only fixed items and a Må-runda are on the agenda, even without stored roles", () => {
+    const fixedOnly = {
+      agenda_labels: {
+        "ag-1": "Godkänn dagordning",
+        "ag-2": "Må-runda",
+        "ag-3": "Mötets öppnande",
+        "ag-4": "Val av justerare",
+        "ag-5": "Från förra veckan",
+        "ag-6": "Uppföljning från senaste möte",
+        "ag-7": "Övrigt?",
+        "ag-8": "Incheckning",
+      },
+    };
+    expect(agendaTitle(fixedOnly, "och")).toBeNull();
+    // A role that says "topic" does not make a fixed item's label a title.
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Må-runda" }, agenda_roles: { "ag-1": "topic", "ag-2": "topic" } }, "och")).toBeNull();
+  });
+
+  it("skips fixed items and the Må-runda to the first real topics", () => {
+    const m = { agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Må-runda och introduktion", "ag-3": "Budget", "ag-4": "Övrigt", "ag-5": "Vårfesten" } };
+    expect(agendaTitle(m, "och")).toBe("Budget och vårfesten");
+  });
+});
+
+describe("isRealTopic", () => {
+  it("passes topics, never fixed items, the catch-all or a check-in", () => {
+    for (const label of ["Budget", "Vårfesten", "IT-frågor"]) expect(isRealTopic(label)).toBe(true);
+    for (const label of ["Godkänn dagordning", "Godkännande av dagordning", "Mötets avslutande", "Avslutning", "Må-runda", "Check-in", "Från förra veckan", "Övriga frågor", "Any other business", " ", null])
+      expect(isRealTopic(label)).toBe(false);
+  });
 });
 
 describe("meetingTitle", () => {
   const agenda = { agenda_labels: { "ag-1": "Ekonomi" } };
+
+  it("a meeting with only fixed items and a Må-runda has no title (the date shows)", () => {
+    expect(meetingTitle({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Må-runda" } }, "och")).toBeNull();
+  });
+
+  it("never shows a stored title about the Må-runda", () => {
+    expect(meetingTitle({ title: "Må-runda", ...agenda }, "och")).toBe("Ekonomi");
+  });
 
   it("a long calendar title is kept as the calendar has it", () => {
     const title = "Styrelsemöte med budget, lokalfrågan och planering av vårens aktiviteter";

@@ -6,6 +6,7 @@ import { loadSpace } from "@/lib/privat/load";
 import { privatTitle } from "@/lib/privat/format";
 import { ensurePrivatSpace } from "@/lib/privat/space";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -22,11 +23,14 @@ export default async function PrivatPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations("privat");
   const locale = (await getLocale()) === "en" ? "en" : "sv";
   return (
-    <PrivatHomeView
-      startHref={`/meetings/ny/${spaceId}`}
-      contexts={contexts}
-      running={running ? { href: `/meetings/${running.id}`, label: privatTitle(runningContext?.name ?? t("home.runningFallback"), running.started_at, locale) } : null}
-      notice={privatNotice((k) => t(k as never), fel, klart)}
-    />
+    <>
+      <Fresh />
+      <PrivatHomeView
+        startHref={`/meetings/ny/${spaceId}`}
+        contexts={contexts}
+        running={running ? { href: `/meetings/${running.id}`, label: privatTitle(runningContext?.name ?? t("home.runningFallback"), running.started_at, locale) } : null}
+        notice={privatNotice((k) => t(k as never), fel, klart)}
+      />
+    </>
   );
 }

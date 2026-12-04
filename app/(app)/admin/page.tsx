@@ -7,6 +7,7 @@ import { mayOpenAdmin } from "@/lib/admin/gate";
 import { loadAdminDashboard } from "@/lib/admin/load";
 import { getEnv } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { Fresh } from "@/components/views/Fresh";
 
 export const dynamic = "force-dynamic";
 
@@ -27,5 +28,10 @@ export default async function AdminPage() {
   } = await db.auth.getUser();
   if (!user || !mayOpenAdmin(user.email, getEnv())) notFound();
   const [{ overview, orgs }, audio] = await Promise.all([loadAdminDashboard(user.email), loadAudioMeetings(user.email)]);
-  return <AdminView overview={overview} orgs={orgs} audio={audio} updatedAt={new Date().toISOString()} />;
+  return (
+    <>
+      <Fresh />
+      <AdminView overview={overview} orgs={orgs} audio={audio} updatedAt={new Date().toISOString()} />
+    </>
+  );
 }

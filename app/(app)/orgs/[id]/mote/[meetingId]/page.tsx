@@ -16,6 +16,7 @@ import { orgMemberList } from "@/lib/db/members";
 import { loadDocumentView } from "@/lib/document/load";
 import { shareLinkState } from "@/lib/share/links";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { Fresh } from "@/components/views/Fresh";
 
 /**
  * Can the viewer open this meeting's Doc (lib/docs/access-state.ts)? When not, the page offers "Få
@@ -81,16 +82,19 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
         ),
   ]);
   return (
-    <OrgMeetingView
-      page={page}
-      today={stockholmDay(new Date(now))}
-      summary={page.guest ? null : summary}
-      justEnded={justEnded}
-      setGuestAccess={page.isAdmin ? setGuestAccessAction : undefined}
-      deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
-      docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
-      document={document}
-      share={share}
-    />
+    <>
+      <Fresh />
+      <OrgMeetingView
+        page={page}
+        today={stockholmDay(new Date(now))}
+        summary={page.guest ? null : summary}
+        justEnded={justEnded}
+        setGuestAccess={page.isAdmin ? setGuestAccessAction : undefined}
+        deleteMeeting={page.canDelete ? deleteMeetingAction : undefined}
+        docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
+        document={document}
+        share={share}
+      />
+    </>
   );
 }
