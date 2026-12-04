@@ -20,7 +20,7 @@ test("Hämta styrelsen: suggestions from the website, added only after confirmin
   // Saving a new website starts the fetch by itself.
   const card = form.getByRole("region", { name: "Personer från webbplatsen" });
   await expect(card.getByText("Vi hittade på er webbplats:")).toBeVisible({ timeout: 30_000 });
-  await expect(card.getByText(`${FAKE_BOARD.length} personer i styrelsen – lägg till?`)).toBeVisible();
+  await expect(card.getByText(`${FAKE_BOARD.length} personer – lägg till?`)).toBeVisible();
   const list = card.getByRole("list", { name: "Föreslagna personer" });
   await expect(list.getByRole("listitem")).toHaveCount(FAKE_BOARD.length);
   // å/ä/ö survive the ISO-8859-1 page; the made-up name is not offered.
@@ -42,7 +42,7 @@ test("Hämta styrelsen: suggestions from the website, added only after confirmin
   await card.getByRole("checkbox", { name: "Lägg till Nora Vik" }).click();
   await card.getByRole("textbox", { name: "Roll för Mikael Strand" }).fill("Vice ordförande");
   await card.getByRole("button", { name: "Lägg till 4 personer" }).click();
-  await expect(card.getByText("4 personer lades till i styrelsen.")).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByText("4 personer lades till.")).toBeVisible({ timeout: 15_000 });
 
   const saved = await names();
   expect(saved.map((p) => p.name).sort()).toEqual(["Jonas Åberg", "Karin Ekholm", "Leila Haddad", "Mikael Strand", "Åsa Lindqvist"].sort());
