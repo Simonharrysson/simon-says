@@ -751,7 +751,8 @@ async function assignTick(meetingId: string): Promise<number | null> {
   return (res.count ?? 0) > 0 ? next : null;
 }
 
-async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
+/** `call`: a video call also reads each line's side (0097); a room meeting never needs the column. */
+async function loadSegments(meetingId: string, call = false): Promise<SegmentRead[]> {
   const out: SegmentRead[] = [];
   const page = 1000;
   for (let from = 0; ; from += page) {
@@ -759,7 +760,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
       "tick: segments",
       await db()
         .from("segments")
-        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, transcript_written_at, wall_start_at, channel")
+        .select(`el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, transcript_written_at, wall_start_at${call ? ", channel" : ""}`)
         .eq("meeting_id", meetingId)
         .not("tick_no", "is", null)
         .order("tick_no")
@@ -767,7 +768,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
         .order("segment_index")
         .order("run_index")
         .range(from, from + page - 1),
-    ) as SegmentRead[];
+    ) as unknown as SegmentRead[];
     out.push(...rows.map((r) => ({ ...r, start_ms: Number(r.start_ms), end_ms: Number(r.end_ms ?? r.start_ms) })));
     if (rows.length < page) return out;
   }
@@ -775,7 +776,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
 
 async function loadContext(meeting: MeetingRow) {
   const [segments, sessions, speakers, rows, org] = await Promise.all([
-    loadSegments(meeting.id),
+    loadSegments(meeting.id, meeting.capture_source === "call"),
     db().from("el_sessions").select("id, started_at").eq("meeting_id", meeting.id),
     db()
       .from("speaker_map")

@@ -231,8 +231,8 @@ test("video call (0097): lines are stored with the side of the call they were he
   await page.getByRole("checkbox", { name: "Alla i samtalet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" }).check();
   await page.getByRole("button", { name: "Välj mötesfliken" }).click();
   await expect(page.getByText("Vi hör både dig och samtalet.")).toBeVisible();
-  // Only the starter talks: the tab is silent.
-  await sides(page, { mic: 0.3, call: 0 });
+  // Only the call talks first (a side is only given once the tab has been heard).
+  await sides(page, { mic: 0, call: 0.3 });
   await page.getByRole("button", { name: "Starta mötet" }).click();
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toBeVisible({ timeout: 30_000 });
   const meetingId = page.url().split("/").at(-1)!;
@@ -240,12 +240,12 @@ test("video call (0097): lines are stored with the side of the call they were he
     const { data } = await db.from("segments").select("channel, start_ms").eq("meeting_id", meetingId).order("start_ms");
     return (data ?? []) as { channel: string | null; start_ms: number }[];
   };
-  await expect.poll(async () => (await channels()).filter((r) => r.channel === "mic").length, { timeout: 30_000, message: "lines from the mic" }).toBeGreaterThan(1);
-  expect((await channels()).some((r) => r.channel === "tab")).toBe(false);
-
-  // Now only the call talks: new lines are the tab's, and once the tab is heard no line is the mic's.
-  await sides(page, { mic: 0, call: 0.3 });
   await expect.poll(async () => (await channels()).filter((r) => r.channel === "tab").length, { timeout: 30_000, message: "lines from the call" }).toBeGreaterThan(1);
+  expect((await channels()).some((r) => r.channel === "mic")).toBe(false);
+
+  // Now only the starter talks: new lines are the mic's, and once the mic is heard no line is the tab's.
+  await sides(page, { mic: 0.3, call: 0 });
+  await expect.poll(async () => (await channels()).filter((r) => r.channel === "mic").length, { timeout: 30_000, message: "lines from the mic" }).toBeGreaterThan(1);
   const rows = await channels();
-  expect(rows.slice(rows.findIndex((r) => r.channel === "tab")).some((r) => r.channel === "mic")).toBe(false);
+  expect(rows.slice(rows.findIndex((r) => r.channel === "mic")).some((r) => r.channel === "tab")).toBe(false);
 });

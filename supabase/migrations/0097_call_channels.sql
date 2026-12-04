@@ -16,7 +16,8 @@
 --   unknown value becomes null instead of refusing the batch). The old app sends no channel.
 --
 -- Strictly additive: two nullable columns and the redefined function; the old app ignores both
--- columns, and the new app works on the old function (the extra field is ignored).
+-- columns. Apply before deploying the new app: it reads segments.channel for call meetings (room
+-- meetings never read it) and writes el_sessions.recorded_by (best effort).
 
 alter table public.segments add column channel text check (channel in ('mic', 'tab'));
 

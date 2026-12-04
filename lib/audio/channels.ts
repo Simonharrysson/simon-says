@@ -29,6 +29,12 @@ export const DOMINANCE = 2.5;
 export const MIN_VOICED_BLOCKS = 3;
 /** Share of a line's voiced blocks one side must hold. */
 export const SIDE_SHARE = 0.75;
+/**
+ * No side at all until the tab has been heard this long (blocks where the tab dominates): a
+ * shared tab that stays silent (the wrong tab, or the call running in a desktop app whose sound
+ * reaches the mic through the speakers) would make every voice the mic's.
+ */
+export const TAB_HEARD_BLOCKS = 20;
 
 export type BlockSide = Channel | "both" | null;
 

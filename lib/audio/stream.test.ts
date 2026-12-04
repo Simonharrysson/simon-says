@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChannelEnergy } from "./channels";
+import { TAB_HEARD_BLOCKS, type ChannelEnergy } from "./channels";
 import { base64ToPcm16 } from "./resample";
 import {
   AUDIO_STALL_MS,
@@ -249,26 +249,36 @@ describe("LiveStream", () => {
     const MIC = { mic: 0.1, tab: 0.002 };
     const TAB = { mic: 0.01, tab: 0.1 }; // the call, with its echo in the mic
     const BOTH = { mic: 0.1, tab: 0.09 };
+    // Before the tab has been heard (a silent or wrong tab), no line gets a side.
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC);
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Tidigt", start: 0.1, end: 0.9, type: "word", speaker_id: "speaker_0" }] });
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, TAB);
+    // The track goes on: these runs are timed from 3 s of socket audio on.
+    t.sockets[0].drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    t.sockets[1].open();
     for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC); // 0–1 s: the person recording
     for (let i = 10; i < 20; i++) t.audio.pushCall(i, TAB); // 1–2 s: someone in the call
     for (let i = 20; i < 30; i++) t.audio.pushCall(i, BOTH); // 2–3 s: crosstalk
     const word = (text: string, start: number, end: number, speaker_id: string) => ({ text, start, end, type: "word", speaker_id });
-    t.sockets[0].emit({
+    t.sockets[1].emit({
       message_type: "diarized_transcript",
       segment_index: 0,
       words: [word("Hej", 0.1, 0.9, "speaker_0"), word("Tjena", 1.1, 1.9, "speaker_1"), word("Både", 2.1, 2.9, "speaker_0")],
     });
     // A drop: audio held during the reconnect is attributed on the new socket's clock.
-    t.sockets[0].drop();
+    t.sockets[1].drop();
     for (let i = 30; i < 40; i++) t.audio.pushCall(i, TAB);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2000);
     await settle();
-    t.sockets[1].open();
-    t.sockets[1].emit({ message_type: "diarized_transcript", segment_index: 0, words: [word("Sen", 0.1, 0.9, "speaker_0")] });
+    t.sockets[2].open();
+    t.sockets[2].emit({ message_type: "diarized_transcript", segment_index: 0, words: [word("Sen", 0.1, 0.9, "speaker_0")] });
     await vi.advanceTimersByTimeAsync(FLUSH_MS);
     await settle();
     const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
     expect(posted.map((r) => [r.text, r.channel])).toEqual([
+      ["Tidigt", undefined],
       ["Hej", "mic"],
       ["Tjena", "tab"],
       ["Både", undefined],

@@ -28,7 +28,7 @@
 import { parseEvent, toRuns, UNKNOWN_SPEAKER } from "@/lib/elevenlabs/events";
 import type { MergeIn, SegmentIn } from "@/lib/segments/types";
 import { PRESENCE_TOKEN_HEADER } from "@/lib/meetings/presence";
-import { attributeChannel, EnergyTrack, type ChannelEnergy } from "./channels";
+import { attributeChannel, blockSide, EnergyTrack, TAB_HEARD_BLOCKS, type ChannelEnergy } from "./channels";
 import { pcm16ToBase64, rmsLevel, TARGET_RATE } from "./resample";
 
 export const BACKOFF_MS = [1000, 2000, 5000] as const;
@@ -292,6 +292,8 @@ export class LiveStream {
   private audioClock: { audio: number; wall: number }[] = [];
   /** A video call's per-side loudness by the socket's audio time (lib/audio/channels.ts). Per socket. */
   private energy = new EnergyTrack(CHUNK_MS);
+  /** Blocks so far (this meeting, on this page) where the call tab was clearly heard. */
+  private tabHeard = 0;
   private lastCommitAudioMs = 0;
   private lastMessageAt = 0;
   /** Times of loud chunks sent since the socket's last message, newest last (sliding window). */
@@ -534,6 +536,7 @@ export class LiveStream {
   }
 
   private onChunk(pcm: Int16Array, energy?: ChannelEnergy): void {
+    if (energy && this.tabHeard < TAB_HEARD_BLOCKS && blockSide(energy) === "tab") this.tabHeard++;
     const level = rmsLevel(pcm);
     this.emit("level", level);
     const now = Date.now();
@@ -982,6 +985,10 @@ export class LiveStream {
    */
   private channelOf(r: SegmentIn): SegmentIn["channel"] {
     if (!this.energy.length) return undefined;
+    if (this.tabHeard < TAB_HEARD_BLOCKS) {
+      this.log(`channel ${r.segmentIndex}/${r.runIndex}: unsure (the tab hasn't been heard yet)`);
+      return undefined;
+    }
     const a = attributeChannel(this.energy.between(r.startMs, r.endMs));
     this.log(`channel ${r.segmentIndex}/${r.runIndex}: ${a.channel ?? "unsure"} (mic ${a.mic}, tab ${a.tab}, both ${a.both})`);
     return a.channel ?? undefined;
