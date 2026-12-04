@@ -58,6 +58,16 @@
     "reviewTitle": "Så blir {name}. Spara mallen?",
     "reviewLabel": "Förhandsvisning av {name}",
     "saveTemplate": "Spara mall",
-    "nameLabel": "Namn"
+    "nameLabel": "Namn",
+    "namePrompt": "Ge mallen ett namn",
+    "namePlaceholder": "t.ex. Styrelsemöte",
+    "summary": {
+      "agenda": "Agenda",
+      "numbered": "numrerad",
+      "paragraph": "§-numrerad",
+      "fields": "Fält",
+      "tasks": "Att göra",
+      "signatures": "Underskrifter"
+    }
   }
 }

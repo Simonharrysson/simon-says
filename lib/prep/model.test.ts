@@ -4,7 +4,7 @@ import { buildDocument } from "@/lib/document/model";
 import { outlineAnchors } from "@/lib/privat/docless";
 import { nextMeetingState } from "@/lib/meetings/next-meeting";
 import { previewBlocks } from "@/lib/meetings/start-preview";
-import { addGoal, addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, startGroup, initialItems, moveItem, normalizeItems, pickPrep, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
+import { addGoal, addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, startGroup, initialItems, moveItem, normalizeItems, pickPrep, readItems, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
 
 // Förbered möte, in the app (0096): the pure rules the editor, the routes, the start and the card share.
 
@@ -13,7 +13,8 @@ const labels = (items: PrepItem[]) => items.map((i) => i.label);
 
 describe("initialItems", () => {
   it("a format's own items, its follow-up where it has one", () => {
-    expect(labels(vecko)).toEqual(["Godkänn dagordning", "Från förra veckan", "Övriga punkter", "Övrigt"]);
+    // One catch-all: the format's own "Övrigt", no "Övriga punkter" beside it.
+    expect(labels(vecko)).toEqual(["Godkänn dagordning", "Från förra veckan", "Övrigt"]);
     expect(vecko.find((i) => i.role === "followup")?.id).toBe(FOLLOWUP_ID);
   });
 
@@ -28,7 +29,13 @@ describe("initialItems", () => {
 describe("editing", () => {
   it("adds a point before the closing items and Övriga punkter; never an empty one", () => {
     const next = addItem(vecko, "  Budget   för våren ", "a:1");
-    expect(labels(next)).toEqual(["Godkänn dagordning", "Från förra veckan", "Budget för våren", "Övriga punkter", "Övrigt"]);
+    expect(labels(next)).toEqual(["Godkänn dagordning", "Från förra veckan", "Budget för våren", "Övrigt"]);
+    // A format's own catch-all kept as a topic ("Övriga frågor") also stays after the new point.
+    const own: PrepItem[] = [
+      { id: "f:1", label: "Mötets öppnande", role: "procedural" },
+      { id: "f:2", label: "Övriga frågor", role: "topic" },
+    ];
+    expect(labels(addItem(own, "Budget", "a:9"))).toEqual(["Mötets öppnande", "Budget", "Övriga frågor"]);
     expect(addItem(vecko, "   ", "a:2")).toBe(vecko);
     expect(labels(addItem(initialItems(ENKEL), "Vårfest", "a:3"))).toEqual(["Från förra veckan", "Vårfest", "Övriga punkter"]);
   });
@@ -60,6 +67,33 @@ describe("editing", () => {
   it("a point typed but never added still goes on the agenda", () => {
     expect(labels(withPending(vecko, "Rekrytering", "a:9"))).toContain("Rekrytering");
     expect(withPending(vecko, "  ", "a:9")).toBe(vecko);
+  });
+});
+
+describe("readItems: a prep saved before one catch-all per agenda", () => {
+  const saved = [
+    { id: "f:1", label: "Godkänn dagordning", role: "procedural" },
+    { id: "followup", label: "Från förra veckan", role: "followup" },
+    { id: "a:1", label: "Budget", role: "topic", note: "Anna visar siffrorna" },
+    { id: "f:3", label: "Övriga punkter", role: "topic" },
+    { id: "f:4", label: "Övrigt", role: "other" },
+  ];
+
+  it("drops the untouched default Övriga punkter beside the format's own Övrigt", () => {
+    expect(readItems(saved).map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Budget", "Övrigt"]);
+    expect(readItems(saved).find((i) => i.id === "a:1")?.note).toBe("Anna visar siffrorna");
+  });
+
+  it("keeps it when anything was written there, or when it is the only catch-all", () => {
+    const noted = saved.map((i) => (i.id === "f:3" ? { ...i, note: "Julfikan" } : i));
+    expect(readItems(noted).map((i) => i.label)).toContain("Övriga punkter");
+    const added = saved.map((i) => (i.id === "f:3" ? { ...i, id: "a:7" } : i));
+    expect(readItems(added).map((i) => i.label)).toContain("Övriga punkter");
+    const alone = saved.filter((i) => i.id !== "f:4");
+    expect(readItems(alone).map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Budget", "Övriga punkter"]);
+    // "Föregående protokoll" (role other) is no catch-all.
+    const previous = saved.map((i) => (i.id === "f:4" ? { ...i, label: "Föregående protokoll" } : i));
+    expect(readItems(previous).map((i) => i.label)).toContain("Övriga punkter");
   });
 });
 
@@ -113,8 +147,7 @@ describe("the meeting starts from it", () => {
       { key: "ag-1", label: "Godkänn dagordning", role: "procedural" },
       { key: "ag-2", label: "Från förra veckan", role: "followup" },
       { key: "ag-3", label: "Budget", role: "topic", note: "Anna visar siffrorna" },
-      { key: "ag-4", label: "Övriga punkter", role: "topic" },
-      { key: "ag-5", label: "Övrigt", role: "other" },
+      { key: "ag-4", label: "Övrigt", role: "other" },
     ]);
   });
 

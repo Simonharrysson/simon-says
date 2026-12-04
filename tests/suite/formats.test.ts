@@ -152,7 +152,7 @@ describe("feature: formats (document formats)", () => {
     expect(lines.slice(lines.indexOf("Må-runda"), lines.indexOf("Må-runda") + 3)).toEqual(["Må-runda", "– Alla är på plats och laddade inför terminen.", "Från förra veckan"]);
   });
 
-  it("Veckomöte in a new Doc: no Må-runda item, notes under Övriga punkter", async () => {
+  it("Veckomöte in a new Doc: no Må-runda item, notes under its own Övrigt (no Övriga punkter beside it)", async () => {
     const sim = FormatSim.skeleton({
       id: "m-nocheck",
       profile: VECKOMOTE,
@@ -183,11 +183,10 @@ describe("feature: formats (document formats)", () => {
       "Agenda",
       "Godkänn dagordning",
       "Från förra veckan",
-      "Övriga punkter",
+      "Övrigt",
       // Under an item without sub-points our line carries the "– " prefix (Ruling R-A1).
       "✓ Vi köper en ny projektor.",
       "☐ Kassör: Beställa projektorn.",
-      "Övrigt",
       "Vad ska vi göra till nästa gång?",
       "☐ Kassör: Beställa projektorn.",
       "Anteckningar",
@@ -219,7 +218,7 @@ describe("feature: formats (document formats)", () => {
     ]);
   });
 
-  it("Styrelseprotokoll with stadgar items saved before todo #15 (still applied): §1..§11, a decision under its §, the Justerare task above the signatures", async () => {
+  it("Styrelseprotokoll with stadgar items saved before todo #15 (still applied): §1..§10, a decision under its §, the Justerare task above the signatures", async () => {
     offline.on = true;
     const profile = { ...STYRELSEPROTOKOLL, requiredItems: ["Mötets öppnande", "Fråga om mötets behöriga utlysande", "Val av justerare", "Ekonomisk rapport"] };
     const sim = FormatSim.skeleton({
@@ -232,7 +231,7 @@ describe("feature: formats (document formats)", () => {
             { op: "add", id: "x1", kind: "decision", anchor: "ag-8", text: "Att godkänna föregående protokoll" },
             { op: "add", id: "x2", kind: "note", anchor: "ag-7", text: "Kassan är 4 300 kr" },
           ],
-          [{ op: "add", id: "x3", kind: "task", anchor: "ag-10", text: "Justera protokollet inom två veckor", owner: "Sara Ek" }],
+          [{ op: "add", id: "x3", kind: "task", anchor: "ag-9", text: "Justera protokollet inom två veckor", owner: "Sara Ek" }],
         ]),
       },
     });
@@ -263,10 +262,10 @@ describe("feature: formats (document formats)", () => {
       "Kassan är 4 300 kr.",
       "§8 Föregående protokoll",
       "✓ Att godkänna föregående protokoll.",
-      "§9 Övriga punkter",
-      "§10 Övriga frågor",
+      // Its own "Övriga frågor" is the one catch-all (no "Övriga punkter" beside it).
+      "§9 Övriga frågor",
       "☐ Justerare: Justera protokollet inom två veckor.",
-      "§11 Mötets avslutande",
+      "§10 Mötets avslutande",
       "Att göra",
       "☐ Justerare: Justera protokollet inom två veckor.",
       "Mötesordförande: ____________________",
@@ -370,9 +369,9 @@ describe("feature: formats (document formats)", () => {
       "Punkter",
       "Öppning",
       "Uppföljning",
-      "Övriga punkter",
-      "☐ Anna Berg: Köpa nya pärmar.",
+      // Its own "Övrigt" is the one catch-all (no "Övriga punkter" beside it).
       "Övrigt",
+      "☐ Anna Berg: Köpa nya pärmar.",
       "Uppgifter",
       "☐ Anna Berg: Köpa nya pärmar.",
       "Simon Says · avslutat 19:10",

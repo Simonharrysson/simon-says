@@ -30,6 +30,7 @@ import { formatLabel, formatName } from "@/lib/formats/standard";
 import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
 import { cardShowsTemplates, initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
 import { canonical, listOrgFormats, orgDefaultFormat } from "@/lib/formats/store";
+import { summaryWordsOf, templateSummaries } from "@/lib/templates/naming";
 import { listTemplates } from "@/lib/templates/store";
 import { getEnv, pickerEnabled } from "@/lib/env";
 import { hasImportAccess } from "@/lib/google/client";
@@ -359,8 +360,15 @@ export default async function OrgPage({
   const settings = isAdmin && tab === "installningar";
   // Mallar (0093): the org's templates, as the start card names them. A failure only hides the panel.
   const templateItems: TemplateItem[] | null = settings
-    ? await listTemplates(db, id)
-        .then((list) => list.map(({ id: tid, name, fileKind, createdAt }) => ({ id: tid, name, fileKind, createdAt })))
+    ? await Promise.all([listTemplates(db, id), getTranslations("formats.templates.summary")])
+        .then(([list, words]) => {
+          // What tells each apart ("Agenda: … · numrerad"), so an admin knows which one to name what.
+          const descriptions = templateSummaries(
+            list.map((tpl) => tpl.profile),
+            summaryWordsOf(words),
+          );
+          return list.map(({ id: tid, name, fileKind, createdAt }, i) => ({ id: tid, name, fileKind, createdAt, description: descriptions[i] }));
+        })
         .catch((err: Error) => {
           console.error(`org page: templates: ${err.message}`);
           return null;

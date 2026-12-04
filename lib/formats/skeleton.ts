@@ -1,4 +1,4 @@
-import { labelsMatch } from "@/lib/agenda/scan";
+import { labelsMatch, normLabel } from "@/lib/agenda/scan";
 import type { ItemRole } from "@/lib/db/types";
 import type { FixedItem, FormatProfile } from "./schema";
 
@@ -12,6 +12,19 @@ export type SkeletonBlock =
 
 /** The topic item every skeleton carries (spec answer 5): collects topics that fit no fixed item. */
 export const OTHER_TOPICS = "Övriga punkter";
+/** A label that names the catch-all point ("Övrigt", "Övriga frågor", "Other business"), whole label only. */
+const OTHER_LABEL = /^(?:övrigt|övriga (?:frågor|punkter|ärenden)|other|other (?:business|items|matters)|any other business|aob)$/;
+export const isOtherLabel = (label: string): boolean => OTHER_LABEL.test(normLabel(label));
+
+/**
+ * The format's own catch-all point: an item labelled as one (any role), or the "other" item the
+ * format keeps for it (role "other" with the key "other" or kept last). Not every role "other" is
+ * one ("Föregående protokoll", an årsmöte's reports): those alone never stand in for it.
+ */
+export function isOtherPoint(item: { label: string; role: ItemRole; key?: string; position?: "last" }): boolean {
+  return isOtherLabel(item.label) || (item.role === "other" && (item.key === "other" || item.position === "last"));
+}
+
 /** The blank a signature line ends with. */
 export const SIGNATURE_BLANK = "____________________";
 
@@ -45,12 +58,17 @@ export function mergeRequiredItems(profile: FormatProfile): FixedItem[] {
   return [...fixed.slice(0, at + 1), ...added, ...fixed.slice(at + 1)];
 }
 
-/** Default items in Doc order: fixed items (required ones merged in, not "last"), "Övriga punkter", then the "last" ones. */
+/**
+ * Default items in Doc order: fixed items (required ones merged in, not "last"), "Övriga punkter",
+ * then the "last" ones. One catch-all per agenda: a format with its own ("Övrigt", "Övriga frågor")
+ * gets no "Övriga punkter" beside it; its own stays where it put it.
+ */
 function defaultItems(profile: FormatProfile): { label: string; role: ItemRole }[] {
   const fixed = mergeRequiredItems(profile);
+  const own = fixed.some(isOtherPoint);
   return [
     ...fixed.filter((i) => i.position !== "last").map((i) => ({ label: i.label, role: i.role })),
-    { label: OTHER_TOPICS, role: "topic" as const },
+    ...(own ? [] : [{ label: OTHER_TOPICS, role: "topic" as const }]),
     ...fixed.filter((i) => i.position === "last").map((i) => ({ label: i.label, role: i.role })),
   ];
 }

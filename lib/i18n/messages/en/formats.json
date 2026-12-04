@@ -58,6 +58,16 @@
     "reviewTitle": "This is {name}. Save the template?",
     "reviewLabel": "Preview of {name}",
     "saveTemplate": "Save template",
-    "nameLabel": "Name"
+    "nameLabel": "Name",
+    "namePrompt": "Give the template a name",
+    "namePlaceholder": "e.g. Board meeting",
+    "summary": {
+      "agenda": "Agenda",
+      "numbered": "numbered",
+      "paragraph": "§-numbered",
+      "fields": "Fields",
+      "tasks": "Tasks",
+      "signatures": "Signatures"
+    }
   }
 }

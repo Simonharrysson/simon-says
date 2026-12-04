@@ -548,8 +548,10 @@ describe("POST /api/meetings: templates in the in-app document (PR D)", () => {
     expect((await res.json()).warnings).toEqual([]);
     const row = insertedRow();
     expect(row).toMatchObject(outlineOf(profile));
-    expect(row.agenda_outline).toHaveLength(10);
+    // 8 fixed + 1 merged required item; its own "Övriga frågor" is the one catch-all (no "Övriga punkter").
+    expect(row.agenda_outline).toHaveLength(9);
     expect(row.agenda_roles["ag-7"]).toBe("other");
+    expect((row.agenda_outline as { label: string }[]).map((i) => i.label)).not.toContain("Övriga punkter");
     expect((row.agenda_outline as { label: string }[]).map((i) => i.label)).toContain("Fråga om mötets behöriga utlysande");
   });
 

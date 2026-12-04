@@ -57,6 +57,7 @@
     "previewLabel": "Så blir dokumentet: {name}",
     "standardTemplate": "Standard",
     "preparedText": "Dagordningen är klar.",
-    "preparedTitle": "Förberett möte"
+    "preparedTitle": "Förberett möte",
+    "standardSummary": "Ingen fast agenda: ämnen fylls i under mötet"
   }
 }

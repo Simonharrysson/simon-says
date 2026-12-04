@@ -29,8 +29,10 @@ describe("standard formats", () => {
     const items = skeletonBlocks(ARSMOTE).filter((b) => b.type === "item").map((b) => (b as { text: string }).text);
     expect(items[0]).toBe("§1 Mötets öppnande");
     expect(items).toContain("§5 Fråga om mötet är stadgeenligt utlyst");
-    expect(items.at(-2)).toBe("§13 Övriga frågor");
-    expect(items.at(-1)).toBe("§14 Mötets avslutande");
+    // Its own "Övriga frågor" is the one catch-all (no "Övriga punkter" beside it).
+    expect(items).not.toContain("§12 Övriga punkter");
+    expect(items.at(-2)).toBe("§12 Övriga frågor");
+    expect(items.at(-1)).toBe("§13 Mötets avslutande");
   });
 
   it("Styrelseprotokoll is complete: 8 fixed items, § numbering, prefix and tone set", () => {

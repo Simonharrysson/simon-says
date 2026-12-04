@@ -46,7 +46,12 @@ async function previewLines(page: Page): Promise<string[]> {
 }
 
 /** A template seeded as the upload would leave it (service role): its file, its format, its row. */
-async function seedTemplate(db: import("@supabase/supabase-js").SupabaseClient, org: SeededOrg, name: string): Promise<{ id: string; profileId: string }> {
+async function seedTemplate(
+  db: import("@supabase/supabase-js").SupabaseClient,
+  org: SeededOrg,
+  name: string,
+  format: Record<string, unknown> = {},
+): Promise<{ id: string; profileId: string }> {
   const id = randomUUID();
   const up = await db.storage.from("format-templates").upload(`${org.id}/${id}.md`, new Blob([PROTOCOL], { type: "text/markdown" }), { contentType: "text/markdown" });
   if (up.error) throw new Error(`seed file: ${up.error.message}`);
@@ -64,6 +69,7 @@ async function seedTemplate(db: import("@supabase/supabase-js").SupabaseClient, 
     tone: "full-sentences",
     signatures: null,
     requiredItems: [],
+    ...format,
   };
   const { data: row, error } = await db.from("format_profiles").insert({ org_id: org.id, kind: "learned", profile, is_default: false }).select("id").single();
   if (error || !row) throw new Error(`seed format: ${error?.message}`);
@@ -187,4 +193,50 @@ test("Mallar: rename shows the new name on the start card; delete asks first and
 
   await page.goto(org.url);
   await expect(page.locator('section[data-hero="unprepared"]').getByRole("group", { name: "Mall" }).getByRole("button")).toHaveText(["Standard", "Tom"]);
+});
+
+test("Mallar: a template still under its automatic name asks admins, gently, for one; each says what tells it apart, here and on the start card", async ({ seedOrg, signedIn, newEmail, db }) => {
+  const admin = newEmail("ordf");
+  const org = await seedOrg({ admin });
+  // As the backfill left them (0093): two learned formats with the same title, named "Ert format" and "Ert format 2".
+  await seedTemplate(db, org, "Ert format");
+  const second = await seedTemplate(db, org, "Ert format 2", {
+    numbering: "numbered",
+    fixedAgendaItems: [
+      { key: "approve", label: "Godkänn dagordning", role: "procedural" },
+      { key: "other", label: "Övrigt", role: "other", position: "last" },
+    ],
+  });
+  const { page } = await signedIn(admin, `${org.url}?flik=installningar&del=moten`);
+
+  const panel = page.locator("section#mallar");
+  const first = panel.getByRole("listitem").filter({ hasText: "Mötets öppnande" });
+  const row = panel.getByRole("listitem").filter({ hasText: "Ert format 2" });
+  // What tells them apart, under each name (one catch-all each).
+  await expect(first).toContainText("Agenda: Mötets öppnande, Övriga punkter · §-numrerad");
+  await expect(row).toContainText("Agenda: Godkänn dagordning, Övrigt · numrerad");
+  await expect(panel.getByRole("textbox", { name: "Ge mallen ett namn" })).toHaveCount(2);
+  await expectAccessible(page);
+  expect(formatOffenders("Inställningar → Möten → Mallar", await auditBorders(page)), "double borders").toEqual([]);
+
+  // Named inline: saved as a rename, the prompt goes, nothing else is renamed.
+  const input = row.getByRole("textbox", { name: "Ge mallen ett namn" });
+  await expect(async () => {
+    await input.fill("Styrelsemöte", { timeout: 2000 });
+    await row.getByRole("button", { name: "Spara" }).click({ timeout: 2000 });
+    await expect(panel.getByRole("listitem").filter({ hasText: "Styrelsemöte" })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(panel.getByRole("textbox", { name: "Ge mallen ett namn" })).toHaveCount(1);
+  const { data: names } = await db.from("format_templates").select("id, name").eq("org_id", org.id).order("created_at");
+  expect(names?.map((n) => n.name).sort()).toEqual(["Ert format", "Styrelsemöte"]);
+  expect(names?.find((n) => n.id === second.id)?.name).toBe("Styrelsemöte");
+
+  // The start card: the name as given, and the chosen template's line under the picker.
+  await page.goto(org.url);
+  const card = page.locator('section[data-hero="unprepared"]');
+  const picker = card.getByRole("group", { name: "Mall" });
+  await pick(picker.getByRole("button", { name: "Styrelsemöte" }));
+  await expect(card.getByText("Agenda: Godkänn dagordning, Övrigt · numrerad")).toBeVisible();
+  await pick(picker.getByRole("button", { name: "Ert format" }));
+  await expect(card.getByText("Agenda: Mötets öppnande, Övriga punkter · §-numrerad")).toBeVisible();
 });
