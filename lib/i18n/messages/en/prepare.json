@@ -66,9 +66,27 @@
   "goalsTitle": "Goals to raise",
   "goalsHint": "The association's goals that may need some time at the meeting.",
   "goalFallback": "One of the association's goals",
-  "docless": {
-    "title": "Prepare meeting is gone",
-    "text": "Pick a template when you start the meeting. The notes are written live in Simon Says.",
-    "start": "Start a meeting"
+  "inapp": {
+    "untitled": "Next meeting",
+    "saving": "Saving …",
+    "saved": "Saved",
+    "retrying": "Not saved yet. Trying again …",
+    "forbidden": "Only someone who can start meetings here can change the agenda.",
+    "used": "The meeting has started with this agenda.",
+    "agendaHint": "Saved as you type. The meeting starts with this agenda.",
+    "moveUp": "Move {label} up",
+    "moveDown": "Move {label} down",
+    "remove": "Remove {label}",
+    "note": "Note",
+    "noteFor": "Note for {label}",
+    "notePlaceholder": "Optional. Shown under the item.",
+    "addPlaceholder": "E.g. Spring budget",
+    "carriedHint": "Brought along when the meeting starts.",
+    "addGoal": "Add {label}",
+    "timeLabel": "Time (optional)",
+    "done": "Done",
+    "start": "Start the meeting",
+    "fromCalendar": "From the calendar",
+    "carriedScope": "For a meeting of the whole organisation. A meeting for a group or a customer brings its own tasks."
   }
 }

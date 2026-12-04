@@ -66,12 +66,12 @@ test("Kalender: connect, choose the förening's calendar, see the next meetings,
   await expect(adminPage.getByText("Lunch")).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?event=${now.id}&mall=k-enkel`);
   // The meetings after it are listed ("Senare i kalendern"); Starta only for one happening now,
-  // and no Förbered anywhere (PR D).
+  // Förbered for each (in the app, 0096: the event's own agenda).
   const later = card.getByRole("list", { name: "Senare i kalendern" });
   await expect(later.getByRole("listitem")).toHaveCount(1);
   await expect(later.getByRole("listitem").first()).toContainText("Styrelsemöte");
   await expect(later.getByRole("link", { name: "Starta Styrelsemöte" })).toHaveCount(0);
-  await expect(card.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
+  await expect(later.getByRole("link", { name: "Förbered Styrelsemöte" })).toHaveAttribute("href", new RegExp(`^/orgs/${org.id}/forbered\\?datum=\\d{4}-\\d{2}-\\d{2}&event=`));
   await expectAccessible(adminPage);
 
   // "Starta" opens the consent step with the event's title.

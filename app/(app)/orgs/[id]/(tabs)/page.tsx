@@ -43,7 +43,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { orgNotice } from "@/lib/ui/messages";
 import { docUrl } from "@/lib/ui/meetings";
 import { localDate } from "@/lib/docs/create";
-import { upcomingPrepared } from "@/lib/prepare/store";
+import { upcomingPreps } from "@/lib/prep/store";
 import { KomIgangCard } from "@/components/onboarding/KomIgangCard";
 import { cookies } from "next/headers";
 import { VOICE_HINT_COOKIE } from "@/lib/voice/consent";
@@ -360,7 +360,8 @@ export default async function OrgPage({
     orgDefaultFormat(db, id),
     listOrgFormats(db, id),
     tab === "oversikt" ? safeOverview(db, id, role === "admin") : Promise.resolve(null),
-    upcomingPrepared(db, id, localDate(new Date())),
+    // Förbered möte (0096): the upcoming agendas this viewer can see (RLS).
+    upcomingPreps(db, id, localDate(new Date())),
     loadOnboarding(db, id),
   ]);
   // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
@@ -461,15 +462,23 @@ export default async function OrgPage({
   // start (`cardShowsTemplates`, PR D: the template shapes the Simon Says document).
   const cardFormats =
     tab === "moten" && cardShowsTemplates({ isAdmin, company })
-      ? await loadCardTemplates(db, id, me, format, formats, prepared.flatMap((p) => (p.format_profile_id ? [p.format_profile_id] : [])), locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
+      ? await loadCardTemplates(db, id, me, format, formats, [], locale as Locale, (await getTranslations("start.hero"))("standardTemplate"))
       : { templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() };
   if (tab === "moten") {
     const now = new Date();
     const input: HeroInput = {
       meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
-      // PR D: a prepared agenda is a Google Doc, and a start never uses one any more: no prepared
-      // card (one made before the switch would promise an agenda the start drops).
-      prepared: [],
+      // Förbered möte, in the app (0096): the agendas prepared in Simon Says, shown on the card's
+      // page in the org's default template (the one "Starta mötet" uses). Every org kind alike.
+      prepared: prepared.map((p) => ({
+            id: p.id,
+            date: p.meeting_date,
+            time: p.meeting_time,
+            eventId: p.slot.startsWith("event:") ? p.slot.slice("event:".length) : null,
+            title: p.title,
+            profile: format.profile,
+            items: p.items.map((i) => i.label),
+          })),
       now,
       today: stockholmDay(now),
       // The card keeps its states (the calendar's next meeting, the template page); PR D only drops
@@ -483,6 +492,7 @@ export default async function OrgPage({
     const heroProps: Omit<NextMeetingHeroProps, "state" | "calendar"> = {
       orgId: org.id,
       docless: startsDocless(org),
+      foretag: company,
       templates: cardFormats.templates,
       initialTemplate: cardFormats.initial,
       templatesHref: isAdmin && cardFormats.templates ? `${settingsHref(org.id, "moten")}#mallar` : undefined,

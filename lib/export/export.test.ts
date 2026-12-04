@@ -5,6 +5,9 @@ import type { OrgMeetingPage } from "@/lib/home/meeting";
 import { meetingDocx } from "./docx";
 import { contentDisposition, exportFilename, exportModel } from "./model";
 import { meetingPdf, pdfSafe } from "./pdf";
+import { buildDocument } from "@/lib/document/model";
+import { VECKOMOTE } from "@/lib/formats/standard";
+import { protocolParagraphs } from "./google-doc";
 
 // Fictional data only.
 const page: OrgMeetingPage = {
@@ -80,5 +83,35 @@ describe("meeting export (0074)", () => {
     const { value } = await mammoth.extractRawText({ buffer: await meetingDocx(empty) });
     expect(value).toContain("Inga beslut.");
     expect(value).toContain("Inga uppgifter.");
+  });
+
+  // Förbered möte (0096): the downloads follow the document the page and the share link show, so a
+  // prepared note stands under its heading in Word, PDF and Google Docs alike.
+  it("follows the document: headings, the prepared note under its heading, lines in place, then the tasks", async () => {
+    const outline = [
+      { key: "ag-1", label: "Från förra veckan", role: "followup" as const },
+      { key: "ag-2", label: "Budget för våren", role: "topic" as const, note: "Anna visar siffrorna" },
+    ];
+    const doc = buildDocument({
+      meeting: { id: "m1", started_at: "2026-11-25T17:05:00Z", ended_at: "2026-11-25T18:30:00Z", layout: "format", agenda_outline: outline, agenda_roles: { "ag-1": "followup", "ag-2": "topic" } },
+      rows: [{ meeting_id: "m1", id: "n1", section: "decision", kind: "decision", anchor: "ag-2", text: "Vi köper nya flaggor", position: 1, locked: false, deleted_by_human: false } as never],
+      profile: VECKOMOTE,
+    });
+    const model = exportModel(page, doc);
+    expect(model.sections?.find((x) => x.heading === "Budget för våren")).toMatchObject({ note: ["Anna visar siffrorna"] });
+
+    const { value } = await mammoth.extractRawText({ buffer: await meetingDocx(model) });
+    const at = (t: string) => value.indexOf(t);
+    expect(at("Budget för våren")).toBeGreaterThan(-1);
+    expect(at("Anna visar siffrorna")).toBeGreaterThan(at("Budget för våren"));
+    expect(at("Vi köper nya flaggor")).toBeGreaterThan(at("Anna visar siffrorna"));
+    expect(at("Beställa flaggor")).toBeGreaterThan(at("Vi köper nya flaggor"));
+
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(await meetingPdf(model))), { mergePages: true });
+    const flat = text.replace(/\s+/g, " ");
+    expect(flat.indexOf("Anna visar siffrorna")).toBeGreaterThan(flat.indexOf("Budget för våren"));
+
+    const paras = protocolParagraphs(doc, { name: "Hook & Look" }).map((p) => p.text);
+    expect(paras.indexOf("Anna visar siffrorna")).toBe(paras.indexOf("Budget för våren") + 1);
   });
 });

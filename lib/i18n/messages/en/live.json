@@ -48,7 +48,13 @@
     "earlierLabel": "What you have talked about so far",
     "failureLimit": "The notes are paused (the AI service's monthly limit). Audio is kept and they catch up later.",
     "failureOther": "The notes are lagging. Audio is kept and they catch up.",
-    "untouched": "The meeting document is left untouched – the notes are here in Simon Says"
+    "untouched": "The meeting document is left untouched – the notes are here in Simon Says",
+    "prepared": {
+      "title": "Prepared agenda",
+      "count": "{count, plural, one {# item} other {# items}}",
+      "use": "Start with it",
+      "off": "The meeting starts with the template instead."
+    }
   },
   "controls": {
     "resume": "Resume",

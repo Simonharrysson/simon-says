@@ -20,7 +20,8 @@ const cmp = (a: string, b: string) => a.localeCompare(b, "sv", { numeric: true }
  * `groupId` absent: no group check (a Företag with the tree off). Null: no tree, every meeting of
  * the org (as before).
  */
-export type CarryScope = { groupId?: string | null; customerId?: string | null } | null;
+export type { CarryScope } from "./carry-scope";
+import type { CarryScope } from "./carry-scope";
 
 /** `query` narrowed to `scope` (unchanged without one). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -332,4 +333,28 @@ export async function propagateDone(
     level = next;
   }
   return updated;
+}
+
+/**
+ * May `userId` see this earlier meeting (the meetings rule: foretag_can_see, 0050/0054/0072)?
+ * "Från förra veckan" carries (or previews) a meeting's tasks only to someone who may see it.
+ * Service role; any failure is a no.
+ */
+export async function userSeesMeeting(userId: string, meetingId: string, db: SupabaseClient = supabaseAdmin()): Promise<boolean> {
+  const { data, error } = await db.rpc("foretag_can_see", { p_user: userId, p_meeting_id: meetingId });
+  if (error) {
+    console.error(`followup: visibility: ${error.message}`);
+    return false;
+  }
+  return data === true;
+}
+
+/** May the caller (their own client: RLS, the protocol's audience) read this imported protocol? */
+export async function userReadsProtocol(userDb: SupabaseClient, protocolId: string): Promise<boolean> {
+  const { data, error } = await userDb.from("history_protocols").select("id").eq("id", protocolId).limit(1);
+  if (error) {
+    console.error(`followup: protocol visibility: ${error.message}`);
+    return false;
+  }
+  return (data ?? []).length === 1;
 }

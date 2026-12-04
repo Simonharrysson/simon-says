@@ -2,7 +2,7 @@ import "server-only";
 import { testPeople } from "@/lib/testmeeting/fixture";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { carriedForMeeting, previousMeeting, type CarryScope } from "@/lib/agenda/followup";
+import { carriedForMeeting, previousMeeting, userReadsProtocol, userSeesMeeting, type CarryScope } from "@/lib/agenda/followup";
 import { importedOpenRows, startImportSource } from "@/lib/prepare/carry-source";
 import { latestSharedProtocol, protocolTasks } from "@/lib/prepare/protocol-source";
 import { localDate, meetingTitle } from "@/lib/docs/create";
@@ -28,6 +28,9 @@ import { doclessStartOptions, startsDocless } from "@/lib/orgs/doc-mode";
 import { customerForEvent, planForetagStart, saveAttendees, type ForetagStart } from "@/lib/foretag/start";
 import { orgModules } from "@/lib/orgs/modules";
 import { hasTree } from "@/lib/foretag/tree";
+import { prepFitsAudience, prepIsForMeeting, prepOutline, type MeetingPrep } from "@/lib/prep/model";
+import { carriesImports, carryScope } from "@/lib/agenda/carry-scope";
+import { prepById } from "@/lib/prep/store";
 
 export type { StandardKind } from "@/lib/formats/standard";
 import type { StandardKind } from "@/lib/formats/standard";
@@ -84,6 +87,12 @@ export interface StartOptions {
   /** A Företag only: colleagues the starter ticked as attending the confirmed calendar event (`calendarEventId`). */
   attendeeIds?: string[];
   /**
+   * Förbered möte, in the app (0096): the prepared agenda the meeting starts from (a förening's
+   * real meeting). Re-read with the starter's own client (RLS: only one they can see), never a
+   * used one; its items become the meeting's outline (notes and all), goals included.
+   */
+  prepId?: string;
+  /**
    * "Skriv inte i protokollet" (before PR D: this meeting writes no Google Doc). Ignored since PR D:
    * no new meeting writes a Doc. Kept so a stale page's request still parses.
    */
@@ -123,7 +132,7 @@ interface DocSetup {
   sectionRanges: Record<string, unknown>;
   title: string;
   /** A format meeting: its agenda items in order and their roles. */
-  outline?: { items: { key: string; label: string; role: ItemRole }[]; roles: Record<string, ItemRole> };
+  outline?: { items: { key: string; label: string; role: ItemRole; note?: string }[]; roles: Record<string, ItemRole> };
 }
 
 /**
@@ -190,7 +199,23 @@ export async function startMeeting(
   // by resolveFormat), else Enkel; no goals. A Testmöte stays Enkel, as before.
   if (company) {
     const picked = eventKind === "started" ? (opts.formatProfileId ? { formatProfileId: opts.formatProfileId } : opts.formatKind ? { formatKind: opts.formatKind } : null) : null;
-    opts = { isTest: opts.isTest, testFixture: opts.testFixture, ...(picked ?? { formatKind: "enkel" as const }) };
+    opts = { isTest: opts.isTest, testFixture: opts.testFixture, ...(picked ?? { formatKind: "enkel" as const }), ...(opts.prepId ? { prepId: opts.prepId } : {}) };
+  }
+
+  // Förbered möte (0096): the prepared agenda, read as the starter (RLS), before anything is written.
+  // Any org's real meeting but a Privat space's; never a Testmöte.
+  let prep: MeetingPrep | null = null;
+  if (opts.prepId && !privat && eventKind === "started") {
+    const read = await prepById(supabase, orgId, opts.prepId);
+    if (!read || read.used_at) return failed("prep_gone", 409, "Den förberedda dagordningen finns inte längre. Ladda om sidan och starta igen.");
+    // The meeting it was prepared for: its calendar event, or its day (today). Never another one.
+    if (!prepIsForMeeting(read, { calendarEventId: opts.calendarEventId ?? null, today: localDate(new Date()) })) {
+      return failed("prep_other_meeting", 409, "Den förberedda dagordningen gäller ett annat möte. Starta utan den, eller förbered det här mötet.");
+    }
+    // Only a meeting for the same audience uses it (a whole-org agenda: a whole-org meeting, no
+    // group, not a Privat möte, no customer); a narrower start runs on its template instead.
+    if (prepFitsAudience(read, { groupId: foretag?.groupId ?? null, private: foretag?.private ?? false, customerId: foretag ? foretag.customerId : customerId })) prep = read;
+    else console.info(`meetings: prep ${read.id} is for another audience; the template is used`);
   }
 
   // F14: the org's live meeting and the starter's limits are checked before anything is written.
@@ -231,7 +256,9 @@ export async function startMeeting(
 
   const setup: DocSetup = privat
     ? { sectionRanges: {}, title: privatTitle(privat.name, startedAt) }
-    : appDocumentSetup(
+    : prep
+      ? preparedSetup(meetingTitle(org.name, startedAt, { test: isTest, eventTitle: eventTitle ?? prep.title }), prep)
+      : appDocumentSetup(
         meetingTitle(org.name, startedAt, { test: isTest, eventTitle }),
         format.profile.kind === "enkel" ? format.profile : withGoalItems(format.profile, await goalTitles(orgId, opts.goalIds ?? [])),
       );
@@ -289,6 +316,13 @@ export async function startMeeting(
   if (guard === "org_busy") return failed("already_live", 409, "Ett möte pågår redan i föreningen. Avsluta det först.");
   if (guard !== "ok") throw new Error(`meetings: start guard: ${String(guard)}`);
 
+  // Förbered möte (0096): claim the prep, once (one conditional update). Another start took it
+  // first: this one is undone before anything else is written.
+  if (prep && !(await claimPrep(prep.id, meetingId))) {
+    await undoStart(meetingId);
+    return failed("prep_gone", 409, "Den förberedda dagordningen finns inte längre. Ladda om sidan och starta igen.");
+  }
+
   // The start stands. Only now the standard format row.
   const admin = supabaseAdmin();
   if (format.ensureKind) {
@@ -321,6 +355,8 @@ export async function startMeeting(
   await log(eventKind, {
     by: user.id,
     layout,
+    // Counts only: never the agenda's text.
+    ...(prep ? { prepared: prep.items.length } : {}),
     // Counts only: never the event's title or guests.
     ...(calendarEvent ? { calendar: { expected: calendarEvent.expected.length, declined: calendarEvent.declined.length } } : {}),
   });
@@ -330,19 +366,20 @@ export async function startMeeting(
     try {
       carried = await prefill({
         meeting: { id: meetingId, org_id: orgId, agenda_roles: agendaRoles },
+        starter: { id: user.id, db: supabase },
         profile: format.profile,
         isTest,
         fictional: isTest && opts.testFixture === true,
         startedAt,
         // The tree: only the same group's (or the whole förening's) earlier meetings, never into or out of a Privat möte.
         // A Företag: also the same customer only (or none), never across customers.
-        scope: foretag
-          ? foretag.private
-            ? "none"
-            : { groupId: foretag.groupId, ...(company ? { customerId: foretag.customerId } : {}) }
-          : company
-            ? { customerId }
-            : null,
+        scope: carryScope({
+          tree: Boolean(foretag),
+          company,
+          groupId: foretag?.groupId ?? null,
+          private: foretag?.private ?? false,
+          customerId: foretag ? foretag.customerId : customerId,
+        }),
         tree: hasTree(org),
         log,
       });
@@ -414,6 +451,44 @@ function appDocumentSetup(title: string, profile: FormatProfile): DocSetup {
   return { sectionRanges: {}, title, outline: { items, roles: Object.fromEntries(items.map((i) => [i.key, i.role])) } };
 }
 
+/**
+ * A meeting started from a prepared agenda (0096): its items in order are the outline (`ag-1` …,
+ * the roles as prepared, "Från förra veckan" where it was put), whatever the template; the
+ * template still gives the title, the tasks section and the numbering.
+ */
+export function preparedSetup(title: string, prep: Pick<MeetingPrep, "items">): DocSetup {
+  const items = prepOutline(prep.items);
+  return { sectionRanges: {}, title, outline: { items, roles: Object.fromEntries(items.map((i) => [i.key, i.role])) } };
+}
+
+/**
+ * Claim the prep for this meeting, atomically: only while it is unused. False: another start (or
+ * a failure) got there first; the caller undoes its start.
+ */
+async function claimPrep(prepId: string, meetingId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from("meeting_preps")
+    .update({ used_at: new Date().toISOString(), used_meeting_id: meetingId })
+    .eq("id", prepId)
+    .is("used_at", null)
+    .select("id");
+  if (error) {
+    console.error(`meetings ${meetingId}: prep claim: ${error.message}`);
+    return false;
+  }
+  return (data ?? []).length === 1;
+}
+
+/** Take a start back after the guard (it never ran): delete the row, else mark it abandoned (never left live). */
+async function undoStart(meetingId: string): Promise<void> {
+  const admin = supabaseAdmin();
+  const { error } = await admin.from("meetings").delete().eq("id", meetingId);
+  if (!error) return;
+  console.error(`meetings ${meetingId}: undo: ${error.message}`);
+  const { error: e2 } = await admin.from("meetings").update({ status: "abandoned", end_status: "abandoned", ended_at: new Date().toISOString() }).eq("id", meetingId);
+  if (e2) console.error(`meetings ${meetingId}: marking abandoned failed: ${e2.message}`);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Format
 
@@ -466,6 +541,8 @@ async function prefill(input: {
   startedAt: Date;
   /** The tree (0050, 0054): which earlier meetings may carry tasks in; "none" for a Privat möte. Null: every one (no tree). */
   scope?: CarryScope | "none";
+  /** Who starts it: earlier meetings and protocols carry only what they may see themselves. */
+  starter: { id: string; db: SupabaseClient };
   /** The org uses the tree (0054): which imported protocols every member reads (0082). Required: no permissive default. */
   tree: boolean;
   log: (kind: MeetingEventKind, detail: Record<string, unknown>) => Promise<unknown>;
@@ -479,12 +556,14 @@ async function prefill(input: {
 
   // Testmöten pull only from Testmöten, real meetings only from real ones (answer 7).
   const fictional = input.isTest && input.fictional === true;
-  const prevMeeting = await previousMeeting(meeting.org_id, input.isTest, input.startedAt, db, false, scope ?? undefined, input.isTest ? fictional : undefined);
+  const prevFound = await previousMeeting(meeting.org_id, input.isTest, input.startedAt, db, false, scope ?? undefined, input.isTest ? fictional : undefined);
+  // Only a meeting the starter may see themselves (the same check as Förbered möte's preview).
+  const prevMeeting = prevFound && (await userSeesMeeting(input.starter.id, prevFound.id, db)) ? prevFound : null;
   // An imported protocol newer than that meeting (or no meeting at all): its open tasks, as
   // Förbered möte carries them. Real meetings for the whole org only (the protocols are the whole
   // org's), and only protocols every member reads (0082). Never into a customer's meeting.
   let imported: { id: string; rows: NoteItemRow[] } | null = null;
-  if (!input.isTest && (!scope || (!scope.groupId && !scope.customerId))) {
+  if (!input.isTest && carriesImports(scope)) {
     const startDate = localDate(input.startedAt);
     const protocol = await latestSharedProtocol(db, meeting.org_id, startDate, input.tree);
     const src = startImportSource({
@@ -493,7 +572,7 @@ async function prefill(input: {
       protocol,
       startDate,
     });
-    const items = src ? await protocolTasks(db, meeting.org_id, src.id) : null;
+    const items = src && (await userReadsProtocol(input.starter.db, src.id)) ? await protocolTasks(db, meeting.org_id, src.id) : null;
     if (src && items) imported = { id: src.id, rows: importedOpenRows(src.id, items) };
   }
   const prev = imported ?? prevMeeting;

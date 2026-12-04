@@ -173,6 +173,8 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
             <Item id={headingId} className="text-sm font-semibold wrap-anywhere">
               {name}
             </Item>
+            {/* Prepared with the agenda (Förbered möte, 0096): the preparer's words, quiet, never a line. */}
+            {g.note && <p className="mt-1 text-sm whitespace-pre-line text-ink-3 wrap-anywhere">{g.note}</p>}
             <ul aria-labelledby={headingId} className="mt-2 flex flex-col">
               <Presence>
                 {[...lines, ...extra].map((line) => (

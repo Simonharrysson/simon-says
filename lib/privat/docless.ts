@@ -66,5 +66,6 @@ export function outlineAnchors(meeting: { agenda_outline?: AgendaOutlineItem[] |
   const roles = meeting.agenda_roles ?? {};
   return (Array.isArray(meeting.agenda_outline) ? meeting.agenda_outline : [])
     .filter((o): o is AgendaOutlineItem => Boolean(o) && typeof o.key === "string" && /^ag-\d+$/.test(o.key) && typeof o.label === "string")
-    .map((o) => ({ key: o.key, label: o.label, role: (roles[o.key] ?? o.role ?? "topic") as ItemRole, humanText: "" }));
+    // A prepared item's note (0096) is what people wrote under it before the meeting.
+    .map((o) => ({ key: o.key, label: o.label, role: (roles[o.key] ?? o.role ?? "topic") as ItemRole, humanText: typeof o.note === "string" ? o.note : "" }));
 }

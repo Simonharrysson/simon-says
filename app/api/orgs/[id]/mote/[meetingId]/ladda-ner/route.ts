@@ -5,6 +5,7 @@ import { meetingDocx } from "@/lib/export/docx";
 import { contentDisposition, exportFilename, exportModel, isExportFormat } from "@/lib/export/model";
 import { meetingPdf } from "@/lib/export/pdf";
 import { loadOrgMeeting } from "@/lib/home/meeting";
+import { loadDocumentView } from "@/lib/document/load";
 import { apiT } from "@/lib/i18n/api";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -17,8 +18,8 @@ const fail = (error: string, status: number, message?: string) => NextResponse.j
  * "Ladda ner" (0074): the meeting as Word (`?format=docx`) or PDF (`?format=pdf`), for any
  * förening or Företag meeting, with or without a Google Doc. Exactly what the meeting page shows
  * this viewer: `loadOrgMeeting` reads as the user (RLS: members who may see the meeting, a
- * guest's own grant), so a meeting they may not see is a 404 here too. Decisions and tasks only,
- * with the moments the viewer may follow; never the transcript. Not cached, not logged (counts only).
+ * guest's own grant), so a meeting they may not see is a 404 here too. The document's headings
+ * (prepared notes included, 0096) with their lines, then the tasks; never the transcript. Not cached, not logged (counts only).
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string; meetingId: string }> }) {
   const t = apiT(request);
@@ -33,7 +34,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!user) return fail("unauthenticated", 401, t("api.unauthenticated"));
   const page = await loadOrgMeeting(db, user.id, id, meetingId);
   if (!page) return fail("not_found", 404);
-  const model = exportModel(page);
+  // The document the page and the share link show (headings, prepared notes, lines), as this viewer
+  // reads it (RLS). A failed read only leaves the file on decisions and tasks.
+  const view = await loadDocumentView(db, user.id, meetingId).catch((err: Error) => {
+    console.error(`export: document: ${err.message}`.slice(0, 200));
+    return null;
+  });
+  const model = exportModel(page, view?.doc ?? null);
   let body: Buffer;
   try {
     body = format === "docx" ? await meetingDocx(model) : await meetingPdf(model);

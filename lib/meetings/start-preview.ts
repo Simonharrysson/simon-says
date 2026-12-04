@@ -125,7 +125,8 @@ export function plannedStart(state: HeroState, today: string): { date: string; t
 /** The new Doc's blocks, as the card shows them. */
 export function previewBlocks(input: PreviewInput): PreviewBlock[] {
   const { profile } = input;
-  if (profile.kind === ENKEL.kind) return topicPreview(input.date);
+  // Standard is topic-led, unless the agenda was prepared (0096): then it has items like any format.
+  if (profile.kind === ENKEL.kind && !input.items) return topicPreview(input.date);
   // The start fills the empty Datum and Tid cells (anchorAgenda): shown as the planned day and time
   // (`plannedStart`); without a planned time, "when you start", said quietly. Närvarande only from voices heard.
   const blocks = skeletonBlocks(profile, { items: input.items });

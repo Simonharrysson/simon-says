@@ -16,13 +16,18 @@ export interface HeroMeeting {
   isTest?: boolean;
 }
 
-/** An upcoming prepared agenda (Förbered möte, 0033), soonest first. */
+/** An upcoming prepared agenda (Förbered möte in the app, 0096), soonest first. */
 export interface HeroPrepared {
   /** Swedish local `YYYY-MM-DD`. */
   date: string;
   time: string | null;
-  kind: MeetingType;
-  docUrl: string;
+  /** Before 0096: an agenda Doc's meeting type and link (no prepared Doc is passed any more). */
+  kind?: MeetingType;
+  docUrl?: string;
+  /** 0096: the prep's id ("Starta mötet" starts from it, whatever the day) and its calendar event and title. */
+  id?: string;
+  eventId?: string | null;
+  title?: string | null;
   /** The format it was written in and its items (on), for the card's page; absent: no page shown. */
   profile?: FormatProfile | null;
   items?: string[];
@@ -113,8 +118,14 @@ export function nextMeetingState(input: HeroInput): HeroState {
   if (live) return { kind: "live", meetingId: live.id };
   if (running[0]) return { kind: "ending", meetingId: running[0].id };
 
+  // A calendar event's agenda is on the event's day as it is now (it may have moved since): its
+  // current start, when the calendar answered (0096).
+  const current = input.prepared.map((p) => {
+    const ev = p.eventId ? input.events?.find((e) => e.id === p.eventId) : undefined;
+    return ev ? { ...p, date: ev.date, time: ev.time } : p;
+  });
   // The next prepared agenda (today or later), soonest first.
-  const prepared = input.canPrepare ? (input.prepared.filter((p) => p.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null) : null;
+  const prepared = input.canPrepare ? (current.filter((p) => p.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null) : null;
 
   // Just ended: the newest finished real meeting, ended within the window (never "in the future").
   // A Testmöte never takes the card. Once the next meeting is prepared (a later day), that wins.
@@ -133,7 +144,7 @@ export function nextMeetingState(input: HeroInput): HeroState {
   const event = events[0] ?? null;
   // The calendar's next meeting comes before the prepared one: that is the next meeting, unprepared.
   if (prepared && (!event || prepared.date <= event.date)) {
-    const same = events.find((e) => e.date === prepared.date) ?? null;
+    const same = (prepared.eventId ? events.find((e) => e.id === prepared.eventId) : null) ?? events.find((e) => e.date === prepared.date) ?? null;
     return { kind: "prepared", prepared, event: same, day: heroDay(prepared.date, today) };
   }
   if (event) return { kind: "unprepared", event, day: heroDay(event.date, today) };
