@@ -7,6 +7,7 @@ import type { HomePerson } from "@/lib/home/tasks";
 import { isCopy } from "@/lib/meetings/summary";
 import { buildDocument, lineKind, type MeetingDocument } from "./model";
 import { canEditDocument, mayTickRow } from "./rules";
+import type { SignalChannels } from "@/lib/realtime/topics";
 
 export { canEditDocument };
 
@@ -22,6 +23,8 @@ export interface DocumentView {
   canEdit: boolean;
   /** Task lines (ids, copies too) this editor may not tick: the page shows their box read-only. */
   untickable: string[];
+  /** Where to listen for changes (0100_realtime.sql): added by the route/page after this read passed. */
+  signals?: SignalChannels | null;
 }
 
 /** The meeting columns the document needs. */

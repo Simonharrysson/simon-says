@@ -31,7 +31,7 @@ import type { LiveTip, LiveTipKind } from "./TipsPanel";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
 import { useMeetingDocument } from "@/components/document/useMeetingDocument";
 import { coalesce, fallbackMs, type SignalKind } from "@/lib/realtime/signals";
-import { useMeetingSignals } from "@/lib/realtime/useMeetingSignals";
+import { useMeetingSignals, type SignalConn } from "@/lib/realtime/useMeetingSignals";
 import type { EndAsk } from "./EndTasksDialog";
 
 /** Notes count as stale when runs posted this long ago have not reached the Doc yet. */
@@ -899,18 +899,23 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   // it concerns through the usual route, coalesced (a notes write is one read, not twenty).
   const signalHandlers = useRef<{ onSignal: (kind: SignalKind) => void; onRejoin: () => void }>({ onSignal: () => {}, onRejoin: () => {} });
   const signalsOn = Boolean(meeting?.id) && (phase === "name-round" || phase === "live" || phase === "paused" || phase === "ending");
-  const signalsUp = useMeetingSignals(
-    meeting?.id,
-    { onSignal: (kind) => signalHandlers.current.onSignal(kind), onRejoin: () => signalHandlers.current.onRejoin() },
-    { live: true, enabled: signalsOn },
-  );
+  // Joined: set by the listen below (it needs the document's topic, read further down).
+  const [signalsUp, setSignalsUp] = useState(false);
+  // The live topic (speakers, lines, corrections): only from the speakers read, only with
+  // transcript access (0100_realtime.sql). Null when signed out or access went away.
+  const [liveSignals, setLiveSignals] = useState<(SignalConn & { doc: string; live?: string }) | null>(null);
 
   const speakersUrl = meeting ? `/api/meetings/${meeting.id}/speakers` : null;
   const loadSpeakers = useCallback(async () => {
     if (!speakersUrl) return;
     try {
       const res = await fetch(speakersUrl, { cache: "no-store" });
-      if (res.ok) applyView((await res.json()) as SpeakerView);
+      if (res.status === 401 || res.status === 403 || res.status === 404) setLiveSignals(null);
+      if (res.ok) {
+        const v = (await res.json()) as SpeakerView & { signals?: (SignalConn & { doc: string; live?: string }) | null };
+        setLiveSignals(v.signals ?? null);
+        applyView(v);
+      }
     } catch {
       // Next poll.
     }
@@ -918,7 +923,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   // The speaker list follows the server while the meeting runs.
   const polling = phase === "name-round" || phase === "live" || phase === "paused";
-  const pollMs = fallbackMs(signalsUp, phase === "name-round" ? SPEAKERS_POLL_NAME_ROUND_MS : SPEAKERS_POLL_MS, 30_000);
+  const pollMs = fallbackMs(signalsUp && Boolean(liveSignals?.live), phase === "name-round" ? SPEAKERS_POLL_NAME_ROUND_MS : SPEAKERS_POLL_MS, 30_000);
   useEffect(() => {
     if (!polling || !speakersUrl) return;
     void loadSpeakers();
@@ -1018,9 +1023,9 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   }, [correctionsUrl]);
   useEffect(() => {
     if (!tasksPolling || !correctionsUrl) return;
-    const t = setInterval(() => void readCorrections(), fallbackMs(signalsUp, CORRECTIONS_POLL_MS));
+    const t = setInterval(() => void readCorrections(), fallbackMs(signalsUp && Boolean(liveSignals?.live), CORRECTIONS_POLL_MS));
     return () => clearInterval(t);
-  }, [tasksPolling, correctionsUrl, readCorrections, signalsUp]);
+  }, [tasksPolling, correctionsUrl, readCorrections, signalsUp, liveSignals?.live]);
 
   // While the final pass runs on the server, re-read the meeting until it is done: at once when
   // the meeting row changes (signal), and a poll as the safety net.
@@ -1073,6 +1078,16 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   // The meeting's document (every meeting, Privat too): read now, every few seconds while the
   // meeting runs and at once when a notes write lands; editable for members (PR A).
   const meetingDoc = useMeetingDocument(meeting?.id ?? null, { poll: tasksPolling, nudge: lastTickOkAt });
+  // One listen for the page's other reads: the document's topic (tasks, the meeting ending) and,
+  // with transcript access, the live one (speakers, lines, corrections). Shared with the
+  // document's own listen (one channel per topic).
+  const signalConn = meetingDoc.signals ?? liveSignals;
+  const joined = useMeetingSignals(
+    signalsOn ? signalConn : null,
+    [meetingDoc.signals?.doc ?? liveSignals?.doc, liveSignals?.live],
+    { onSignal: (kind) => signalHandlers.current.onSignal(kind), onRejoin: () => signalHandlers.current.onRejoin() },
+  );
+  useEffect(() => setSignalsUp(joined), [joined]);
   /** Avsluta: the incomplete tasks to ask about, fresh; none when the förening doesn't require them or the read fails. */
   const meetingId = meeting?.id;
   const orgId = props.orgId;

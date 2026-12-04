@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MeetingDocument } from "@/lib/document/model";
 import type { EditResult, LineOp } from "@/lib/document/ops";
 import { coalesce, fallbackMs } from "@/lib/realtime/signals";
-import { useMeetingSignals } from "@/lib/realtime/useMeetingSignals";
+import { useMeetingSignals, type SignalConn } from "@/lib/realtime/useMeetingSignals";
 import type { DocumentPerson } from "./MeetingDocument";
 
 /**
@@ -19,11 +19,14 @@ interface DocumentView {
   people: DocumentPerson[];
   canEdit: boolean;
   untickable?: string[];
+  /** The secret topic to listen on (0100_realtime.sql), from this viewer's own read. */
+  signals?: (SignalConn & { doc: string }) | null;
 }
 
 /**
  * A meeting's document, kept fresh: read on mount, at once when the database signals a change to
- * the meeting's lines or the meeting (Realtime, as the viewer: RLS), on every (re)join of that
+ * the meeting's lines or the meeting (Realtime: an anonymous listen on the secret topic this read
+ * handed out; a rotated topic arrives with the next read and moves the listen), on every (re)join of that
  * channel, when `nudge` changes (a notes write landed) and right after this viewer's own edit.
  * A fallback poll while the tab is visible (and `poll` holds): DOCUMENT_POLL_MS without signals,
  * a minute with them. An identical read changes nothing (no re-render, no flicker); a line being
@@ -32,6 +35,7 @@ interface DocumentView {
 export function useMeetingDocument(meetingId: string | null, opts: { poll?: boolean; nudge?: unknown; initial?: DocumentView | null } = {}) {
   const [view, setView] = useState<DocumentView | null>(opts.initial ?? null);
   const inflight = useRef<AbortController | null>(null);
+  const [lost, setLost] = useState(false);
   // The last read as text: an identical one keeps the same object (MeetingDocument's optimistic
   // overrides and every row stay as they are).
   const lastBody = useRef<string | null>(null);
@@ -49,7 +53,10 @@ export function useMeetingDocument(meetingId: string | null, opts: { poll?: bool
       inflight.current = ctrl;
       try {
         const res = await fetch(url, { cache: "no-store", signal: AbortSignal.any([ctrl.signal, AbortSignal.timeout(10_000)]) });
+        // Signed out, or access taken away: stop listening (the topic may have rotated anyway).
+        if (res.status === 401 || res.status === 403 || res.status === 404) setLost(true);
         if (!res.ok) return;
+        setLost(false);
         const text = await res.text();
         if (!forceNext.current && text === lastBody.current) return;
         forceNext.current = false;
@@ -70,14 +77,11 @@ export function useMeetingDocument(meetingId: string | null, opts: { poll?: bool
     burst.current = c;
     return () => c.cancel();
   }, [refresh]);
-  const connected = useMeetingSignals(
-    meetingId,
-    {
-      onSignal: (kind) => (kind === "notes" || kind === "meeting") && burst.current?.trigger(),
-      onRejoin: () => burst.current?.trigger(),
-    },
-    { enabled: poll },
-  );
+  const signals = poll && url && !lost ? view?.signals : null;
+  const connected = useMeetingSignals(signals, [signals?.doc], {
+    onSignal: (kind) => (kind === "notes" || kind === "meeting") && burst.current?.trigger(),
+    onRejoin: () => burst.current?.trigger(),
+  });
 
   const every = fallbackMs(connected, DOCUMENT_POLL_MS);
   useEffect(() => {
@@ -132,5 +136,7 @@ export function useMeetingDocument(meetingId: string | null, opts: { poll?: bool
     untickable: view?.untickable ?? [],
     onEdit: view?.canEdit ? onEdit : undefined,
     refresh,
+    /** Where this viewer may listen (the doc topic), for the live page's other reads; even when not polling. */
+    signals: lost ? null : (view?.signals ?? null),
   };
 }

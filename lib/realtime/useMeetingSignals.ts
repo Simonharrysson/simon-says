@@ -2,41 +2,52 @@
 
 import { useEffect, useRef, useState } from "react";
 import { listen } from "./browser";
-import { liveTopic, meetingTopic, type SignalKind } from "./signals";
+import type { SignalKind } from "./signals";
+
+/** Where to listen: the project URL, the public anon key and the secret topics (0100_realtime.sql). */
+export interface SignalConn {
+  url: string;
+  key: string;
+}
 
 /**
- * Live signals for one meeting (0100_realtime.sql). `onSignal(kind)` when something changed;
- * `onRejoin()` each time a channel joins (first join and after a drop: re-read, a signal may
- * have been missed). `live`: also the members-only topic (speakers, transcript lines, corrections).
- * Returns whether the signals are flowing, so the caller can slow its fallback poll.
+ * Live signals for one meeting. `topics`: the secret topics the app's own reads handed out (the
+ * document read's, the speakers read's); none = nothing to listen to (the fallback poll covers it).
+ * `onSignal(kind)` when something changed; `onRejoin()` each time a channel joins (first join and
+ * after a drop: re-read, a signal may have been missed). A topic that changes (rotation) moves the
+ * subscription. Returns whether every topic is joined, so the caller can slow its fallback poll.
  */
 export function useMeetingSignals(
-  meetingId: string | null | undefined,
+  conn: SignalConn | null | undefined,
+  topics: (string | null | undefined)[],
   handlers: { onSignal: (kind: SignalKind) => void; onRejoin?: () => void },
-  opts: { live?: boolean; enabled?: boolean } = {},
 ): boolean {
   const ref = useRef(handlers);
   useEffect(() => {
     ref.current = handlers;
   });
   const [connected, setConnected] = useState(false);
-  const enabled = (opts.enabled ?? true) && Boolean(meetingId);
-  const live = Boolean(opts.live);
+  const list = topics.filter((t): t is string => Boolean(t));
+  const key = list.join(" ");
+  const url = conn?.url ?? "";
+  const anon = conn?.key ?? "";
+  const on = Boolean(url && anon && list.length);
 
   useEffect(() => {
-    if (!enabled || !meetingId) return;
-    const topics = live ? [meetingTopic(meetingId), liveTopic(meetingId)] : [meetingTopic(meetingId)];
+    if (!on) return;
+    const wanted = key.split(" ");
     const up = new Map<string, boolean>();
-    const offs = topics.map((topic) =>
+    const offs = wanted.map((topic) =>
       listen(
+        { url, key: anon },
         topic,
         (kind) => ref.current.onSignal(kind),
-        (on) => {
-          up.set(topic, on);
-          setConnected(topics.every((t) => up.get(t)));
+        (joined) => {
+          up.set(topic, joined);
+          setConnected(wanted.every((t) => up.get(t)));
           // Every join catches up: whatever changed before it (or while the socket was down)
           // sent its signal to nobody.
-          if (on) ref.current.onRejoin?.();
+          if (joined) ref.current.onRejoin?.();
         },
       ),
     );
@@ -44,7 +55,7 @@ export function useMeetingSignals(
       for (const off of offs) off();
       setConnected(false);
     };
-  }, [enabled, live, meetingId]);
+  }, [on, key, url, anon]);
 
-  return enabled && connected;
+  return on && connected;
 }

@@ -5,83 +5,98 @@
 -- the drift corrections every few seconds. Now the database tells them WHEN something changed,
 -- and they re-read it through the same API routes as before (RLS, the same role checks).
 --
--- What goes over the wire is a SIGNAL, never a row: Realtime Broadcast from the database
--- (realtime.send) on a PRIVATE channel, payload {"kind": "<what changed>"} and nothing else. No
--- table is added to the supabase_realtime publication (postgres_changes would stream rows, and
--- sends DELETE events to every subscriber regardless of RLS). So segments, speaker_map,
--- el_sessions and the rest stay exactly as readable as before: not at all, for most of them.
---
--- Two topics per meeting:
--- * meeting:<id>       kinds 'notes' (note_items changed), 'meeting' (its status/title/agenda).
---                      Readable by whoever may read the meeting row (members, a guest with a live
---                      grant): checked against meetings' own RLS, as the subscriber.
--- * meeting-live:<id>  kinds 'speakers' (speaker_map / el_sessions / the current session),
---                      'segments' (new transcript lines: new voices), 'corrections' (drift fixes).
---                      Members only (is_meeting_member, the speaker_map rule): a guest never learns
---                      even WHEN someone spoke.
---
--- Who may listen: the policy below on realtime.messages (Realtime Authorization). Nobody may SEND
--- (no insert policy): a browser cannot fake a signal; only these triggers send, as the definer.
--- Strictly additive: new functions, triggers and one policy. Writes never fail because of a signal
--- (realtime.send swallows its own errors and only raises a warning).
+-- No login token ever reaches the browser (Simon's rule): the browser listens ANONYMOUSLY (anon
+-- key) on a PUBLIC Realtime Broadcast channel whose name is a server-made secret:
+-- * public.meeting_signal_topics: per meeting, two random topics (192 bits each, gen_random_bytes):
+--     doc_topic   given to whoever may read the meeting (members by the meeting rule, live guests)
+--                 by the document read; signals 'notes' and 'meeting';
+--     live_topic  given only to someone with transcript access (the speakers read's rule: the
+--                 starter, or a member when the org shares its transcript, never Privat);
+--                 signals 'speakers', 'segments', 'corrections'.
+--   Service role only (RLS on, no policies, no grants): the app hands a topic out only after the
+--   viewer's own read passed.
+-- * What goes over the wire is {"kind": "..."} and nothing else: never a row, never an id. No table
+--   joins the supabase_realtime publication.
+-- * Rotation: when someone may lose access (a member removed or demoted, a guest revoked, the
+--   meeting's audience, the org's tree/kind/transcript setting, a person's group, an attendee
+--   removed), the affected meetings' topics are deleted, after one last ping on the old topics.
+--   Everyone still allowed re-reads (the ping), gets the NEW topics with that read and moves over;
+--   whoever lost access gets 404 and stops. Fresh topics are made at the next allowed read.
+-- * A signal can never block a write: every send is wrapped (exception → warning).
+-- Strictly additive: one table, functions, triggers.
 
--- ---------------------------------------------------------------------------------------------
--- May the caller (auth.uid(), from the Realtime connection's JWT) listen on this topic?
--- Malformed topics (anything but the two shapes with a uuid) are false, never an error.
-create function public.realtime_may_listen(p_topic text)
-returns boolean
-language plpgsql stable security invoker set search_path = ''
+create table public.meeting_signal_topics (
+  meeting_id uuid primary key references public.meetings (id) on delete cascade,
+  doc_topic text not null unique,
+  live_topic text not null unique,
+  created_at timestamptz not null default now()
+);
+alter table public.meeting_signal_topics enable row level security;
+revoke all on public.meeting_signal_topics from public, anon, authenticated;
+grant select, insert, delete on public.meeting_signal_topics to service_role;
+
+-- A meeting's topics, made on first ask. Service role only: the caller (the app) has already
+-- checked that the viewer may read the meeting.
+create function public.meeting_signal_topics_ensure(p_meeting_id uuid)
+returns table (doc_topic text, live_topic text)
+language plpgsql volatile security definer set search_path = ''
 as $$
-declare
-  v_kind text;
-  v_id uuid;
 begin
-  if p_topic is null or (select auth.uid()) is null then
-    return false;
-  end if;
-  if p_topic ~ '^meeting:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
-    v_kind := 'meeting';
-    v_id := substr(p_topic, 9)::uuid;
-  elsif p_topic ~ '^meeting-live:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
-    v_kind := 'live';
-    v_id := substr(p_topic, 14)::uuid;
-  else
-    return false;
-  end if;
-  if v_kind = 'meeting' then
-    -- As the caller (security invoker): exactly the meetings RLS (members, Företag rules, guests).
-    return exists (select 1 from public.meetings m where m.id = v_id);
-  end if;
-  return public.is_meeting_member(v_id);
+  insert into public.meeting_signal_topics (meeting_id, doc_topic, live_topic)
+  select p_meeting_id,
+         'd' || encode(extensions.gen_random_bytes(24), 'hex'),
+         'l' || encode(extensions.gen_random_bytes(24), 'hex')
+  where exists (select 1 from public.meetings where id = p_meeting_id)
+  on conflict (meeting_id) do nothing;
+  return query select t.doc_topic, t.live_topic from public.meeting_signal_topics t where t.meeting_id = p_meeting_id;
 end;
 $$;
-revoke all on function public.realtime_may_listen(text) from public, anon;
-grant execute on function public.realtime_may_listen(text) to authenticated, service_role;
+revoke all on function public.meeting_signal_topics_ensure(uuid) from public, anon, authenticated;
+grant execute on function public.meeting_signal_topics_ensure(uuid) to service_role;
 
-create policy meeting_signals_listen on realtime.messages for select to authenticated
-  using (
-    realtime.messages.extension = 'broadcast'
-    and public.realtime_may_listen((select realtime.topic()))
-  );
-
--- ---------------------------------------------------------------------------------------------
--- The signal itself. Definer: the writers (service role, a member's PATCH) need no rights on
--- realtime.*. Only {"kind"} leaves the database.
-create function public.realtime_signal(p_topic text, p_meeting_id uuid, p_kind text)
+-- One broadcast. Never raises: a Realtime problem must not fail the write that caused it.
+create function public.realtime_ping(p_topic text, p_kind text)
 returns void
 language plpgsql volatile security definer set search_path = ''
 as $$
 begin
+  if p_topic is null then
+    return;
+  end if;
+  begin
+    perform realtime.send(jsonb_build_object('kind', p_kind), 'changed', p_topic, false);
+  exception when others then
+    raise warning 'realtime_ping: %', sqlerrm;
+  end;
+end;
+$$;
+revoke all on function public.realtime_ping(text, text) from public, anon, authenticated;
+
+-- The meeting's signal. p_which: 'doc' | 'live'. No topics yet = nobody listening = nothing to do.
+create function public.realtime_signal(p_meeting_id uuid, p_which text, p_kind text)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_topic text;
+begin
   if p_meeting_id is null then
     return;
   end if;
-  perform realtime.send(jsonb_build_object('kind', p_kind), 'changed', p_topic || ':' || p_meeting_id::text, true);
+  begin
+    select case when p_which = 'live' then t.live_topic else t.doc_topic end into v_topic
+    from public.meeting_signal_topics t where t.meeting_id = p_meeting_id;
+  exception when others then
+    raise warning 'realtime_signal: %', sqlerrm;
+    return;
+  end;
+  perform public.realtime_ping(v_topic, p_kind);
 end;
 $$;
-revoke all on function public.realtime_signal(text, uuid, text) from public, anon, authenticated;
+revoke all on function public.realtime_signal(uuid, text, text) from public, anon, authenticated;
 
 -- Statement-level: one signal per meeting per statement (a notes write of 20 lines sends one).
--- TG_ARGV[0]: 'meeting' | 'meeting-live'; TG_ARGV[1]: the kind. Every table has meeting_id.
+-- TG_ARGV[0]: 'doc' | 'live'; TG_ARGV[1]: the kind. Every table here has meeting_id.
 create function public.realtime_signal_rows()
 returns trigger
 language plpgsql security definer set search_path = ''
@@ -89,15 +104,19 @@ as $$
 declare
   r record;
 begin
-  if tg_op = 'DELETE' then
-    for r in select distinct meeting_id from old_rows loop
-      perform public.realtime_signal(tg_argv[0], r.meeting_id, tg_argv[1]);
-    end loop;
-  else
-    for r in select distinct meeting_id from new_rows loop
-      perform public.realtime_signal(tg_argv[0], r.meeting_id, tg_argv[1]);
-    end loop;
-  end if;
+  begin
+    if tg_op = 'DELETE' then
+      for r in select distinct meeting_id from old_rows loop
+        perform public.realtime_signal(r.meeting_id, tg_argv[0], tg_argv[1]);
+      end loop;
+    else
+      for r in select distinct meeting_id from new_rows loop
+        perform public.realtime_signal(r.meeting_id, tg_argv[0], tg_argv[1]);
+      end loop;
+    end if;
+  exception when others then
+    raise warning 'realtime_signal_rows: %', sqlerrm;
+  end;
   return null;
 end;
 $$;
@@ -105,29 +124,29 @@ revoke all on function public.realtime_signal_rows() from public, anon, authenti
 
 -- note_items: the document, the tasks.
 create trigger note_items_signal_ins after insert on public.note_items
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting', 'notes');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('doc', 'notes');
 create trigger note_items_signal_upd after update on public.note_items
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting', 'notes');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('doc', 'notes');
 create trigger note_items_signal_del after delete on public.note_items
-  referencing old table as old_rows for each statement execute function public.realtime_signal_rows('meeting', 'notes');
+  referencing old table as old_rows for each statement execute function public.realtime_signal_rows('doc', 'notes');
 
 -- speaker_map: names given to voices.
 create trigger speaker_map_signal_ins after insert on public.speaker_map
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting-live', 'speakers');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('live', 'speakers');
 create trigger speaker_map_signal_upd after update on public.speaker_map
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting-live', 'speakers');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('live', 'speakers');
 create trigger speaker_map_signal_del after delete on public.speaker_map
-  referencing old table as old_rows for each statement execute function public.realtime_signal_rows('meeting-live', 'speakers');
+  referencing old table as old_rows for each statement execute function public.realtime_signal_rows('live', 'speakers');
 
 -- el_sessions: a new session, the name round done, a session closed.
 create trigger el_sessions_signal_ins after insert on public.el_sessions
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting-live', 'speakers');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('live', 'speakers');
 create trigger el_sessions_signal_upd after update on public.el_sessions
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting-live', 'speakers');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('live', 'speakers');
 
 -- segments: new lines (perhaps a new voice for the speaker list). The page throttles its re-read.
 create trigger segments_signal_ins after insert on public.segments
-  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('meeting-live', 'segments');
+  referencing new table as new_rows for each statement execute function public.realtime_signal_rows('live', 'segments');
 
 -- segments: a drift fix replaced a line's text (rare; row-level so it can filter on the column).
 create function public.realtime_signal_correction()
@@ -135,7 +154,7 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  perform public.realtime_signal('meeting-live', new.meeting_id, 'corrections');
+  perform public.realtime_signal(new.meeting_id, 'live', 'corrections');
   return null;
 end;
 $$;
@@ -153,10 +172,10 @@ begin
   if (old.status, old.title, old.ended_at, old.layout, old.agenda_outline, old.agenda_labels, old.agenda_roles, old.format_profile_id)
      is distinct from
      (new.status, new.title, new.ended_at, new.layout, new.agenda_outline, new.agenda_labels, new.agenda_roles, new.format_profile_id) then
-    perform public.realtime_signal('meeting', new.id, 'meeting');
+    perform public.realtime_signal(new.id, 'doc', 'meeting');
   end if;
   if old.current_el_session_id is distinct from new.current_el_session_id then
-    perform public.realtime_signal('meeting-live', new.id, 'speakers');
+    perform public.realtime_signal(new.id, 'live', 'speakers');
   end if;
   return null;
 end;
@@ -164,3 +183,89 @@ $$;
 revoke all on function public.realtime_signal_meeting() from public, anon, authenticated;
 create trigger meetings_signal_upd after update on public.meetings
   for each row execute function public.realtime_signal_meeting();
+
+-- ---------------------------------------------------------------------------------------------
+-- Rotation. Deletes the topics (one last ping on the old ones, so the allowed re-read and move to
+-- new topics; the rest get 404). Never raises.
+create function public.rotate_meeting_signal_topics(p_meeting_ids uuid[])
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  r record;
+begin
+  if p_meeting_ids is null or cardinality(p_meeting_ids) = 0 then
+    return;
+  end if;
+  begin
+    for r in delete from public.meeting_signal_topics t where t.meeting_id = any (p_meeting_ids) returning t.doc_topic, t.live_topic loop
+      perform public.realtime_ping(r.doc_topic, 'meeting');
+      perform public.realtime_ping(r.live_topic, 'speakers');
+    end loop;
+  exception when others then
+    raise warning 'rotate_meeting_signal_topics: %', sqlerrm;
+  end;
+end;
+$$;
+revoke all on function public.rotate_meeting_signal_topics(uuid[]) from public, anon, authenticated;
+grant execute on function public.rotate_meeting_signal_topics(uuid[]) to service_role;
+
+-- Every meeting of an org that has topics.
+create function public.rotate_org_signal_topics(p_org uuid)
+returns void
+language plpgsql volatile security definer set search_path = ''
+as $$
+begin
+  perform public.rotate_meeting_signal_topics(array(
+    select t.meeting_id from public.meeting_signal_topics t join public.meetings m on m.id = t.meeting_id where m.org_id = p_org
+  ));
+end;
+$$;
+revoke all on function public.rotate_org_signal_topics(uuid) from public, anon, authenticated;
+
+-- One trigger function for every "access may have shrunk" change. TG_ARGV[0] says what the row
+-- points at: 'org' (old.org_id), 'org_id' (old.id: the orgs table), 'meeting' (old.meeting_id),
+-- 'meeting_row' (old.id and old.org_id: the meetings table).
+create function public.rotate_signal_topics_trg()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  begin
+    case tg_argv[0]
+      when 'org' then perform public.rotate_org_signal_topics(old.org_id);
+      when 'org_id' then perform public.rotate_org_signal_topics(old.id);
+      when 'meeting' then perform public.rotate_meeting_signal_topics(array[old.meeting_id]);
+      when 'meeting_row' then perform public.rotate_meeting_signal_topics(array[old.id]);
+    end case;
+  exception when others then
+    raise warning 'rotate_signal_topics_trg: %', sqlerrm;
+  end;
+  return null;
+end;
+$$;
+revoke all on function public.rotate_signal_topics_trg() from public, anon, authenticated;
+
+-- A member leaves, is removed or changes role.
+create trigger org_members_rotate_signals after delete or update of role, org_id, user_id on public.org_members
+  for each row execute function public.rotate_signal_topics_trg('org');
+-- The org's kind, its tree (groups_enabled) or whether it shares its transcript.
+create trigger orgs_rotate_signals after update of kind, groups_enabled, share_transcript on public.orgs
+  for each row when ((old.kind, old.groups_enabled, old.share_transcript) is distinct from (new.kind, new.groups_enabled, new.share_transcript))
+  execute function public.rotate_signal_topics_trg('org_id');
+-- A person's place in the tree (Företag/tree visibility) or their account link.
+create trigger people_rotate_signals after delete or update of group_id, member_user_id, org_id on public.people
+  for each row execute function public.rotate_signal_topics_trg('org');
+-- A group moved in the tree.
+create trigger groups_rotate_signals after delete or update of depth on public.groups
+  for each row execute function public.rotate_signal_topics_trg('org');
+-- The meeting's audience: private, its group, its org, who started it.
+create trigger meetings_rotate_signals after update of private, group_id, org_id, started_by on public.meetings
+  for each row when ((old.private, old.group_id, old.org_id, old.started_by) is distinct from (new.private, new.group_id, new.org_id, new.started_by))
+  execute function public.rotate_signal_topics_trg('meeting_row');
+-- An attendee taken off the meeting.
+create trigger meeting_attendees_rotate_signals after delete on public.meeting_attendees
+  for each row execute function public.rotate_signal_topics_trg('meeting');
+-- A guest's access removed (or the grant deleted).
+create trigger meeting_guests_rotate_signals after delete or update of revoked_at on public.meeting_guests
+  for each row execute function public.rotate_signal_topics_trg('meeting');
