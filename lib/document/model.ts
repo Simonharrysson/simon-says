@@ -39,6 +39,8 @@ export interface DocLine {
   docLine: string;
   /** A tasks-section copy: the id of the task under its agenda item. */
   copyOf: string | null;
+  /** The start card's preview only: a line still to come, drawn as a quiet bar this wide (%), never words. */
+  skeleton?: number;
 }
 
 export interface DocGroup {
@@ -50,6 +52,8 @@ export interface DocGroup {
   lines: DocLine[];
   /** The note the item was prepared with (0096), shown under the heading; never a line. */
   note?: string;
+  /** The start card's preview only: a heading still to come (a Standard talking point), a bar this wide (%). */
+  skeleton?: number;
 }
 
 export interface MeetingDocument {
@@ -65,6 +69,14 @@ export interface MeetingDocument {
   empty: boolean;
   /** The template's own fixed wording (0093) and signature lines; absent when it has none. */
   fixed?: { before: string[]; after: string[]; signatures: string[] };
+  /**
+   * The start card's preview only (lib/meetings/start-preview.ts previewDocument): the template's
+   * info rows as the start fills them, shown in the header in place of the date line. `date`: a
+   * YYYY-MM-DD day; `atStart`: written when it starts; "" otherwise: still to come.
+   */
+  info?: { label: string; value: string; date?: true; atStart?: true }[];
+  /** The start card's preview only: the template's agenda heading ("Dagordning"), above the items. */
+  agendaHeading?: string;
 }
 
 export type DocMeeting = Pick<MeetingRow, "id" | "started_at"> &

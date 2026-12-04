@@ -20,7 +20,7 @@ import { RefreshWhile } from "./RefreshWhile";
 import { PAGE_HEIGHT } from "./doc-page";
 import { StartDisclosure } from "./StartDisclosure";
 import { StartPreview, type PreviewTemplate } from "./StartPreview";
-import { plannedStart, previewBlocks, startOffer, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
+import { plannedStart, previewDocument, startOffer, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
 
 /** "ons 2 dec" (+ " 12.00"); English "Wed 2 Dec" (+ " 12:00"). */
 export function nextMeetingWhen(date: string, time: string | null, locale: Locale = "sv"): string {
@@ -145,7 +145,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
     key: tpl.key,
     name: tpl.name,
     param: templateParam(tpl),
-    blocks: previewBlocks({ profile: tpl.profile, date: planned.date, time: planned.time }),
+    doc: previewDocument({ profile: tpl.profile, date: planned.date, time: planned.time }),
   }));
   const offer = startOffer(state.kind, templates.length > 0);
   const initialKey = props.initialTemplate ?? templates[0]?.key ?? "";
@@ -297,7 +297,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       preview = p.profile ? (
         <StartPreview
           fixed
-          templates={[{ key: "prepared", name: t("agenda"), param: "", blocks: previewBlocks({ profile: p.profile, items: p.items?.map((label) => ({ label })), date: planned.date, time: planned.time }) }]}
+          templates={[{ key: "prepared", name: t("agenda"), param: "", doc: previewDocument({ profile: p.profile, items: p.items?.map((label) => ({ label })), date: planned.date, time: planned.time }) }]}
           initialKey="prepared"
           startHref={startHref}
           links={agendaLinks}
