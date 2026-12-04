@@ -13,10 +13,10 @@
 --   side is that person: another member may take a meeting over. Null for sessions from before
 --   this migration (their mic lines then name nobody).
 -- * meeting_call_guests: at the start of a call meeting, how many others the meeting's calendar
---   event lists (the starter left out, declined guests too) and, when exactly one, who: a person
---   id and/or the name the calendar gives them. Any org kind, any calendar (the förening's, a
---   Företag's confirmed event, the starter's own). Service role only (a guest's name never sits
---   where members read). Goes with the meeting.
+--   event lists (the starter and declined guests left out) and, when exactly one and they are in the
+--   org's people list, their person id. Never a guest's name or address. A förening: its chosen
+--   calendar; Privat and a Företag: the starter's own event with a video link covering the start.
+--   Service role only. Goes with the meeting.
 -- * ingest_segments: the same function and signature as 0081, now also writing `channel` (an
 --   unknown value becomes null instead of refusing the batch). The old app sends no channel.
 --
@@ -24,7 +24,10 @@
 -- ignores them. Apply before deploying the new app: it reads segments.channel for call meetings (room
 -- meetings never read it) and writes el_sessions.recorded_by (best effort).
 
-alter table public.segments add column channel text check (channel in ('mic', 'tab'));
+alter table public.segments add column channel text;
+-- Added NOT VALID, then validated on its own (a short lock for the add; existing rows are all null).
+alter table public.segments add constraint segments_channel_check check (channel in ('mic', 'tab')) not valid;
+alter table public.segments validate constraint segments_channel_check;
 
 alter table public.el_sessions add column recorded_by uuid references auth.users (id) on delete set null;
 
@@ -32,7 +35,6 @@ create table public.meeting_call_guests (
   meeting_id uuid primary key references public.meetings (id) on delete cascade,
   others int not null check (others >= 0),
   person_id uuid references public.people (id) on delete set null,
-  name text check (name is null or char_length(name) between 1 and 120),
   created_at timestamptz not null default now()
 );
 alter table public.meeting_call_guests enable row level security;

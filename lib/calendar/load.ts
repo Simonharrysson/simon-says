@@ -283,13 +283,13 @@ export interface ForetagGuest {
  * kalenderhändelsen?"). Nothing is attached unless the starter confirms. Null when not connected,
  * nothing is now, or on any failure.
  */
-export async function foretagEventNow(userId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[]; attendees: CalendarEvent["attendees"] } | null> {
+export async function foretagEventNow(userId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[]; call: CallEvent } | null> {
   try {
     const api = await userCalendarApi(userId, 3000);
     const from = new Date(now.getTime() - 12 * 3600_000);
     const to = new Date(now.getTime() + NOW_WINDOW_MS + 60_000);
     const event = eventForNow(await api.listEvents("primary", from, to, 50), now, null);
-    return event ? { id: event.id, title: event.title, guests: guestsOf(event), attendees: event.attendees } : null;
+    return event ? { id: event.id, title: event.title, guests: guestsOf(event), call: callEvent(event) } : null;
   } catch (err) {
     if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: företag event lookup failed", (err as Error)?.message);
     return null;
@@ -297,14 +297,49 @@ export async function foretagEventNow(userId: string, now = new Date()): Promise
 }
 
 /** The confirmed event, read again at the start with the starter's grant (only while it is "now"). */
-export async function foretagEventById(userId: string, eventId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[]; attendees: CalendarEvent["attendees"] } | null> {
+export async function foretagEventById(userId: string, eventId: string, now = new Date()): Promise<{ id: string; title: string; guests: ForetagGuest[]; call: CallEvent } | null> {
   if (!EVENT_ID.test(eventId)) return null;
   try {
     const event = await (await userCalendarApi(userId, 3000)).getEvent("primary", eventId);
     if (!event || !eventForNow([event], now, null)) return null;
-    return { id: event.id, title: event.title, guests: guestsOf(event), attendees: event.attendees };
+    return { id: event.id, title: event.title, guests: guestsOf(event), call: callEvent(event) };
   } catch (err) {
     if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: företag event read failed", (err as Error)?.message);
+    return null;
+  }
+}
+
+/** What a video call's start needs of an event in the starter's own calendar (0097); never stored as is. */
+export type CallEvent = Pick<CalendarEvent, "start" | "end" | "attendees" | "conference">;
+const callEvent = (e: CalendarEvent): CallEvent => ({ start: e.start, end: e.end, attendees: e.attendees, ...(e.conference ? { conference: true as const } : {}) });
+
+/**
+ * The guest list of an own-calendar event only when it really is this call (0097): it has a video
+ * meeting link and its time covers the moment the call starts. Else null.
+ */
+export function ownCallAttendees(event: CallEvent | null | undefined, at: Date): CalendarEvent["attendees"] | null {
+  if (!event?.conference) return null;
+  const t = at.getTime();
+  return Date.parse(event.start) <= t && t <= Date.parse(event.end) ? event.attendees : null;
+}
+
+/**
+ * The guest list a video call's start counts (0097). A förening: only its chosen shared calendar's
+ * event (`orgEvent`), never anyone's own calendar. Privat and a Företag (`ownCalendar`): the
+ * starter's own event (the confirmed one, else `readOwn()`), only when it really is this call
+ * (ownCallAttendees). Null on any failure.
+ */
+export async function attendeesForCall(input: {
+  ownCalendar: boolean;
+  orgEvent: Promise<{ attendees?: CalendarEvent["attendees"] } | null>;
+  confirmed?: CallEvent | null;
+  readOwn: () => Promise<CallEvent | null | undefined>;
+  at: Date;
+}): Promise<CalendarEvent["attendees"] | null> {
+  try {
+    if (!input.ownCalendar) return (await input.orgEvent)?.attendees ?? null;
+    return ownCallAttendees(input.confirmed ?? (await input.readOwn()), input.at);
+  } catch {
     return null;
   }
 }

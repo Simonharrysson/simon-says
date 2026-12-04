@@ -20,7 +20,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { withGoalItems } from "@/lib/prepare/goals";
 import { goalTitles } from "@/lib/prepare/goals-load";
 import type { MeetingCalendarEvent } from "@/lib/calendar/events";
-import { calendarSnapshotForStart, foretagEventById, foretagEventNow } from "@/lib/calendar/load";
+import { attendeesForCall, calendarSnapshotForStart, foretagEventById, foretagEventNow } from "@/lib/calendar/load";
 import { saveCallGuests } from "@/lib/names/channels";
 import { isUuid } from "@/lib/db/ids";
 import { privatTitle } from "@/lib/privat/format";
@@ -245,18 +245,20 @@ export async function startMeeting(
       ? calendarSnapshotForStart({ userId: user.id, org, eventId: opts.calendarEventId ?? null })
       : Promise.resolve(null);
 
-  // A video call (0097): the event's guest list names the call's other side when there is exactly
-  // one other guest. Any kind of org: the förening's calendar event, a Företag's confirmed one, else
-  // the starter's own calendar event happening now (best effort, nothing but a count and one name kept).
+  // A video call (0097): the event's guest list suggests the call's other side when there is exactly
+  // one other guest. A förening: only its chosen shared calendar. Privat and a Företag: the starter's
+  // own calendar event (the confirmed one, else the one happening now), and only when it has a video
+  // meeting link and covers this moment. Best effort; only a count and a person id are kept.
   const callEventId = opts.calendarEventId ?? null;
   const callAttendeesP =
     captureSource === "call" && eventKind === "started" && !opts.isTest
-      ? calendarP.then(async (ev) => {
-          if (ev?.attendees) return ev.attendees;
-          if (foretag?.eventAttendees) return foretag.eventAttendees;
-          const own = callEventId ? await foretagEventById(user.id, callEventId) : await foretagEventNow(user.id);
-          return own?.attendees ?? null;
-        }).catch(() => null)
+      ? attendeesForCall({
+          ownCalendar: Boolean(privat) || company,
+          orgEvent: calendarP,
+          confirmed: foretag?.callEvent ?? null,
+          readOwn: async () => (callEventId ? (await foretagEventById(user.id, callEventId))?.call : (await foretagEventNow(user.id))?.call),
+          at: new Date(),
+        })
       : Promise.resolve(null);
 
   // The template applies to the in-app document; a Privat recording stays Enkel.

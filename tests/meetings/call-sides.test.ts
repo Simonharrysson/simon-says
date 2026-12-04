@@ -43,7 +43,7 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
     ids.bo = await add("Bo Berg", null);
   });
 
-  async function meeting(opts: { call?: boolean; guests?: { others: number; person_id?: string | null; name?: string | null } } = {}) {
+  async function meeting(opts: { call?: boolean; guests?: { others: number; person_id?: string | null } } = {}) {
     const db = adminClient();
     const id = randomUUID();
     const { error } = await db.from("meetings").insert({
@@ -76,8 +76,8 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
     expect(await loadCallPeople(m)).toBeNull();
   });
 
-  it("each session's mic is whoever recorded it; the calendar's one other person names the tab of the starter's sessions only", async () => {
-    const m = await meeting({ guests: { others: 1, person_id: ids.bo, name: "Bo" } });
+  it("each session's mic is whoever recorded it; the calendar's one other person (a suggestion) only for the starter's sessions", async () => {
+    const m = await meeting({ guests: { others: 1, person_id: ids.bo } });
     const mine = await session(m, starter.id);
     const theirs = await session(m, other.id);
     const old = await session(m, null);
@@ -90,13 +90,10 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
     expect(call.tab.has(theirs)).toBe(false);
   });
 
-  it("one guest outside the people list: their calendar name; without a name, nobody", async () => {
-    const named = await meeting({ guests: { others: 1, name: "Gunnel Gäst" } });
-    const s1 = await session(named, starter.id);
-    expect((await loadCallPeople(named))!.tab.get(s1)).toEqual({ name: "Gunnel Gäst", personId: null });
-    const unnamed = await meeting({ guests: { others: 1, name: null } });
-    const s2 = await session(unnamed, starter.id);
-    expect((await loadCallPeople(unnamed))!.tab.has(s2)).toBe(false);
+  it("one guest outside the people list: only counted, never named", async () => {
+    const m = await meeting({ guests: { others: 1 } });
+    const s1 = await session(m, starter.id);
+    expect((await loadCallPeople(m))!.tab.has(s1)).toBe(false);
   });
 
   it("two others, or no calendar event: no tab name", async () => {
@@ -118,8 +115,14 @@ describe.skipIf(!hasLocalSupabase)("loadCallPeople", () => {
     ]);
     const s1 = await session(m, starter.id);
     expect((await loadCallPeople(m))!.tab.get(s1)).toEqual({ name: "Bo Berg", personId: ids.bo });
-    const { data } = await adminClient().from("meeting_call_guests").select("others, person_id").eq("meeting_id", m).single();
-    expect(data).toEqual({ others: 1, person_id: ids.bo });
+    const { data } = await adminClient().from("meeting_call_guests").select("*").eq("meeting_id", m).single();
+    expect(data).toMatchObject({ others: 1, person_id: ids.bo });
+    // Only the count and a person id: no name or address column at all.
+    expect(Object.keys(data!).sort()).toEqual(["created_at", "meeting_id", "others", "person_id"]);
+    // An outside guest: the count only.
+    const out = await meeting();
+    await saveCallGuests(out, orgId, { id: starter.id, email: starter.email }, [{ email: "gast@example.org", name: "Gunnel Gäst", response: "accepted" }]);
+    expect((await adminClient().from("meeting_call_guests").select("others, person_id").eq("meeting_id", out).single()).data).toEqual({ others: 1, person_id: null });
     // Members never read it (server only).
     expect((await starter.db.from("meeting_call_guests").select("meeting_id")).error).not.toBeNull();
   });

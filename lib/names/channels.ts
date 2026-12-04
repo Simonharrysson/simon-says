@@ -8,10 +8,10 @@ import { samePerson, type ChannelWho } from "@/lib/voice/precedence";
 // A video call's sides as people (0097), for the notes tick and the live page (service role only):
 //   - the mic side of a session is the user whose browser recorded it (el_sessions.recorded_by),
 //     by their name in the org (voice_names, 0081: their person, else their account's name);
-//   - the tab side is the calendar event's one other guest, when the event (read at start from
-//     whatever calendar: saveCallGuests, meeting_call_guests) has exactly one besides the starter
-//     and their name is known. Only for sessions the starter recorded (another member's mic would
-//     make the starter one of "the others").
+//   - the tab side is SUGGESTED as the calendar event's one other guest (an invite is not proof of
+//     who joined), when the event read at start (saveCallGuests, meeting_call_guests) has exactly
+//     one besides the starter and they are a person in the org. Only for sessions the starter
+//     recorded (another member's mic would make the starter one of "the others").
 // Null for a room meeting, a Testmöte, or on any failure (the sides are a bonus: never a blocker).
 
 export async function loadCallPeople(meetingId: string): Promise<CallPeople | null> {
@@ -56,17 +56,17 @@ export async function loadCallPeople(meetingId: string): Promise<CallPeople | nu
   return call;
 }
 
-/** The calendar event's one other guest with a known name (meeting_call_guests), or null. */
+/** The calendar event's one other guest when they are a person in the org (meeting_call_guests), or null. */
 async function soleGuest(meetingId: string, orgId: string): Promise<ChannelWho | null> {
   const db = supabaseAdmin();
-  const { data, error } = await db.from("meeting_call_guests").select("others, person_id, name").eq("meeting_id", meetingId).maybeSingle();
+  const { data, error } = await db.from("meeting_call_guests").select("others, person_id").eq("meeting_id", meetingId).maybeSingle();
   if (error) {
     console.error(`call sides ${meetingId}: guests: ${error.message}`.slice(0, 200));
     return null;
   }
-  const row = data as { others: number; person_id: string | null; name: string | null } | null;
-  if (!row || row.others !== 1) return null;
-  if (row.person_id) {
+  const row = data as { others: number; person_id: string | null } | null;
+  if (!row || row.others !== 1 || !row.person_id) return null;
+  {
     // The person's name now (a rename since the start follows).
     const { data: p, error: pe } = await db.from("people").select("id, name").eq("org_id", orgId).eq("id", row.person_id).maybeSingle();
     if (pe) {
@@ -74,16 +74,15 @@ async function soleGuest(meetingId: string, orgId: string): Promise<ChannelWho |
       return null;
     }
     const person = p as { id: string; name: string } | null;
-    if (person?.name?.trim()) return { name: person.name.trim(), personId: person.id };
+    return person?.name?.trim() ? { name: person.name.trim(), personId: person.id } : null;
   }
-  const name = row.name?.trim();
-  return name ? { name, personId: null } : null;
 }
 
 /**
  * At the start of a video call (0097): how many others the meeting's calendar event lists, and the
- * one other (person id and name) when there is exactly one, from any org kind's calendar. Server
- * only (meeting_call_guests); best effort: a failure only loses the tab side's name.
+ * one other's person id when there is exactly one and the people list knows them. Never a guest's
+ * name or address. Server only (meeting_call_guests); best effort: a failure only loses the tab
+ * side's suggestion.
  */
 export async function saveCallGuests(meetingId: string, orgId: string, starter: { id: string; email: string | null }, attendees: CalendarAttendee[]): Promise<void> {
   try {
@@ -96,8 +95,7 @@ export async function saveCallGuests(meetingId: string, orgId: string, starter: 
     const { error } = await db.from("meeting_call_guests").upsert({
       meeting_id: meetingId,
       others: Math.min(guests.others, 1000),
-      person_id: guests.sole?.personId ?? null,
-      name: guests.sole?.name ? guests.sole.name.slice(0, 120) : null,
+      person_id: guests.sole ?? null,
     });
     if (error) throw new Error(error.message);
   } catch (e) {

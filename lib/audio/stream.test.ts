@@ -289,6 +289,27 @@ describe("LiveStream", () => {
     expect(lines).toContain("channel 0/2: unsure (mic 0, tab 0, both 8)");
   });
 
+  it("a video call: another shared tab has to be heard again before lines get a side", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, { mic: 0.01, tab: 0.1, share: 1 });
+    // "Dela den här fliken i stället": a new tab; only the mic is heard on it.
+    for (let i = 0; i < 10; i++) t.audio.pushCall(100 + i, { mic: 0.1, tab: 0.002, share: 2 });
+    const at = TAB_HEARD_BLOCKS / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Ny", start: at + 0.1, end: at + 0.9, type: "word", speaker_id: "speaker_0" }] });
+    // Heard again on the new tab: sides come back.
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(200 + i, { mic: 0.01, tab: 0.1, share: 2 });
+    for (let i = 0; i < 10; i++) t.audio.pushCall(300 + i, { mic: 0.1, tab: 0.002, share: 2 });
+    const later = (2 * TAB_HEARD_BLOCKS + 10) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 1, words: [{ text: "Sen", start: later + 0.1, end: later + 0.9, type: "word", speaker_id: "speaker_0" }] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
+    expect(posted.map((r) => [r.text, r.channel])).toEqual([["Ny", undefined], ["Sen", "mic"]]);
+  });
+
   it("in the room (no loudness per side) a run has no side", async () => {
     const t = setup();
     await t.stream.start();

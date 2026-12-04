@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { channelName, labelChannels, type CallPeople } from "./channel";
-import { pickName, type ChannelName } from "./precedence";
+import { isGuess, pickName, type ChannelName } from "./precedence";
 
 // Fictional people: Ada recorded the call (her mic), Bo is the calendar's only other guest.
 const ADA = { name: "Ada Andersson", personId: "p-ada" };
 const BO = { name: "Bo Berg", personId: "p-bo" };
 const CILLA = { name: "Cilla Ceder", personId: "p-cilla" };
 
-const mic: ChannelName = { channel: "mic", who: ADA, not: null };
-const tabAnyone: ChannelName = { channel: "tab", who: null, not: ADA };
-const tabBo: ChannelName = { channel: "tab", who: BO, not: ADA };
-const micNotBo: ChannelName = { channel: "mic", who: ADA, not: BO };
+const mic: ChannelName = { channel: "mic", who: ADA, certain: true, not: null };
+const tabAnyone: ChannelName = { channel: "tab", who: null, certain: false, not: ADA };
+const tabBo: ChannelName = { channel: "tab", who: BO, certain: false, not: ADA };
 
 const unnamed = { name: null, namedBy: null };
 const voice = (who: { name: string; personId: string }, confidence = 80) => ({ ...who, level: "match" as const, confidence });
@@ -18,19 +17,32 @@ const voice = (who: { name: string; personId: string }, confidence = 80) => ({ .
 describe("pickName with a call side (0097)", () => {
   it("mic lines are the person recording, named with certainty", () => {
     expect(pickName(unnamed, null, mic)).toEqual({ name: ADA.name, source: "channel", needsConfirm: false, personId: ADA.personId });
-    // Over the name round and over a recognised voice, even a very sure one.
+    // Over the name round and over a recognised voice under 85.
     expect(pickName({ name: "Cilla Ceder", namedBy: "round", personId: CILLA.personId }, null, mic)).toMatchObject({ name: ADA.name, source: "channel" });
-    expect(pickName(unnamed, voice(CILLA, 95), mic)).toMatchObject({ name: ADA.name, source: "channel" });
+    expect(pickName(unnamed, voice(CILLA, 84), mic)).toMatchObject({ name: ADA.name, source: "channel" });
   });
 
-  it("the tab's one other guest is certain", () => {
-    expect(pickName(unnamed, null, tabBo)).toMatchObject({ name: BO.name, source: "channel", needsConfirm: false, personId: BO.personId });
+  it("a very sure voice (≥ 85) beats the side's name, mic or tab", () => {
+    expect(pickName(unnamed, voice(CILLA, 85), mic)).toMatchObject({ name: CILLA.name, source: "voice", needsConfirm: false });
+    expect(pickName(unnamed, voice(CILLA, 92), tabBo)).toMatchObject({ name: CILLA.name, source: "voice" });
+    // Even on a label the round named (rule 0's limits don't keep the side's name).
+    expect(pickName({ name: "Ada Andersson", namedBy: "round", personId: ADA.personId, enrolled: true }, voice(CILLA, 90), mic)).toMatchObject({ name: CILLA.name, source: "voice" });
   });
 
-  it("a person's naming still wins", () => {
+  it("the tab's one calendar guest is a suggestion to confirm, never a fact", () => {
+    const p = pickName(unnamed, null, tabBo);
+    expect(p).toEqual({ name: BO.name, source: "channel", needsConfirm: true, personId: BO.personId });
+    expect(isGuess(p)).toBe(true);
+    expect(isGuess(pickName(unnamed, null, mic))).toBe(false);
+    // A recognised voice (70–84) and the name round come first.
+    expect(pickName(unnamed, voice(CILLA, 75), tabBo)).toMatchObject({ name: CILLA.name, source: "voice", needsConfirm: false });
+    expect(pickName({ name: "Cilla Ceder", namedBy: "round" }, null, tabBo)).toMatchObject({ name: "Cilla Ceder", source: "round" });
+    // A person's "Stämmer" makes it theirs (a human naming).
+    expect(pickName({ name: "Bo Berg", namedBy: "human", personId: BO.personId }, null, tabBo)).toMatchObject({ source: "human", needsConfirm: false });
+  });
+
+  it("a person's naming still wins over the mic side", () => {
     expect(pickName({ name: "Cilla Ceder", namedBy: "human", personId: CILLA.personId }, null, mic)).toMatchObject({ name: "Cilla Ceder", source: "human" });
-    expect(pickName({ name: "Cilla Ceder", namedBy: null }, null, tabBo)).toMatchObject({ name: "Cilla Ceder", source: "human" });
-    // "Inte samma person": the label stays as it is.
     expect(pickName({ name: null, split: true }, null, mic)).toMatchObject({ name: null, source: "label" });
   });
 
@@ -39,20 +51,9 @@ describe("pickName with a call side (0097)", () => {
     expect(pickName(unnamed, voice(ADA, 75), tabAnyone)).toMatchObject({ name: null, source: "label" });
     expect(pickName(unnamed, { ...ADA, level: "suggest" }, tabAnyone)).toMatchObject({ name: null, source: "label" });
     expect(pickName({ name: "Ada Andersson", namedBy: "round", personId: ADA.personId }, null, tabAnyone)).toMatchObject({ name: null, source: "label" });
-    // By name when the round had no person: still Ada.
     expect(pickName({ name: "ada  andersson", namedBy: "round" }, null, tabAnyone)).toMatchObject({ name: null, source: "label" });
-  });
-
-  it("and vice versa: mic lines never get the tab guest's name (the mic's own name wins anyway)", () => {
-    expect(pickName(unnamed, voice(BO, 95), micNotBo)).toMatchObject({ name: ADA.name, source: "channel" });
-    // A mic side whose recorder has no name: names nobody, still rules Bo out.
-    expect(pickName(unnamed, voice(BO, 95), { channel: "mic", who: null, not: BO })).toMatchObject({ name: null, source: "label" });
-  });
-
-  it("Röster still names people inside the tab side; the round too", () => {
-    expect(pickName(unnamed, voice(CILLA, 80), tabAnyone)).toMatchObject({ name: CILLA.name, source: "voice" });
-    expect(pickName({ name: "Cilla Ceder", namedBy: "round", personId: CILLA.personId }, null, tabAnyone)).toMatchObject({ name: "Cilla Ceder", source: "round" });
-    expect(pickName(unnamed, { ...CILLA, level: "suggest" }, tabAnyone)).toMatchObject({ name: CILLA.name, source: "suggest", needsConfirm: true });
+    // With a calendar guest, Ada's name is still dropped and the guest is suggested instead.
+    expect(pickName(unnamed, voice(ADA, 95), tabBo)).toMatchObject({ name: BO.name, needsConfirm: true });
   });
 
   it("only certain claims: an unknown tab speaker stays the label", () => {
@@ -67,11 +68,10 @@ describe("pickName with a call side (0097)", () => {
 
 describe("channelName", () => {
   const call: CallPeople = { mic: new Map([["s1", ADA]]), tab: new Map([["s1", BO]]) };
-  it("a side as who it is and who it can't be", () => {
-    expect(channelName(call, "s1", "mic")).toEqual({ channel: "mic", who: ADA, not: BO });
-    expect(channelName(call, "s1", "tab")).toEqual({ channel: "tab", who: BO, not: ADA });
-    // Another session (another recorder, no known guest): no names, no rules.
-    expect(channelName(call, "s2", "tab")).toEqual({ channel: "tab", who: null, not: null });
+  it("mic: the recorder, certain; tab: the guest as a suggestion, never the recorder", () => {
+    expect(channelName(call, "s1", "mic")).toEqual({ channel: "mic", who: ADA, certain: true, not: null });
+    expect(channelName(call, "s1", "tab")).toEqual({ channel: "tab", who: BO, certain: false, not: ADA });
+    expect(channelName(call, "s2", "tab")).toEqual({ channel: "tab", who: null, certain: false, not: null });
     expect(channelName(call, "s1", null)).toBeNull();
     expect(channelName(null, "s1", "mic")).toBeNull();
   });

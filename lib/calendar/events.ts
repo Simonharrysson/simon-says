@@ -13,6 +13,8 @@ export interface CalendarEvent {
   organizer?: string;
   /** The calendar's own user organised it (Google's organizer.self). Set only when true. */
   organizerSelf?: true;
+  /** 0097: it has a video meeting link (Meet, Zoom, Teams…: a "video" entry point). Set only when true. */
+  conference?: true;
 }
 
 export interface CalendarAttendee {
@@ -75,6 +77,7 @@ export function parseEvent(raw: unknown): CalendarEvent | null {
     end?: { dateTime?: unknown };
     organizer?: { email?: unknown; self?: unknown };
     attendees?: { email?: unknown; displayName?: unknown; responseStatus?: unknown; resource?: unknown; self?: unknown }[];
+    conferenceData?: { entryPoints?: { entryPointType?: unknown }[] };
   } | null;
   if (!e || typeof e.id !== "string" || e.status === "cancelled") return null;
   const start = typeof e.start?.dateTime === "string" ? Date.parse(e.start.dateTime) : NaN;
@@ -97,6 +100,7 @@ export function parseEvent(raw: unknown): CalendarEvent | null {
     attendees,
     ...(organizer ? { organizer } : {}),
     ...(e.organizer?.self === true ? { organizerSelf: true as const } : {}),
+    ...(Array.isArray(e.conferenceData?.entryPoints) && e.conferenceData.entryPoints.some((p) => p?.entryPointType === "video") ? { conference: true as const } : {}),
   };
 }
 
@@ -192,16 +196,15 @@ export function matchAttendees(
 export interface CallGuests {
   /** Guests who did not decline, the starter left out, people and outside guests alike. */
   others: number;
-  /** When `others` is 1: that person (a person id when the people list knows them) and their name. */
-  sole?: { personId: string | null; name: string | null };
+  /** When `others` is 1 and that one is in the org's people list: their person id. Never a name or address. */
+  sole?: string;
 }
 
 /**
  * Everyone on the guest list but the starter (0097), whatever calendar the event came from: not
- * declined, never the starter themself (by their address, or as the person linked to their
- * account), one per person or address. The one other, when there is exactly one, by their person
- * (the people list) or else by the name the calendar gives them; never a name made up from an
- * address.
+ * declined, never the starter themself (Google's `self` on their own calendar, else their address,
+ * or the person linked to their account), one per person or address. The one other, when there is
+ * exactly one and the people list knows them, as a person id; an outside guest is only counted.
  */
 export function otherAttendees(
   attendees: CalendarAttendee[],
@@ -212,19 +215,19 @@ export function otherAttendees(
   const starterEmail = starter.email?.trim().toLowerCase() ?? null;
   const starterPeople = new Set(people.filter((p) => p.member_user_id === starter.userId).map((p) => p.id));
   const seen = new Set<string>();
-  const others: { personId: string | null; name: string | null }[] = [];
+  const others: (string | null)[] = [];
   for (const a of attendees) {
     if (a.response === "declined") continue;
+    if (a.self) continue;
     if (a.email && a.email === starterEmail) continue;
     const id = matchAttendees([{ ...a, response: null }], people, memberEmails).expected[0] ?? null;
     if (id && starterPeople.has(id)) continue;
     const key = id ? `p:${id}` : a.email ? `e:${a.email}` : null;
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
-    const person = id ? people.find((p) => p.id === id) : undefined;
-    others.push({ personId: id, name: person?.name ?? a.name ?? null });
+    others.push(id);
   }
-  return { others: others.length, ...(others.length === 1 ? { sole: others[0] } : {}) };
+  return { others: others.length, ...(others.length === 1 && others[0] ? { sole: others[0] } : {}) };
 }
 
 /**

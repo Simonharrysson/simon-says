@@ -43,7 +43,7 @@ import { planTopicRender, topicsFromDoc, virtualRows, type TopicRenderPlan } fro
 import { ENKEL } from "@/lib/formats/standard";
 import { TOPIC_LABELS_KEY, isAppTopicMeeting, isTopicDoc, nextTopicLabels, storedTopicLabels, storedTopics, type Topic } from "@/lib/notes/topics";
 import { knownTopics, saveTopicOutline, topicDesired, topicHeader, topicOwnLines, topicRangesAfterRender } from "@/lib/meetings/topic-tick";
-import { pickName, VOICE_OVER_HUMAN, type ChannelName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
+import { isGuess, pickName, VOICE_OVER_HUMAN, type ChannelName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
 import { channelName, labelChannels, type Channel } from "@/lib/voice/channel";
 import { loadCallPeople } from "@/lib/names/channels";
 import { loadMeetingVoices } from "@/lib/voice/read";
@@ -331,12 +331,12 @@ export function buildTranscript(
     // A mixed label gets nothing from its side (its lines name themselves).
     const labelPickSide = labelSide && mixed.has(key) ? null : labelSide;
     const labelPick = r.pick(s.el_session_id, s.speaker, byLabel.get(key), labelPickSide);
-    if (labelPick.name !== null && labelPick.source !== "suggest") speakerNames[label] = labelPick.name;
+    if (labelPick.name !== null && !isGuess(labelPick)) speakerNames[label] = labelPick.name;
     const lineVoice = voices.lines.get(lineKey(s));
     const lineSide = sides.own(s);
     if (lineVoice || lineSide) {
       const linePick = r.pick(s.el_session_id, s.speaker, lineVoice ?? null, lineSide ?? labelPickSide);
-      if ((linePick.source === "voice" || linePick.source === "channel") && linePick.name && linePick.name !== speakerNames[label]) {
+      if ((linePick.source === "voice" || (linePick.source === "channel" && !linePick.needsConfirm)) && linePick.name && linePick.name !== speakerNames[label]) {
         const last = overrides[overrides.length - 1];
         if (last && last.label === label && last.name === linePick.name) last.to = s.start_ms;
         else overrides.push({ label, name: linePick.name, from: s.start_ms, to: s.start_ms });
@@ -403,14 +403,14 @@ export function spokenLines(
     // A call's side (0097): the line's own, else its label's.
     const ownSide = sides.own(s);
     const p = r.pick(s.el_session_id, s.speaker, voice, ownSide ?? sides.label(s));
-    const name = p.name !== null && p.source !== "suggest" ? p.name : null;
+    const name = p.name !== null && !isGuess(p) ? p.name : null;
     const sameAsOwn = !own || own.level !== "match" || (own.personId && p.personId ? own.personId === p.personId : own.name === name);
     const certain =
       name !== null &&
       sameAsOwn &&
       (p.source === "human" ||
         // A call's side is certain only from the line's own side, never from its label's.
-        (p.source === "channel" && ownSide?.who != null) ||
+        (p.source === "channel" && !p.needsConfirm && ownSide?.who != null) ||
         (p.source === "round" && !p.needsConfirm) ||
         (p.source === "voice" && own !== undefined && own.level === "match" && own.confidence >= VOICE_OVER_HUMAN));
     return {
@@ -508,7 +508,7 @@ export function attendeesText(speakers: SpeakerRead[], segments: SegmentRead[] =
     const res = r.resolve(s.el_session_id, s.speaker);
     // A recognised voice was there (Röster), or a call's side (0097); a suggestion is not attendance.
     const p = r.pick(s.el_session_id, s.speaker, voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${res.label}`), sides.own(s) ?? sides.label(s));
-    if (p.name === null || p.source === "suggest") continue;
+    if (p.name === null || isGuess(p)) continue;
     first.set(p.name, Math.min(first.get(p.name) ?? Infinity, s.start_ms));
   }
   for (const sp of speakers) {

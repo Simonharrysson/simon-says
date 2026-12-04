@@ -273,14 +273,14 @@ describe("a video call's sides in the transcript (0097)", () => {
     expect(tick.spokenLines(segs, sessions, [], withCall())[0].personId).toBe("p-ada");
   });
 
-  it("the calendar's only other guest names the tab side", () => {
+  it("the calendar's only other guest is only a suggestion: never in the notes, the Doc or Närvarande", () => {
     const call = withCall(new Map([["sess-a", BO]]));
-    expect(tick.buildTranscript(segs, sessions, [], call).speakerNames).toEqual({
-      "S1-speaker_0": "Ada Andersson",
-      "S1-speaker_1": "Bo Berg",
-      "S1-speaker_2": "Bo Berg",
-    });
-    expect(tick.attendeesText([], segs, sessions, call)).toBe("Ada Andersson, Bo Berg");
+    expect(tick.buildTranscript(segs, sessions, [], call).speakerNames).toEqual({ "S1-speaker_0": "Ada Andersson" });
+    expect(tick.transcriptLines(segs, sessions, [], call).map((l) => l.speaker)[1]).toBe("S1-speaker_1");
+    expect(tick.attendeesText([], segs, sessions, call)).toBe("Ada Andersson");
+    // Once someone confirms it ("Stämmer": a person's naming), it is a fact.
+    const confirmed = [{ el_session_id: "sess-a", speaker_label: "speaker_1", display_name: "Bo Berg", person_id: "p-bo", named_by: "human" as const }];
+    expect(tick.buildTranscript(segs, sessions, confirmed, call).speakerNames["S1-speaker_1"]).toBe("Bo Berg");
   });
 
   it("the name round never gives the recorder's name to a tab label; a person's naming still wins", () => {

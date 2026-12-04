@@ -44,7 +44,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!body || typeof body !== "object") return fail("bad_request", 400);
 
   try {
-    const result = await ingestSegments(meeting.id, body.segments, body.merges);
+    const result = await ingestSegments(meeting.id, body.segments, body.merges, { callerId: user.id });
     // Due notes tick after the response; maybeTick never throws.
     after(() => maybeTick(meeting.id, {}, { deadlineAt }));
     // Drift guard (0088): a line heard in a language nobody spoke is queued and, once its audio is

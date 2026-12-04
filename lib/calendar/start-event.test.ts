@@ -17,7 +17,7 @@ vi.mock("./api", () => ({
   }),
 }));
 
-const { meetingEventForStart } = await import("./load");
+const { attendeesForCall, meetingEventForStart, ownCallAttendees } = await import("./load");
 
 describe("meetingEventForStart", () => {
   const now = new Date("2026-12-04T10:00:00Z");
@@ -41,5 +41,38 @@ describe("meetingEventForStart", () => {
     expect(res?.guests?.map((g) => g.email)).toEqual(["ada@example.org", "gast@example.org"]);
     expect(res?.expected).toEqual(["p-bo"]);
     expect(res?.attendees).toEqual(attendees);
+  });
+});
+
+describe("a video call's guest list (0097)", () => {
+  const at = new Date("2026-12-04T10:05:00Z");
+  const guests = [{ email: "bo@example.org", name: "Bo", response: "accepted" }];
+  const call = { start: "2026-12-04T10:00:00Z", end: "2026-12-04T11:00:00Z", attendees: guests, conference: true as const };
+
+  it("an own-calendar event counts only with a video link and covering the call's start", () => {
+    expect(ownCallAttendees(call, at)).toEqual(guests);
+    expect(ownCallAttendees({ ...call, conference: undefined }, at)).toBeNull();
+    // 30 minutes early ("Starta" is offered then) is not this call yet; after the end neither.
+    expect(ownCallAttendees(call, new Date("2026-12-04T09:40:00Z"))).toBeNull();
+    expect(ownCallAttendees(call, new Date("2026-12-04T11:01:00Z"))).toBeNull();
+    expect(ownCallAttendees(null, at)).toBeNull();
+  });
+
+  it("a förening: only its shared calendar's event, never the starter's own calendar", async () => {
+    let ownRead = false;
+    const readOwn = async () => {
+      ownRead = true;
+      return call;
+    };
+    expect(await attendeesForCall({ ownCalendar: false, orgEvent: Promise.resolve(null), readOwn, at })).toBeNull();
+    expect(await attendeesForCall({ ownCalendar: false, orgEvent: Promise.resolve({ attendees: guests }), readOwn, at })).toEqual(guests);
+    expect(ownRead).toBe(false);
+  });
+
+  it("Privat and Företag: the confirmed event, else the own event now; a failure is null", async () => {
+    expect(await attendeesForCall({ ownCalendar: true, orgEvent: Promise.resolve(null), confirmed: call, readOwn: async () => null, at })).toEqual(guests);
+    expect(await attendeesForCall({ ownCalendar: true, orgEvent: Promise.resolve(null), readOwn: async () => call, at })).toEqual(guests);
+    expect(await attendeesForCall({ ownCalendar: true, orgEvent: Promise.resolve(null), readOwn: async () => ({ ...call, conference: undefined }), at })).toBeNull();
+    expect(await attendeesForCall({ ownCalendar: true, orgEvent: Promise.resolve(null), readOwn: async () => { throw new Error("google"); }, at })).toBeNull();
   });
 });

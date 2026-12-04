@@ -19,6 +19,11 @@ export type Channel = "mic" | "tab";
 export interface ChannelEnergy {
   mic: number;
   tab: number | null;
+  /**
+   * Which shared tab (or rebuilt audio graph) this block is from, counted by the capture: when it
+   * changes, the tab has to be heard again before lines get a side (TAB_HEARD_BLOCKS).
+   */
+  share?: number;
 }
 
 /** RMS from which a side counts as sounding (≈ −40 dBFS; the meters' HEARD_LEVEL is 0.016). */

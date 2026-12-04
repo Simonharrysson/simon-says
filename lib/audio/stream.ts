@@ -292,8 +292,9 @@ export class LiveStream {
   private audioClock: { audio: number; wall: number }[] = [];
   /** A video call's per-side loudness by the socket's audio time (lib/audio/channels.ts). Per socket. */
   private energy = new EnergyTrack(CHUNK_MS);
-  /** Blocks so far (this meeting, on this page) where the call tab was clearly heard. */
+  /** Blocks where the current shared tab was clearly heard (reset when the tab or graph changes). */
   private tabHeard = 0;
+  private tabShare: number | undefined = undefined;
   private lastCommitAudioMs = 0;
   private lastMessageAt = 0;
   /** Times of loud chunks sent since the socket's last message, newest last (sliding window). */
@@ -536,6 +537,11 @@ export class LiveStream {
   }
 
   private onChunk(pcm: Int16Array, energy?: ChannelEnergy): void {
+    if (energy && energy.share !== this.tabShare) {
+      // Another tab (or a rebuilt graph): it has to be heard again before lines get a side.
+      this.tabShare = energy.share;
+      this.tabHeard = 0;
+    }
     if (energy && this.tabHeard < TAB_HEARD_BLOCKS && blockSide(energy) === "tab") this.tabHeard++;
     const level = rmsLevel(pcm);
     this.emit("level", level);

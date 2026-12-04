@@ -11,7 +11,7 @@ export type { Channel };
 export interface CallPeople {
   /** Session → the person recording it (the mic side). Absent: not known (no name, no rule). */
   mic: Map<string, ChannelWho>;
-  /** Session → the tab side's one other guest, when the calendar has exactly one with a name. */
+  /** Session → the tab side's one other guest (a suggestion), when the calendar has exactly one person. */
   tab: Map<string, ChannelWho>;
 }
 
@@ -20,7 +20,7 @@ export function channelName(call: CallPeople | null | undefined, sessionId: stri
   if (!call || (channel !== "mic" && channel !== "tab")) return null;
   const mic = call.mic.get(sessionId) ?? null;
   const tab = call.tab.get(sessionId) ?? null;
-  return channel === "mic" ? { channel, who: mic, not: tab } : { channel, who: tab, not: mic };
+  return channel === "mic" ? { channel, who: mic, certain: true, not: null } : { channel, who: tab, certain: false, not: mic };
 }
 
 /** A label is on a side when that side holds at least this share of its lines with a side… */

@@ -115,6 +115,11 @@ export async function ingestSegments(
   meetingId: string,
   rawSegments: unknown,
   rawMerges?: unknown,
+  /**
+   * 0097: who posts. A run's call side is kept only when this is the user whose browser recorded
+   * its session (el_sessions.recorded_by): only their mic is "mic". Absent (server feeds): no side.
+   */
+  opts: { callerId?: string } = {},
 ): Promise<IngestResult> {
   const { segments, merges } = validate(rawSegments, rawMerges);
   const db = supabaseAdmin();
@@ -128,19 +133,22 @@ export async function ingestSegments(
   if (!meeting) throw new IngestError("not_found");
   if (meeting.status === "done" || meeting.status === "abandoned") throw new IngestError("meeting_not_live");
 
+  // A side means something only in a video call: a room meeting never stores one (0097).
+  const call = (meeting as { capture_source?: string | null }).capture_source === "call";
   const sessionIds = [...new Set([...segments.map((s) => s.elSessionId), ...merges.map((m) => m.elSessionId)])];
-  const info = new Map<string, { offset: number; maxMs: number }>();
+  const info = new Map<string, { offset: number; maxMs: number; recordedBy: string | null }>();
   if (sessionIds.length > 0) {
     const { data: sessions, error: se } = await db
       .from("el_sessions")
-      .select("id, meeting_id, started_at, max_seconds")
+      .select(`id, meeting_id, started_at, max_seconds${call ? ", recorded_by" : ""}`)
       .in("id", sessionIds);
     if (se) throw new Error(`ingest: sessions: ${se.message}`);
-    for (const s of sessions ?? []) {
+    for (const s of (sessions ?? []) as unknown as { id: string; meeting_id: string; started_at: string; max_seconds: number; recorded_by?: string | null }[]) {
       if (s.meeting_id === meetingId) {
         info.set(s.id, {
           offset: Math.round(new Date(s.started_at).getTime() - new Date(meeting.started_at).getTime()),
           maxMs: s.max_seconds * 1000 + TIME_SLACK_MS,
+          recordedBy: s.recorded_by ?? null,
         });
       }
     }
@@ -150,10 +158,10 @@ export async function ingestSegments(
     if (s.endMs > info.get(s.elSessionId)!.maxMs) throw bad("time beyond session length");
   }
 
-  // A side means something only in a video call: a room meeting never stores one (0097).
-  const call = (meeting as { capture_source?: string | null }).capture_source === "call";
   const rows = segments.map((s) => {
-    const { offset } = info.get(s.elSessionId)!;
+    const { offset, recordedBy } = info.get(s.elSessionId)!;
+    // The side only from the browser that recorded the session (0097); anyone else's is dropped.
+    const side = call && opts.callerId && recordedBy === opts.callerId ? (s.channel ?? null) : null;
     return {
       el_session_id: s.elSessionId,
       segment_index: s.segmentIndex,
@@ -164,7 +172,7 @@ export async function ingestSegments(
       end_ms: Math.max(0, s.endMs + offset),
       lang: s.lang ?? null,
       wall_start_at: s.wallStartMs !== undefined ? new Date(s.wallStartMs).toISOString() : null,
-      channel: call ? (s.channel ?? null) : null,
+      channel: side,
     };
   });
   const { data, error } = await db.rpc("ingest_segments", {

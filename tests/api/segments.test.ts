@@ -184,15 +184,25 @@ describe.skipIf(!hasLocalSupabase)("segment ingest + heartbeat", () => {
     expect(stored.find((r) => r.segment_index === 2)!.wall_start_at).toBeNull();
   });
 
-  it("a video call (0097): keeps each run's side; a bad side is dropped, not the run; a room meeting never stores one", async () => {
+  it("a video call (0097): keeps each run's side from the session's recorder only; a bad side is dropped, not the run; a room meeting never stores one", async () => {
     const m = await meeting({ call: true });
     const s = await session(m);
-    expect((await ingestSegments(m, [run(s, 0, 0, { channel: "mic" }), run(s, 1, 0, { channel: "tab" }), run(s, 2, 0, { channel: "radio" }), run(s, 3)])).stored).toBe(4);
+    await adminClient().from("el_sessions").update({ recorded_by: starter.id }).eq("id", s);
+    const mine = { callerId: starter.id };
+    expect((await ingestSegments(m, [run(s, 0, 0, { channel: "mic" }), run(s, 1, 0, { channel: "tab" }), run(s, 2, 0, { channel: "radio" }), run(s, 3)], undefined, mine)).stored).toBe(4);
+    // Someone else posting into the session, or a server feed without a caller: no side.
+    await ingestSegments(m, [run(s, 4, 0, { channel: "mic" })], undefined, { callerId: randomUUID() });
+    await ingestSegments(m, [run(s, 5, 0, { channel: "mic" })]);
     const stored = await rows(m);
-    expect(stored.map((r) => [r.segment_index, r.channel])).toEqual([[0, "mic"], [1, "tab"], [2, null], [3, null]]);
+    expect(stored.map((r) => [r.segment_index, r.channel])).toEqual([[0, "mic"], [1, "tab"], [2, null], [3, null], [4, null], [5, null]]);
+    // A session from before 0097 (no recorder): no side.
+    const old = await session(m);
+    await ingestSegments(m, [run(old, 0, 0, { channel: "mic" })], undefined, mine);
+    expect((await rows(m)).find((r) => r.el_session_id === old)!.channel).toBeNull();
     const room = await meeting();
     const rs = await session(room);
-    await ingestSegments(room, [run(rs, 0, 0, { channel: "mic" })]);
+    await adminClient().from("el_sessions").update({ recorded_by: starter.id }).eq("id", rs);
+    await ingestSegments(room, [run(rs, 0, 0, { channel: "mic" })], undefined, mine);
     expect((await rows(room))[0].channel).toBeNull();
   });
 

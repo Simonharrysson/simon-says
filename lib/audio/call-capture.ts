@@ -34,6 +34,8 @@ export class CallCapture implements AudioSource {
   /** Tab tracks whose "ended" is already listened to (open() re-attaches after a recover). */
   private watched = new WeakSet<MediaStreamTrack>();
   private watchedStreams = new WeakSet<MediaStream>();
+  /** Counts each tab source wired into the graph (a new tab, a switch, a rebuilt graph): ChannelEnergy.share. */
+  private shareNo = 0;
   private onChunk: ((pcm: Int16Array, energy?: ChannelEnergy) => void) | null = null;
   /** The meters on the start screen (set by the page; null stops reporting). */
   onLevels: ((levels: CallLevels) => void) | null = null;
@@ -209,6 +211,7 @@ export class CallCapture implements AudioSource {
     source.connect(this.node, 0, 1);
     if (this.record) source.connect(this.record.call);
     this.callNode = source;
+    this.shareNo++;
   }
 
   private block(mic: Float32Array, call: Float32Array, rate: number): void {
@@ -217,7 +220,7 @@ export class CallCapture implements AudioSource {
     if (!this.onChunk) return;
     // Each side's loudness travels with the mixed block (lib/audio/channels.ts): which side a
     // line came from. Loudness only; the sound itself is only ever the mix.
-    const energy: ChannelEnergy = { mic: rms(mic), tab: sharing ? rms(call) : null };
+    const energy: ChannelEnergy = { mic: rms(mic), tab: sharing ? rms(call) : null, share: this.shareNo };
     this.onChunk(resampleTo16kPcm16(mixBlocks(mic, sharing ? call : null), rate), energy);
   }
 
