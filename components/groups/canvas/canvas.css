@@ -170,9 +170,13 @@
   opacity: 1;
 }
 
-/* Until the first fit has placed the cards (PeopleCanvas `fitted`). */
-.tree-canvas:not([data-fitted]) .react-flow__viewport {
-  visibility: hidden;
+/* Until the first fit has placed the cards (PeopleCanvas `fitted`). React Flow sets an inline
+   `visibility: visible` on each node as soon as it is measured, which beats a hidden viewport:
+   for a frame the card sat at the canvas's top-left corner (borders.spec: touching borders), and
+   a test could audit that frame. So the nodes are hidden outright, not only the viewport. */
+.tree-canvas:not([data-fitted]) .react-flow__viewport,
+.tree-canvas:not([data-fitted]) .react-flow__node {
+  visibility: hidden !important;
 }
 
 /* "Rapporterar till / Leder tillsammans med" (0075): the choice rises in under the card with a
