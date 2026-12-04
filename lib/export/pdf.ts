@@ -1,5 +1,6 @@
 import "server-only";
 import PDFDocument from "pdfkit";
+import { DECISION_MARK, TASK_MARK } from "@/lib/docs/format-render";
 import { LABELS, type ExportMeeting } from "./model";
 
 // The meeting as a PDF (pdfkit, Helvetica: one of PDF's standard fonts, nothing embedded or
@@ -32,6 +33,22 @@ export function pdfSafe(text: string): string {
     out += plain;
   }
   return out;
+}
+
+/** A task line's done mark (lib/docs/format-render.ts: "<line>. ✓ klart"). */
+const DONE_SUFFIX = / ✓ klart$/;
+
+/**
+ * A document line as the PDF writes it. Its marks (✓ a decision, ☐ a task, "✓ klart" a done task)
+ * are outside WinAnsi and would print as "?": the PDF says them in words, as its own lists do
+ * ("Beslut", "•" for a task, "(Klar)"). A fact's "– " is WinAnsi and stays.
+ */
+export function pdfLine(line: string): string {
+  let out = line;
+  if (out.startsWith(DECISION_MARK)) out = `${LABELS.decisions}: ${out.slice(DECISION_MARK.length)}`;
+  else if (out.startsWith(TASK_MARK)) out = `•  ${out.slice(TASK_MARK.length)}`;
+  out = out.replace(DONE_SUFFIX, ` (${LABELS.done})`);
+  return pdfSafe(out);
 }
 
 const INK = "#1a1a1a";
@@ -69,7 +86,7 @@ export function meetingPdf(m: ExportMeeting): Promise<Buffer> {
         for (const line of sec.note) doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(s(line));
         if (sec.note.length && sec.lines.length) doc.moveDown(0.25);
         for (const line of sec.lines) {
-          body().text(s(line));
+          body().text(pdfLine(line));
           doc.moveDown(0.2);
         }
       }

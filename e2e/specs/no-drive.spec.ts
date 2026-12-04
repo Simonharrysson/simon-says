@@ -134,9 +134,17 @@ test("Ladda ner gives the meeting as Word and as PDF, without a Doc @phone", asy
       ext === "docx"
         ? (await mammoth.extractRawText({ buffer: bytes })).value
         : (await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: true })).text.replace(/\s+/g, " ");
-    expect(text).toContain(SCRIPTED.decision);
-    expect(text).toContain("Beslut");
-    expect(text).toContain("Uppgifter");
+    // The file follows the document (0096): the decision in place under its heading (Anteckningar),
+    // with the document's ✓ in Word and in words in the PDF (its font has no ✓: never "?"); then the
+    // tasks with their fields.
+    const decision = ext === "docx" ? `✓ ${SCRIPTED.decision}` : `Beslut: ${SCRIPTED.decision}`;
+    const at = (s: string) => text.indexOf(s);
+    expect(at("Anteckningar")).toBeGreaterThan(-1);
+    expect(at(decision)).toBeGreaterThan(at("Anteckningar"));
+    expect(at("Uppgifter")).toBeGreaterThan(at(decision));
+    expect(at(SCRIPTED.action)).toBeGreaterThan(at("Uppgifter"));
+    expect(text).toContain(`Vem: ${SCRIPTED.actionOwner}`);
+    if (ext === "pdf") expect(text).not.toContain("?");
   }
 
 });
