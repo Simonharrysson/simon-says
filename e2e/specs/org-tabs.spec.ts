@@ -7,17 +7,17 @@ async function expectNoOverflow(page: Page) {
   expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
 }
 
-// The förening page's tabs (Möten, Översikt; admins also Inställningar) and the meeting cards:
+// The förening page's tabs (Möten; admins also Inställningar; no tab bar for Möten alone) and the meeting cards:
 // the title as the hero with the date above it and up to three takeaways, newest first, five
 // shown and the rest under "Visa fler", Testmöten folded away under "Visa testmöten".
 
-test("tabs: a member sees Möten and Översikt, an admin also Inställningar @phone", async ({ page, seedOrg, newEmail, signedIn }) => {
+test("tabs: an admin sees Möten and Inställningar, a member Möten alone (no tab bar) @phone", async ({ page, seedOrg, newEmail, signedIn }) => {
   const member = newEmail("medlem");
   const org = await seedOrg({ members: [member], people: ["Erik Lund"] });
 
   await page.goto(org.url);
   const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
-  await expect(tabs.getByRole("link")).toHaveText(["Möten", "Översikt", "Inställningar"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Möten", "Inställningar"]);
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
   // Möten holds the meetings only: no admin panels.
   await expect(page.getByRole("heading", { name: "Radera organisationen" })).toHaveCount(0);
@@ -28,7 +28,9 @@ test("tabs: a member sees Möten and Översikt, an admin also Inställningar @ph
   await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
   // The sections' sub-nav; Organisationen opens first (one set of words for every org, PR E).
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
-  await expect(sections.getByRole("link")).toHaveText(["Organisationen", "Medlemmar", "Möten", "Efter mötet", "Funktioner", "Radera"]);
+  // Fler funktioner is no section of its own: closed by default under the sections.
+  await expect(sections.getByRole("link")).toHaveText(["Organisationen", "Medlemmar", "Möten", "Efter mötet", "Radera"]);
+  await expect(page.getByRole("button", { name: /^Fler funktioner/ })).toHaveAttribute("aria-expanded", "false");
   await expect(sections.getByRole("link", { name: "Organisationen", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "Namn, ikon och om oss", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
@@ -55,14 +57,14 @@ test("tabs: a member sees Möten and Översikt, an admin also Inställningar @ph
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar&del=efter-motet$`));
   await expect(page.getByRole("group", { name: "Sammanfattning efter mötet" })).toBeVisible();
 
-  // A member: two tabs; ?flik=installningar is the Möten tab for them.
+  // A member: Möten only, so no tab bar; ?flik=installningar is Möten for them.
   const other = await signedIn(member, org.url);
   const theirTabs = other.page.getByRole("navigation", { name: "Organisationens vyer" });
-  await expect(theirTabs.getByRole("link")).toHaveText(["Möten", "Översikt"]);
+  await expect(theirTabs).toHaveCount(0);
   await expect(other.page.getByRole("heading", { name: "Personer" })).toBeVisible();
   await expect(other.page.getByRole("button", { name: "Lämna organisationen" })).toBeVisible();
   await other.page.goto(`${org.url}?flik=installningar`);
-  await expect(theirTabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
+  await expect(other.page.getByRole("heading", { name: "Personer" })).toBeVisible();
   await expect(other.page.getByRole("heading", { name: "Radera organisationen" })).toHaveCount(0);
   await expectAccessible(other.page);
 });
@@ -76,7 +78,7 @@ test("Inställningar's sections: a deep link opens one, the sub-nav switches at 
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
   await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
   await expect(sections.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "true");
-  for (const name of ["Mötesformat", "Mötesdokument", "Under mötet", "Röster"]) {
+  for (const name of ["Mötesdokument", "Under mötet", "Röster"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
   await expect(page.getByRole("heading", { name: "Radera organisationen" })).toHaveCount(0);
@@ -86,11 +88,13 @@ test("Inställningar's sections: a deep link opens one, the sub-nav switches at 
   await sections.getByRole("link", { name: "Radera" }).click();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar&del=radera$`));
   await expect(page.getByRole("heading", { name: "Radera organisationen" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Mötesformat" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Under mötet" })).toHaveCount(0);
+  // Fler funktioner never sits under Radera.
+  await expect(page.getByRole("button", { name: /^Fler funktioner/ })).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(/del=moten$/);
   await expect(sections.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Under mötet", exact: true })).toBeVisible();
 
   // Reloadable.
   await page.reload();
@@ -102,7 +106,7 @@ test("Inställningar's sections: a deep link opens one, the sub-nav switches at 
   await tabs.getByRole("link", { name: "Inställningar" }).click();
   await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
   await expect(sections.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Under mötet", exact: true })).toBeVisible();
 });
 
 test("meeting list: titles, takeaways, five shown, Testmöten folded @phone", async ({ page, seedOrg, db }) => {
@@ -160,9 +164,9 @@ test("tabs switch in place: the URL follows ?flik=, a visited tab keeps its stat
   const older = page.getByRole("list", { name: "Äldre möten" });
   await expect(older).toBeVisible();
 
-  await tabs.getByRole("link", { name: "Översikt" }).click();
-  await expect(tabs.getByRole("link", { name: "Översikt" })).toHaveAttribute("aria-current", "page");
-  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=oversikt$`));
+  await tabs.getByRole("link", { name: "Inställningar" }).click();
+  await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar$`));
   await expect(older).toBeHidden();
 
   // Back on Möten: the same list, still unfolded (kept, not re-rendered from scratch).
@@ -172,9 +176,9 @@ test("tabs switch in place: the URL follows ?flik=, a visited tab keeps its stat
   await expect(older).toBeVisible();
   await expect(older.getByRole("listitem")).toHaveCount(2);
 
-  // Browser back returns to Översikt.
+  // Browser back returns to Inställningar.
   await page.goBack();
-  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=oversikt$`));
-  await expect(tabs.getByRole("link", { name: "Översikt" })).toHaveAttribute("aria-current", "page");
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar$`));
+  await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
   await expectAccessible(page);
 });

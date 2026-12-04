@@ -39,8 +39,6 @@
   "pickStatutesAgain": "Välj stadgarna i Google-väljaren igen.",
   "statutesSpend": "Simon Says kan inte läsa stadgarna just nu. Försök igen i morgon.",
   "statutesFailed": "Simon Says kunde inte läsa stadgarna. Försök igen.",
-  "goalsAdminsOnly": "Bara administratörer kan ändra organisationens mål.",
-  "goalsSaveFailed": "Målen kunde inte sparas. Försök igen.",
   "needsDriveAccess": "Simon Says behöver läsrättighet till din Google Drive för att visa mötena i dina mappar.",
   "historyAdminsOnly": "Bara administratörer kan läsa in gamla protokoll.",
   "pickFolder": "Välj en mapp.",
@@ -80,7 +78,6 @@
   "invalidAgenda": "Dagordningen är ogiltig. Ladda om sidan och försök igen.",
   "agendaSaveFailed": "Dagordningen kunde inte sparas. Försök igen om en liten stund.",
   "pickDocs": "Välj mellan 1 och {max} dokument.",
-  "goalsInvalid": "Varje mål behöver en titel (högst 80 tecken). Högst {max} mål.",
   "pickFolders": "Välj mellan 1 och {max} mappar.",
   "pickProtocols": "Välj mellan 1 och {max} protokoll.",
   "tooManyMeetings": "Dokumenten innehåller {count} möten. Välj högst {max} åt gången.",
@@ -180,7 +177,5 @@
   "prepOtherMeeting": "Den förberedda dagordningen gäller ett annat möte. Starta utan den, eller förbered det här mötet.",
   "prepHidden": "Någon har redan förberett det här mötet, och den dagordningen syns inte för dig. Fråga den som förberedde det.",
   "driveConsent": "Simon Says behöver åtkomst till filerna du väljer i Google Drive.",
-  "goalNotFound": "Målet finns inte längre.",
-  "suggestionNotFound": "Förslaget finns inte längre.",
-  "goalsFull": "Högst 5 mål. Ta bort ett först."
+  "suggestionNotFound": "Förslaget finns inte längre."
 }

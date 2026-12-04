@@ -18,6 +18,8 @@ import { signalChannels } from "@/lib/realtime/topics";
 import { shareLinkState } from "@/lib/share/links";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Fresh } from "@/components/views/Fresh";
+import { cookies } from "next/headers";
+import { isOpenCookie, TALK_TIME_COOKIE } from "@/lib/ui/disclosure";
 
 /**
  * Can the viewer open this meeting's Doc (lib/docs/access-state.ts)? When not, the page offers "Få
@@ -64,7 +66,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
   const ended = page.meeting.endedAt ? now - Date.parse(page.meeting.endedAt) : null;
   const justEnded = page.meeting.status === "done" && ended !== null && ended >= 0 && ended <= JUST_ENDED_MS;
   const summary = page.meeting.status === "done" ? await loadSummaryStatus(db, meetingId) : null;
-  const [doc, document, share] = await Promise.all([
+  const [doc, document, share, talkOpen] = await Promise.all([
     page.docUrl && !page.guest ? docAccess(db, user.id, id, meetingId) : null,
     // The protocol itself; a failed read keeps the page with its decisions list.
     // With the secret topic to listen on for changes (0099_realtime.sql), only after the read passed.
@@ -82,6 +84,8 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
             return null;
           },
         ),
+    // Taltid: closed by default, open if the viewer left it open.
+    cookies().then((c) => isOpenCookie(c.get(TALK_TIME_COOKIE)?.value)),
   ]);
   return (
     <>
@@ -96,6 +100,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
         docAccess={doc && doc.access !== "open" ? { access: doc.access, starter: doc.starter, email: user.email ?? null } : undefined}
         document={document}
         share={share}
+        talkOpen={talkOpen}
       />
     </>
   );

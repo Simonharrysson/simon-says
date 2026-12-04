@@ -25,7 +25,6 @@
   "roleAdmin": "admin",
   "roleYou": "du",
   "tabMeetings": "Möten",
-  "tabOverview": "Översikt",
   "tabsLabel": "Organisationens vyer",
   "starterFallback": "den som startade mötet",
   "back": "Organisationer",
@@ -149,8 +148,10 @@
       "moten": "Möten",
       "efter-motet": "Efter mötet",
       "radera": "Radera",
-      "funktioner": "Funktioner"
+      "funktioner": "Fler funktioner"
     },
+    "moreHint": "Grupper, stadgar, gäster och mer",
+    "moreSwitchesTitle": "Dela och synas",
     "detailsTitle": "Namn, ikon och om oss",
     "visibilityTitle": "Statussidan",
     "folderTitle": "Mötesdokument",
@@ -227,7 +228,7 @@
   "inviteAttendees": "Skicka anteckningar till deltagare utan konto",
   "inviteAttendeesText": "Deltagare utan konto får sina uppgifter mejlade. Högst en påminnelse.",
   "modules": {
-    "title": "Funktioner",
+    "title": "Åtkomst och stadgar",
     "intro": "Inget raderas när ni stänger av något.",
     "on": "på",
     "off": "av",

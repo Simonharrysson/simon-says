@@ -1,11 +1,12 @@
-import { expect, expectAccessible, test } from "../fixtures";
+import { expect, expectAccessible, openMoreFeatures, test } from "../fixtures";
 
 // Landing → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
 // → the förening page. A brand-new user each time (a user may create at most two föreningar).
 // The short guide (walkthrough 2026-11-29; PR D retired "Mötesdokument": the notes live in Simon
-// Says, Google is only the optional export): Namn och ikon → Styrelsen → Kalender → Era tidigare
-// möten → Nu är ni redo. The creator is on the board by name from the start, and Klar ends the
-// guide for good (kom-igang.spec.ts: företag, annat, old notes as files).
+// Says, Google is only the optional export): Namn och ikon → Styrelsen → Kalender → Nu är ni redo
+// (the first meeting). Nothing advanced on the default path: no old notes, no stadgar, no groups.
+// The creator is on the board by name from the start, and Klar ends the guide for good
+// (kom-igang.spec.ts: företag, annat).
 
 // The whole guide, step by step, each saved on the server: longer than one page's default.
 test.describe.configure({ timeout: 180_000 });
@@ -31,7 +32,7 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
 
   // 1. Namn och ikon ("Vad är ni?" was the create form's question; never asked again).
   await expect(page.getByRole("heading", { name: "Välkommen! Hur ser ni ut?" })).toBeVisible();
-  await expect(page.getByText("Steg 1 av 4")).toBeAttached();
+  await expect(page.getByText("Steg 1 av 3")).toBeAttached();
   await expect(page.getByRole("heading", { name: "Vad är ni?" })).toHaveCount(0);
   await expect(page.getByLabel("Namn", { exact: true })).toHaveValue(orgName);
   await expectAccessible(page);
@@ -49,7 +50,7 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expectAccessible(page);
   await page.getByRole("button", { name: "Fortsätt" }).click();
 
-  // 3. Kalender: one question, one line (Simon Says only reads), one button; skip (never pushed).
+  // 3. Kalender, the last step: one question, one line (Simon Says only reads), one button; skip (never pushed).
   await expect(page.getByRole("heading", { name: "Ska vi hålla koll på era möten?" })).toBeVisible();
   await expect(page.getByText(/Bara läsning/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Koppla Google-kalendern" })).toBeVisible();
@@ -58,19 +59,18 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   // No Mötesdokument step (PR D): nothing about Google Drive in the guide.
   await expect(page.getByRole("heading", { name: "Var ska anteckningarna bo?" })).toHaveCount(0);
 
-  // 4. Era tidigare möten (valfritt): files, not Google Drive; no cost while the beta is free; Klar ends the guide.
-  await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toBeVisible();
-  await expect(page.getByText("Välj filer eller dra hit dem")).toBeVisible();
-  await expect(page.getByText(/Se vad det kostar/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Klar", exact: true }).click();
+  // No old meeting notes step any more: the import is a quiet button on Möten.
+  await expect(page.getByRole("heading", { name: "Era tidigare möten (valfritt)" })).toHaveCount(0);
 
-  // Klart: what's set up; the format and the AI as quiet lines, not steps.
+  // Klart: what's set up, then the first meeting; the AI as a quiet line. No format line (stadgar
+  // is in Fler funktioner).
   await expect(page.getByRole("heading", { name: "Nu är ni redo" })).toBeVisible();
   await expect(page.getByText("Medlemmar: klart", { exact: true })).toBeAttached();
   await expect(page.getByText(/^Mötesdokument:/)).toHaveCount(0);
   await expect(page.getByText("Kalender: hoppades över", { exact: true })).toBeAttached();
-  await expect(page.getByText("Era tidigare möten: hoppades över", { exact: true })).toBeAttached();
-  await expect(page.getByText(/Protokollen skrivs som Veckomöte/)).toBeVisible();
+  await expect(page.getByText(/^Era tidigare möten:/)).toHaveCount(0);
+  await expect(page.getByText(/Protokollen skrivs som/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Starta första mötet" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Koppla din AI" })).toHaveAttribute("href", "/installningar#ai");
   await expectAccessible(page);
   await page.getByRole("link", { name: "Till organisationen" }).click();
@@ -86,9 +86,9 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   await expect(page.getByRole("list", { name: "Medlemmar", exact: true })).toContainText("Anna Berg");
   await expectAccessible(page);
 
-  // Möten: Veckomöte, set when the guide was finished (the old "Så brukar ni ha möten" step).
-  await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Möten" }).click();
-  // In the format card (the Möten tab, kept mounted but hidden, also names it in its start card).
+  // Veckomöte, set when the guide was finished (the old "Så brukar ni ha möten" step), in the
+  // format card under Fler funktioner (closed by default).
+  await openMoreFeatures(page);
   await expect(page.locator('[aria-labelledby="format-title"]').getByText("Veckomöte").first()).toBeVisible();
 
   // Kom igång is done, so its card is gone; Föreningen offers it again as a checklist.

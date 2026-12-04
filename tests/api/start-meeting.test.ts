@@ -126,11 +126,6 @@ async function adminAnswer(q: Query): Promise<{ data: unknown; error: null }> {
     if (q.op === "update") return (m.noteUpdate(q.payload, val(q, "id")), ok(null));
     return ok(m.noteRows.filter((r) => r.meeting_id === val(q, "meeting_id")));
   }
-  if (q.table === "org_goals") {
-    // The goal set the starter reads (0082): every row here is the whole org's ('alla').
-    const ids = q.filters.find(([op, col]) => op === "in" && col === "id")?.[2] as string[] | undefined;
-    return ok(GOAL_ROWS.filter((g) => g.org_id === val(q, "org_id") && (!ids || ids.includes(g.id))).map((g) => ({ ...g, tier: "alla" })));
-  }
   // Privat (0045): the space's contexts.
   if (q.table === "contexts") {
     if (q.op === "update") return ok(null);
@@ -140,9 +135,6 @@ async function adminAnswer(q: Query): Promise<{ data: unknown; error: null }> {
   if (q.table === "org_members") return ok(val(q, "user_id") === m.user?.id ? [{ role: "admin" }] : []);
   throw new Error(`unexpected admin query ${q.op} ${q.table}`);
 }
-
-/** "Mål att ta upp" (todo #12): the förening's goals as org_goals holds them. */
-const GOAL_ROWS = [{ id: "00000000-0000-4000-8000-0000000000a1", org_id: "", title: "Ny lokal för styrelsen" }];
 
 /** A chainable, awaitable PostgREST stand-in recording the filters. */
 function builder(table: string) {
@@ -221,7 +213,6 @@ const { startMeeting } = await import("@/lib/meetings/start");
 const { createSupabaseServerClient } = await import("@/lib/supabase/server");
 const { VECKOMOTE, STYRELSEPROTOKOLL } = await import("@/lib/formats/standard");
 const { skeletonOutline } = await import("@/lib/formats/skeleton");
-const { withGoalItems } = await import("@/lib/prepare/goals");
 
 const ORG = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 const call = (body: unknown) =>
@@ -347,11 +338,6 @@ describe("POST /api/meetings (PR D: the protocol is the Simon Says document)", (
     expect((await call({ orgId: ORG })).status).toBe(400);
     expect((await call({ orgId: ORG, consent: "true" })).status).toBe(400);
     expect((await call({ orgId: "nope", consent: true })).status).toBe(400);
-    // "Mål att ta upp" (todo #12): at most two goal ids, uuids only.
-    expect((await call({ orgId: ORG, consent: true, goalIds: ["nope"] })).status).toBe(400);
-    expect((await call({ orgId: ORG, consent: true, goalIds: "x" })).status).toBe(400);
-    const id = "00000000-0000-4000-8000-00000000000a";
-    expect((await call({ orgId: ORG, consent: true, goalIds: [id, id, id] })).status).toBe(400);
     expectNoWrites();
   });
 
@@ -521,23 +507,11 @@ describe("POST /api/meetings: templates in the in-app document (PR D)", () => {
     expectNoGoogle();
   });
 
-  it("Mål att ta upp: a ticked goal (title re-read from org_goals) is a topic item of the outline; Standard ignores it", async () => {
-    GOAL_ROWS[0].org_id = ORG;
+  it("goals are gone: a stale tab's goalIds is ignored, the outline is the format's own", async () => {
     m.profiles = [{ id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true }];
-    const goalId = GOAL_ROWS[0].id;
-    const unknown = "00000000-0000-4000-8000-0000000000b2";
-    expect((await call({ orgId: ORG, consent: true, goalIds: [goalId, unknown] })).status).toBe(200);
-    const withGoal = withGoalItems(VECKOMOTE, ["Ny lokal för styrelsen"]);
-    expect(insertedRow()).toMatchObject(outlineOf(withGoal));
-    const labels = (insertedRow().agenda_outline as { label: string; role: string }[]).filter((i) => i.label === "Mål: Ny lokal för styrelsen");
-    expect(labels).toEqual([{ key: expect.any(String), label: "Mål: Ny lokal för styrelsen", role: "topic" }]);
-    expect(insertedRow().agenda_outline).toHaveLength(skeletonOutline(VECKOMOTE).length + 1);
-    // The stored format is untouched.
-    expect(VECKOMOTE.fixedAgendaItems.some((i) => i.key.startsWith("goal-"))).toBe(false);
-
-    m.profiles = [];
-    expect((await call({ orgId: ORG, consent: true, goalIds: [goalId] })).status).toBe(200);
-    expect(insertedRow()).toMatchObject({ layout: "v1", section_ranges: { app_topics: true } });
+    expect((await call({ orgId: ORG, consent: true, goalIds: ["00000000-0000-4000-8000-0000000000a1", "nope"] })).status).toBe(200);
+    expect(insertedRow()).toMatchObject(outlineOf(VECKOMOTE));
+    expect(insertedRow().agenda_outline).toHaveLength(skeletonOutline(VECKOMOTE).length);
   });
 
   it("Styrelseprotokoll with required items (stadgar): merged into the outline (§6 Val av justerare's role kept)", async () => {

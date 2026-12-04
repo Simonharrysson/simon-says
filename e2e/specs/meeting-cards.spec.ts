@@ -43,6 +43,11 @@ test("meeting cards: the meeting's own title, the AI takeaways, who was there, t
   const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  // Översikt is gone too (goals removed): its old link lands on Möten as well.
+  await page.goto(`${org.url}?flik=oversikt`);
+  await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}$`));
+  await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Översikt" })).toHaveCount(0);
 
   const list = page.getByRole("list", { name: "Möten" });
   await expect(list.getByRole("article")).toHaveCount(2);

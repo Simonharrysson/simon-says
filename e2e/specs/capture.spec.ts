@@ -99,7 +99,6 @@ test("capture: surfaces, vitals, switch timings", async ({ browser, db, seedOrg,
     ["hem", "/hem"],
     ["orgs", "/orgs"],
     ["org-moten", org.url],
-    ["org-oversikt", `${org.url}?flik=oversikt`],
     ["org-installningar", `${org.url}?flik=installningar`],
     ["meeting-new", `/meetings/ny/${org.id}`],
     ["privat", "/privat"],
@@ -134,10 +133,9 @@ test("capture: surfaces, vitals, switch timings", async ({ browser, db, seedOrg,
   };
   await page.goto(org.url);
   await page.waitForLoadState("networkidle");
-  report["tab:oversikt(first)"] = await timeTab("Översikt", "oversikt");
   report["tab:installningar(first)"] = await timeTab("Inställningar", "installningar");
   report["tab:moten(revisit)"] = await timeTab("Möten", "");
-  report["tab:oversikt(revisit)"] = await timeTab("Översikt", "oversikt");
+  report["tab:installningar(revisit)"] = await timeTab("Inställningar", "installningar");
 
   const rail = page.getByRole("navigation", { name: "Huvudmeny" });
   const timeNav = async (name: string, heading: string) => {

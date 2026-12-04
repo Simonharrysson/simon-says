@@ -14,13 +14,13 @@ import { stockholmDay } from "@/lib/home/tasks";
 import { SummarySettingsForm } from "@/components/views/SummarySettingsForm";
 import { summaryOptions } from "@/lib/summaries/recipients";
 import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
-import { OverviewView } from "@/components/views/OverviewView";
-import { listGoals, listGoalSuggestions, loadOverview, type OrgGoal, type OrgGoalSuggestion } from "@/lib/dashboard/load";
+import { OldMinutesImport } from "@/components/views/OldMinutesImport";
+import { BoardFromWebsite } from "@/components/settings/BoardFromWebsite";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
 import { isOpen, type JobView } from "@/lib/history/progress";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import type { Overview } from "@/lib/dashboard/overview";
+import { isOpenCookie, MORE_FEATURES_COOKIE } from "@/lib/ui/disclosure";
 import { isUuid } from "@/lib/db/ids";
 import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
@@ -72,7 +72,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
 import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
-import { isRetiredTab, orgTab, orgTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
+import { isRetiredTab, orgTab, orgTabHref, retiredTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
 import { loadMeetingCards } from "@/lib/meetings/cards";
 import type { MeetingCards } from "@/lib/meetings/takeaways";
 import { orgModules } from "@/lib/orgs/modules";
@@ -108,57 +108,23 @@ export const dynamic = "force-dynamic";
 // "Avsluta mötet" (endMeetingAction) runs the final notes pass after its response, in after().
 export const maxDuration = 300;
 
-const EMPTY_OVERVIEW: Overview = {
-  meetingCount: 0,
-  firstMeeting: null,
-  imported: { count: 0, first: null, last: null },
-};
 /** The tab's title: one word for every organisation (PR E). */
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("org");
   return { title: t("metaTitle") };
 }
 
-/** The Översikt tab's data, read with the user's client (RLS: members of this org only). */
-async function safeOverview(
-  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  orgId: string,
-  isAdmin: boolean,
-): Promise<{ overview: Overview; goals: OrgGoal[]; ownGoals: OrgGoal[]; suggestions: OrgGoalSuggestion[]; historyCount: number } | null> {
+/** How many old protocols were read in (0032), for "Läs in gamla protokoll" on Möten. A read failure only hides the line. */
+async function safeHistoryCount(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<number> {
   try {
-    const {
-      data: { user },
-    } = await db.auth.getUser();
-    if (!user) return null;
-    const viewer = { userId: user.id, isAdmin };
-    const [overview, goals, own, suggestions, historyCount] = await Promise.all([
-      loadOverview(db, orgId, viewer),
-      // The goals people write are the whole org's ('alla', 0095). RLS shows an admin only their
-      // most specific set, so an admin's 'alla' set is read with the service role (the page has
-      // checked they are an admin of this org); a member's set is 'alla' already.
-      isAdmin ? listGoals(supabaseAdmin(), orgId, null) : listGoals(db, orgId, viewer),
-      // An admin's older narrower set (Admins or Bara jag, from imports), shown read-only.
-      isAdmin ? listGoals(db, orgId, viewer) : Promise.resolve([] as OrgGoal[]),
-      // Goals someone named in a meeting (0095): admins only (RLS), never throws.
-      isAdmin ? listGoalSuggestions(db, orgId) : Promise.resolve([]),
-      // Imported protocols (0032); a read failure only hides the line, never the overview.
-      historySummary(db, orgId).then(
-        (h) => h.count,
-        (err) => {
-          console.error("org page: history summary unavailable", (err as Error)?.message);
-          return 0;
-        },
-      ),
-    ]);
-    const ownGoals = own.length && own[0].tier !== "alla" ? own : [];
-    return { overview, goals, ownGoals, suggestions, historyCount };
+    return (await historySummary(db, orgId)).count;
   } catch (err) {
-    console.error("org page: overview unavailable", (err as Error)?.message);
-    return null;
+    console.error("org page: history summary unavailable", (err as Error)?.message);
+    return 0;
   }
 }
 
-/** The import the admin's Översikt shows (0036): open, or finished and not yet closed. Never breaks the page. */
+/** The import "Läs in gamla protokoll" on Möten shows (0036): open, or finished and not yet closed. Never breaks the page. */
 async function safeImportJob(orgId: string, viewerId: string | undefined): Promise<JobView | null> {
   if (!viewerId) return null;
   try {
@@ -308,8 +274,8 @@ export default async function OrgPage({
   if (!org) notFound();
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
-  // The page is about meetings: the old Kunder tab (?flik=kunder) lands on Möten.
-  if (isRetiredTab(flik)) redirect(orgTabHref(id, "moten"));
+  // The page is about meetings: the old Kunder and Översikt tabs land on Möten (an open import kept).
+  if (isRetiredTab(flik)) redirect(retiredTabHref(id, { import: openImport, drive }));
   // Organisationer (0072): one page for every kind. The kind picks the words and the defaults;
   // what shows follows the org's modules (lib/orgs/modules.ts).
   const modules = orgModules(org);
@@ -319,13 +285,15 @@ export default async function OrgPage({
   const isAdmin = role === "admin";
   const me = userResult.data.user?.id ?? null;
   const settings = isAdmin && tab === "installningar";
-  const [people, meetings, members, format, formats, dashboard, prepared, onboarding, meetingInfo] = await Promise.all([
+  // "Läs in gamla protokoll" (admins, on Möten): the count, the Drive grant and a running import.
+  const importHere = isAdmin && tab === "moten";
+  const [people, meetings, members, format, formats, historyCount, prepared, onboarding, meetingInfo] = await Promise.all([
     listPeople(db, id),
     listMeetings(db, id),
     safeMembers(id),
     orgDefaultFormat(db, id),
     listOrgFormats(db, id),
-    tab === "oversikt" ? safeOverview(db, id, role === "admin") : Promise.resolve(null),
+    importHere ? safeHistoryCount(db, id) : Promise.resolve(0),
     // Förbered möte (0096): the upcoming agendas this viewer can see (RLS).
     upcomingPreps(db, id, localDate(new Date())),
     loadOnboarding(db, id),
@@ -345,6 +313,7 @@ export default async function OrgPage({
     voiceCount,
     voiceHint,
     tree,
+    moreFeaturesOpen,
     [shared, flags],
     groupNames,
     cardFormats,
@@ -362,10 +331,10 @@ export default async function OrgPage({
           locale: locale === "en" ? "en" : "sv",
         })
       : Promise.resolve(undefined as MeetingCards | undefined),
-    // The protocol import (admins, Översikt): has this admin's grant drive.readonly (the
+    // The protocol import (admins, Möten): has this admin's grant drive.readonly (the
     // incremental consent)? Read only here, for the import; never required anywhere else.
-    isAdmin && tab === "oversikt" && me ? safeDriveReadonly(me) : Promise.resolve(false),
-    isAdmin && tab === "oversikt" ? safeImportJob(id, me ?? undefined) : Promise.resolve(null),
+    importHere && me ? safeDriveReadonly(me) : Promise.resolve(false),
+    importHere ? safeImportJob(id, me ?? undefined) : Promise.resolve(null),
     settings ? safeInvites(id) : Promise.resolve([] as InviteRow[]),
     // Mallar (0093): the org's templates, as the start card names them. A failure only hides the panel.
     settings
@@ -394,6 +363,8 @@ export default async function OrgPage({
       : Promise.resolve(false),
     // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
     settings || tab === "personer" ? loadGroupSettings(db, id) : Promise.resolve(null),
+    // Fler funktioner (Inställningar): left open last time? Its cookie, so it paints as it was.
+    settings ? cookies().then((c) => isOpenCookie(c.get(MORE_FEATURES_COOKIE)?.value)) : Promise.resolve(false),
     // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
     Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]),
     // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
@@ -547,30 +518,32 @@ export default async function OrgPage({
           href: (t) => orgTabHref(org.id, t),
           // Personer (0050, 0072): the tree, read by everyone (RLS), edited by admins.
           people: modules.tree ? (tab === "personer" && tree && me ? <PeoplePanel orgId={org.id} isAdmin={isAdmin} userId={me} groups={tree.groups} people={tree.people} members={members ?? []} /> : null) : undefined,
-          overview:
-            tab === "oversikt" ? (
-              <OverviewView
-                orgId={org.id}
-                isAdmin={role === "admin"}
-                overview={dashboard?.overview ?? EMPTY_OVERVIEW}
-                goals={(dashboard?.goals ?? []).map((g) => ({ id: g.id, title: g.title, why: g.why, doneAt: g.done_at ?? null, fromMeetingId: g.from_meeting_id ?? null }))}
-                narrowGoals={dashboard?.ownGoals.length ? { tier: dashboard.ownGoals[0].tier, goals: dashboard.ownGoals.map((g) => ({ title: g.title, why: g.why })) } : undefined}
-                suggestions={dashboard?.suggestions ?? []}
-                historyCount={dashboard?.historyCount ?? 0}
-                loadError={!dashboard}
-                importAccess={{
-                  driveReadonly,
-                  email: userResult.data.user?.email ?? null,
-                  meetingFolder: org.meeting_folder_id ? { id: org.meeting_folder_id, name: org.meeting_folder_name ?? t("meetingFolderFallback") } : null,
-                }}
-                importJob={importJob}
-                docless={startsDocless(org)}
-                tree={hasTree(org)}
-                initialGoalsPhase={isAdmin && openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
-              />
-            ) : undefined,
         }}
-        settingsSection={settings ? (sectionForCode(notice?.code) ?? (flik === "personer" ? "styrelsen" : undefined)) : undefined}
+        // Personer without the tree: "Vem ser vilka möten?" sits in Fler funktioner.
+        settingsSection={settings ? (sectionForCode(notice?.code) ?? (flik === "personer" ? "funktioner" : undefined)) : undefined}
+        moreFeaturesOpen={moreFeaturesOpen}
+        importOld={
+          importHere ? (
+            <OldMinutesImport
+              orgId={org.id}
+              historyCount={historyCount}
+              importAccess={{
+                driveReadonly,
+                email: userResult.data.user?.email ?? null,
+                meetingFolder: org.meeting_folder_id ? { id: org.meeting_folder_id, name: org.meeting_folder_name ?? t("meetingFolderFallback") } : null,
+              }}
+              importJob={importJob}
+              docless={startsDocless(org)}
+              tree={hasTree(org)}
+              // Back from Google's consent (`?import=1`, the protokoll route): the import opens.
+              initial={openImport === "1" && !(importJob && isOpen(importJob.status)) ? { phase: "import", consent: importBack } : undefined}
+            />
+          ) : undefined
+        }
+        boardFromWebsite={
+          // "Hämta styrelsen från webbplatsen" (a förening's, 0072): in Fler funktioner, only on a click.
+          settings && org.kind === "forening" && org.website_url ? <BoardFromWebsite orgId={org.id} website={org.website_url} /> : undefined
+        }
         boardList={
           settings
             ? (memberControls, linkActions) => (
@@ -604,7 +577,7 @@ export default async function OrgPage({
         detailsSettings={
           settings ? (
             <OrgDetailsForm
-              boardFetch={org.kind === "forening"}
+              boardFetch={false}
               org={{
                 id: org.id,
                 name: org.name,

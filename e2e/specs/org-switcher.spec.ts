@@ -110,7 +110,7 @@ test("the rail's switcher lists every org by name and keeps Inställningar › M
 
 test("the switcher by keyboard: arrows, type-ahead, Esc returns focus, Enter switches", async ({ db, signedIn, newEmail }) => {
   const o = await threeOrgs(db, newEmail("switcher-keys"));
-  const { page } = await signedIn(o.email, `/orgs/${o.a.id}?flik=oversikt`);
+  const { page } = await signedIn(o.email, `/orgs/${o.a.id}`);
   await expect(page.getByRole("heading", { name: o.a.name, level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
 
@@ -126,19 +126,19 @@ test("the switcher by keyboard: arrows, type-ahead, Esc returns focus, Enter swi
   await expect(menu(page)).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
-  // Type-ahead on the names, then Enter: Översikt is everyone's, so it is kept.
+  // Type-ahead on the names, then Enter: Möten, everyone's tab.
   await page.keyboard.press("Enter");
   await expect(menu(page)).toBeVisible();
   await page.keyboard.type("M");
   await expect(menu(page).getByRole("menuitemradio", { name: new RegExp(o.c.name) })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/orgs/${o.c.id}\\?flik=oversikt$`));
+  await expect(page).toHaveURL(new RegExp(`/orgs/${o.c.id}$`));
   await expect(page.getByRole("heading", { name: o.c.name, level: 1 })).toBeVisible();
 });
 
 test("on a phone the switcher is a sheet with the same list @phone", async ({ db, signedIn, newEmail }) => {
   const o = await threeOrgs(db, newEmail("switcher-phone"));
-  const { page } = await signedIn(o.email, `/orgs/${o.a.id}?flik=oversikt`);
+  const { page } = await signedIn(o.email, `/orgs/${o.a.id}`);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("heading", { name: o.a.name, level: 1 })).toBeVisible();
   await page.waitForLoadState("networkidle");
@@ -166,7 +166,7 @@ test("on a phone the switcher is a sheet with the same list @phone", async ({ db
   await page.emulateMedia({ colorScheme: "light" });
 
   await sheet.getByRole("option", { name: new RegExp(o.b.name) }).click();
-  await expect(page).toHaveURL(new RegExp(`/orgs/${o.b.id}\\?flik=oversikt$`));
+  await expect(page).toHaveURL(new RegExp(`/orgs/${o.b.id}$`));
   await expect(page.getByRole("heading", { name: o.b.name, level: 1 })).toBeVisible();
   await expect(sheet).toHaveCount(0);
 });

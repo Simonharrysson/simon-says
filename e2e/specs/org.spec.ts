@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { OPERATORS } from "../env";
-import { expect, expectAccessible, fake, queuePick, seedMeeting, test } from "../fixtures";
+import { expect, expectAccessible, fake, openMoreFeatures, queuePick, seedMeeting, test } from "../fixtures";
 
 // The förening page: the Mötesformat "Ändra" menu, settings, deleting a meeting and the förening,
 // and the service admin's Testmöte menu (the Nästa möte card's "Mer"). Format, settings and Radera live in the sections of the
@@ -26,12 +26,13 @@ async function connectOrgAccount(page: Page, db: SupabaseClient, orgId: string) 
   return folderPanel;
 }
 
-test("Möten: Ändra → Byt format, and Välj mötesmapp in the Picker @phone", async ({ seedOrg, db, signedIn, newEmail }) => {
+test("Fler funktioner: Ändra → Byt format; Möten: Välj mötesmapp in the Picker @phone", async ({ seedOrg, db, signedIn, newEmail }) => {
   // A new admin: signed in with identity only, no Drive grant of their own (since 2026-12-04).
   // The Picker opens the förening's account they connect, never asking for their own Drive.
   const email = newEmail("mapp");
   const org = await seedOrg({ admin: email });
-  const { page } = await signedIn(email, `${org.url}?flik=installningar&del=moten`);
+  // The format (stadgar) sits in Fler funktioner; the link opens it.
+  const { page } = await signedIn(email, `${org.url}?flik=installningar&del=funktioner`);
   const card = page.locator("section", { has: page.getByRole("heading", { name: "Mötesformat" }) });
   await expect(card).toBeVisible();
 
@@ -144,16 +145,19 @@ test("settings: rename the förening (Spara) and stop sharing the transcript (sa
   await expect(details.getByText("Sparat")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(newName);
 
-  // A switch saves on change, with the saved name (never a draft typed meanwhile).
-  await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Möten" }).click();
-  const during = page.locator("section", { has: page.getByRole("heading", { name: "Under mötet" }) });
+  // A switch saves on change, with the saved name (never a draft typed meanwhile). Sharing the
+  // transcript sits in Fler funktioner (closed by default).
+  await openMoreFeatures(page);
+  const during = page.locator("section", { has: page.getByRole("heading", { name: "Dela och synas" }) });
   await during.getByRole("checkbox", { name: /Dela transkriptionen i dokumentet/ }).uncheck();
   await expect(during.getByText("Sparat")).toBeVisible();
   const { data } = await db.from("orgs").select("name, share_transcript, require_task_fields").eq("id", org.id).single();
   expect(data).toMatchObject({ name: newName, share_transcript: false, require_task_fields: true });
 
+  // Fler funktioner is remembered: open again after a reload.
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(newName);
+  await expect(page.getByRole("button", { name: /^Fler funktioner/ })).toHaveAttribute("aria-expanded", "true");
   await expect(during.getByRole("checkbox", { name: /Dela transkriptionen i dokumentet/ })).not.toBeChecked();
   await expectAccessible(page);
 
@@ -278,12 +282,12 @@ test.describe("signed out", () => {
 
   test("a förening page sends to the login first, and back after signing in", async ({ page, seedOrg, nextLogin }) => {
     const org = await seedOrg();
-    await page.goto(`${org.url}?flik=oversikt`);
+    await page.goto(`${org.url}?flik=installningar`);
     // The way back keeps the tab (safeNextPath keeps a same-site query string).
-    await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(`${org.url}?flik=oversikt`)}$`));
+    await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(`${org.url}?flik=installningar`)}$`));
     nextLogin.email = "admin@e2e.test";
     await page.getByRole("button", { name: "Logga in med Google" }).click();
-    await expect(page).toHaveURL(new RegExp(`${org.url}\\?flik=oversikt$`));
+    await expect(page).toHaveURL(new RegExp(`${org.url}\\?flik=installningar$`));
     await expect(page.getByText("Du är admin")).toBeVisible();
   });
 });

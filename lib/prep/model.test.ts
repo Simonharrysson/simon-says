@@ -4,7 +4,7 @@ import { buildDocument } from "@/lib/document/model";
 import { outlineAnchors } from "@/lib/privat/docless";
 import { nextMeetingState } from "@/lib/meetings/next-meeting";
 import { previewBlocks } from "@/lib/meetings/start-preview";
-import { addGoal, addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, startGroup, initialItems, moveItem, normalizeItems, pickPrep, readItems, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
+import { addItem, FOLLOWUP_ID, prepFitsAudience, prepIsForMeeting, startGroup, initialItems, moveItem, normalizeItems, pickPrep, readItems, prepOutline, removeItem, renameItem, setNote, slotFor, withPending, type PrepItem } from "./model";
 
 // Förbered möte, in the app (0096): the pure rules the editor, the routes, the start and the card share.
 
@@ -57,11 +57,10 @@ describe("editing", () => {
     expect(labels(removeItem(items, "a:1"))).not.toContain("Budget 2027");
   });
 
-  it("a goal is added once, as a point that remembers its goal", () => {
-    const goal = { id: "aaaaaaaa-0000-4000-8000-000000000001", label: "Mål: Fler medlemmar" };
-    const once = addGoal(vecko, goal);
-    expect(once.find((i) => i.goalId === goal.id)?.label).toBe("Mål: Fler medlemmar");
-    expect(addGoal(once, goal)).toBe(once);
+  it("a point stored with a goal (before goals were removed) still reads", () => {
+    const goalId = "aaaaaaaa-0000-4000-8000-000000000001";
+    const items = normalizeItems([{ id: `goal:${goalId}`, label: "Mål: Fler medlemmar", role: "topic", goalId }]);
+    expect(items?.[0]).toMatchObject({ label: "Mål: Fler medlemmar", goalId });
   });
 
   it("a point typed but never added still goes on the agenda", () => {

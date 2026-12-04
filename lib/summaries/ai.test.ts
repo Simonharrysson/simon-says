@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_JSON_SCHEMA, MEETING_SUMMARY_SYSTEM_PROMPT, parseStoredSummary, talkShares, withNoteOwners } from "./ai";
+import { AnswerSchema, buildMeetingSummaryUserText, cleanMeetingAnswer, MEETING_SUMMARY_JSON_SCHEMA, MEETING_SUMMARY_SYSTEM_PROMPT, parseStoredSummary, talkShares, withNoteOwners } from "./ai";
 import { fixtureSummary } from "./__fixtures__/rich-summary";
 
 describe("meeting summary call (0085)", () => {
@@ -58,41 +58,18 @@ describe("meeting summary call (0085)", () => {
     expect(a.tasks).toEqual([{ owner: null, text: "Gör", due: null }]);
   });
 
-  it("asks for goals only when someone explicitly called something a goal (0095), copied word for word", () => {
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/- goals: ONLY what someone in the meeting explicitly called a goal/);
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain('"vårt mål är …"');
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toContain('"our goal is …"');
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/copied exactly from one transcript line/);
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/Never turn a decision, task, wish, plan, figure or target into a goal/);
-    // A goal's title is in the language of what was said, never the summary's (no translation).
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/ALWAYS in the language of the quoted line, whatever language the rest of the answer is in/);
-    expect(MEETING_SUMMARY_SYSTEM_PROMPT).toMatch(/never translated/);
-    expect(MEETING_SUMMARY_JSON_SCHEMA.required).toContain("goals");
-    expect(MEETING_SUMMARY_JSON_SCHEMA.properties.goals.items.required).toEqual(["title", "said"]);
+  it("no longer asks for goals (removed from the product)", () => {
+    expect(MEETING_SUMMARY_SYSTEM_PROMPT).not.toMatch(/goal/i);
+    expect(MEETING_SUMMARY_JSON_SCHEMA.required).not.toContain("goals");
+    expect(Object.keys(MEETING_SUMMARY_JSON_SCHEMA.properties)).not.toContain("goals");
+    expect(buildMeetingSummaryUserText({ locale: "sv", orgName: "F", startedAt: "x", durationSeconds: null, people: [], notes: [], transcript: [] })).not.toMatch(/goal/i);
   });
 
-  it("cleans the goals: at most 3, trimmed, none without a title or a quote; an answer without goals has none", () => {
-    const a = cleanMeetingAnswer({
-      gist: "x",
-      topics: [],
-      decisions: [],
-      tasks: [],
-      open_questions: [],
-      goals: [
-        { title: " Fler medlemmar ", said: " Vårt mål är fler medlemmar " },
-        { title: "", said: "Målet är x" },
-        { title: "Utan citat", said: " " },
-        { title: "B", said: "Målet är b" },
-        { title: "C", said: "Målet är c" },
-        { title: "D", said: "Målet är d" },
-      ],
-    });
-    expect(a.goals).toEqual([
-      { title: "Fler medlemmar", said: "Vårt mål är fler medlemmar" },
-      { title: "B", said: "Målet är b" },
-      { title: "C", said: "Målet är c" },
-    ]);
-    expect(cleanMeetingAnswer({ gist: "x", topics: [], decisions: [], tasks: [], open_questions: [] }).goals).toEqual([]);
+  it("an older answer that still has goals parses, and drops them", () => {
+    const parsed = AnswerSchema.safeParse({ gist: "x", topics: [], decisions: [], tasks: [], open_questions: [], goals: [{ title: "Fler medlemmar", said: "Vårt mål är fler medlemmar" }] });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data).not.toHaveProperty("goals");
+    expect(cleanMeetingAnswer(parsed.data!)).not.toHaveProperty("goals");
   });
 
   it("cuts by code points: never half an emoji", () => {

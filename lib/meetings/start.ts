@@ -17,8 +17,6 @@ import { MAX_STARTS_PER_HOUR } from "@/lib/limits";
 import { APP_TOPICS_KEY } from "@/lib/notes/topics";
 import type { RolePerson } from "@/lib/people/roles";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { withGoalItems } from "@/lib/prepare/goals";
-import { goalTitles } from "@/lib/prepare/goals-load";
 import type { MeetingCalendarEvent } from "@/lib/calendar/events";
 import { attendeesForCall, calendarSnapshotForStart, foretagEventById, foretagEventNow } from "@/lib/calendar/load";
 import { saveCallGuests } from "@/lib/names/channels";
@@ -57,11 +55,6 @@ export interface StartOptions {
   /** Before PR D: Simon Says created the agenda Doc. Ignored, as `agendaDocId`. */
   agendaCreatedByApp?: boolean;
   /**
-   * A meeting in a format (not Enkel): the förening's goals ticked under "Mål att ta upp" (org_goals
-   * ids, at most two; todo #12), added as topic items. Titles are re-read here.
-   */
-  goalIds?: string[];
-  /**
    * The calendar event picked on the förening page ("Starta", todo #14). Re-read with the
    * starter's own grant; without it, the förening calendar's event happening now is used.
    */
@@ -90,7 +83,7 @@ export interface StartOptions {
   /**
    * Förbered möte, in the app (0096): the prepared agenda the meeting starts from (a förening's
    * real meeting). Re-read with the starter's own client (RLS: only one they can see), never a
-   * used one; its items become the meeting's outline (notes and all), goals included.
+   * used one; its items become the meeting's outline (notes and all).
    */
   prepId?: string;
   /**
@@ -279,7 +272,7 @@ export async function startMeeting(
       ? preparedSetup(meetingTitle(org.name, startedAt, { test: isTest, eventTitle: eventTitle ?? prep.title }), prep)
       : appDocumentSetup(
         meetingTitle(org.name, startedAt, { test: isTest, eventTitle }),
-        format.profile.kind === "enkel" ? format.profile : withGoalItems(format.profile, await goalTitles(orgId, opts.goalIds ?? [])),
+        format.profile,
       );
   const agendaRoles: Record<string, ItemRole> = setup.outline?.roles ?? {};
   const layout = setup.outline ? "format" : "v1";

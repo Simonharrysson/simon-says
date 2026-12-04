@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { ADMIN_EMAIL } from "../env";
-import { ensureUser, expect, expectAccessible, test, treeAsList } from "../fixtures";
+import { ensureUser, expect, expectAccessible, openMoreFeatures, test, treeAsList } from "../fixtures";
 
-// A förening with the tree (0054, people first since 0062): the admin turns it on in Funktioner (0100)
+// A förening with the tree (0054, people first since 0062): the admin turns it on in Fler funktioner (0100)
 // and draws who reports to whom with the same editor as a Företag: Dev reports to Hedda, Kim to
 // Kalle (both at the top). Dev starts a meeting "för Heddas team": Hedda sees it, Kim (a cousin)
 // never does, and the Doc is shared only with those who see it. A förening that never turns groups
@@ -35,15 +35,16 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
 
   const personId = async (orgId: string, name: string) => (must(name, await db.from("people").select("id").eq("org_id", orgId).eq("name", name).single()) as { id: string }).id;
 
-  // The admin turns the tree on in one place: Funktioner › Vem ser vilka möten? (0100). Medlemmar
-  // shows the tree's state and links there; no on/off button of its own.
-  const { page: admin } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar&del=styrelsen`);
+  // The admin turns the tree on in one place: Fler funktioner › Vem ser vilka möten? (0100). Vem
+  // rapporterar till vem (also in Fler funktioner) shows the tree's state and links there.
+  const { page: admin } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar`);
+  await openMoreFeatures(admin);
   // This spec drives the list's forms (the canvas: people-canvas.spec.ts).
   await treeAsList(admin);
   const section = admin.getByRole("region", { name: "Vem rapporterar till vem" });
   await expect(section.getByText("Av just nu: alla medlemmar ser alla möten.")).toBeVisible();
   await expect(section.getByRole("button", { name: "Organisera i ett träd" })).toHaveCount(0);
-  await section.getByRole("link", { name: "Funktioner › Vem ser vilka möten?" }).click();
+  await section.getByRole("link", { name: "Fler funktioner › Vem ser vilka möten?" }).click();
   const access = admin.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
   const dialog = admin.getByRole("dialog", { name: "Var och en ser sin grupps möten?" });
   // A click that lands before the page has hydrated opens nothing (the dialog is client-only): again.
@@ -58,7 +59,8 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Slå på" }).click();
   await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", org.id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(true);
-  await admin.goto(`${org.url}?flik=installningar&del=styrelsen`);
+  // Fler funktioner stays open (remembered).
+  await admin.goto(`${org.url}?flik=installningar`);
   await expect(admin.getByLabel("Hedda Head rapporterar till")).toBeVisible({ timeout: 15_000 });
 
   // People, not groups: Kalle (no account) at the top beside Hedda; Dev reports to Hedda, Kim to Kalle.
@@ -129,7 +131,8 @@ test("Förening tree canvas in Inställningar stays inside the viewport", async 
   test.skip(test.info().project.name === "phone", "the canvas is desktop only");
   const org = await seedOrg({ people: ["Hedda Head"] });
   must("tree on", await db.from("orgs").update({ groups_enabled: true }).eq("id", org.id));
-  const { page } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar&del=styrelsen`);
+  const { page } = await signedIn(ADMIN_EMAIL, `${org.url}?flik=installningar`);
+  await openMoreFeatures(page);
   const canvas = page.locator(".tree-canvas");
   await expect(canvas).toBeVisible({ timeout: 15_000 });
   // The canvas sits below the fold: bring it into view first (the check is about its sides).

@@ -10,12 +10,8 @@ import { docModeOf } from "@/lib/orgs/doc-mode";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
 import { accountPersonName, getOrg, listPeople, myRole } from "@/lib/db/orgs";
 import { getEnv, pickerEnabled } from "@/lib/env";
-import { formatName } from "@/lib/formats/standard";
-import { orgDefaultFormat } from "@/lib/formats/store";
-import { orgModules } from "@/lib/orgs/modules";
 import { listTeams } from "@/lib/foretag/teams";
 import { hasTree } from "@/lib/foretag/tree";
-import { historySummary } from "@/lib/history/store";
 import { safeCalendarConnected, upcomingWeekCount } from "@/lib/calendar/load";
 import { calendarResult } from "@/lib/calendar/events";
 import { loadOnboarding } from "@/lib/onboarding/store";
@@ -146,7 +142,6 @@ export default async function OnboardingPage({ params, searchParams }: { params:
           org={orgProps}
           invites={[]}
           inviterName=""
-          historyCount={0}
           peopleTree={
             <>
               {noticeNode}
@@ -159,11 +154,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
   }
 
   // Service role for the invites and the Drive account: only after the admin check above.
-  // The format only for a förening that uses stadgar and formats (the end screen's one line).
-  const stadgar = orgModules(org).stadgar;
-  const [format, history, invites, driveAccount, stuckShares] = await Promise.all([
-    stadgar ? orgDefaultFormat(db, id).catch(() => null) : Promise.resolve(null),
-    historySummary(db, id).catch(() => ({ count: 0 })),
+  const [invites, driveAccount, stuckShares] = await Promise.all([
     listInvites(supabaseAdmin(), id).catch((): InviteRow[] => []),
     // The förening's Drive account (never its token).
     orgDriveAccount(id).catch(() => null),
@@ -198,8 +189,6 @@ export default async function OnboardingPage({ params, searchParams }: { params:
             </>
           ) : undefined
         }
-        formatName={stadgar ? (format?.id ? formatName(format.profile.kind, locale) : null) : undefined}
-        historyCount={history.count}
       />
     </>
   );

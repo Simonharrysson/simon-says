@@ -21,9 +21,8 @@ import { stepAction } from "@/app/(app)/orgs/[id]/kom-igang/actions";
 import { OnboardingShell, StepFooter, type ShellStep } from "./OnboardingShell";
 import { CalendarMomentStep } from "./ConnectSteps";
 import type { DocMode } from "@/lib/orgs/doc-mode";
-import { ProtocolUpload } from "@/components/views/ProtocolUpload";
 
-import { DoneStep, HistoryStep, LogoStep } from "./steps";
+import { DoneStep, LogoStep } from "./steps";
 
 // Kom igång (todo #5; one guide for every org since 0073), the container: one step at a time, each
 // skippable, progress saved on every Fortsätt / Hoppa över (org_onboarding) and kept in the URL
@@ -42,9 +41,9 @@ import { DoneStep, HistoryStep, LogoStep } from "./steps";
 export const STEP_SECTION: Partial<Record<StepId, SettingsSectionId>> = {
   namn: "foreningen",
   styrelsen: "styrelsen",
-  personer: "styrelsen",
+  personer: "funktioner",
   mapp: "moten",
-  format: "moten",
+  format: "funktioner",
   roster: "moten",
 };
 
@@ -81,9 +80,6 @@ export interface OnboardingProps {
   driveAccount?: DriveAccountView | null;
   driveResult?: DriveAccountResult | null;
   stuckShares?: number;
-  /** The förening's saved default format's name (null: none yet; finishing the guide sets Veckomöte). */
-  formatName?: string | null;
-  historyCount: number;
   /** "Vem rapporterar till vem": the people tree's list (a Företag) or Grupper (a förening, 0054). */
   peopleTree?: ReactNode;
   /**
@@ -118,7 +114,6 @@ export function Onboarding(p: OnboardingProps) {
   const [justDone, setJustDone] = useState<StepId | null>(celebrateCalendar ? "kalender" : null);
   // The count as the page first gave it: a refresh never swaps the line (or announces it twice).
   const [weekCount] = useState(p.calendar?.weekCount);
-  const [history, setHistory] = useState(p.historyCount);
   const [testing, setTesting] = useState(false);
   const [testError, setTestError] = useState<string | null>(null);
   const details = useOrgDetails(p.org);
@@ -220,7 +215,6 @@ export function Onboarding(p: OnboardingProps) {
   const onGo = (s: StepId) => go(s, step === "klart" || ids.indexOf(s) < ids.indexOf(step) ? "back" : "forward");
 
   const editHref = (s: StepId): string | null => {
-    if (s === "protokoll") return `/orgs/${orgId}/protokoll`;
     if (s === "kalender") return "/installningar#kalender";
     if (s === "ai") return "/installningar#ai";
     if (company) return s === "personer" ? `${orgHref}?flik=personer` : s === "namn" ? `${orgHref}?flik=installningar` : null;
@@ -233,7 +227,6 @@ export function Onboarding(p: OnboardingProps) {
     const href = editHref(step);
     if (!href) return undefined;
     const link = (chunks: ReactNode) => <a href={href}>{chunks}</a>;
-    if (step === "protokoll") return t.rich("shell.importNote", { link });
     const at = step === "kalender" ? t("places.konto") : step === "ai" ? t("places.ai") : company ? (step === "personer" ? t("places.personer") : t("places.installningar")) : null;
     if (at) return t.rich("shell.doneNoteAt", { place: at, link });
     return t.rich("shell.doneNote", { section: sections(STEP_SECTION[step] ?? "foreningen"), link });
@@ -341,16 +334,6 @@ export function Onboarding(p: OnboardingProps) {
         </OnboardingShell>
       );
     }
-    case "protokoll":
-      return (
-        <OnboardingShell {...shell} footer={footer("protokoll", () => finish("protokoll", "done"))}>
-          <HistoryStep
-            importHref={`/orgs/${orgId}/protokoll`}
-            historyCount={history}
-            upload={<ProtocolUpload orgId={orgId} tree={Boolean(p.org.tree)} onDone={(r) => setHistory((n) => n + (r?.imported ?? 0))} />}
-          />
-        </OnboardingShell>
-      );
     default: {
       // PR D: no org has Google Docs for its meetings any more, so the first meeting is started
       // (Förbered möte writes an agenda Doc and is not offered).
@@ -388,15 +371,6 @@ export function Onboarding(p: OnboardingProps) {
             }
             extras={
               <>
-                {/* The old "Så brukar ni ha möten" step, as one optional line (the format shapes the Simon Says document). */}
-                {p.formatName !== undefined && (
-                  <li>
-                    {t.rich("finish.format", {
-                      format: p.formatName ?? t("finish.weekly"),
-                      link: (chunks) => <a href={settingsHref(orgId, "moten")}>{chunks}</a>,
-                    })}
-                  </li>
-                )}
                 {/* Koppla din AI is per person: a quiet link, not a step. */}
                 <li>{t.rich("finish.ai", { link: (chunks) => <a href="/installningar#ai">{chunks}</a> })}</li>
               </>

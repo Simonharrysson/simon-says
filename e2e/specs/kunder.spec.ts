@@ -54,11 +54,11 @@ test("Kunder: no tab, the imports are Möten cards; the old customer page lands 
   await expectAccessible(page);
   expect(formatOffenders("moten-import", await auditBorders(page))).toEqual([]);
 
-  // Översikt no longer points to Kunder.
+  // The old Översikt link lands on Möten (the tab is gone): nothing points to Kunder there.
   await page.goto(`/orgs/${id}?flik=oversikt`);
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(page.getByRole("link", { name: /Kunder.*kund/ })).toHaveCount(0);
   // No customer grid either (PR E): neither its intro nor its cards.
-  await expect(page.getByRole("heading", { name: "Mål" }).first()).toBeVisible();
   await expect(page.getByText("Alla du har möten med", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Kvarnbacken Bageri")).toHaveCount(0);
 

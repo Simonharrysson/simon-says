@@ -280,8 +280,19 @@ export async function treeAsList(page: Page): Promise<void> {
 }
 
 /**
+ * Inställningar's "Fler funktioner": closed by default, remembered. Opens it (once: a click only
+ * when it is closed), for specs of the features that live there.
+ */
+export async function openMoreFeatures(page: Page): Promise<void> {
+  const toggle = page.getByRole("button", { name: /^Fler funktioner/ });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
+/**
  * "Vem ser vilka möten?" (0100): a new org is "Alla ser alla möten"; the allow-listed admin turns it
- * into a company under Inställningar › Funktioner (a confirm first: it is one way).
+ * into a company under Inställningar › Fler funktioner (a confirm first: it is one way). The
+ * `del=funktioner` link opens Fler funktioner by itself.
  */
 export async function chooseCompany(page: Page, db: SupabaseClient, id: string) {
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);

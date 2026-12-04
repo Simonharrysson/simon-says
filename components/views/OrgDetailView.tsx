@@ -85,7 +85,7 @@ export interface OrgDetailViewProps {
   startMeetingHref?: string;
   /** Admins: "Bjud in via mejl" (`InviteByEmail`), in the Bjud in panel under the link. */
   inviteByEmail?: ReactNode;
-  /** The meeting-format card (`FormatCard`), shown above the people panel. */
+  /** The meeting-format card (`FormatCard`, the stadgar module), Inställningar → Fler funktioner. */
   formatCard?: ReactNode;
   /** Admins: "Sammanfattning efter mötet" (`SummarySettingsForm`, 0037), Inställningar → Efter mötet. */
   summarySettings?: ReactNode;
@@ -103,14 +103,20 @@ export interface OrgDetailViewProps {
   languageSettings?: ReactNode;
   /** Admins: "Mötenas kalender" (`OrgCalendarForm`, 0046), Inställningar → Möten. */
   calendarSettings?: ReactNode;
-  /** Inställningar → Styrelsen och medlemmar: Grupper (0054, admins), right after the board. */
+  /** Inställningar → Fler funktioner: Grupper (0054, admins). */
   groupSettings?: ReactNode;
   /** Members may edit the people list (false for a Företag, 0050: admins only). Default true. */
   membersEditPeople?: boolean;
   /** An org with the tree (0050, 0072): who the viewer's meetings are, above Möten. */
   visibilityNote?: string;
-  /** Admins: Funktioner (`OrgModules`, 0072), Inställningar → its own section. */
+  /** Admins: Funktioner (`OrgModules`, 0072), Inställningar → Fler funktioner. */
   modulesSettings?: ReactNode;
+  /** Admins: "Hämta styrelsen från webbplatsen" (a förening with a website), Inställningar → Fler funktioner. */
+  boardFromWebsite?: ReactNode;
+  /** Admins: Fler funktioner was left open (its cookie). */
+  moreFeaturesOpen?: boolean;
+  /** Admins, Möten: "Läs in gamla protokoll" (`OldMinutesImport`), under the meetings. */
+  importOld?: ReactNode;
   /** "Ladda upp" (0074): the org's meetings start without a Google Doc. */
   docless?: boolean;
   /** Inställningar: the status page switch (a förening only, 0072). Default: shown. */
@@ -124,10 +130,10 @@ export interface OrgDetailViewProps {
   liveMeetingHref?: (meetingId: string) => string;
   /**
    * The tabs: when given, a tab bar shows under the header. "moten": start and the meeting list;
-   * "oversikt": `overview`; "installningar" (admins only): the board, invites, format, settings and
+   * "personer": `people` (the tree); "installningar" (admins only): the board, invites, settings and
    * deleting the förening. `href` builds the links. Without tabs everything shows on one page.
    */
-  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; overview?: ReactNode; people?: ReactNode };
+  tabs?: { active: OrgTab; href: (tab: OrgTab) => string; people?: ReactNode };
   actions: {
     rotateInvite: FormAction;
     addPerson: FormAction;
@@ -261,11 +267,10 @@ function MemberControls({
   return controls;
 }
 
-export type OrgTab = "moten" | "oversikt" | "personer" | "installningar";
-// The page is about meetings: no Kunder tab (its data and the customer page stay, lib/orgs/tabs.ts).
-const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabPeople" | "tabSettings"; adminOnly?: boolean; module?: "people" }[] = [
+export type OrgTab = "moten" | "personer" | "installningar";
+// The page is about meetings: no Kunder or Översikt tab (lib/orgs/tabs.ts).
+const TABS: { id: OrgTab; label: "tabMeetings" | "tabPeople" | "tabSettings"; adminOnly?: boolean; module?: "people" }[] = [
   { id: "moten", label: "tabMeetings" },
-  { id: "oversikt", label: "tabOverview" },
   // The tree module (0072): only when the page passes its panel.
   { id: "personer", label: "tabPeople", module: "people" },
   { id: "installningar", label: "tabSettings", adminOnly: true },
@@ -401,7 +406,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
             </>
           }
         >
-          {tab === "oversikt" ? tabs.overview : tab === "personer" ? tabs.people : panel}
+          {tab === "personer" ? tabs.people : panel}
         </OrgTabsShell>
       ) : (
         <>
@@ -515,6 +520,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
               docless={props.docless}
               activeIds={actives.map((m) => m.id)}
             />
+            {props.importOld}
           </div>
 
           {/* Members: who is in the förening and the invite link; admins have all of it under Inställningar. */}

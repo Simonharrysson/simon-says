@@ -22,9 +22,9 @@ export interface SwitcherOrg {
   tabs: OrgTabId[];
 }
 
-/** The tabs an org's page shows (OrgDetailView's TABS): Personer by module, Inställningar for admins. No Kunder tab. */
+/** The tabs an org's page shows (OrgDetailView's TABS): Personer by module, Inställningar for admins. No Kunder or Översikt tab. */
 export function switcherTabs(input: { tree: boolean; isAdmin: boolean }): OrgTabId[] {
-  const tabs: OrgTabId[] = ["moten", "oversikt"];
+  const tabs: OrgTabId[] = ["moten"];
   if (input.tree) tabs.push("personer");
   if (input.isAdmin) tabs.push("installningar");
   return tabs;

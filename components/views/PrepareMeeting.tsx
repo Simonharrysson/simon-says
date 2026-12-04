@@ -267,8 +267,7 @@ function DraftStep(p: PrepareMeetingViewProps & { phase: Extract<PreparePhase, {
   const addRef = useRef<HTMLInputElement>(null);
   const on = p.items.filter((i) => i.on);
   useFlip(agendaRef, on.map((i) => i.id));
-  // "Mål att ta upp" (todo #12): the goals Simon Says suggests, apart from the other points.
-  const offGoals = p.items.filter((i) => !i.on && isGoalItem(i));
+  // An unticked goal from a draft stored before goals were removed is never offered.
   const off = p.items.filter((i) => !i.on && !isGoalItem(i));
   const saving = p.phase.saving === true;
   const held = p.existing?.held === true;
@@ -360,36 +359,6 @@ function DraftStep(p: PrepareMeetingViewProps & { phase: Extract<PreparePhase, {
         </form>
       </Panel>
 
-      {offGoals.length > 0 && (
-        <section className="flex flex-col gap-3" aria-labelledby={`${p.uid}-goals`}>
-          <div className="flex flex-col gap-1">
-            <h2 id={`${p.uid}-goals`} className="text-lg">
-              {t("goalsTitle")}
-            </h2>
-            <p className={hintClass}>{t("goalsHint")}</p>
-          </div>
-          <ul className="flex flex-col">
-            <Presence>
-              {offGoals.map((item) => (
-                <PresenceLi key={item.id}>
-                  <div className="pb-2 [li:last-child>&]:pb-0">
-                    <div className="flex min-h-11 flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-rail px-4 py-2">
-                      <span className="flex flex-col">
-                        <span className="wrap-anywhere">{item.label}</span>
-                        <span className={hintClass}>{item.reason ?? t("goalFallback")}</span>
-                      </span>
-                      <Button size="sm" variant="secondary" icon={<IconPlus />} onClick={() => p.onItems(addBack(p.items, item.id))} disabled={lock}>
-                        {t("add")}
-                      </Button>
-                    </div>
-                  </div>
-                </PresenceLi>
-              ))}
-            </Presence>
-          </ul>
-        </section>
-      )}
-
       {off.length > 0 && (
         <section className="flex flex-col gap-3" aria-labelledby={`${p.uid}-more`}>
           <h2 id={`${p.uid}-more`} className="text-lg">
@@ -460,9 +429,7 @@ function AgendaRow(props: {
   const { item, n } = props;
   const inputId = `prep-item-${item.id.replace(/[^a-z0-9]/gi, "-")}`;
   const tag: ReactNode =
-    item.source === "standing" ? null : isGoalItem(item) ? (
-      <span className={hintClass}>{t("tagGoal")}</span>
-    ) : item.source === "suggested" ? (
+    item.source === "standing" ? null : item.source === "suggested" ? (
       <span className={hintClass}>{t("tagSuggested")}</span>
     ) : (
       <span className={hintClass}>{t("tagAdded")}</span>

@@ -4,11 +4,14 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Activity, createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { HASH_SECTIONS, isSettingsSection, SETTINGS_SECTIONS, settingsSection, type SettingsSectionId } from "@/lib/orgs/tabs";
+import { RememberedDisclosure } from "@/components/ui/RememberedDisclosure";
+import { MORE_FEATURES_COOKIE } from "@/lib/ui/disclosure";
 import { cn } from "@/lib/utils";
 
 /**
  * Inställningar's sub-nav and its five sections (Föreningen · Styrelsen och medlemmar · Möten ·
- * Efter mötet · Radera). Every section is rendered by the server; a click shows another one at
+ * Efter mötet · Radera), and under them "Fler funktioner": closed by default, remembered. Every
+ * section is rendered by the server; a click shows another one at
  * once (kept mounted in <Activity>, so drafts survive) and records it in the URL
  * (`?flik=installningar&del=moten`, pushState: deep-linkable, reloadable, back works). A sidebar
  * from 1024 px, a row of chips below.
@@ -28,15 +31,19 @@ export const useSettingsSection = () => useContext(SectionNav);
 export function SettingsSections({
   notice = null,
   sections,
+  moreOpen = false,
 }: {
   notice?: SettingsSectionId | null;
+  /** Every section but "funktioner"; that one is Fler funktioner, under the sections (closed by default). */
   sections: Record<SettingsSectionId, ReactNode>;
+  /** Fler funktioner was left open (its cookie, read on the server). */
+  moreOpen?: boolean;
 }) {
   const t = useTranslations("org.settings");
   // One set of words for every organisation (PR E): Organisationen, Medlemmar.
   const label = (id: SettingsSectionId) => t(`sections.${id}`);
-  // A section without content (Funktioner for a page that passes none) is not offered.
-  const offered = SETTINGS_SECTIONS.filter((id) => id !== "funktioner" || sections[id] != null);
+  // Fler funktioner is no tab: the features most never need, one click away under the sections.
+  const offered = SETTINGS_SECTIONS.filter((id) => id !== "funktioner");
   const params = useSearchParams();
   const del = params.get("del");
   const [kept, setKept] = useState<SettingsSectionId>(() => settingsSection({ del, notice }));
@@ -47,7 +54,11 @@ export function SettingsSections({
     if (notice && !isSettingsSection(del)) setKept(notice);
   }
   if (isSettingsSection(del) && del !== kept) setKept(del);
-  const active: SettingsSectionId = isSettingsSection(del) ? del : kept;
+  const wanted: SettingsSectionId = isSettingsSection(del) ? del : kept;
+  // A link to Fler funktioner (`del=funktioner`, a message about groups): the first section, with
+  // Fler funktioner opened and in view.
+  const toMore = wanted === "funktioner";
+  const active: SettingsSectionId = toMore ? "foreningen" : wanted;
 
   const hrefFor = (id: SettingsSectionId) => {
     const next = new URLSearchParams(params.toString());
@@ -59,7 +70,7 @@ export function SettingsSections({
     return `?${next.toString()}`;
   };
   const show = (id: SettingsSectionId, how: "push" | "replace" = "push") => {
-    if (id === active) return;
+    if (id === wanted) return;
     setSwitched(true);
     setKept(id);
     window.history[how === "push" ? "pushState" : "replaceState"](null, "", hrefFor(id));
@@ -118,8 +129,8 @@ export function SettingsSections({
             ))}
           </ul>
         </nav>
-        <div className="min-w-0">
-          {SETTINGS_SECTIONS.map((id) => (
+        <div className="flex min-w-0 flex-col gap-6">
+          {offered.map((id) => (
             <Activity key={id} mode={id === active ? "visible" : "hidden"}>
               <div
                 data-settings-section={id}
@@ -129,6 +140,17 @@ export function SettingsSections({
               </div>
             </Activity>
           ))}
+          {/* Not under Radera: nothing else belongs next to deleting the organisation. Kept mounted
+              (hidden there), so it stays as the admin left it. */}
+          {sections.funktioner != null && (
+            <div hidden={active === "radera"}>
+              <RememberedDisclosure cookie={MORE_FEATURES_COOKIE} initialOpen={moreOpen} forceOpen={toMore} title={t("sections.funktioner")} hint={t("moreHint")} id="fler-funktioner" className="border-t border-line pt-3">
+                <div data-more-features className="flex flex-col gap-6">
+                  {sections.funktioner}
+                </div>
+              </RememberedDisclosure>
+            </div>
+          )}
         </div>
       </div>
     </SectionNav.Provider>
