@@ -1,4 +1,4 @@
-import { labelsMatch } from "@/lib/agenda/scan";
+import { labelsMatch, normLabel } from "@/lib/agenda/scan";
 import type { ItemRole } from "@/lib/db/types";
 import type { FixedItem, FormatProfile } from "./schema";
 
@@ -12,6 +12,21 @@ export type SkeletonBlock =
 
 /** The topic item every skeleton carries (spec answer 5): collects topics that fit no fixed item. */
 export const OTHER_TOPICS = "Övriga punkter";
+/** A label that names the catch-all point ("Övrigt", "Övriga frågor", "Other business"), whole label only. */
+const OTHER_LABEL = /^(?:övrigt|övriga (?:frågor|punkter|ärenden)|other|other (?:business|items|matters)|any other business|aob)$/;
+export const isOtherLabel = (label: string): boolean => OTHER_LABEL.test(normLabel(label));
+
+/**
+ * The format's own catch-all point: an item labelled as one (any role), or the "other" item the
+ * format keeps for it. In a learned format role "other" IS the catch-all (the learn step's rule,
+ * learn-prompt.ts); a standard one also files "Föregående protokoll" and an årsmöte's reports under
+ * "other", so there only the item keyed "other" or kept last stands in for it.
+ */
+export function isOtherPoint(item: { label: string; role: ItemRole; key?: string; position?: "last" }, kind?: FormatProfile["kind"]): boolean {
+  if (isOtherLabel(item.label)) return true;
+  return item.role === "other" && (kind === "learned" || item.key === "other" || item.position === "last");
+}
+
 /** The blank a signature line ends with. */
 export const SIGNATURE_BLANK = "____________________";
 
@@ -45,12 +60,19 @@ export function mergeRequiredItems(profile: FormatProfile): FixedItem[] {
   return [...fixed.slice(0, at + 1), ...added, ...fixed.slice(at + 1)];
 }
 
-/** Default items in Doc order: fixed items (required ones merged in, not "last"), "Övriga punkter", then the "last" ones. */
+/**
+ * Default items in Doc order: fixed items (required ones merged in, not "last"), the catch-all,
+ * then the "last" ones. One catch-all per agenda: a format with its own ("Övrigt", "Övriga frågor")
+ * gets no "Övriga punkter" beside it, and its own takes that place (after every other item, a
+ * goal added for the meeting included) unless the format keeps it among the "last" ones.
+ */
 function defaultItems(profile: FormatProfile): { label: string; role: ItemRole }[] {
   const fixed = mergeRequiredItems(profile);
+  const own = fixed.find((i) => isOtherLabel(i.label)) ?? fixed.find((i) => isOtherPoint(i, profile.kind));
+  const slot = own && own.position !== "last" ? own : own ? null : { label: OTHER_TOPICS, role: "topic" as const };
   return [
-    ...fixed.filter((i) => i.position !== "last").map((i) => ({ label: i.label, role: i.role })),
-    { label: OTHER_TOPICS, role: "topic" as const },
+    ...fixed.filter((i) => i.position !== "last" && i !== own).map((i) => ({ label: i.label, role: i.role })),
+    ...(slot ? [{ label: slot.label, role: slot.role }] : []),
     ...fixed.filter((i) => i.position === "last").map((i) => ({ label: i.label, role: i.role })),
   ];
 }

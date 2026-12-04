@@ -29,7 +29,6 @@ export function AdminView({
   const failures = [
     o.health.summaries && t("healthSummaries", { count: o.health.summaries }),
     o.health.summaryMails && t("healthSummaryMails", { count: o.health.summaryMails }),
-    o.health.briefs && t("healthBriefs", { count: o.health.briefs }),
     o.health.invites && t("healthInvites", { count: o.health.invites }),
   ].filter((x): x is string => Boolean(x));
 

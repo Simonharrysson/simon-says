@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { MailPrefsView } from "@/components/views/MailPrefsView";
 import { PublicShell } from "@/components/views/PublicShell";
-import { isEmailCategory } from "@/lib/email/categories";
+import { isOfferedCategory } from "@/lib/email/categories";
 import { loadEmailPrefs } from "@/lib/email/prefs";
 import { checkEmailPrefsToken } from "@/lib/email/token";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -35,7 +35,7 @@ export default async function MailPrefsPage({ searchParams }: { searchParams: Pr
           email={email}
           prefs={prefs}
           save={saveLinkEmailPrefsAction.bind(null, token)}
-          highlight={isEmailCategory(k) ? k : undefined}
+          highlight={isOfferedCategory(k) ? k : undefined}
         />
       )}
     </PublicShell>

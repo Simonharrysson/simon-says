@@ -116,6 +116,9 @@ test("Nästa möte: the förening's format is preselected, its page is the docum
   expect(shown.length).toBeGreaterThan(4);
   expectItemsShown(started, shown);
   expect(started.agenda_outline!.map((o) => o.label)).toContain("Godkänn dagordning");
+  // One catch-all per agenda: Veckomöte's own "Övrigt", no "Övriga punkter" beside it.
+  expect(shown.filter((l) => /Övrig/.test(l))).toEqual(["Övrigt"]);
+  expect(started.agenda_outline!.map((o) => o.label).filter((l) => /Övrig/.test(l))).toEqual(["Övrigt"]);
 });
 
 test("Nästa möte: picking Standard shows the topic-led page (date, who was there, topics, Att göra), and the start makes that document", async ({ seedOrg, signedIn, newEmail, db }) => {

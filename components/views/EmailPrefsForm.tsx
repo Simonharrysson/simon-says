@@ -8,19 +8,13 @@ import { Switch } from "@/components/ui/switch";
 import { mailSummary } from "@/lib/account/summary";
 import { useSectionSummary } from "./AccountSection";
 import {
-  EMAIL_CATEGORIES,
+  OFFERED_CATEGORIES,
   type EmailCategory,
   type EmailPrefs,
   withCategory,
 } from "@/lib/email/categories";
 
 export type SaveEmailPrefs = (prefs: EmailPrefs) => Promise<boolean>;
-
-/** Inför möten for föreningar (0059): an opt-in under the meeting_brief switch (Konto only). */
-export interface BriefForeningarPref {
-  initial: boolean;
-  save: (on: boolean) => Promise<boolean>;
-}
 
 /**
  * One switch per kind of mail, and under them "Stäng av alla mejl". Each change saves at once (no
@@ -33,17 +27,12 @@ export function EmailPrefsForm({
   save,
   idPrefix = "mail",
   highlight,
-  briefForeningar,
-  hidden = [],
 }: {
   initial: EmailPrefs;
   save: SaveEmailPrefs;
   idPrefix?: string;
-  briefForeningar?: BriefForeningarPref;
   /** The category the mail's link was about: named first, so it's the obvious one to turn off. */
   highlight?: EmailCategory;
-  /** Categories not offered here (Konto: "Inför möten" when it can't fire for this person). */
-  hidden?: readonly EmailCategory[];
 }) {
   const t = useTranslations("mailPrefs");
   const [prefs, setPrefs] = useState(initial);
@@ -74,29 +63,12 @@ export function EmailPrefsForm({
     });
   };
 
-  const [orgBriefs, setOrgBriefs] = useState(briefForeningar?.initial ?? false);
-  const applyOrgBriefs = (on: boolean) => {
-    if (!briefForeningar) return;
-    const id = ++latest.current;
-    setOrgBriefs(on);
-    setStatus("idle");
-    startTransition(async () => {
-      const ok = await briefForeningar.save(on).catch(() => false);
-      if (id !== latest.current) return;
-      if (ok) setStatus("saved");
-      else {
-        setOrgBriefs(!on);
-        setStatus("failed");
-      }
-    });
-  };
-
   // Konto: the section header's "5 av 6 på" follows the switches.
   const account = useTranslations("account");
-  const count = mailSummary(prefs, briefForeningar ? orgBriefs : undefined, hidden);
+  const count = mailSummary(prefs);
   useSectionSummary(count.on === 0 ? account("summaryMailAllOff") : account("summaryMailOn", { on: count.on, total: count.total }), count.on > 0);
 
-  const order = (highlight ? [highlight, ...EMAIL_CATEGORIES.filter((c) => c !== highlight)] : [...EMAIL_CATEGORIES]).filter((c) => !hidden.includes(c));
+  const order = highlight && OFFERED_CATEGORIES.includes(highlight) ? [highlight, ...OFFERED_CATEGORIES.filter((c) => c !== highlight)] : [...OFFERED_CATEGORIES];
 
   return (
     <div className="flex flex-col gap-4" aria-busy={pending}>
@@ -114,19 +86,6 @@ export function EmailPrefsForm({
               >
                 {t(`categories.${category}.description`)}
               </SwitchRow>
-              {category === "meeting_brief" && briefForeningar && (
-                <div className="mt-3 border-l-2 border-line pl-4">
-                  <SwitchRow
-                    id={`${idPrefix}-brief-foreningar`}
-                    title={t("briefForeningar.label")}
-                    checked={orgBriefs && !prefs.off.includes("meeting_brief")}
-                    disabled={prefs.allOff || prefs.off.includes("meeting_brief")}
-                    onChange={applyOrgBriefs}
-                  >
-                    {t("briefForeningar.description")}
-                  </SwitchRow>
-                </div>
-              )}
             </li>
           );
         })}

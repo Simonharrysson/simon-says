@@ -77,7 +77,10 @@ test("Claude, gör det här: Hos Claude in Mina uppgifter → progress over MCP 
   );
   const taskId = `n:${meeting.id}:n1`;
 
-  const { page } = await signedIn(email, "/hem");
+  // The meeting's Doc was made with its starter's own Drive grant (since PR D a new meeting has no
+  // Doc; only an older one does, started by someone who granted Drive at sign-in): "✓ klart" is
+  // written with that grant (lib/home/complete.ts).
+  const { page } = await signedIn(email, "/hem", { legacy: true });
   const list = page.getByRole("list", { name: "Mina uppgifter" });
   await expect(list).toContainText("Sammanställ offerterna");
   await expect(list).toContainText("Hos Claude · Väntar");

@@ -111,10 +111,15 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
     expect(first).toEqual({ type: "item", text: "§1 Mötets öppnande", number: null });
   });
 
-  it("shows the notes layout once (fact, ✓, ☐) under the item loose topics land in", () => {
-    for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, TOM]) {
+  it("shows the notes layout once (fact, ✓, ☐) under the item loose topics land in (the one catch-all)", () => {
+    for (const [profile, other] of [
+      [VECKOMOTE, "Övrigt"],
+      [STYRELSEPROTOKOLL, "Övriga frågor"],
+      [TOM, "Övriga punkter"],
+    ] as const) {
       const blocks = previewBlocks({ profile, date: "2026-12-02" });
-      const at = blocks.findIndex((b) => b.type === "item" && b.text.endsWith("Övriga punkter"));
+      expect(blocks.filter((b) => b.type === "item" && /Övrig/.test(b.text))).toHaveLength(1);
+      const at = blocks.findIndex((b) => b.type === "item" && b.text.endsWith(other));
       expect(at).toBeGreaterThan(-1);
       expect(blocks.slice(at + 1, at + 4)).toEqual(NOTES_LAYOUT);
       expect(blocks.filter((b) => b.type === "placeholder")).toHaveLength(3);

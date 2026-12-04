@@ -11,17 +11,21 @@ import { IconDoc, IconTrash, IconUpload } from "@/components/ui/icons";
 import { Input } from "@/components/ui/input";
 import { DocPage } from "@/components/views/StartPreview";
 import type { PreviewBlock } from "@/lib/meetings/start-preview";
+import { isAutoTemplateName } from "@/lib/templates/naming";
 import { cn } from "@/lib/utils";
 
 // Settings → Möten → Mallar (templates by upload, 0093): the org's templates, one uploaded protocol
 // each, with upload, rename, the kept file (admins: a 60 s signed link) and delete. Admins only
-// (the settings tab is). The list animates rows in and out; nothing jumps.
+// (the settings tab is). The list animates rows in and out; nothing jumps. A template still under
+// the name the app gave it ("Ert format 2") asks, gently, for the org's own name, inline.
 
 export interface TemplateItem {
   id: string;
   name: string;
   fileKind: "pdf" | "docx" | "txt" | "md" | null;
   createdAt: string;
+  /** What tells it apart ("Agenda: Godkänn dagordning, Övrigt · numrerad"), lib/templates/naming.ts. */
+  description?: string;
 }
 
 const ACCEPT = ".docx,.pdf,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown";
@@ -227,21 +231,40 @@ function TemplateRow({
   const renameRef = useRef<HTMLButtonElement>(null);
   const inputId = useId();
 
-  const save = async () => {
-    const name = value.replace(/\s+/g, " ").trim();
-    if (name === tpl.name) return close();
+  /** PATCH the name; true when saved (the error, if any, is shown where the name was typed). */
+  const rename = async (raw: string, input: HTMLInputElement | null): Promise<boolean> => {
+    const name = raw.replace(/\s+/g, " ").trim();
     setSaving(true);
     setError(null);
-    const res = await fetch(`${base}/${tpl.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
-    const json = (await res.json().catch(() => ({}))) as { message?: string };
+    const res = await fetch(`${base}/${tpl.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }).catch(() => null);
+    const json = ((await res?.json().catch(() => ({}))) ?? {}) as { message?: string };
     setSaving(false);
-    if (!res.ok) {
+    if (!res?.ok) {
       setError(json.message ?? t("failed"));
-      inputRef.current?.focus();
-      return;
+      input?.focus();
+      return false;
     }
+    setValue(name);
     onRenamed(name);
-    close();
+    return true;
+  };
+  const save = async () => {
+    if (value.replace(/\s+/g, " ").trim() === tpl.name) return close();
+    if (await rename(value, inputRef.current)) close();
+  };
+
+  // The gentle prompt: only while the name is still the app's; it goes once the org named it.
+  const auto = isAutoTemplateName(tpl.name);
+  const [draft, setDraft] = useState("");
+  const promptRef = useRef<HTMLInputElement>(null);
+  const promptId = useId();
+  const nameIt = async () => {
+    if (!draft.trim()) return promptRef.current?.focus();
+    if (await rename(draft, promptRef.current)) {
+      setDraft("");
+      // The prompt goes with the automatic name: focus stays on the row.
+      requestAnimationFrame(() => renameRef.current?.focus());
+    }
   };
   const close = () => {
     setEditing(false);
@@ -259,93 +282,129 @@ function TemplateRow({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3 py-3">
-      <span className="grid size-9 flex-none place-items-center rounded-md bg-sunk text-ink-2" aria-hidden="true">
-        <IconDoc size={18} />
-      </span>
-      {editing ? (
-        <form
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <label htmlFor={inputId} className="sr-only">
-            {t("renameLabel", { name: tpl.name })}
-          </label>
-          <Input
-            ref={inputRef}
-            id={inputId}
-            value={value}
-            maxLength={60}
-            autoFocus
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${inputId}-error` : undefined}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setValue(tpl.name);
-                close();
-              }
-            }}
-            className="min-w-0 flex-1 sm:max-w-xs"
-          />
-          <Button type="submit" variant="primary" size="sm" loading={saving}>
-            {t("save")}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setValue(tpl.name);
-              close();
+    <div className="flex flex-col gap-2 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid size-9 flex-none place-items-center rounded-md bg-sunk text-ink-2" aria-hidden="true">
+          <IconDoc size={18} />
+        </span>
+        {editing ? (
+          <form
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save();
             }}
           >
-            {cancelLabel}
+            <label htmlFor={inputId} className="sr-only">
+              {t("renameLabel", { name: tpl.name })}
+            </label>
+            <Input
+              ref={inputRef}
+              id={inputId}
+              value={value}
+              maxLength={60}
+              autoFocus
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${inputId}-error` : undefined}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setValue(tpl.name);
+                  close();
+                }
+              }}
+              className="min-w-0 flex-1 sm:max-w-xs"
+            />
+            <Button type="submit" variant="primary" size="sm" loading={saving}>
+              {t("save")}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setValue(tpl.name);
+                close();
+              }}
+            >
+              {cancelLabel}
+            </Button>
+            {error && (
+              <p id={`${inputId}-error`} className="w-full text-sm text-red" role="alert">
+                {error}
+              </p>
+            )}
+          </form>
+        ) : (
+          <>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium wrap-anywhere">{tpl.name}</span>
+              <span className="text-xs text-ink-3">{meta}</span>
+              {tpl.description && <span className="text-xs text-ink-3 wrap-anywhere">{tpl.description}</span>}
+            </span>
+            <span className="flex flex-none flex-wrap items-center gap-1">
+              {tpl.fileKind && (
+                <a href={`${base}/${tpl.id}`} className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-ink-2 no-underline hover:bg-sunk hover:text-ink hover:no-underline" aria-label={t("viewLabel", { name: tpl.name })}>
+                  {t("view")}
+                </a>
+              )}
+              <Button ref={renameRef} variant="ghost" size="sm" aria-label={t("renameLabel", { name: tpl.name })} onClick={() => setEditing(true)}>
+                {t("rename")}
+              </Button>
+              <ConfirmAction
+                action={remove}
+                hidden={{}}
+                trigger={t("delete")}
+                triggerVariant="danger-ghost"
+                triggerIcon={<IconTrash size={16} />}
+                title={t("deleteTitle", { name: tpl.name })}
+                description={t("deleteText")}
+                confirmLabel={t("delete")}
+                pendingLabel={t("deleting")}
+              >
+                {/* A failed delete keeps the dialog open and says so in it. */}
+                {deleteError && (
+                  <p className="text-sm text-red" role="alert">
+                    {deleteError}
+                  </p>
+                )}
+              </ConfirmAction>
+            </span>
+          </>
+        )}
+      </div>
+      {auto && !editing && (
+        // A tint, no border (the panel is the card). Typed here, saved as a rename.
+        <form
+          className="flex animate-panel-in flex-col gap-2 rounded-md bg-blue-wash px-3 py-2.5 sm:ml-12 sm:flex-row sm:flex-wrap sm:items-center"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void nameIt();
+          }}
+        >
+          <label htmlFor={promptId} className="text-sm font-medium sm:flex-none">
+            {t("namePrompt")}
+          </label>
+          <Input
+            ref={promptRef}
+            id={promptId}
+            value={draft}
+            maxLength={60}
+            placeholder={t("namePlaceholder")}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${promptId}-error` : undefined}
+            onChange={(e) => setDraft(e.target.value)}
+            className="min-w-0 flex-1 bg-surface sm:max-w-xs"
+          />
+          <Button type="submit" variant="primary" size="sm" loading={saving} className="sm:flex-none">
+            {t("save")}
           </Button>
           {error && (
-            <p id={`${inputId}-error`} className="w-full text-sm text-red" role="alert">
+            <p id={`${promptId}-error`} className="w-full text-sm text-red" role="alert">
               {error}
             </p>
           )}
         </form>
-      ) : (
-        <>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-medium wrap-anywhere">{tpl.name}</span>
-            <span className="text-xs text-ink-3">{meta}</span>
-          </span>
-          <span className="flex flex-none flex-wrap items-center gap-1">
-            {tpl.fileKind && (
-              <a href={`${base}/${tpl.id}`} className="inline-flex min-h-8 items-center rounded-md px-2 text-sm text-ink-2 no-underline hover:bg-sunk hover:text-ink hover:no-underline" aria-label={t("viewLabel", { name: tpl.name })}>
-                {t("view")}
-              </a>
-            )}
-            <Button ref={renameRef} variant="ghost" size="sm" aria-label={t("renameLabel", { name: tpl.name })} onClick={() => setEditing(true)}>
-              {t("rename")}
-            </Button>
-            <ConfirmAction
-              action={remove}
-              hidden={{}}
-              trigger={t("delete")}
-              triggerVariant="danger-ghost"
-              triggerIcon={<IconTrash size={16} />}
-              title={t("deleteTitle", { name: tpl.name })}
-              description={t("deleteText")}
-              confirmLabel={t("delete")}
-              pendingLabel={t("deleting")}
-            >
-              {/* A failed delete keeps the dialog open and says so in it. */}
-              {deleteError && (
-                <p className="text-sm text-red" role="alert">
-                  {deleteError}
-                </p>
-              )}
-            </ConfirmAction>
-          </span>
-        </>
       )}
     </div>
   );

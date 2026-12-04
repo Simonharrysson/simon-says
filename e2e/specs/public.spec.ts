@@ -30,7 +30,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto("/");
     for (const name of [
-      "Före, under och efter mötet",
+      "Under och efter mötet",
       "I rummet eller i Google Meet",
       "Rätt person ser rätt möte",
       "Och för allt annat du vill minnas",

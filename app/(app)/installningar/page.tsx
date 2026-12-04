@@ -14,13 +14,10 @@ import { loadConnections } from "@/lib/mcp/account";
 import { mcpConfigured } from "@/lib/mcp/deps";
 import { resourceUri } from "@/lib/mcp/oauth";
 import { appOrigin } from "@/lib/origin";
-import { loadMyBriefForeningar } from "@/lib/brief/prefs";
 import { VoiceEnroll } from "@/components/views/VoiceEnroll";
 import { getEnv } from "@/lib/env";
 import { loadMyVoice } from "@/lib/voice/profile";
-import { deleteMyVoiceAction, revokeConnectionAction, saveBriefForeningarAction, saveEmailPrefsAction, saveLocaleAction } from "./actions";
-import { briefsPossible } from "@/lib/brief/run";
-import { loadBriefUser } from "@/lib/brief/store";
+import { deleteMyVoiceAction, revokeConnectionAction, saveEmailPrefsAction, saveLocaleAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -34,15 +31,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect("/login");
-  const [emailPrefs, { fel, kalender, rost }, calendarConnected, briefForeningar, ai, myVoice, briefUser] = await Promise.all([
+  const [emailPrefs, { fel, kalender, rost }, calendarConnected, ai, myVoice] = await Promise.all([
     loadEmailPrefs({ userId: user.id }),
     searchParams,
     safeCalendarConnected(user.id),
-    loadMyBriefForeningar(db, user.id),
     loadConnections(db),
     loadMyVoice(db),
-    // "Inför möten" only where it can fire (PR E: customer briefs are gone). A read failure: shown.
-    loadBriefUser(user.id).catch(() => undefined),
   ]);
   // Din röst (Röster, 0081): offered once pyannote is configured; always to someone enrolled (to delete).
   const showVoice = Boolean(getEnv().PYANNOTE_API_KEY) || Boolean(myVoice?.enrolled);
@@ -60,8 +54,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       signOut={signOut}
       emailPrefs={emailPrefs}
       saveEmailPrefs={saveEmailPrefsAction}
-      briefForeningar={{ initial: briefForeningar, save: saveBriefForeningarAction }}
-      briefsOffered={briefUser === undefined || (briefUser !== null && briefsPossible(briefUser))}
       saveLocale={saveLocaleAction}
       localeFailed={fel === "sprak"}
       ai={

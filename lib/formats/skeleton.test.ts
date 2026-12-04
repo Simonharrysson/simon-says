@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ENKEL, STYRELSEPROTOKOLL, VECKOMOTE } from "./standard";
-import { mergeRequiredItems, rolesFromSkeleton, skeletonBlocks, type SkeletonBlock } from "./skeleton";
+import { ENKEL, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "./standard";
+import { isOtherLabel, isOtherPoint, mergeRequiredItems, OTHER_TOPICS, rolesFromSkeleton, skeletonBlocks, skeletonOutline, type SkeletonBlock } from "./skeleton";
 
 const texts = (blocks: SkeletonBlock[], type: string) =>
   blocks.filter((b): b is Extract<SkeletonBlock, { text: string }> => b.type === type).map((b) => b.text);
 
 describe("skeletonBlocks", () => {
-  it("Veckomöte: title, empty info table, agenda, fixed items around Övriga punkter, both sections", () => {
+  it("Veckomöte: title, empty info table, agenda, its fixed items (its own Övrigt, no Övriga punkter), both sections", () => {
     const blocks = skeletonBlocks(VECKOMOTE);
     expect(blocks[0]).toEqual({ type: "title", text: "Mötesprotokoll" });
     expect(blocks[1]).toEqual({
@@ -19,7 +19,8 @@ describe("skeletonBlocks", () => {
       ],
     });
     expect(blocks[2]).toEqual({ type: "heading", text: "Agenda" });
-    expect(texts(blocks, "item")).toEqual(["Godkänn dagordning", "Från förra veckan", "Övriga punkter", "Övrigt"]);
+    // One catch-all per agenda: the format's own "Övrigt", no "Övriga punkter" beside it.
+    expect(texts(blocks, "item")).toEqual(["Godkänn dagordning", "Från förra veckan", "Övrigt"]);
     expect(texts(blocks, "heading")).toEqual(["Agenda", "Vad ska vi göra till nästa gång?", "Anteckningar"]);
     expect(texts(blocks, "para")).toEqual([]);
     // Doc order: items, then the two sections last.
@@ -33,8 +34,8 @@ describe("skeletonBlocks", () => {
     const blocks = skeletonBlocks(STYRELSEPROTOKOLL);
     const items = texts(blocks, "item");
     expect(items[0]).toBe("§1 Mötets öppnande");
-    expect(items).toHaveLength(9);
-    expect(items.slice(-3)).toEqual(["§7 Övriga punkter", "§8 Övriga frågor", "§9 Mötets avslutande"]);
+    expect(items).toHaveLength(8);
+    expect(items.slice(-3)).toEqual(["§6 Föregående protokoll", "§7 Övriga frågor", "§8 Mötets avslutande"]);
     expect(blocks.slice(-3)).toEqual([
       { type: "para", text: "Mötesordförande: ____________________" },
       { type: "para", text: "Mötessekreterare: ____________________" },
@@ -74,19 +75,18 @@ describe("skeletonBlocks", () => {
 });
 
 describe("rolesFromSkeleton", () => {
-  it("maps ag-<n> in skeleton order to the fixed roles, Övriga punkter → topic", () => {
+  it("maps ag-<n> in skeleton order to the fixed roles, Övriga punkter → topic (only without a catch-all of the format's own)", () => {
     expect(rolesFromSkeleton(VECKOMOTE)).toEqual({
       "ag-1": "procedural",
       "ag-2": "followup",
-      "ag-3": "topic",
-      "ag-4": "other",
+      "ag-3": "other",
     });
     const styrelse = rolesFromSkeleton(STYRELSEPROTOKOLL);
-    expect(Object.keys(styrelse)).toHaveLength(9);
+    expect(Object.keys(styrelse)).toHaveLength(8);
     expect(styrelse["ag-6"]).toBe("other");
-    expect(styrelse["ag-7"]).toBe("topic");
-    expect(styrelse["ag-8"]).toBe("other");
-    expect(styrelse["ag-9"]).toBe("procedural");
+    expect(styrelse["ag-7"]).toBe("other");
+    expect(styrelse["ag-8"]).toBe("procedural");
+    expect(rolesFromSkeleton(TOM)).toEqual({ "ag-1": "topic" });
   });
 });
 
@@ -129,7 +129,7 @@ describe("mergeRequiredItems (stadgar, Phase C)", () => {
     ]);
   });
 
-  it("skeletonBlocks numbers the merged items §1..§10, signatures last; rolesFromSkeleton shifts with them", () => {
+  it("skeletonBlocks numbers the merged items §1..§9, signatures last; rolesFromSkeleton shifts with them", () => {
     const blocks = skeletonBlocks(withRequired);
     const items = texts(blocks, "item");
     expect(items).toEqual([
@@ -140,17 +140,65 @@ describe("mergeRequiredItems (stadgar, Phase C)", () => {
       "§5 Godkännande av dagordning",
       "§6 Fråga om mötets behöriga utlysande",
       "§7 Föregående protokoll",
-      "§8 Övriga punkter",
-      "§9 Övriga frågor",
-      "§10 Mötets avslutande",
+      "§8 Övriga frågor",
+      "§9 Mötets avslutande",
     ]);
     expect(blocks.slice(-3).map((b) => b.type)).toEqual(["para", "para", "para"]);
     expect(blocks.at(-1)).toEqual({ type: "para", text: "Justerare: ____________________" });
     const roles = rolesFromSkeleton(withRequired);
-    expect(Object.keys(roles)).toHaveLength(10);
+    expect(Object.keys(roles)).toHaveLength(9);
     expect(roles["ag-6"]).toBe("procedural");
     expect(roles["ag-7"]).toBe("other");
-    expect(roles["ag-8"]).toBe("topic");
-    expect(roles["ag-10"]).toBe("procedural");
+    expect(roles["ag-8"]).toBe("other");
+    expect(roles["ag-9"]).toBe("procedural");
+  });
+});
+
+describe("one catch-all per agenda", () => {
+  it("names the catch-all by its whole label only, numbers and colons ignored", () => {
+    for (const label of ["Övrigt", "övriga frågor", "§9 Övriga punkter", "4. Övriga ärenden:", "Other business", "AOB"]) expect(isOtherLabel(label), label).toBe(true);
+    for (const label of ["Övriga rapporter", "Övrigt om ekonomin", "Föregående protokoll", "Others' reports", ""]) expect(isOtherLabel(label), label).toBe(false);
+  });
+
+  it("a format's own catch-all: its label, or role other kept last or keyed other; not every role other", () => {
+    expect(isOtherPoint({ key: "other", label: "Övrigt", role: "other", position: "last" })).toBe(true);
+    expect(isOtherPoint({ key: "misc", label: "Övriga frågor", role: "topic" })).toBe(true);
+    expect(isOtherPoint({ key: "x", label: "Sista punkten", role: "other", position: "last" })).toBe(true);
+    expect(isOtherPoint({ key: "previous", label: "Föregående protokoll", role: "other" })).toBe(false);
+    expect(isOtherPoint({ key: "previous", label: "Föregående protokoll", role: "other" }, "styrelseprotokoll")).toBe(false);
+    // In a learned format role "other" is the catch-all (the learn step's rule), whatever it is called.
+    expect(isOtherPoint({ key: "misc", label: "Varia", role: "other" }, "learned")).toBe(true);
+  });
+
+  it("no Övriga punkter beside a format's own Övrigt; a format without one still gets it", () => {
+    expect(skeletonOutline(VECKOMOTE).map((i) => i.label)).toEqual(["Godkänn dagordning", "Från förra veckan", "Övrigt"]);
+    expect(skeletonOutline(TOM).map((i) => i.label)).toEqual([OTHER_TOPICS]);
+    const custom = {
+      ...STYRELSEPROTOKOLL,
+      fixedAgendaItems: [
+        { key: "open", label: "Mötets öppnande", role: "procedural" as const },
+        { key: "previous", label: "Föregående protokoll", role: "other" as const },
+      ],
+    };
+    // In a standard format "Föregående protokoll" (role other) is no catch-all: Övriga punkter stays.
+    expect(skeletonOutline(custom).map((i) => i.label)).toEqual(["Mötets öppnande", "Föregående protokoll", OTHER_TOPICS]);
+    // A learned "Varia" (role other): its catch-all, no Övriga punkter.
+    const varia = { ...VECKOMOTE, kind: "learned" as const, fixedAgendaItems: [{ key: "open", label: "Öppning", role: "procedural" as const }, { key: "misc", label: "Varia", role: "other" as const }] };
+    expect(skeletonOutline(varia).map((i) => i.label)).toEqual(["Öppning", "Varia"]);
+  });
+
+  it("the format's own catch-all, not kept last, takes Övriga punkter's place: after every other item", () => {
+    const learned = {
+      ...VECKOMOTE,
+      kind: "learned" as const,
+      fixedAgendaItems: [
+        { key: "open", label: "Mötets öppnande", role: "procedural" as const },
+        { key: "aob", label: "Övriga frågor", role: "topic" as const },
+        { key: "report", label: "Rapporter", role: "topic" as const },
+        { key: "goal-1", label: "Mål: Ny lokal", role: "topic" as const },
+        { key: "close", label: "Mötets avslutande", role: "procedural" as const, position: "last" as const },
+      ],
+    };
+    expect(skeletonOutline(learned).map((i) => i.label)).toEqual(["Mötets öppnande", "Rapporter", "Mål: Ny lokal", "Övriga frågor", "Mötets avslutande"]);
   });
 });

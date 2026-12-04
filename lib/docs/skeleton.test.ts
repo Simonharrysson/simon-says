@@ -26,7 +26,7 @@ describe("skeletonRequests", () => {
     for (const r of reqs) expect(JSON.stringify(r)).toContain(TAB);
   });
 
-  it("Veckomöte skeleton scans as 4 list items whose keys match rolesFromSkeleton", () => {
+  it("Veckomöte skeleton scans as 3 list items (its own Övrigt, no Övriga punkter) whose keys match rolesFromSkeleton", () => {
     const tab = build(skeletonBlocks(VECKOMOTE), "numbered");
     const body = tab.paragraphs.filter((p) => !paraInTable(p));
     expect(paraStyle(body[0])).toBe("HEADING_1");
@@ -35,8 +35,7 @@ describe("skeletonRequests", () => {
     expect(scan.items.map((i) => [i.key, i.label, i.kind, i.level])).toEqual([
       ["ag-1", "Godkänn dagordning", "list", 0],
       ["ag-2", "Från förra veckan", "list", 0],
-      ["ag-3", "Övriga punkter", "list", 0],
-      ["ag-4", "Övrigt", "list", 0],
+      ["ag-3", "Övrigt", "list", 0],
     ]);
     expect(Object.keys(rolesFromSkeleton(VECKOMOTE))).toEqual(scan.items.map((i) => i.key));
     expect(new Set(scan.items.map((i) => paraBullet(body.find((p) => p.start === i.paraStart)!)!.listId)).size).toBe(1);
@@ -65,10 +64,11 @@ describe("skeletonRequests", () => {
     expect(scan.info.find((c) => c.field === "Datum")?.valueCell.text).toBe("2026-11-25");
   });
 
-  it("Styrelseprotokoll skeleton scans as 9 §-heading items; signatures after the tasks heading", () => {
+  it("Styrelseprotokoll skeleton scans as 8 §-heading items; signatures after the tasks heading", () => {
     const tab = build(skeletonBlocks(STYRELSEPROTOKOLL), "paragraph");
     const scan = scanAgenda(tab, STYRELSEPROTOKOLL);
-    expect(scan.items).toHaveLength(9);
+    expect(scan.items).toHaveLength(8);
+    expect(scan.items.at(-2)!.label).toBe("Övriga frågor");
     expect(scan.items[0].label).toBe("Mötets öppnande");
     expect(scan.items.every((i) => i.kind === "heading")).toBe(true);
     expect(scan.items.at(-1)!.label).toBe("Mötets avslutande");
