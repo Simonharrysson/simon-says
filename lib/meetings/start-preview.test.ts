@@ -427,6 +427,8 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
   it("Tom: near-blank, one open item, no tasks section", () => {
     const doc = previewDocument({ profile: TOM, date: "2026-12-02" });
     expect(doc.groups.map((g) => g.label)).toEqual(["Övriga punkter"]);
+    // No agenda heading (TOM.agendaHeading is null): the meeting's document writes none either (buildDocument).
+    expect(doc.agendaHeading).toBeUndefined();
     expect(doc.tasks).toBeNull();
     expect(doc.fixed).toBeUndefined();
   });

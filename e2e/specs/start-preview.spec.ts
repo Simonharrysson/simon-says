@@ -134,7 +134,11 @@ test("Nästa möte: picking Standard shows the topic-led page (date, who was the
     await expect(standard).toHaveAttribute("aria-pressed", "true", { timeout: 1000 });
   }).toPass({ timeout: 30_000 });
   const preview = card.getByRole("figure", { name: "Så blir dokumentet: Standard" });
-  for (const label of ["Datum", "Närvarande", "Att göra"]) await expect(preview).toContainText(label);
+  // The meeting's own header (Standard has no info table, so no "Datum" label): the planned day
+  // (today, no calendar event) and the time written when it starts; then Närvarande and Att göra.
+  const today = new Intl.DateTimeFormat("sv-SE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Stockholm" }).format(new Date());
+  await expect(preview).toContainText(`${today} · när ni startar`);
+  for (const label of ["Närvarande", "Att göra"]) await expect(preview).toContainText(label);
   // No fixed v1 sections: the topics are written as the meeting goes.
   for (const gone of ["Beslut", "Diskuterat", "Pågår nu", "Godkänn dagordning"]) await expect(preview).not.toContainText(gone);
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-enkel`);
@@ -165,11 +169,13 @@ test("Nästa möte: picking Tom starts a near-blank document in that format, and
   await expect(preview).toContainText("Möte");
   await expect(preview).toContainText("Övriga punkter");
   await expect(preview).not.toContainText("Godkänn dagordning");
+  // Tom has no agenda heading, so the meeting's document writes none (the old Doc skeleton's "Agenda" fallback is gone).
+  await expect(preview).not.toContainText("Agenda");
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", `/meetings/ny/${org.id}?mall=k-tom`);
   await expectNoOverflow(page);
 
   const shown = await previewLines(page);
-  expect(shown).toEqual(["Möte", "Agenda", "Övriga punkter"]);
+  expect(shown).toEqual(["Möte", "Övriga punkter"]);
   const meeting = await startFromCard(page, org, db);
   expectItemsShown(meeting, shown);
   expect(meeting.agenda_outline!.map((o) => o.label)).not.toContain("Godkänn dagordning");
@@ -214,7 +220,7 @@ test("Nästa möte in a Företag: the same page and picker, and Tom starts a Tom
 
   // The start screen is still the company's ("Möte för"); the document it makes is the page shown.
   const shown = await previewLines(page);
-  expect(shown).toEqual(["Möte", "Agenda", "Övriga punkter"]);
+  expect(shown).toEqual(["Möte", "Övriga punkter"]);
   expectItemsShown(await startFromCard(page, org, db), shown);
 
   // The meeting runs in Tom (who it is for stays the start screen's "Möte för", foretag.spec.ts).
