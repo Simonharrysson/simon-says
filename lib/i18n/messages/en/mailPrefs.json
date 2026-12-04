@@ -15,7 +15,7 @@
     },
     "meeting_brief": {
       "label": "Before meetings",
-      "description": "Ten minutes before meetings in the organisation's calendar."
+      "description": "Ten minutes before a meeting in your calendar."
     },
     "meeting_invite": {
       "label": "Notes from meetings you attended",
@@ -42,7 +42,7 @@
   "errorBannerTitle": "Your choices couldn't be loaded right now",
   "errorBannerText": "Reload the page in a while. The choices you made earlier still apply.",
   "briefForeningar": {
-    "label": "E-mail before meetings",
-    "description": "Ten minutes before meetings in the organisation's calendar. Off by default."
+    "label": "Also before meetings in shared calendars",
+    "description": "Also for meetings in an organisation's shared calendar. Off by default."
   }
 }

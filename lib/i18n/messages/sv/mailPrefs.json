@@ -15,7 +15,7 @@
     },
     "meeting_brief": {
       "label": "Inför möten",
-      "description": "Tio minuter före möten i organisationens kalender."
+      "description": "Tio minuter före ett möte i din kalender."
     },
     "meeting_invite": {
       "label": "Anteckningar från möten du var med på",
@@ -42,7 +42,7 @@
   "errorBannerTitle": "Dina val gick inte att hämta just nu",
   "errorBannerText": "Ladda om sidan om en stund. Valen du gjort tidigare gäller fortfarande.",
   "briefForeningar": {
-    "label": "Mejl inför möten",
-    "description": "Tio minuter före möten i organisationens kalender. Av från början."
+    "label": "Även inför möten i delade kalendrar",
+    "description": "Även för möten i organisationens delade kalender. Av från början."
   }
 }

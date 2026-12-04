@@ -762,7 +762,7 @@ async function loadContext(meeting: MeetingRow) {
     speakers: must("tick: speakers", speakers) as SpeakerRead[],
     rows: shareTranscript ? noteRows : noteRows.map((r) => (r.said_at_ms == null ? r : { ...r, said_at_ms: null })),
     shareTranscript,
-    orgName: (must("tick: org", org) as { name: string } | null)?.name ?? "Föreningen",
+    orgName: (must("tick: org", org) as { name: string } | null)?.name ?? "Organisationen",
     taskMode: taskMode(must("tick: org", org) as { require_task_fields?: boolean; kind?: string } | null),
   };
 }

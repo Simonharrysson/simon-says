@@ -12,8 +12,8 @@ export type MeetingType = "veckomote" | "styrelsemote" | "arsmote";
 
 /** The meeting types the ordförande chooses between; Veckomöte "almost always". */
 export const MEETING_TYPES: { type: MeetingType; name: string; hint: string }[] = [
-  { type: "veckomote", name: "Veckomöte", hint: "Det vanliga mötet, i föreningens format. Följer upp förra veckans uppgifter." },
-  { type: "arsmote", name: "Årsmöte", hint: "Föreningens årsmöte, med dagordningen från era stadgar eller standarden." },
+  { type: "veckomote", name: "Veckomöte", hint: "Det vanliga mötet, i ert eget format. Följer upp förra veckans uppgifter." },
+  { type: "arsmote", name: "Årsmöte", hint: "Årsmötet, med dagordningen från era stadgar eller standarden." },
 ];
 
 const NAMES: Record<MeetingType, string> = { veckomote: "Veckomöte", styrelsemote: "Styrelsemöte", arsmote: "Årsmöte" };

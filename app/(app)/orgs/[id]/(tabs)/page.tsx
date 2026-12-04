@@ -486,8 +486,9 @@ export default async function OrgPage({
         <>
           {welcome}
           {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
-          {/* Every org sees it on every tab but Inställningar (PR E: one place for every kind). */}
-          {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && tab !== "installningar" && (
+          {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only
+              (its Personer tab is the full-width tree canvas). */}
+          {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
             <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} voiceHint={voiceHint} />
           )}
           {isAdmin && tab === "moten" && <SettingsHashRedirect href={orgTabHref(org.id, "installningar")} />}
