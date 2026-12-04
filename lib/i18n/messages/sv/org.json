@@ -258,7 +258,11 @@
       "toForetagConfirm": "Byt",
       "toGrupperTitle": "Var och en ser sin grupps möten?",
       "unplaced": "{count, plural, one {# medlem är inte kopplad av en admin (inget namn i listan, eller kopplade sig själv). Hen ser då bara möten hen själv startar eller är med på, och förlorar åtkomsten till mötesdokument som Simon Says delat, tills du placerar hen.} other {# medlemmar är inte kopplade av en admin (inget namn i listan, eller kopplade sig själva). De ser då bara möten de själva startar eller är med på, och förlorar åtkomsten till mötesdokument som Simon Says delat, tills du placerar dem.}}",
-      "toGrupperConfirm": "Slå på"
+      "toGrupperConfirm": "Slå på",
+      "toTreeTitle": "Slå på trädet igen?",
+      "toTreeConfirm": "Slå på",
+      "linksStop": "Länkar som inte längre stämmer slutar fungera.",
+      "docsStay": "Möten som redan sparats i Google Docs ligger kvar i Drive-mappen."
     }
   },
   "tabPeople": "Personer",

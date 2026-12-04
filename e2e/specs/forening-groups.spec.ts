@@ -51,8 +51,10 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
     await access.getByText("Var och en ser sin grupps möten", { exact: true }).click({ timeout: 2000 });
     await expect(dialog).toBeVisible({ timeout: 2000 });
   }).toPass({ timeout: 30_000 });
-  // The admin account has no name in the list: told before anything changes. No team names asked for.
-  await expect(dialog.getByText("1 medlem är inte kopplad av en admin", { exact: false })).toBeVisible();
+  // Told before anything changes: links that no longer fit stop working. Every member has an
+  // admin-linked name (admins are never counted): nobody left without a place. No team names asked for.
+  await expect(dialog.getByText("Länkar som inte längre stämmer slutar fungera.")).toBeVisible();
+  await expect(dialog.getByText(/inte kopplad av en admin/)).toHaveCount(0);
   await expect(dialog.getByRole("textbox")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Slå på" }).click();
   await expect.poll(async () => (await db.from("orgs").select("groups_enabled").eq("id", org.id).single()).data?.groups_enabled, { timeout: 15_000 }).toBe(true);

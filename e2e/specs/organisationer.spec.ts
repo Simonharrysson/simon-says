@@ -115,8 +115,9 @@ test("Funktioner: no Kunder switch and no Kunder tab, even with the old module o
   await dialog.getByRole("button", { name: "Låt alla se" }).click();
   await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: false });
   await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
-  // On again straight away (no question: nobody sees more).
+  // On again: its own question (nothing one way), then saved.
   await access.getByText("Grupper och egen kalender (test)", { exact: true }).click();
+  await page.getByRole("dialog", { name: "Slå på trädet igen?" }).getByRole("button", { name: "Slå på" }).click();
   await expect.poll(org, { timeout: 15_000 }).toEqual({ kind: "foretag", groups_enabled: true });
 });
 
@@ -130,9 +131,8 @@ test("a förening: Funktioner offers stadgar, and who sees which meetings from o
   await expect(panel.getByText("Förinställt: på")).toBeVisible();
   await expect(panel.getByText(/Förinställt för/)).toHaveCount(0);
 
-  // Vem ser vilka möten? (0100): a new förening is "Alla ser alla möten". Groups on asks first when
-  // a member has no admin-linked name (here the admin: they'd see only their own); back to
-  // everyone asks first and says what opens.
+  // Vem ser vilka möten? (0100): a new förening is "Alla ser alla möten". Every change asks first:
+  // groups on says what stops (links that no longer fit), back to everyone says what opens.
   const access = panel.getByRole("radiogroup", { name: "Vem ser vilka möten?" });
   const groupsOn = async () => (await db.from("orgs").select("groups_enabled").eq("id", org.id).single()).data?.groups_enabled;
   await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
@@ -140,7 +140,10 @@ test("a förening: Funktioner offers stadgar, and who sees which meetings from o
   await expect(access.getByRole("radio", { name: "Grupper och egen kalender (test)" })).not.toBeChecked();
   await access.getByText("Var och en ser sin grupps möten", { exact: true }).click();
   const on = page.getByRole("dialog", { name: "Var och en ser sin grupps möten?" });
-  await expect(on.getByText("1 medlem är inte kopplad av en admin", { exact: false })).toBeVisible();
+  await expect(on.getByText("Länkar som inte längre stämmer slutar fungera.")).toBeVisible();
+  await expect(on.getByText("Möten som redan sparats i Google Docs ligger kvar i Drive-mappen.")).toBeVisible();
+  // Only an admin here, and admins see everything: nobody counted as without a place.
+  await expect(on.getByText(/inte kopplad av en admin/)).toHaveCount(0);
   await on.getByRole("button", { name: "Slå på" }).click();
   await expect.poll(groupsOn, { timeout: 15_000 }).toBe(true);
   await expect(access.getByRole("radio", { name: "Var och en ser sin grupps möten" })).toBeChecked();

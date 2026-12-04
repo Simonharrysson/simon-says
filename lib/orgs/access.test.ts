@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessChoices, accessNeedsConfirm, accessOf, isOrgAccess } from "./access";
+import { accessChoices, accessConfirm, accessNeedsConfirm, accessOf, isOrgAccess } from "./access";
 
 describe("Vem ser vilka möten? (0100)", () => {
   it("is derived from the kind and the tree switch", () => {
@@ -20,19 +20,16 @@ describe("Vem ser vilka möten? (0100)", () => {
     expect(accessChoices(true, false)).toEqual(["alla", "foretag"]);
   });
 
-  it("asks first before opening meetings or the one-way move", () => {
-    expect(accessNeedsConfirm(false, "grupper", "alla")).toBe(true);
-    expect(accessNeedsConfirm(true, "foretag", "alla")).toBe(true);
-    expect(accessNeedsConfirm(false, "alla", "foretag")).toBe(true);
-    expect(accessNeedsConfirm(false, "grupper", "foretag")).toBe(true);
-    // A company's tree on again: nobody sees more, nothing one way.
-    expect(accessNeedsConfirm(true, "alla", "foretag")).toBe(false);
-    expect(accessNeedsConfirm(false, "alla", "grupper")).toBe(false);
-    expect(accessNeedsConfirm(false, "alla", "alla")).toBe(false);
-    // Members without an admin-linked name would see only their own: asked first.
-    expect(accessNeedsConfirm(false, "alla", "grupper", 2)).toBe(true);
-    expect(accessNeedsConfirm(true, "alla", "foretag", 1)).toBe(true);
-    expect(accessNeedsConfirm(false, "grupper", "foretag", 0)).toBe(true);
+  it("asks first for every change, with the words for it", () => {
+    expect(accessNeedsConfirm("grupper", "alla")).toBe(true);
+    expect(accessNeedsConfirm("alla", "grupper")).toBe(true);
+    expect(accessNeedsConfirm("alla", "alla")).toBe(false);
+    expect(accessConfirm(false, "alla")).toBe("toAlla");
+    expect(accessConfirm(true, "alla")).toBe("toAlla");
+    expect(accessConfirm(false, "grupper")).toBe("toGrupper");
+    expect(accessConfirm(false, "foretag")).toBe("toForetag");
+    // A company turning its tree back on: its own words, nothing one way.
+    expect(accessConfirm(true, "foretag")).toBe("toTree");
   });
 
   it("knows its values", () => {

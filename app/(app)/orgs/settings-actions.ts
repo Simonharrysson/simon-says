@@ -159,6 +159,12 @@ export async function setOrgAccessAction(orgId: string, access: OrgAccess): Prom
     : await db.rpc("set_org_groups", { p_org_id: orgId, p_on: access !== "alla", p_root_name: t(company ? "list.rootName" : "groups.rootDefault").slice(0, 40) });
   if (error) console.error(`settings: access: ${error.message}`.slice(0, 200));
   if (error || data !== true) return failed();
+  // Narrower (the tree on, or a Företag): share links (0092) on meetings their creator can no
+  // longer see stop working, as leaving the org does. Best effort: the change itself is saved.
+  if (access !== "alla") {
+    const revoked = await supabaseAdmin().rpc("revoke_unseen_share_links", { p_org_id: orgId });
+    if (revoked.error) console.error(`settings: access: share links: ${revoked.error.message}`.slice(0, 200));
+  }
   // Who can see what changed: Doc access and held tasks follow (lib/foretag/reconcile.ts).
   reconcileAfter(orgId);
   revalidatePath(`/orgs/${orgId}`);

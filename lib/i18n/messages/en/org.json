@@ -258,7 +258,11 @@
       "toForetagConfirm": "Switch",
       "toGrupperTitle": "Everyone sees their group's meetings?",
       "unplaced": "{count, plural, one {# member isn't linked by an admin (no name in the list, or linked themselves). They then only see meetings they start or attend, and lose access to meeting documents Simon Says shared, until you place them.} other {# members aren't linked by an admin (no name in the list, or linked themselves). They then only see meetings they start or attend, and lose access to meeting documents Simon Says shared, until you place them.}}",
-      "toGrupperConfirm": "Turn on"
+      "toGrupperConfirm": "Turn on",
+      "toTreeTitle": "Turn the chart back on?",
+      "toTreeConfirm": "Turn on",
+      "linksStop": "Links that no longer fit stop working.",
+      "docsStay": "Meetings already saved to Google Docs stay in the Drive folder."
     }
   },
   "tabPeople": "People",

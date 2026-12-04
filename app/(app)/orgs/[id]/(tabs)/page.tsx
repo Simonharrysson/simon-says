@@ -395,8 +395,9 @@ export default async function OrgPage({
   // People placed in the tree: the "Alla ser alla möten" confirm (Funktioner) says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
   // Members no admin-linked name stands for: turning the tree on leaves them unplaced (0054).
+  // Admins see everything either way: never counted.
   const adminLinked = new Set(people.flatMap((p) => (p.member_user_id && !p.self_linked_at ? [p.member_user_id] : [])));
-  const unplaced = settings ? (members ?? []).filter((m) => !adminLinked.has(m.userId)).length : 0;
+  const unplaced = settings ? (members ?? []).filter((m) => m.role !== "admin" && !adminLinked.has(m.userId)).length : 0;
   const topLabel = (await getTranslations("foretag.teams"))("top");
   // Who the viewer's meetings are (0050), for an org with the tree, on Möten.
   const tv = await getTranslations("foretag.visibility");

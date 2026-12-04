@@ -30,9 +30,16 @@ export function accessChoices(company: boolean, mayForetag: boolean): OrgAccess[
 }
 
 /**
- * A change that needs a confirm first: one that opens meetings, the one-way move to a Företag, or
- * turning the tree on while some members have no admin-linked name (`unplaced`): they would then
- * see only their own meetings.
+ * A change that needs a confirm first: every one. Opening meetings ("alla") says what opens; a
+ * narrower one (the tree on, a Företag) says who loses what (unplaced members, share links).
  */
-export const accessNeedsConfirm = (company: boolean, from: OrgAccess, to: OrgAccess, unplaced = 0): boolean =>
-  from !== to && (to === "alla" || (to === "foretag" && !company) || (from === "alla" && unplaced > 0));
+export const accessNeedsConfirm = (from: OrgAccess, to: OrgAccess): boolean => from !== to;
+
+/** The confirm a change shows. */
+export type AccessConfirm = "toAlla" | "toGrupper" | "toForetag" | "toTree";
+
+export function accessConfirm(company: boolean, to: OrgAccess): AccessConfirm {
+  if (to === "alla") return "toAlla";
+  if (company) return "toTree";
+  return to === "foretag" ? "toForetag" : "toGrupper";
+}

@@ -1,6 +1,6 @@
 -- 0100: "Vem ser vilka möten?" moves from the create form
 -- to Inställningar › Funktioner. Every new org is created as a förening ("Alla ser alla möten");
--- an admin picks the access afterwards. Additive: one new function, nothing existing changes.
+-- an admin picks the access afterwards. Additive: two new functions, nothing existing changes.
 --
 -- The setting, derived from (kind, groups_enabled), no new column:
 -- * "Alla ser alla möten"           = groups_enabled off (set_org_groups, 0072, unchanged).
@@ -62,3 +62,32 @@ end;
 $$;
 revoke all on function public.set_org_foretag(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.set_org_foretag(uuid, uuid, text) to service_role;
+
+-- A narrower access setting (the tree on, or a Företag) can take a meeting away from someone who
+-- shared it (0092's share links): their live links on meetings they can no longer see stop
+-- working, as leaving the org does. Service role, called by the app right after the change. The
+-- count of links revoked; -1 for a Privat space or an unknown org.
+create function public.revoke_unseen_share_links(p_org_id uuid)
+returns int
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_n int;
+begin
+  if not exists (select 1 from public.orgs o where o.id = p_org_id and o.kind <> 'privat') then
+    return -1;
+  end if;
+  update public.meeting_share_links l
+     set revoked_at = now(), revoked_by = null, token_enc = null
+    from public.meetings m
+   where m.id = l.meeting_id
+     and m.org_id = p_org_id
+     and l.revoked_at is null
+     and l.created_by is not null
+     and not public.foretag_can_see(l.created_by, m.id);
+  get diagnostics v_n = row_count;
+  return v_n;
+end;
+$$;
+revoke all on function public.revoke_unseen_share_links(uuid) from public, anon, authenticated;
+grant execute on function public.revoke_unseen_share_links(uuid) to service_role;

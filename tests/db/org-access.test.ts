@@ -157,4 +157,32 @@ describe.skipIf(!hasLocalSupabase)("Vem ser vilka möten? (0100)", () => {
     expect(await canSee("erik", top)).toBe(seen.erik);
     expect(await canSee("olle", top)).toBe(seen.olle);
   });
+
+  it("narrower: share links on meetings their creator no longer sees stop working; the rest stay", async () => {
+    const id = await forening("Delad");
+    const whole = await meeting(id, u.anna, null);
+    const olles = await meeting(id, u.olle, null);
+    const hash = () => randomUUID().replace(/-/g, "").repeat(2);
+    const link = async (meetingId: string, by: TestUser) =>
+      (must("link", await db().from("meeting_share_links").insert({ meeting_id: meetingId, token_hash: hash(), created_by: by.id }).select("id").single()) as { id: string }).id;
+    // Olle (no name in the list) shared Anna's meeting and his own.
+    const lost = await link(whole, u.olle);
+    const own = await link(olles, u.olle);
+    const live = async (linkId: string) => (must("l", await db().from("meeting_share_links").select("revoked_at").eq("id", linkId).single()) as { revoked_at: string | null }).revoked_at === null;
+    // One live link per meeting: Erik's on a second meeting of Anna's.
+    const annas = await meeting(id, u.anna, null);
+    const eriks = await link(annas, u.erik);
+    // Nothing changes while everyone still sees everything.
+    expect(must("none", await db().rpc("revoke_unseen_share_links", { p_org_id: id }))).toBe(0);
+    expect(must("switch", await toForetag(u.anna.id, id))).toBe(true);
+    expect(must("revoke", await db().rpc("revoke_unseen_share_links", { p_org_id: id }))).toBe(1);
+    expect(await live(lost)).toBe(false);
+    // His own meeting he still sees; Erik (placed at the top) still sees Anna's.
+    expect(await live(own)).toBe(true);
+    expect(await live(eriks)).toBe(true);
+    // A revoked link forgets its token.
+    expect(must("enc", await db().from("meeting_share_links").select("token_enc").eq("id", lost).single())).toEqual({ token_enc: null });
+    // Signed-in clients can't call it.
+    expect((await u.anna.db.rpc("revoke_unseen_share_links", { p_org_id: id })).error).not.toBeNull();
+  });
 });

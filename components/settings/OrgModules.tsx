@@ -7,15 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Panel } from "@/components/ui/Panel";
 import { Switch } from "@/components/ui/switch";
-import { accessChoices, accessNeedsConfirm, type OrgAccess } from "@/lib/orgs/access";
+import { accessChoices, accessConfirm, accessNeedsConfirm, type OrgAccess } from "@/lib/orgs/access";
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
 import { SaveState, useSavedValue } from "./SaveState";
 
 // Inställningar › Funktioner (0072, 0100): "Vem ser vilka möten?" for every org (the one place to
 // decide; the create form only asks for a name), and Stadgar for a förening (Kunder is gone, PR E).
 // One panel, rows split by dividers, the choices as tinted chips (no box in the box). Both save on
-// change. A choice that opens meetings ("Alla ser alla möten") or can't be undone (the Företag test)
-// asks first. A Företag keeps its kind: its choices are its tree off ("Alla ser alla möten") or on.
+// change, each after a confirm that says what it opens or narrows. A Företag keeps its kind: its choices are its tree off ("Alla ser alla möten") or on.
 
 export interface OrgModulesProps {
   org: { id: string; name: string; kind?: string | null };
@@ -66,7 +65,7 @@ function SavedSwitch({ orgId, module, on }: { orgId: string; module: "stadgar"; 
   );
 }
 
-/** "Vem ser vilka möten?": the choices as chips; saved on change, after a confirm where it opens meetings or is one way. */
+/** "Vem ser vilka möten?": the choices as chips; saved on change, after a confirm that says what it changes. */
 function AccessRow({ orgId, company, access, mayForetag, placed, unplaced }: { orgId: string; company: boolean; access: OrgAccess; mayForetag: boolean; placed: number; unplaced: number }) {
   const t = useTranslations("org.modules.access");
   const common = useTranslations("common");
@@ -79,14 +78,21 @@ function AccessRow({ orgId, company, access, mayForetag, placed, unplaced }: { o
   const choices = accessChoices(company, mayForetag);
   const pick = (next: OrgAccess) => {
     if (next === saved.value) return;
-    if (accessNeedsConfirm(company, saved.value, next, unplaced)) setAsking({ to: next, open: true });
+    if (accessNeedsConfirm(saved.value, next)) setAsking({ to: next, open: true });
     else saved.change(next);
   };
   const close = () => setAsking((a) => (a ? { ...a, open: false } : null));
-  const toCompany = asking?.to === "foretag" && !company;
-  const toAlla = asking?.to === "alla";
-  const kind = toCompany ? "toForetag" : toAlla ? "toAlla" : "toGrupper";
+  const kind = accessConfirm(company, asking?.to ?? "alla");
+  const toAlla = kind === "toAlla";
   const unplacedLine = !toAlla && saved.value === "alla" && unplaced > 0 ? <span className="font-medium text-ink">{t("unplaced", { count: unplaced })}</span> : null;
+  // A narrower choice: links that no longer fit stop working; copies already in Google Docs stay.
+  const narrower = (
+    <>
+      {unplacedLine}
+      <span>{t("linksStop")}</span>
+      <span>{t("docsStay")}</span>
+    </>
+  );
   return (
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0" data-module="access">
       <div className="flex items-start justify-between gap-4">
@@ -124,18 +130,18 @@ function AccessRow({ orgId, company, access, mayForetag, placed, unplaced }: { o
             <DialogBody>
               <DialogTitle>{t(`${kind}Title`)}</DialogTitle>
               <DialogDescription asChild>
-                {toCompany ? (
+                {kind === "toForetag" ? (
                   <div className="flex flex-col gap-2">
                     <span className="font-medium text-ink">{t("toForetagText")}</span>
                     <span>{t("toForetagWhat")}</span>
                     <span>{t("toForetagDefaults")}</span>
-                    {unplacedLine}
+                    {narrower}
                     <span>{t("keep")}</span>
                   </div>
                 ) : !toAlla ? (
                   <div className="flex flex-col gap-2">
                     <span>{t("grupperText")}</span>
-                    {unplacedLine}
+                    {narrower}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-2">
