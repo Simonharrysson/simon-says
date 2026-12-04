@@ -1,6 +1,7 @@
 {
   "title": "Protokoll",
   "attendees": "Närvarande: {names}",
+  "atStart": "när ni startar",
   "itemFallback": "Punkt {n}",
   "notesFallback": "Anteckningar",
   "tasksFallback": "Att göra",

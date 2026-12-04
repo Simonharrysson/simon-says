@@ -4,7 +4,7 @@ import { DASH, expandCopies } from "@/lib/docs/format-render";
 import { VECKOMOTE, ENKEL } from "@/lib/formats/standard";
 import type { NotesItem } from "@/lib/notes/schema";
 import { anchoredDoc, fmtMeeting, linesOf, renderInto } from "@/test/formatdoc";
-import { agendaOrder, buildDocument, documentLines } from "./model";
+import { agendaOrder, buildDocument, documentLines, infoRows, infoSlug } from "./model";
 
 // The app's document has the Doc writer's structure: every line is the line planFormatRender
 // writes (fictional data only).
@@ -160,5 +160,36 @@ describe("buildDocument: the Doc writer's structure", () => {
     const model = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows: [], profile: VECKOMOTE });
     expect(model.empty).toBe(true);
     expect(model.groups.length).toBe(5);
+  });
+
+  it("a format's info table and agenda heading are in the document, filled from the meeting; a cell with nothing is left out", () => {
+    const profile = { ...VECKOMOTE, infoTable: ["Datum", "Tid", "Plats", "Närvarande"], agendaHeading: "Dagordning" };
+    const base = { meeting_id: "m", owner: null, due: null, locked: false, deleted_by_human: false, last_rendered_text: null, range_name: null };
+    const rows: NoteItemRow[] = [
+      { ...base, id: "a1", section: "attendees", text: "Närvarande: Anna, Erik", position: 0 },
+      { ...base, id: "i1", section: "note", text: "Klubbstugan", anchor: "info.plats", position: 0 },
+    ];
+    const model = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows, profile });
+    expect(model.agendaHeading).toBe("Dagordning");
+    expect(model.info).toEqual([
+      { label: "Datum", field: "date" },
+      { label: "Tid", field: "time" },
+      { label: "Plats", field: "text", value: "Klubbstugan" },
+      { label: "Närvarande", field: "attendees" },
+    ]);
+    expect(model.attendees).toEqual(["Anna, Erik"]);
+    // The info cell is never a line.
+    expect(documentLines(model).some((l) => l.id === "i1")).toBe(false);
+    // Plats not known: left out quietly (Datum, Tid and Närvarande stay: the meeting fills them).
+    const unknown = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows: [], profile });
+    expect(unknown.info?.map((r) => r.label)).toEqual(["Datum", "Tid", "Närvarande"]);
+  });
+
+  it("a format without an info table or agenda heading shows neither", () => {
+    const model = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z" }, rows: [], profile: ENKEL });
+    expect(model.info).toBeUndefined();
+    expect(model.agendaHeading).toBeUndefined();
+    expect(infoRows(null)).toBeUndefined();
+    expect(infoSlug("Närvarande")).toBe("narvarande");
   });
 });

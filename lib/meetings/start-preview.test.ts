@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DASH, formatLine } from "@/lib/docs/format-render";
 import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
+import { infoRows } from "@/lib/document/model";
 import { skeletonBlocks } from "@/lib/formats/skeleton";
 import { ARSMOTE, ENKEL, STYRELSEPROTOKOLL, TOM, VECKOMOTE } from "@/lib/formats/standard";
 import type { FormatProfile } from "@/lib/formats/schema";
@@ -16,6 +17,7 @@ import {
   parseTemplateParam,
   plannedStart,
   previewBlocks,
+  previewDocument,
   startOffer,
   startTemplates,
   templateParam,
@@ -339,5 +341,93 @@ describe("startOffer: how each card state offers a new start", () => {
   it("while a meeting runs: no new start", () => {
     expect(startOffer("live", true)).toBe("none");
     expect(startOffer("ending", true)).toBe("none");
+  });
+});
+
+describe("previewDocument: the preview as the meeting's own document (read-only)", () => {
+  const profileWith = (over: Partial<FormatProfile>): FormatProfile => ({ ...VECKOMOTE, ...over });
+
+  it("Standard: Datum and Närvarande on top, talking points as headings still to come, Att göra with the tasks", () => {
+    const doc = previewDocument({ profile: ENKEL, date: "2026-12-02" });
+    expect(doc.title).toBeNull();
+    // No info table (Enkel): the meeting's own date line and Närvarande, drawn as still to come.
+    expect(doc.info).toBeUndefined();
+    expect(doc.agendaHeading).toBeUndefined();
+    expect(doc.startedAt.slice(0, 10)).toBe("2026-12-02");
+    expect(doc.preview).toEqual({ time: null });
+    expect(doc.groups.length).toBeGreaterThanOrEqual(2);
+    for (const g of doc.groups) {
+      expect(g.skeleton).toBeGreaterThan(0);
+      expect(g.lines.length).toBeGreaterThan(0);
+      expect(g.lines.every((l) => l.skeleton != null && l.text === "")).toBe(true);
+    }
+    expect(doc.tasks?.label).toBe(TOPIC_TASKS_TITLE);
+    const tasks = doc.groups.flatMap((g) => g.lines.filter((l) => l.kind === "task"));
+    expect(doc.tasks?.lines.map((l) => l.kind)).toEqual(tasks.map(() => "task"));
+    expect(doc.empty).toBe(false);
+    expect(doc.fixed).toBeUndefined();
+  });
+
+  it("a format: its title, info rows as the start fills them, agenda heading, every item a section, the tasks section", () => {
+    const doc = previewDocument({ profile: VECKOMOTE, date: "2026-12-09", time: "12:00" });
+    const blocks = previewBlocks({ profile: VECKOMOTE, date: "2026-12-09", time: "12:00" });
+    expect(doc.title).toBe(texts(blocks, "title")[0]);
+    // The info rows by the meeting's own rule; the day and planned time from the meeting it previews.
+    expect(doc.info).toEqual(infoRows(VECKOMOTE.infoTable));
+    expect(doc.info?.map((r) => r.label)).toEqual(VECKOMOTE.infoTable?.filter((l) => ["Datum", "Tid", "Närvarande"].includes(l)));
+    expect(doc.info?.find((r) => r.label === "Datum")?.field).toBe("date");
+    expect(doc.info?.find((r) => r.label === "Tid")?.field).toBe("time");
+    expect(doc.startedAt.slice(0, 10)).toBe("2026-12-09");
+    expect(doc.preview).toEqual({ time: "12:00" });
+    expect(doc.agendaHeading).toBe(VECKOMOTE.agendaHeading);
+    expect(doc.groups.map((g) => g.label)).toEqual(texts(blocks, "item"));
+    expect(doc.groups.map((g) => g.key)).toEqual(doc.groups.map((_, i) => `ag-${i + 1}`));
+    // The notes layout once, under the one catch-all item (Veckomöte's own "Övrigt"); its task copied into the tasks section.
+    const other = doc.groups.find((g) => g.label === "Övrigt");
+    expect(other?.lines.map((l) => l.kind)).toEqual(["fact", "decision", "task"]);
+    expect(doc.groups.filter((g) => g !== other).every((g) => g.lines.length === 0)).toBe(true);
+    expect(doc.tasks?.label).toBe(VECKOMOTE.tasksSection?.label);
+    expect(doc.tasks?.lines).toHaveLength(1);
+    expect(doc.tasks?.lines[0]).toMatchObject({ kind: "task", copyOf: other?.lines[2].id });
+  });
+
+  it("an info cell the meeting won't fill (Plats without a location) is left out, as the document leaves it out", () => {
+    const profile = profileWith({ infoTable: ["Datum", "Tid", "Plats", "Närvarande"] });
+    const bare = previewDocument({ profile, date: "2026-12-02" });
+    expect(bare.info?.map((r) => r.label)).toEqual(["Datum", "Tid", "Närvarande"]);
+    // The same rule as the meeting's document (buildDocument → infoRows).
+    expect(bare.info).toEqual(infoRows(profile.infoTable));
+    const located = previewDocument({ profile, date: "2026-12-02", info: { plats: "Klubbstugan" } });
+    expect(located.info?.find((r) => r.label === "Plats")).toEqual({ label: "Plats", field: "text", value: "Klubbstugan" });
+    expect(previewDocument({ profile, date: "2026-12-02", info: { plats: "  " } }).info?.some((r) => r.label === "Plats")).toBe(false);
+  });
+
+  it("without a planned time, Tid says it is written at the start", () => {
+    const doc = previewDocument({ profile: VECKOMOTE, date: "2026-12-02" });
+    expect(doc.preview).toEqual({ time: null });
+  });
+
+  it("§-numbered: the items' own words, as the meeting's outline stores them", () => {
+    const doc = previewDocument({ profile: STYRELSEPROTOKOLL, date: "2026-12-02" });
+    expect(doc.groups[0].label).toBe("Mötets öppnande");
+  });
+
+  it("a prepared agenda: its items in order, sub-points as the item's note", () => {
+    const doc = previewDocument({ profile: VECKOMOTE, items: [{ label: "Julfika", sub: ["Lokal", "Budget"] }, { label: "Övrigt" }], date: "2026-12-03" });
+    expect(doc.groups.map((g) => g.label)).toEqual(["Julfika", "Övrigt"]);
+    expect(doc.groups[0].note).toBe("Lokal\nBudget");
+  });
+
+  it("an uploaded template: its fixed wording before and after, and its signature lines", () => {
+    const profile = profileWith({ intro: ["Protokoll fört vid möte."], outro: ["Protokollet justeras vid nästa möte."], signatures: ["Ordförande", "Justerare"] });
+    const doc = previewDocument({ profile, date: "2026-12-02" });
+    expect(doc.fixed).toEqual({ before: ["Protokoll fört vid möte."], after: ["Protokollet justeras vid nästa möte."], signatures: ["Ordförande", "Justerare"] });
+  });
+
+  it("Tom: near-blank, one open item, no tasks section", () => {
+    const doc = previewDocument({ profile: TOM, date: "2026-12-02" });
+    expect(doc.groups.map((g) => g.label)).toEqual(["Övriga punkter"]);
+    expect(doc.tasks).toBeNull();
+    expect(doc.fixed).toBeUndefined();
   });
 });

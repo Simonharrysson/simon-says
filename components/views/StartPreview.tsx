@@ -6,17 +6,18 @@ import { useSlider } from "@/components/motion/Slider";
 import { AppLink } from "@/components/ui/AppLink";
 import { ButtonLink } from "@/components/ui/button";
 import { IconMic } from "@/components/ui/icons";
-import type { PreviewBlock } from "@/lib/meetings/start-preview";
+import { MeetingDocument } from "@/components/document/MeetingDocument";
+import type { MeetingDocument as MeetingDocumentModel } from "@/lib/document/model";
 import { cn } from "@/lib/utils";
 import { PAGE_HEIGHT } from "./doc-page";
 
-/** One template as the card offers it: plain data, its Doc already laid out on the server. */
+/** One template as the card offers it: plain data, its document already laid out on the server (previewDocument). */
 export interface PreviewTemplate {
   key: string;
   name: string;
   /** The start screen's `?mall=` for it. */
   param: string;
-  blocks: PreviewBlock[];
+  doc: MeetingDocumentModel;
   /** What tells it apart ("Agenda: Godkänn dagordning, Övrigt · numrerad"), shown under the picker. */
   description?: string;
 }
@@ -38,8 +39,9 @@ export interface StartPreviewProps {
 const withParam = (href: string, key: string, value: string) => `${href}${href.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(value)}`;
 
 /**
- * The Nästa möte card's start: a template picker, the page "Starta mötet" will create (built from
- * the Doc writer's own sources, lib/meetings/start-preview.ts), and one primary action. The page
+ * The Nästa möte card's start: a template picker, the document "Starta mötet" will create (built
+ * from the Doc writer's own sources, lib/meetings/start-preview.ts, drawn by the meeting's own
+ * MeetingDocument), and one primary action. The page
  * has a fixed height (a long agenda fades out at the bottom), so switching templates never moves
  * the card; the new page cross-fades in on a switch only, never on load.
  */
@@ -98,7 +100,7 @@ export function StartPreview({ templates, initialKey, startHref, fixed, prepare,
           </p>
         </div>
       )}
-      <DocPage key={chosen.key} blocks={chosen.blocks} animate={switched} label={t("previewLabel", { name: chosen.name })} />
+      <DocPage key={chosen.key} doc={chosen.doc} animate={switched} label={t("previewLabel", { name: chosen.name })} />
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
         <ButtonLink href={href} variant="primary" size="lg" icon={<IconMic />} className="max-sm:w-full">
           {t("startPrepared")}
@@ -118,74 +120,18 @@ export function StartPreview({ templates, initialKey, startHref, fixed, prepare,
   );
 }
 
-/** The document, small and calm: a paper tint (no border inside the card), real text, quiet bars. Also Mallar's review (0093). */
-export function DocPage({ blocks, animate, label }: { blocks: PreviewBlock[]; animate: boolean; label: string }) {
+/**
+ * The page the meeting will produce, read-only: the meeting's own document (MeetingDocument, the
+ * same typography and layout as the meeting page), on a paper tint (no border inside the card),
+ * with bars where the words will come. A fixed height: a long page fades out at the bottom, so
+ * switching templates never moves the card. Also Mallar's review (0093).
+ */
+export function DocPage({ doc, animate, label }: { doc: MeetingDocumentModel; animate: boolean; label: string }) {
   return (
     <figure aria-label={label} className={cn("relative w-full max-w-xl overflow-hidden rounded-md bg-sunk", PAGE_HEIGHT)}>
-      <div className={cn("flex flex-col gap-1 px-5 pt-4 pb-10 text-[13px] leading-5 text-ink-2 sm:px-7 sm:pt-5", animate && "animate-panel-in")}>
-        {blocks.map((b, i) => (
-          <Block key={i} block={b} first={i === 0} />
-        ))}
-      </div>
-      {/* The rest of a long page fades out; nothing is hidden that the Doc won't have. */}
+      <MeetingDocument doc={doc} level={3} className={cn("pb-10", animate && "animate-panel-in")} />
+      {/* The rest of a long page fades out; nothing is hidden that the document won't have. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-sunk to-transparent" />
     </figure>
   );
-}
-
-function Block({ block: b, first }: { block: PreviewBlock; first: boolean }) {
-  const t = useTranslations("start.hero");
-  switch (b.type) {
-    case "title":
-      return (
-        <p data-line className="text-base font-semibold tracking-[-0.01em] text-ink">
-          {b.text}
-        </p>
-      );
-    case "heading":
-      return (
-        <p data-line className={cn("text-[13px] font-semibold text-ink", !first && "mt-2")}>
-          {b.text}
-        </p>
-      );
-    case "field":
-      return (
-        <p className="flex gap-3">
-          <span className="w-24 flex-none text-ink-3">{b.label}</span>
-          {b.value ? <span className="tabular-nums">{b.value}</span> : b.atStart ? <span className="text-ink-3 italic">{t("atStart")}</span> : <Bar width={28} />}
-        </p>
-      );
-    case "item":
-      return (
-        <p className="flex gap-2">
-          {b.number !== null && <span className="w-4 flex-none text-right text-ink-3 tabular-nums">{b.number}.</span>}
-          <span data-line className="min-w-0 wrap-anywhere">
-            {b.text}
-          </span>
-        </p>
-      );
-    case "subitem":
-      return <p className="pl-8 wrap-anywhere text-ink-3">{b.text}</p>;
-    case "para":
-      return <p className="mt-2 wrap-anywhere text-ink-3">{b.text}</p>;
-    case "topic":
-      // A talking point's heading, still to come: a stronger, shorter bar.
-      return (
-        <p className={cn("flex h-5 items-center", !first && "mt-2")} aria-hidden="true">
-          <span className="inline-block h-2 rounded-full bg-ink/25" style={{ width: `${b.width}%` }} />
-        </p>
-      );
-    case "placeholder":
-      return (
-        <p className="flex items-center gap-2" aria-hidden="true">
-          {b.mark && <span className="w-3 flex-none text-ink-3">{b.mark}</span>}
-          <Bar width={b.width} />
-        </p>
-      );
-  }
-}
-
-/** A quiet line of text still to come. */
-function Bar({ width }: { width: number }) {
-  return <span aria-hidden="true" className="inline-block h-1.5 rounded-full bg-ink/10" style={{ width: `${width}%` }} />;
 }
