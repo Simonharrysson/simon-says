@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { IconArrowRight, IconMic } from "@/components/ui/icons";
@@ -127,6 +127,23 @@ export function Onboarding(p: OnboardingProps) {
   const ids = stepIdsFor(ctx);
   const team = peopleWord(ctx) === "teamet";
 
+  // The address the guide last wrote (?steg=, never ?kalender= or ?drivekonto=). Its replaceState
+  // keeps the router's own history state (see go), so the router still holds the address the page
+  // loaded with, and writes that back whenever it commits a refreshed page (a step's server action
+  // revalidates it): back from Google, ?kalender=ok would come back and a reload would land there.
+  const ownUrl = useRef<string | null>(null);
+  const writeUrl = (url: URL) => {
+    window.history.replaceState(window.history.state, "", url);
+    ownUrl.current = url.href;
+  };
+  useEffect(() => {
+    // `p` is new on each such commit, and this runs after the router's own write in it.
+    const own = ownUrl.current;
+    if (!own || window.location.href === own) return;
+    const now = new URL(window.location.href).searchParams;
+    if (now.has("kalender") || now.has("drivekonto")) window.history.replaceState(window.history.state, "", own);
+  }, [p]);
+
   const go = (to: ShellStep, dir: "forward" | "back" = "forward", within: GuideContext = ctx) => {
     setStepError(null);
     if (to !== step) {
@@ -143,7 +160,7 @@ export function Onboarding(p: OnboardingProps) {
       url.searchParams.delete("drivekonto");
       // Keep the router's own history state: a bare null makes the app router treat the change as
       // a new navigation and refetch the page, which can swallow a form's redirect to Google.
-      window.history.replaceState(window.history.state, "", url);
+      writeUrl(url);
     } catch {
       /* the URL is a convenience */
     }
@@ -188,13 +205,14 @@ export function Onboarding(p: OnboardingProps) {
         url.searchParams.delete("kalender");
         // A reload opens this step again, calmly (not the next one the guide would resume at).
         url.searchParams.set("steg", String(stepNumber("kalender", ctx)));
-        window.history.replaceState(window.history.state, "", url);
+        writeUrl(url);
       } catch {
         /* the URL is a convenience */
       }
     };
     strip();
-    // Again once the step is saved: the server action's answer can put the router's URL back.
+    // Again once the step is saved (the router's write of the refreshed page is undone by the
+    // effect above, which runs after it; this covers an answer without a new page).
     void markDone("kalender").finally(strip);
     // Once, on the load that came back from Google.
     // eslint-disable-next-line react-hooks/exhaustive-deps
