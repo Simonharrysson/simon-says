@@ -14,6 +14,7 @@ import { LiveStream, STOP_FLUSH_MAX_MS, type HeartbeatInfo, type StreamHealth, t
 import { runEndFlow } from "@/lib/live/end-flow";
 import { addRuns, applyCorrections, applyMerge, type HeardRun, type RecentRun } from "@/lib/live/turns";
 import { SIGNED_IN_CHANNEL, SIGNED_IN_PATH } from "@/lib/live/signed-in";
+import { startDriveConsent } from "@/app/(app)/drive-consent-actions";
 import { stopParam } from "@/lib/ui/limit-copy";
 import { ContextPicker, type CreateContext, type PrivatChoice } from "@/components/privat/ContextPicker";
 import { GroupPicker, type ForetagChoice, type ForetagEventOffer } from "@/components/foretag/GroupPicker";
@@ -1197,6 +1198,17 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   // The sign-in tab lands on /inloggad ("close this tab"), never on this meeting: a second
   // meeting tab would offer "Fortsätt mötet" and take the recording over from this one (U8).
   const reLogin = () => window.open(`/login?next=${SIGNED_IN_PATH}`, "_blank", "noopener");
+  // A paused Doc (an older meeting's Google Doc): signing in no longer brings Drive back (identity
+  // only), so ask Google for the starter's own Drive again, in a new tab that lands on /inloggad.
+  const reconnectDrive = () => {
+    const tab = window.open("", "_blank");
+    if (!tab) return;
+    tab.opener = null;
+    startDriveConsent(SIGNED_IN_PATH).then(
+      ({ url }) => (url ? tab.location.replace(url) : tab.close()),
+      () => tab.close(),
+    );
+  };
   // Silent failures the status line doesn't cover: say what happened and what to do.
   const notice: LiveNotice | null = !["live", "paused", "error", "name-round"].includes(phase)
     ? null
@@ -1369,7 +1381,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
               />
             )}
             {props.prepared && prepOffered && <PreparedStart prepared={props.prepared} on={usePrep} onChange={setUsePrep} disabled={phase === "starting"} />}
-            <DoclessStartNote />
+            <DoclessStartNote eventTitle={props.calendarEvent?.title ?? null} />
           </div>
         ) : props.meeting === null ? (
           <div className="flex flex-col gap-6">
@@ -1487,6 +1499,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       protocolUntouched={protocolUntouched}
       askTasks={askTasks}
       onReLogin={reLogin}
+      onReconnectDrive={reconnectDrive}
       onAssignSpeaker={onAssignSpeaker}
       onSeparateSpeaker={(key) => void onSeparateSpeaker(key)}
       onVoiceOffSpeaker={(key, off) => void onVoiceOffSpeaker(key, off)}
@@ -1504,15 +1517,21 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   );
 }
 
-/** The start screen of a förening without Google Drive (0074): what happens, said plainly. */
-function DoclessStartNote() {
+/**
+ * The start screen of an org meeting (every org since PR D: the notes live in Simon Says): what
+ * happens, said plainly, and the calendar event it starts from ("Starta" on the Nästa möte card),
+ * as the Doc path's agenda step said it.
+ */
+function DoclessStartNote({ eventTitle }: { eventTitle: string | null }) {
   const t = useTranslations("live.notes");
+  const tCal = useTranslations("calendar");
   return (
     // Plain text inside the consent card: a card here would be a box in a box.
     <section aria-labelledby="docless-start-title" className="flex flex-col gap-2">
       <h2 id="docless-start-title" className="text-lg tracking-[-0.02em]">
         {t("startTitle")}
       </h2>
+      {eventTitle && <p className="font-medium wrap-anywhere">{tCal("fromCalendar", { title: eventTitle })}</p>}
       <p className="text-ink-2">{t("startText")}</p>
       <p className="text-sm text-ink-3">{t("startFormat")}</p>
     </section>

@@ -12,7 +12,7 @@
     "sendFailed": "Inbjudningarna kunde inte skickas. Försök igen."
   },
   "pickerOff": "Google-väljaren är inte inställd än.",
-  "googleAuthLost": "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen.",
+  "googleAuthLost": "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst.",
   "googleUnavailable": "Vi nådde inte Google just nu. Försök igen om en liten stund.",
   "docShareFailed": "Vi kunde inte dela dokumentet med dig. Be den som startade mötet dela det.",
   "meetingNotFound": "Mötet finns inte.",
@@ -40,9 +40,6 @@
   "statutesSpend": "Simon Says kan inte läsa stadgarna just nu. Försök igen i morgon.",
   "statutesFailed": "Simon Says kunde inte läsa stadgarna. Försök igen.",
   "goalsAdminsOnly": "Bara administratörer kan ändra föreningens mål.",
-  "goalsSpend": "Simon Says kan inte föreslå mål just nu. Försök igen i morgon eller skriv egna mål.",
-  "goalsFailed": "Simon Says kunde inte föreslå mål. Försök igen eller skriv egna mål.",
-  "historyTooLong": "Historiken är för lång för att läsas på en gång. Ta bort några av de äldsta protokollen och försök igen.",
   "goalsSaveFailed": "Målen kunde inte sparas. Försök igen.",
   "needsDriveAccess": "Simon Says behöver läsrättighet till din Google Drive för att visa mötena i dina mappar.",
   "historyAdminsOnly": "Bara administratörer kan läsa in gamla protokoll.",
@@ -83,8 +80,6 @@
   "invalidAgenda": "Dagordningen är ogiltig. Ladda om sidan och försök igen.",
   "agendaSaveFailed": "Dagordningen kunde inte sparas. Försök igen om en liten stund.",
   "pickDocs": "Välj mellan 1 och {max} dokument.",
-  "goalsTooFewMeetings": "Simon Says behöver minst {min} avslutade möten för att föreslå mål. Skriv egna mål så länge.",
-  "goalsTooFew": "Simon Says behöver minst {min} möten eller protokoll för att föreslå mål. Skriv egna mål så länge.",
   "goalsInvalid": "Varje mål behöver en titel (högst 80 tecken). Högst {max} mål.",
   "pickFolders": "Välj mellan 1 och {max} mappar.",
   "pickProtocols": "Välj mellan 1 och {max} protokoll.",
@@ -115,7 +110,6 @@
   "libDocPrepareFailed": "Vi kunde inte förbereda dokumentet. Försök igen om en liten stund.",
   "libStarterBusy": "Du har redan ett möte igång. Öppna det och avsluta det först (under Möten i föreningen).",
   "libStartRate": "Du har startat många möten den senaste timmen. Vänta en stund och försök igen.",
-  "goalsRateLimited": "Du har bett om förslag tre gånger i dag. Försök igen i morgon.",
   "libCannotEdit": "Ditt Google-konto kan inte redigera dokumentet. Be den som äger det att dela det med dig, eller skapa ett nytt dokument.",
   "libNoAgenda": "Vi hittade ingen dagordning i dokumentet (en lista under ”Agenda” eller ”Dagordning”). Skapa ett nytt dokument i stället?",
   "libManyAgendas": "Dokumentet har flera dagordningar (flera möten i samma dokument). Välj ett dokument med bara det här mötet, eller skapa ett nytt dokument.",
@@ -187,5 +181,9 @@
   "prepSaveFailed": "Dagordningen kunde inte sparas. Försök igen om en liten stund.",
   "prepGone": "Den förberedda dagordningen finns inte längre. Ladda om sidan och starta igen.",
   "prepOtherMeeting": "Den förberedda dagordningen gäller ett annat möte. Starta utan den, eller förbered det här mötet.",
-  "prepHidden": "Någon har redan förberett det här mötet, och den dagordningen syns inte för dig. Fråga den som förberedde det."
+  "prepHidden": "Någon har redan förberett det här mötet, och den dagordningen syns inte för dig. Fråga den som förberedde det.",
+  "driveConsent": "Simon Says behöver åtkomst till filerna du väljer i Google Drive.",
+  "goalNotFound": "Målet finns inte längre.",
+  "suggestionNotFound": "Förslaget finns inte längre.",
+  "goalsFull": "Högst 5 mål. Ta bort ett först."
 }

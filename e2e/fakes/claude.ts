@@ -1,11 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { GOALS_SYSTEM_PROMPT } from "@/lib/dashboard/goals";
 import { ROLES_SYSTEM_PROMPT } from "@/lib/agenda/roles";
 import { BRIEF_PICK_SYSTEM_PROMPT } from "@/lib/brief/pick";
 import { LEARN_SYSTEM_PROMPT } from "@/lib/formats/learn-prompt";
 import { STADGAR_SYSTEM_PROMPT } from "@/lib/formats/stadgar";
 import { BRIEF_SYSTEM_PROMPT } from "@/lib/history/briefs-input";
-import { DIGEST_SYSTEM_PROMPT } from "@/lib/history/digest";
 import { EXTRACT_SYSTEM_PROMPT } from "@/lib/history/extract-prompt";
 import { NAMES_SYSTEM_PROMPT } from "@/lib/names/extract";
 import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
@@ -26,7 +24,7 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "goals" | "extract" | "digest" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips" | "format-learn";
+export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "extract" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips" | "format-learn";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
@@ -37,9 +35,7 @@ const KINDS: [string, ClaudeKind][] = [
   [TOPICS_SYSTEM_PROMPT, "notes"],
   [NAMES_SYSTEM_PROMPT, "names"],
   [STADGAR_SYSTEM_PROMPT, "stadgar"],
-  [GOALS_SYSTEM_PROMPT, "goals"],
   [EXTRACT_SYSTEM_PROMPT, "extract"],
-  [DIGEST_SYSTEM_PROMPT, "digest"],
   [ROLES_SYSTEM_PROMPT, "roles"],
   [BRIEF_PICK_SYSTEM_PROMPT, "brief"],
   [BOARD_SYSTEM_PROMPT, "website-board"],
@@ -141,6 +137,8 @@ function answer(kind: ClaudeKind, text: string): unknown {
         decisions: ["Planeringen godkändes."],
         tasks: [{ owner: SCRIPTED.actionOwner, text: "Följa upp planeringen", due: null }],
         open_questions: [],
+        // Nobody called anything a goal (0095): no suggestion.
+        goals: [],
       };
     case "stadgar":
       return { items: ["Föregående protokoll", "Ekonomisk rapport"] };
@@ -148,8 +146,6 @@ function answer(kind: ClaudeKind, text: string): unknown {
       return learnedFormat(text);
     case "stadgar-both":
       return { board: ["Föregående protokoll", "Ekonomisk rapport"], arsmote: ["Val av ordförande", "Verksamhetsberättelse"] };
-    case "goals":
-      return { goals: SCRIPTED.goals, explanation: "Målen bygger på vad ni har beslutat på era möten." };
     case "extract": {
       const date = text.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
       return {
@@ -159,25 +155,6 @@ function answer(kind: ClaudeKind, text: string): unknown {
         tasks: [{ text: "Boka lokal till hackathonet", owner: "Anna Berg", done: false, topic: "Hackathon" }],
         reports: [],
         names: ["Anna Berg"],
-      };
-    }
-    case "digest": {
-      // Evidence must name meetings of the history (finalizeGoals drops the rest).
-      const dates = [...new Set(text.match(/\d{4}-\d{2}-\d{2}/g) ?? [])].sort();
-      const last = dates.at(-1) ?? null;
-      return {
-        goals: [
-          {
-            title: "Ett hackathon i februari",
-            status: "current",
-            why: "Det har tagits upp på flera möten.",
-            earlier_names: [],
-            first_mentioned: dates[0] ?? null,
-            last_mentioned: last,
-            evidence: dates.slice(-3).map((date) => ({ date, text: "Hackathonet planeras till februari." })),
-          },
-        ],
-        explanation: "Målet bygger på era inlästa protokoll.",
       };
     }
     case "brief": {

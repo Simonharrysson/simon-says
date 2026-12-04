@@ -46,6 +46,12 @@
       "sharedWithMe": "Delade med mig",
       "sharedDrives": "Delade enheter",
       "folder": "Mappen"
+    },
+    "toGoogle": "Skickar dig till Google för att ge åtkomst till filerna du väljer…",
+    "consent": {
+      "nej": "Ingen åtkomst till Drive gavs. Välj i Drive igen om du vill försöka på nytt.",
+      "konto": "Du valde ett annat Google-konto än det du är inloggad med. Välj samma konto när Google frågar.",
+      "fel": "Google gav ingen nyckel den här gången. Försök igen."
     }
   },
   "metaPrepare": "Förbered möte",

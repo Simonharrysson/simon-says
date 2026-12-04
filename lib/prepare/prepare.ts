@@ -52,7 +52,7 @@ import { acquireLease, missingTable, preparedForDate, releaseLease, type Prepare
 
 export type PrepareFailure = { ok: false; error: string; status: number; message: string };
 const failed = (error: string, status: number, message: string): PrepareFailure => ({ ok: false, error, status, message });
-const authLost = () => failed("google_auth_lost", 401, "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen.");
+const authLost = () => failed("google_auth_lost", 401, "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst.");
 const googleDown = () => failed("google_unavailable", 502, "Vi nådde inte Google just nu. Försök igen om en liten stund.");
 const driveAccountLost = () =>
   failed("drive_account_lost", 409, "Föreningens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten.");
@@ -217,6 +217,9 @@ export async function loadDraft(
   };
 }
 
+/** The old Drive-Doc Förbered möte is retired (PR D); the in-app one replaces it (#125). */
+const PREPARE_DOC_RETIRED = true;
+
 export type SaveResult = { ok: true; docUrl: string; docName: string; date: string; created: boolean; reordered: boolean } | PrepareFailure;
 
 /** POST: create the agenda Doc (or edit it, preparing again for the same date) and store the agenda. */
@@ -229,9 +232,11 @@ export async function savePrepared(
 ): Promise<SaveResult> {
   const org = await member(userDb, orgId);
   if (!org) return failed("not_found", 404, "Föreningen finns inte.");
-  // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here, so every
-  // caller (the page's route, MCP's prepare_agenda) is covered, not only the route's guard.
-  if (startsDocless(org)) return failed("needs_drive", 409, "Dagordningar i Google finns inte längre. Förbered mötet i Simon Says.");
+  // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here for every org
+  // (a Privat space too: it never prepares), so every caller (the page's route, MCP's
+  // prepare_agenda) is covered, not only the route's guard. Förbered is in-app
+  // since #125 (meeting_preps); nothing below runs, and nothing here asks Google.
+  if (PREPARE_DOC_RETIRED || startsDocless(org)) return failed("needs_drive", 409, "Dagordningar i Google finns inte längre. Förbered mötet i Simon Says.");
   if (!validDate(body.date)) return failed("bad_request", 400, "Datumet är ogiltigt.");
   if (body.date < localDate(now)) return failed("past_date", 400, "Datumet har redan varit. Välj dagens datum eller ett senare.");
 

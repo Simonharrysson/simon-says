@@ -88,7 +88,8 @@ async function windowInput(db: SupabaseClient, orgId: string, from: string, view
  */
 export async function goalSuggestionsFor(userDb: SupabaseClient, orgId: string, viewer: Reader, now = new Date()): Promise<GoalSuggestion[]> {
   try {
-    const goals = await listGoals(viewer ? userDb : supabaseAdmin(), orgId, viewer);
+    // A goal marked done (0095) is not brought up again.
+    const goals = (await listGoals(viewer ? userDb : supabaseAdmin(), orgId, viewer)).filter((g) => !g.done_at);
     if (!goals.length) return [];
     const from = new Date(now.getTime() - GOAL_WINDOW_DAYS * 86_400_000).toISOString();
     const { own, imported } = await windowInput(userDb, orgId, from, viewer);

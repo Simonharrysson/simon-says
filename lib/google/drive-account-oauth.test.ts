@@ -60,6 +60,21 @@ describe("the sealed state (CSRF: bound to the session's user and the förening)
     expect(cookie).not.toContain(ORG); // encrypted, not readable
   });
 
+  it("the intent (turning on Spara i Google Docs) is sealed in the state; none by default", () => {
+    const plain = flow();
+    expect(checkDriveAccountState(plain.cookie, stateOf(plain.url), "u-admin", NOW)).toMatchObject({ ok: true, intent: null });
+    const exp = startDriveAccountFlow({ userId: "u-admin", orgId: ORG, from: "installningar", intent: "export", loginHint: "admin@ekdala.test", now: NOW });
+    expect(checkDriveAccountState(exp.cookie, stateOf(exp.url), "u-admin", NOW)).toMatchObject({ ok: true, orgId: ORG, intent: "export" });
+    // The same narrow consent either way: drive.file + identity, never merged with earlier grants.
+    const p = new URL(exp.url).searchParams;
+    expect(p.get("scope")).toBe(`openid email ${DRIVE_FILE}`);
+    expect(p.has("include_granted_scopes")).toBe(false);
+    expect(p.get("login_hint")).toBe("admin@ekdala.test");
+    // An unknown intent in a (validly sealed) cookie is no intent.
+    const forged = encrypt(JSON.stringify({ n: "s", u: "u-admin", o: ORG, v: "v", r: "installningar", i: "delete", e: NOW + 60_000 }));
+    expect(checkDriveAccountState(forged, "s", "u-admin", NOW)).toMatchObject({ ok: true, intent: null });
+  });
+
   it("refuses: no cookie, another user, another state, too late, a forged cookie", () => {
     const { cookie, url } = flow();
     expect(checkDriveAccountState(undefined, stateOf(url), "u-admin", NOW)).toEqual({ ok: false, reason: "missing" });

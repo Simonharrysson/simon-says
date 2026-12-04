@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { requestDriveAccess } from "@/app/(app)/orgs/drive-access";
-import { PickerError, usePicker, type PickedFile } from "@/components/google/Picker";
+import { askDriveConsent, PickerError, usePicker, type PickedFile } from "@/components/google/Picker";
 import { Banner } from "@/components/ui/Banner";
 import { Button, Spinner } from "@/components/ui/button";
 import { IconGoogle } from "@/components/ui/icons";
@@ -25,7 +25,7 @@ import { ImportProgress, type FinishedImport } from "./ImportProgress";
 // confirm → an import job (0036): up to 20 meetings read directly, a few at a time; more go to
 // Claude in one batch at half price and the server carries on if the page closes
 // (ImportProgress shows either from the database) → corrects dates that came from a file's
-// creation date → goals (the caller asks for them, or opens the batch's stored proposal). An admin who says no to the read access can
+// creation date → done (the caller says how many were read; goals are made by people, 0095). An admin who says no to the read access can
 // still pick Docs one by one in the Google Picker (the old flow).
 
 /** What the page knows for the import: the admin's grant and the förening's meeting folder. */
@@ -45,7 +45,6 @@ export interface ImportEstimate {
   /** Up to DIRECT_MAX meetings: read directly; more: one Anthropic batch at half price. */
   mode: ImportMode;
   importUsd: number;
-  digestUsd: number;
   totalUsd: number;
 }
 
@@ -151,7 +150,9 @@ export function HistoryImport({
           ...(files.every((f) => f.ticket) ? { tickets: Object.fromEntries(files.map((f) => [f.id, f.ticket])) } : {}),
         }),
       });
-      const json = (await res.json().catch(() => null)) as (ImportEstimate & { message?: string }) | null;
+      const json = (await res.json().catch(() => null)) as (ImportEstimate & { message?: string; error?: string }) | null;
+      // No Drive grant of their own yet: Google's consent now (the Picker asks the same way).
+      if (json?.error === "drive_consent" && (await askDriveConsent())) return;
       if (!res.ok || !json || typeof json.totalUsd !== "number" || !Array.isArray(json.docs)) {
         setView({ phase: "error", message: json?.message ?? t("readFailed"), back });
         return;
@@ -197,7 +198,8 @@ export function HistoryImport({
           ...(picked.length && picked.every((f) => f.ticket) ? { tickets: Object.fromEntries(picked.map((f) => [f.id, f.ticket])) } : {}),
         }),
       });
-      const json = (await res.json().catch(() => null)) as { job?: JobView; message?: string } | null;
+      const json = (await res.json().catch(() => null)) as { job?: JobView; message?: string; error?: string } | null;
+      if (json?.error === "drive_consent" && (await askDriveConsent())) return;
       if (!res.ok || !json?.job) {
         setView({ phase: "error", message: json?.message ?? t("startFailed"), back });
         return;
@@ -331,9 +333,7 @@ export function HistoryImport({
         <p className="text-sm text-ink-3">
           {t("cost", {
             total: formatUsd(e.totalUsd, locale),
-            imports: formatUsd(e.importUsd, locale),
             half: e.mode === "batch" ? t("halfPrice") : "",
-            digest: formatUsd(e.digestUsd, locale),
           })}
         </p>
         <div className="flex flex-wrap gap-2">

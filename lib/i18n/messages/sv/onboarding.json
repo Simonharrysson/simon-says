@@ -267,13 +267,14 @@
     "pickIn": "Välj mapp i {email}",
     "account": {
       "other": "Använd ett annat Google-konto",
+      "connect": "Koppla Google-konto",
       "otherHint": "Ligger mappen i föreningens eget Google-konto?",
       "line": "Dokumenten ligger i {email}",
       "switch": "Byt konto",
       "disconnect": "Koppla från",
       "disconnecting": "Kopplar från …",
       "disconnectTitle": "Koppla från {email}?",
-      "disconnectText": "Nya dokument hamnar då i Drive hos den som startar mötet. Dokumenten som redan finns ligger kvar i {email}.",
+      "disconnectText": "Då sparas inget i Google Docs förrän ett konto kopplas igen. Dokumenten som redan finns ligger kvar i {email}. Åtkomsten tar ni bort helt i Google-kontot.",
       "pickInAccount": "Välj mötesmappen i {email}, så hamnar nya dokument där.",
       "otherAdmin": "En annan admin kopplade kontot och väljer mappen. Byt konto om du vill göra det själv.",
       "lostTitle": "Drive-kopplingen behöver förnyas",
@@ -299,7 +300,7 @@
     "sharedTitleTeam": "Har ni redan en delad mapp?",
     "sharedText": "Välj den, så hamnar dokumenten där.",
     "sharedTextTeam": "Välj den, så hamnar dokumenten där.",
-    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} i dokument som {email} äger kunde inte tas bort än. Vi försöker igen av oss själva, och oftast går det när {email} loggar in igen. Du kan också ta bort dem under Dela i Google Drive."
+    "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} i dokument som {email} äger kunde inte tas bort än. Vi försöker igen av oss själva. Du kan också ta bort dem under Dela i Google Drive."
   },
   "format": {
     "preview": [

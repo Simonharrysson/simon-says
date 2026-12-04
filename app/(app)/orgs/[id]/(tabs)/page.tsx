@@ -19,7 +19,7 @@ import { after } from "next/server";
 import { CustomerGrid, type CustomerGridProps } from "@/components/customers/CustomerGrid";
 import { loadCustomerGrid, type CustomerGrid as CustomerGridData } from "@/lib/customers/load";
 import { refreshCustomerLogo } from "@/lib/customers/logos";
-import { listGoals, loadOverview, type OrgGoal } from "@/lib/dashboard/load";
+import { listGoals, listGoalSuggestions, loadOverview, type OrgGoal, type OrgGoalSuggestion } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
 import { isOpen, type JobView } from "@/lib/history/progress";
@@ -137,16 +137,23 @@ async function safeOverview(
   db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   orgId: string,
   isAdmin: boolean,
-): Promise<{ overview: Overview; goals: OrgGoal[]; historyCount: number } | null> {
+): Promise<{ overview: Overview; goals: OrgGoal[]; ownGoals: OrgGoal[]; suggestions: OrgGoalSuggestion[]; historyCount: number } | null> {
   try {
     const {
       data: { user },
     } = await db.auth.getUser();
     if (!user) return null;
     const viewer = { userId: user.id, isAdmin };
-    const [overview, goals, historyCount] = await Promise.all([
+    const [overview, goals, own, suggestions, historyCount] = await Promise.all([
       loadOverview(db, orgId, viewer),
-      listGoals(db, orgId, viewer),
+      // The goals people write are the whole org's ('alla', 0095). RLS shows an admin only their
+      // most specific set, so an admin's 'alla' set is read with the service role (the page has
+      // checked they are an admin of this org); a member's set is 'alla' already.
+      isAdmin ? listGoals(supabaseAdmin(), orgId, null) : listGoals(db, orgId, viewer),
+      // An admin's older narrower set (Admins or Bara jag, from imports), shown read-only.
+      isAdmin ? listGoals(db, orgId, viewer) : Promise.resolve([] as OrgGoal[]),
+      // Goals someone named in a meeting (0095): admins only (RLS), never throws.
+      isAdmin ? listGoalSuggestions(db, orgId) : Promise.resolve([]),
       // Imported protocols (0032); a read failure only hides the line, never the overview.
       historySummary(db, orgId).then(
         (h) => h.count,
@@ -156,7 +163,8 @@ async function safeOverview(
         },
       ),
     ]);
-    return { overview, goals, historyCount };
+    const ownGoals = own.length && own[0].tier !== "alla" ? own : [];
+    return { overview, goals, ownGoals, suggestions, historyCount };
   } catch (err) {
     console.error("org page: overview unavailable", (err as Error)?.message);
     return null;
@@ -560,8 +568,9 @@ export default async function OrgPage({
               orgId={org.id}
               isAdmin={role === "admin"}
               overview={dashboard?.overview ?? EMPTY_OVERVIEW}
-              goals={(dashboard?.goals ?? []).map((g) => ({ title: g.title, why: g.why }))}
-              goalsTier={dashboard?.goals[0]?.tier ?? "alla"}
+              goals={(dashboard?.goals ?? []).map((g) => ({ id: g.id, title: g.title, why: g.why, doneAt: g.done_at ?? null, fromMeetingId: g.from_meeting_id ?? null }))}
+              narrowGoals={dashboard?.ownGoals.length ? { tier: dashboard.ownGoals[0].tier, goals: dashboard.ownGoals.map((g) => ({ title: g.title, why: g.why })) } : undefined}
+              suggestions={dashboard?.suggestions ?? []}
               historyCount={dashboard?.historyCount ?? 0}
               customers={grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null}
               loadError={!dashboard}
@@ -642,6 +651,15 @@ export default async function OrgPage({
             orgId={org.id}
             on={org.google_export === true}
             ready={Boolean(org.meeting_folder_id) && Boolean(driveView && driveView.folderPicked && !driveView.lost)}
+            // Sign-in asks for no Drive: turning it on asks Google for the org's Drive account
+            // first, unless one is connected and working. Not where the account can't be connected
+            // (a Företag, as connectDriveAccount refuses).
+            accountUsable={Boolean(driveView && !driveView.lost)}
+            connectable={!company}
+            // With groups (the tree) nothing is ever exported (exportable()), and a Företag can't
+            // connect a Drive account: no switch at all.
+            unavailable={hasTree(org) || company}
+            driveResult={driveResultOf(drivekonto)}
             drive={
               <MeetingFolderDetails
                 orgId={org.id}

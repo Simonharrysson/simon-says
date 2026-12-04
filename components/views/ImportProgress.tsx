@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { askDriveConsent } from "@/components/google/Picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ProgressFill } from "@/components/motion/ProgressFill";
 import { Banner } from "@/components/ui/Banner";
@@ -44,7 +45,7 @@ export interface FinishedImport {
 const BACKOFF_MS = [2_000, 5_000, 12_000, 30_000];
 const POLL_MS = 15_000;
 /** Errors that stop the rest of a direct import: no point in trying the others now. */
-const STOPPING = new Set(["google_auth_lost", "rate_limited", "spend"]);
+const STOPPING = new Set(["google_auth_lost", "drive_consent", "rate_limited", "spend"]);
 
 export function ImportProgress({
   orgId,
@@ -145,6 +146,8 @@ export function ImportProgress({
           setNotice(null);
           continue;
         }
+        // No Drive grant of their own: stop, and ask Google now (the job waits on the server).
+        if (json?.error === "drive_consent") void askDriveConsent();
         if (json?.error && STOPPING.has(json.error)) return json.message ?? tr("stopped");
         return null;
       }
@@ -310,16 +313,7 @@ export function ImportProgress({
         </Banner>
       )}
       {stopped && <Banner tone="danger">{stopped}</Banner>}
-      {job.status === "done" && job.mode === "batch" && job.proposalError && (
-        <Banner tone="warning" live={false}>
-          {job.proposalError === "too_few" ? tr("tooFew") : tr("proposalFailed")}
-        </Banner>
-      )}
-      {job.proposal && job.proposal.trimmed > 0 && (
-        <p className="text-sm text-ink-3 max-w-[68ch]">
-          {tr("trimmed", { meetings: job.proposal.meetings, trimmed: job.proposal.trimmed })}
-        </p>
-      )}
+      {/* No goals proposal any more (goals are made by people, 0095): the digest's outcome is not shown. */}
 
       <div className="flex flex-wrap gap-2">
         {pausedDirect && (

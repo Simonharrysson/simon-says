@@ -63,7 +63,7 @@ import { STYRELSEPROTOKOLL, VECKOMOTE } from "@/lib/formats/standard";
 import { startTemplates } from "@/lib/meetings/start-preview";
 import { StadgarArsmote } from "@/components/views/StadgarArsmote";
 import { orgNotice, orgsNotice } from "@/lib/ui/messages";
-import { demoGoals, demoOverview, demoOverviewHistoryOnly, demoOverviewWithHistory, demoProposal, emptyOverview, OVERVIEW_NOW } from "./overview-demo";
+import { demoGoals, demoOverview, demoOverviewHistoryOnly, demoOverviewWithHistory, demoSuggestions, emptyOverview, OVERVIEW_NOW } from "./overview-demo";
 import { IMPORT_DEMO_NOW, largeDigesting, largeDone, largeRunning, largeStarted, smallFailed, smallRunning } from "./import-demo";
 import { designViews, type DesignGroup } from "./registry";
 import { onboardingRender } from "./onboarding-demo";
@@ -218,7 +218,7 @@ const demoImportFiles = {
 };
 
 /** The förening page on its Översikt tab (fictional data, overview-demo.ts). */
-function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, historyCount, customers }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; historyCount?: number; customers?: OverviewViewProps["customers"] }) {
+function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, suggestions, historyCount, customers }: { goalsPhase?: GoalsPhase; overview?: Overview; goals?: OverviewGoal[]; suggestions?: OverviewViewProps["suggestions"]; historyCount?: number; customers?: OverviewViewProps["customers"] }) {
   return (
     <AppChrome>
       <OrgDetailView
@@ -233,7 +233,7 @@ function OverviewDemo({ goalsPhase, overview = demoOverview, goals = demoGoals, 
         tabs={{
           active: "oversikt",
           href: orgTabsHref,
-          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} historyCount={historyCount} initialGoalsPhase={goalsPhase} customers={customers} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
+          overview: <OverviewView orgId={ORG_ID} isAdmin overview={overview} goals={goals} suggestions={suggestions} historyCount={historyCount} initialGoalsPhase={goalsPhase} customers={customers} importAccess={{ driveReadonly: true, email: "kassor@rutan.example", meetingFolder: { id: "1DemoFolderAAAA", name: "Styrelsen" } }} now={OVERVIEW_NOW} />,
         }}
         actions={actions}
       />
@@ -386,7 +386,7 @@ const agendaFormats: AgendaFormatOption[] = [
 ];
 const agendaGoals: GoalOption[] = [
   { id: "g2", label: "Mål: Ny lokal för styrelsen", reason: "Följ upp beslutet från förra veckan" },
-  { id: "g1", label: "Mål: Fler medlemmar till vårens event", reason: "Inget nytt sedan 12 okt" },
+  { id: "g1", label: "Mål: Fler medlemmar till vårens event", reason: "Senast nämnt 12 okt" },
 ];
 
 /** The agenda step in one state, with local state; Använd / Välj / Skapa nytt dokument work locally (no Picker). */
@@ -470,7 +470,7 @@ const prepareDraft: DraftItem[] = [
   { id: "std:other", label: "Övrigt", role: "other", source: "standing", on: true, last: true },
 ];
 // "Mål att ta upp" (todo #12): two approved goals with why Simon Says brings them up.
-const goalMedlemmar: DraftItem = { id: "goal:fler medlemmar till vårens event", label: "Mål: Fler medlemmar till vårens event", role: "topic", source: "suggested", on: false, reason: "Inget nytt sedan 12 okt" };
+const goalMedlemmar: DraftItem = { id: "goal:fler medlemmar till vårens event", label: "Mål: Fler medlemmar till vårens event", role: "topic", source: "suggested", on: false, reason: "Senast nämnt 12 okt" };
 const goalLokal: DraftItem = { id: "goal:ny lokal för styrelsen", label: "Mål: Ny lokal för styrelsen", role: "topic", source: "suggested", on: false, reason: "Följ upp beslutet från förra veckan" };
 const prepareGoals: DraftItem[] = [...prepareDraft.slice(0, -1), goalLokal, goalMedlemmar, prepareDraft[prepareDraft.length - 1]];
 const prepareGoalTicked: DraftItem[] = [...prepareDraft.slice(0, 3), { ...goalLokal, on: true }, ...prepareDraft.slice(3, -1), goalMedlemmar, prepareDraft[prepareDraft.length - 1]];
@@ -952,11 +952,6 @@ const render: Record<string, () => ReactNode> = {
       <LoginView next="/" signIn={noopAction} />
     </PublicChrome>
   ),
-  "login-drive": () => (
-    <PublicChrome noLoginLink>
-      <LoginView next="/" error="drive" signIn={noopAction} />
-    </PublicChrome>
-  ),
   "login-kod": () => (
     <PublicChrome noLoginLink>
       <LoginView next="/join/abc" error="kod" signIn={noopAction} joining />
@@ -1130,7 +1125,7 @@ const render: Record<string, () => ReactNode> = {
       </div>
     </div>
   ),
-  "org-overview-goals": () => <OverviewDemo goalsPhase={{ phase: "editor", ...demoProposal }} />,
+  "org-overview-goals": () => <OverviewDemo goalsPhase={{ phase: "editor", goals: demoGoals }} />,
   "org-overview-import-access": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access" } }} />,
   "org-overview-import-declined": () => <OverviewDemo goalsPhase={{ phase: "import", initial: { phase: "access", consent: "nej" } }} />,
   "org-overview-import-files": () => (
@@ -1146,7 +1141,7 @@ const render: Record<string, () => ReactNode> = {
         initial: {
           phase: "confirm",
           files: demoImportFiles.files.map((f) => ({ id: f.id, name: f.name })),
-          estimate: { docs: demoImportFiles.files.map((f) => ({ docId: f.id, sections: 24 })), protocols: 120, mode: "batch", importUsd: 1.92, digestUsd: 0.31, totalUsd: 2.23 },
+          estimate: { docs: demoImportFiles.files.map((f) => ({ docId: f.id, sections: 24 })), protocols: 120, mode: "batch", importUsd: 1.92, totalUsd: 1.92 },
           back: { phase: "picker" },
         },
       }}
@@ -1156,9 +1151,7 @@ const render: Record<string, () => ReactNode> = {
   "org-overview-import-batch-running": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeRunning } }} />,
   "org-overview-import-batch-digesting": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDigesting } }} />,
   "org-overview-import-batch-done": () => <OverviewDemo goalsPhase={{ phase: "import", demoNow: IMPORT_DEMO_NOW, initial: { phase: "job", job: largeDone } }} />,
-  "org-overview-limit": () => (
-    <OverviewDemo goalsPhase={{ phase: "error", tone: "warning", message: "Du har bett om förslag tre gånger i dag. Försök igen i morgon." }} />
-  ),
+  "org-overview-suggestion": () => <OverviewDemo suggestions={demoSuggestions} />,
   "org-overview-history": () => <OverviewDemo overview={demoOverviewWithHistory} historyCount={48} />,
   "org-overview-history-only": () => <OverviewDemo overview={demoOverviewHistoryOnly} goals={[]} historyCount={48} />,
   "org-overview-empty": () => (
@@ -1352,7 +1345,7 @@ const render: Record<string, () => ReactNode> = {
   "prepare-draft-empty": () => <PrepareDemo phase={{ step: "draft" }} type="arsmote" items={[...arsmoteDraft, ...arsmoteLast]} />,
   "prepare-saving": () => <PrepareDemo phase={{ step: "draft", saving: true }} items={prepareEdited} />,
   "prepare-save-error": () => (
-    <PrepareDemo phase={{ step: "draft", error: "Kopplingen till ditt Google-konto har gått ut. Logga ut och in igen." }} items={prepareEdited} />
+    <PrepareDemo phase={{ step: "draft", error: "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst." }} items={prepareEdited} />
   ),
   "prepare-again": () => (
     <PrepareDemo

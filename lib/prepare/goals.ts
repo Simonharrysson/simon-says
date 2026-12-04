@@ -9,8 +9,8 @@ import { isDecision, isTask } from "@/lib/meetings/summary";
 // reason shown in the UI only (never in the Doc). Pure and deterministic, no Claude call:
 //
 // 1. A goal with a decision at a meeting in the last 3 weeks → "Följ upp beslutet från …".
-// 2. A goal not mentioned at any meeting for 4 weeks or more, while the förening has met since
-//    → "Inget nytt sedan 12 okt" (since the last mention, or since the goal was set).
+// 2. A goal last mentioned 4 weeks ago or more, while the förening has met since
+//    → "Senast nämnt 12 okt" (the plain fact; never "nothing new", 0095). Never mentioned: not offered.
 //
 // Decisions first (newest first), then the longest-quiet goals; ties in the goals' own order.
 // "Mentioned": a meeting's agenda label, decision, task (or, in an imported protocol, topic or
@@ -45,7 +45,7 @@ export interface GoalSuggestion {
   goalId: string;
   title: string;
   kind: "decision" | "quiet";
-  /** One line for the UI ("Inget nytt sedan 12 okt"). */
+  /** One line for the UI ("Senast nämnt 12 okt"). */
   reason: string;
 }
 
@@ -116,10 +116,10 @@ const decidedOn = (stems: string[], d: GoalMeeting["decisions"][number]) => ment
 
 /**
  * At most two goals to bring up, with why (see the rules above). `goals` in their own order.
- * `from`: the start of the window `meetings` cover (the loader reads a bounded window); a goal not
- * mentioned in it is quiet since the later of its approval and `from` (true either way).
+ * `_opts.from`: the start of the window `meetings` cover (kept for callers; a goal not mentioned in
+ * it is not offered).
  */
-export function suggestGoals(goals: GoalRow[], meetings: GoalMeeting[], now: Date, opts: { from?: string } = {}): GoalSuggestion[] {
+export function suggestGoals(goals: GoalRow[], meetings: GoalMeeting[], now: Date, _opts: { from?: string } = {}): GoalSuggestion[] {
   const nowMs = now.getTime();
   const sorted = [...meetings].sort((a, b) => a.at.localeCompare(b.at));
   type Scored = GoalSuggestion & { order: number; at: number };
@@ -141,13 +141,14 @@ export function suggestGoals(goals: GoalRow[], meetings: GoalMeeting[], now: Dat
       decided.push({ goalId: g.id, title: g.title, kind: "decision", reason, order, at: Date.parse(lastDecision) });
       return;
     }
-    const floor = opts.from && Date.parse(opts.from) > Date.parse(g.approved_at) ? opts.from : g.approved_at;
-    const since = lastMention ?? floor;
-    const sinceMs = Date.parse(since);
+    // Only a plain fact (0095, only certain claims): the last meeting that mentioned it. Never
+    // mentioned (in the window): nothing to say, so not brought up.
+    if (!lastMention) return;
+    const sinceMs = Date.parse(lastMention);
     if (!Number.isFinite(sinceMs) || nowMs - sinceMs < QUIET_DAYS * DAY_MS) return;
-    // Only when the förening has met since: a quiet goal of a förening that hasn't met says nothing.
+    // Only when the förening has met since: otherwise the date says nothing new.
     if (!sorted.some((m) => Date.parse(m.at) > sinceMs && Date.parse(m.at) <= nowMs)) return;
-    quiet.push({ goalId: g.id, title: g.title, kind: "quiet", reason: `Inget nytt sedan ${shortDay(since)}`, order, at: sinceMs });
+    quiet.push({ goalId: g.id, title: g.title, kind: "quiet", reason: `Senast nämnt ${shortDay(lastMention)}`, order, at: sinceMs });
   });
   decided.sort((a, b) => b.at - a.at || a.order - b.order);
   quiet.sort((a, b) => a.at - b.at || a.order - b.order);

@@ -33,14 +33,14 @@ test("import with Bara jag: shows in the importer's Översikt, not a member's @p
   expect(formatOffenders("audience", await auditBorders(page))).toEqual([]);
   await page.getByRole("button", { name: "Läs in 1 fil" }).click();
 
-  // Done (one meeting is too few for goals), the protocol counts in the importer's Översikt.
+  // Done, the protocol counts in the importer's Översikt.
   await expect(page.getByText(/1 protokoll inlästa\./)).toBeVisible({ timeout: 120_000 });
   await expect.poll(async () => (await db.from("history_protocols").select("audience").eq("org_id", org.id)).data).toEqual([{ audience: "me" }]);
   await page.reload();
-  await expect(page.getByText(/1 importerat protokoll/)).toBeVisible();
+  await expect(page.getByText(/1 inläst gammalt protokoll/)).toBeVisible();
 
   // A member's Översikt: nothing imported.
   const { page: memberPage } = await signedIn(member, `${org.url}?flik=oversikt`);
-  await expect(memberPage.getByText("Mål kan föreslås efter de första mötena.")).toBeVisible();
-  await expect(memberPage.getByText(/importerat protokoll|importerade protokoll/)).toHaveCount(0);
+  await expect(memberPage.getByText("När en admin har lagt till mål syns de här.")).toBeVisible();
+  await expect(memberPage.getByText(/inläst gammalt protokoll|inlästa gamla protokoll/)).toHaveCount(0);
 });

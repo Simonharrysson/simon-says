@@ -27,7 +27,6 @@ const WARM = [
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/estimate",
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/import",
   "/api/orgs/00000000-0000-4000-8000-000000000000/history/jobs",
-  "/api/orgs/00000000-0000-4000-8000-000000000000/goals/propose",
   "/api/orgs/00000000-0000-4000-8000-000000000000/prepare",
   "/api/orgs/00000000-0000-4000-8000-000000000000/forbered",
   // Every other page and API route the specs reach. One compiled mid-run costs its first caller
@@ -54,7 +53,7 @@ const WARM = [
   ...["", "/audio", "/corrections", "/doc-access", "/end", "/google-export", "/heartbeat", "/pause", "/resume", "/segments", "/share-link", "/speakers", "/tasks", "/tips", "/token"].map(
     (p) => `/api/meetings/00000000-0000-4000-8000-000000000000${p}`,
   ),
-  ...["", "/agenda-candidates", "/board-from-website", "/format", "/formats", "/formats/propose", "/formats/stadgar", "/goals", "/history", "/history/upload", "/invites", "/briefs", "/customers/done", "/customers/00000000-0000-4000-8000-000000000000", "/customers/00000000-0000-4000-8000-000000000000/logo", "/logo", "/meeting-folder", "/onboarding/formats", "/onboarding/stadgar", "/task-fields", "/templates", "/templates/00000000-0000-4000-8000-000000000000"].map(
+  ...["", "/agenda-candidates", "/board-from-website", "/format", "/formats", "/formats/propose", "/formats/stadgar", "/goals", "/goals/00000000-0000-4000-8000-000000000000", "/goals/suggestions/00000000-0000-4000-8000-000000000000", "/history", "/history/upload", "/invites", "/briefs", "/customers/done", "/customers/00000000-0000-4000-8000-000000000000", "/customers/00000000-0000-4000-8000-000000000000/logo", "/logo", "/meeting-folder", "/onboarding/formats", "/onboarding/stadgar", "/task-fields", "/templates", "/templates/00000000-0000-4000-8000-000000000000"].map(
     (p) => `/api/orgs/00000000-0000-4000-8000-000000000000${p}`,
   ),
   "/api/orgs/00000000-0000-4000-8000-000000000000/mote/00000000-0000-4000-8000-000000000000/ladda-ner",
@@ -95,7 +94,9 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
   }
   const started = Date.now();
   // Signed in, so the app pages compile their real code paths (not just the login redirect).
-  const login = await ctx.get(`/api/e2e/login?email=${encodeURIComponent(ADMIN_EMAIL)}&next=/orgs`, { maxRedirects: 0 });
+  // The shared admin stands for an existing user who granted Drive at sign-in before (`legacy=1`):
+  // their stored token keeps working. Fresh users (`signedIn`) sign in with identity only.
+  const login = await ctx.get(`/api/e2e/login?email=${encodeURIComponent(ADMIN_EMAIL)}&next=/orgs&legacy=1`, { maxRedirects: 0 });
   if (login.status() !== 307 && login.status() !== 302) throw new Error(`e2e: admin sign-in failed: ${login.status()} ${await login.text()}`);
   const out = await request.newContext({ baseURL: APP_URL });
   await Promise.all([

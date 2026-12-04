@@ -22,6 +22,7 @@ const fail = (error: string, status: number, message: string) =>
  * Body `{ orgId }` (optional): in that förening, the admin who connected the förening's Drive
  * account (0070) gets a token of THAT account (`account`: its address), so the Picker shows the
  * förening's Drive. Everyone else, and every call without `orgId`, gets their own (`account: null`).
+ * 401 `drive_consent`: they have no Drive grant of their own yet (the Picker then asks for it).
  */
 export async function POST(request: NextRequest) {
   const t = apiT(request);
@@ -50,9 +51,9 @@ export async function POST(request: NextRequest) {
     account = picked.account?.email ?? null;
   } catch (err) {
     if (err instanceof DriveAccountLostError) return fail("drive_account_lost", 409, t("api.driveAccountLost"));
-    if (err instanceof GoogleAuthLostError) {
-      return fail("google_auth_lost", 401, t("api.googleAuthLost"));
-    }
+    // No Drive grant of their own (sign-in asks for none since 2026-12-04), or Google refused it:
+    // the Picker asks Google for drive.file now (app/(app)/drive-consent-actions.ts).
+    if (err instanceof GoogleAuthLostError) return fail("drive_consent", 401, t("api.driveConsent"));
     console.error(`picker-token: google auth: ${(err as Error).message}`);
     return fail("google_unavailable", 502, t("api.googleUnavailable"));
   }

@@ -10,15 +10,31 @@ useTestEnv();
 const m = vi.hoisted(() => ({
   user: { id: "u-admin" } as { id: string } | null,
   role: "admin" as string | null,
-  org: { id: "", kind: "forening", name: "Ekdala IF" } as { id: string; kind?: string; name?: string } | null,
+  org: { id: "", kind: "forening", name: "Ekdala IF" } as { id: string; kind?: string; name?: string; groups_enabled?: boolean } | null,
   foretag: false,
   exchange: vi.fn(),
   store: vi.fn(),
   notify: vi.fn(),
+  /** The admin's own client's update of orgs (the export switch): what it set, and its answer. */
+  orgUpdates: [] as { values: Record<string, unknown>; id: string }[],
+  orgUpdateError: null as { code: string } | null,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: async () => ({ auth: { getUser: async () => ({ data: { user: m.user } }) } }),
+  createSupabaseServerClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: m.user } }) },
+    from: (table: string) => ({
+      update: (values: Record<string, unknown>) => ({
+        eq: (_col: string, id: string) => ({
+          select: async () => {
+            if (table !== "orgs") throw new Error(`unexpected table ${table}`);
+            m.orgUpdates.push({ values, id });
+            return m.orgUpdateError ? { data: null, error: m.orgUpdateError } : { data: [{ id }], error: null };
+          },
+        }),
+      }),
+    }),
+  }),
 }));
 vi.mock("@/lib/db/orgs", () => ({
   getOrg: async () => m.org,
@@ -39,8 +55,8 @@ const { startDriveAccountFlow, STATE_COOKIE } = await import("@/lib/google/drive
 const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 const ACCOUNT = { refreshToken: "rt", scope: "openid email https://www.googleapis.com/auth/drive.file", sub: "sub-ekdala", email: "styrelsen@ekdala.test" };
 
-function answer(params: Record<string, string>, opts: { cookie?: string | null } = {}) {
-  const flow = startDriveAccountFlow({ userId: "u-admin", orgId: ORG, from: "kom-igang" });
+function answer(params: Record<string, string>, opts: { cookie?: string | null; intent?: "export"; from?: "kom-igang" | "installningar" } = {}) {
+  const flow = startDriveAccountFlow({ userId: "u-admin", orgId: ORG, from: opts.from ?? "kom-igang", intent: opts.intent });
   const state = new URL(flow.url).searchParams.get("state")!;
   const url = new URL("https://example.com/api/google/drive-account/callback");
   for (const [k, v] of Object.entries({ state, ...params })) url.searchParams.set(k, v);
@@ -57,6 +73,8 @@ beforeEach(() => {
   m.exchange.mockReset().mockResolvedValue({ ok: true, account: ACCOUNT });
   m.store.mockReset().mockResolvedValue({ replaced: null });
   m.notify.mockReset().mockResolvedValue(1);
+  m.orgUpdates = [];
+  m.orgUpdateError = null;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "info").mockImplementation(() => {});
 });
@@ -112,5 +130,56 @@ describe("GET /api/google/drive-account/callback", () => {
     m.store.mockResolvedValue({ replaced: { email: "gamla@ekdala.test", connectedBy: "u-other" } });
     expect(location(await answer({ code: "c1" }))).toMatch(/drivekonto=ok$/);
     expect(m.notify).toHaveBeenCalledWith({ orgId: ORG, orgName: "Ekdala IF", byUserId: "u-admin", byName: "Anna Berg", oldEmail: "gamla@ekdala.test", newEmail: "styrelsen@ekdala.test" });
+  });
+  describe("turning on Spara i Google Docs (intent export)", () => {
+    const SETTINGS = `https://example.com/orgs/${ORG}?flik=installningar&del=moten`;
+
+    it("granted: the account is stored, then the export is turned on with the admin's own client", async () => {
+      const res = await answer({ code: "c1" }, { intent: "export", from: "installningar" });
+      expect(location(res)).toBe(`${SETTINGS}&drivekonto=ok`);
+      expect(m.store).toHaveBeenCalledTimes(1);
+      expect(m.orgUpdates).toEqual([{ values: { google_export: true }, id: ORG }]);
+    });
+
+    it("cancelled at Google: nothing stored, the export stays off, back with drivekonto=nej", async () => {
+      const res = await answer({ error: "access_denied" }, { intent: "export", from: "installningar" });
+      expect(location(res)).toBe(`${SETTINGS}&drivekonto=nej`);
+      expect(m.store).not.toHaveBeenCalled();
+      expect(m.orgUpdates).toEqual([]);
+    });
+
+    it("Drive unticked: nothing stored, the export stays off (nej)", async () => {
+      m.exchange.mockResolvedValue({ ok: false, reason: "no_drive" });
+      expect(location(await answer({ code: "c1" }, { intent: "export", from: "installningar" }))).toBe(`${SETTINGS}&drivekonto=nej`);
+      expect(m.orgUpdates).toEqual([]);
+    });
+
+    it("the setting can't be saved (no longer allowed): fel, said so", async () => {
+      m.orgUpdateError = { code: "42501" };
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      expect(location(await answer({ code: "c1" }, { intent: "export", from: "installningar" }))).toBe(`${SETTINGS}&drivekonto=fel`);
+    });
+
+    it("a förening with groups (nothing is ever exported there): the account is stored, the export stays off", async () => {
+      m.org = { id: ORG, kind: "forening", name: "Ekdala IF", groups_enabled: true };
+      expect(location(await answer({ code: "c1" }, { intent: "export", from: "installningar" }))).toBe(`${SETTINGS}&drivekonto=ok`);
+      expect(m.orgUpdates).toEqual([]);
+    });
+
+    it("no intent (connect or switch the account): the export setting is never touched", async () => {
+      await answer({ code: "c1" }, { from: "installningar" });
+      expect(m.store).toHaveBeenCalledTimes(1);
+      expect(m.orgUpdates).toEqual([]);
+    });
+
+    it("another signed-in user, or no longer an admin: nothing stored, the export stays off", async () => {
+      m.user = { id: "u-someone-else" };
+      await answer({ code: "c1" }, { intent: "export" });
+      m.user = { id: "u-admin" };
+      m.role = "member";
+      await answer({ code: "c1" }, { intent: "export" });
+      expect(m.store).not.toHaveBeenCalled();
+      expect(m.orgUpdates).toEqual([]);
+    });
   });
 });
