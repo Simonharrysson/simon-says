@@ -387,7 +387,7 @@
     "test": "Prova ett testmöte",
     "testing": "Startar testmöte …",
     "testFailed": "Testmötet kunde inte startas. Försök igen om en liten stund.",
-    "toOrg": "Till översikten",
+    "toOrg": "Till organisationen",
     "format": "Protokollen skrivs som {format}. <link>Byt format</link>",
     "weekly": "Veckomöte",
     "ai": "<link>Koppla din AI</link> och fråga den om era möten."

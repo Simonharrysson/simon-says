@@ -387,7 +387,7 @@
     "test": "Try a test meeting",
     "testing": "Starting test meeting …",
     "testFailed": "The test meeting couldn't be started. Try again in a little while.",
-    "toOrg": "Go to the overview",
+    "toOrg": "Go to the organisation",
     "format": "The notes are written as {format}. <link>Change format</link>",
     "weekly": "Weekly meeting",
     "ai": "<link>Connect your AI</link> and ask it about your meetings."
