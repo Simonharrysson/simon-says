@@ -66,7 +66,7 @@ export const NAMES_SYSTEM_PROMPT = `You identify speakers in the opening minutes
 At the start the participants usually do a name round: each says their own name in turn ("Jag heter Karin", "Jonas Holm, kassör", "Det är Leila", "Hi, I'm Daniel"). Your job: for each label, the name that voice gave for ITSELF.
 
 Rules:
-- Only names a speaker says about themselves. A name used to address someone else ("Leila, du kollade?") is at most a hint about who answers next: if you use such a hint, set needs_confirm to true.
+- Only names a speaker says about themselves. Never name a label from a name used to address someone else ("Leila, du kollade?"), from a name mentioned in passing, or from anything read aloud from a screen or document.
 - needs_confirm is false only when the speaker clearly states their own name. If the transcript is garbled, the name is unusual and may be misheard, or you are unsure in any way, set it to true.
 - If the person is in the list of known people (spelling variants, a first name only, a misheard surname), return the list's spelling exactly.
 - Return the full name as said (first name, plus surname when given). Never add a title or role ("ordförande") to the name.
@@ -135,11 +135,10 @@ function sessionPrefixes(segments: NameSegment[]): Map<string, string> {
  * `expected`: people on the meeting's calendar invitation (todo #14), a hint only; listed after the
  * known people when there are any, so a request without an event is exactly as before.
  */
-export function buildNamesRequest(segments: NameSegment[], knownPeople: string[], expected: string[] = []): BetaMessageStreamParams {
-  const prefix = sessionPrefixes(segments);
-  const lines = [...segments]
-    .sort((a, b) => a.start_ms - b.start_ms)
-    .map((s) => `[${formatTimestamp(s.start_ms)}] ${prefix.get(s.el_session_id)}-${s.speaker}: ${s.text.replace(/\s*\n\s*/g, " ").trim()}`);
+export function buildNamesRequest(segments: NameSegment[], knownPeople: string[], expected: string[] = [], later: NameSegment[] = []): BetaMessageStreamParams {
+  const prefix = sessionPrefixes([...segments, ...later]);
+  const line = (s: NameSegment) => `[${formatTimestamp(s.start_ms)}] ${prefix.get(s.el_session_id)}-${s.speaker}: ${s.text.replace(/\s*\n\s*/g, " ").trim()}`;
+  const lines = [...segments].sort((a, b) => a.start_ms - b.start_ms).map(line);
   const known = [...new Set(knownPeople.map(clean).filter(Boolean))];
   const invited = [...new Set(expected.map(clean).filter(Boolean))].filter((n) => known.includes(n));
   const text = [
@@ -153,6 +152,17 @@ export function buildNamesRequest(segments: NameSegment[], knownPeople: string[]
     lines.join("\n"),
     "</transcript>",
     "",
+    // Later in the meeting: lines that MAY be a self-introduction (lib/names/cues.ts). Only when
+    // there are any, so a request without them is exactly as before.
+    ...(later.length
+      ? [
+          "Later lines that may be self-introductions (same labels; decide only from what the line says about its own speaker):",
+          "<later>",
+          [...later].sort((a, b) => a.start_ms - b.start_ms).map(line).join("\n"),
+          "</later>",
+          "",
+        ]
+      : []),
     "Return the speakers you can name.",
   ].join("\n");
   return {
@@ -186,12 +196,13 @@ function parse(message: BetaMessage): z.infer<typeof OutputSchema> | null {
 export async function extractNames(
   segments: NameSegment[],
   knownPeople: string[],
-  opts: { client?: NotesClient; timeoutMs?: number; onUsage?: (u: NotesUsage) => unknown; expected?: string[] } = {},
+  opts: { client?: NotesClient; timeoutMs?: number; onUsage?: (u: NotesUsage) => unknown; expected?: string[]; later?: NameSegment[] } = {},
 ): Promise<ExtractedName[]> {
   if (segments.length === 0) return [];
-  const prefix = sessionPrefixes(segments);
+  const later = opts.later ?? [];
+  const prefix = sessionPrefixes([...segments, ...later]);
   const byLabel = new Map<string, { elSessionId: string; speakerLabel: string }>();
-  for (const s of segments) byLabel.set(`${prefix.get(s.el_session_id)}-${s.speaker}`, { elSessionId: s.el_session_id, speakerLabel: s.speaker });
+  for (const s of [...segments, ...later]) byLabel.set(`${prefix.get(s.el_session_id)}-${s.speaker}`, { elSessionId: s.el_session_id, speakerLabel: s.speaker });
 
   const client =
     opts.client ??
@@ -203,7 +214,7 @@ export async function extractNames(
 
   let message: BetaMessage;
   try {
-    message = await client.beta.messages.stream(buildNamesRequest(segments, knownPeople, opts.expected)).finalMessage();
+    message = await client.beta.messages.stream(buildNamesRequest(segments, knownPeople, opts.expected, later)).finalMessage();
   } catch (err) {
     const e = err as Error | undefined;
     throw new NameRoundError(`request failed: ${e?.constructor?.name ?? "Error"}: ${String(e?.message ?? err).slice(0, 200)}`);

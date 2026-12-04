@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BetaMessage, BetaMessageStreamParams } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { extractNames, matchKnown, NameRoundError, type NameSegment } from "./extract";
+import { buildNamesRequest, extractNames, matchKnown, NAMES_SYSTEM_PROMPT, NameRoundError, type NameSegment } from "./extract";
 import { validName } from "./validate";
 
 const seg = (speaker: string, text: string, start_ms = 0, el_session_id = "sess-a"): NameSegment => ({
@@ -191,5 +191,21 @@ describe("extractNames", () => {
     const { client, bodies } = fakeClient([]);
     expect(await extractNames([], ["Eric"], { client })).toEqual([]);
     expect(bodies).toHaveLength(0);
+  });
+});
+
+describe("later self-introduction hints (smart names)", () => {
+  it("ride along in the same call only when there are any, and can name their label", async () => {
+    const none = buildNamesRequest([seg("speaker_0", "Hej")], []);
+    expect(JSON.stringify(none)).not.toContain("<later>");
+    const { client, bodies } = fakeClient([{ speaker: "S1-speaker_2", name: "Omar Said", needs_confirm: false }]);
+    const out = await extractNames([seg("speaker_0", "Hej")], [], { client, later: [seg("speaker_2", "I'm Omar Said, from the board.", 600_000)] });
+    const text = JSON.stringify(bodies[0].messages);
+    expect(text).toContain("<later>");
+    expect(text).toContain("S1-speaker_2: I'm Omar Said");
+    expect(out).toEqual([{ elSessionId: "sess-a", speakerLabel: "speaker_2", name: "Omar Said", needsConfirm: false }]);
+  });
+  it("the prompt never names a label from being addressed", () => {
+    expect(NAMES_SYSTEM_PROMPT).toContain("Never name a label from a name used to address someone else");
   });
 });

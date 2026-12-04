@@ -49,6 +49,7 @@ import { loadCallPeople } from "@/lib/names/channels";
 import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
 import { pendingNameRounds, runNameRound, type ExtractFn } from "@/lib/names/round";
+import { applySmartNames, loadSuggestions, withSuggestions } from "@/lib/names/smart";
 import { autoEndStatus, lastSeenMs, presence, PRESENCE_GRACE_SEC } from "@/lib/meetings/presence";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { addToIndex, segmentKey, type SegmentSource, type SourceIndex } from "@/lib/notes/sources";
@@ -198,7 +199,16 @@ export interface SessionRead {
   started_at: string;
 }
 
-export type SpeakerRead = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean; voice_off?: boolean };
+export type SpeakerRead = SpeakerMapRow & {
+  el_session_id: string;
+  needs_confirm?: boolean;
+  named_by?: "human" | "round" | "intro" | null;
+  split?: boolean;
+  voice_off?: boolean;
+  /** Being addressed (0098, lib/names/smart.ts): a suggestion only, never a fact. */
+  suggested_name?: string | null;
+  suggested_person_id?: string | null;
+};
 
 /** Session → 1-based number in start order (stable: sessions only get added later). */
 function sessionNumbers(sessions: SessionRead[]): Map<string, number> {
@@ -243,6 +253,7 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[], enrolled: Se
         split: row?.split === true,
         voiceOff: row?.voice_off === true,
         enrolled: Boolean(named && res.personId && enrolled.has(res.personId)),
+        suggestion: row?.suggested_name ? { name: row.suggested_name, personId: row.suggested_person_id ?? null } : null,
       },
       voice,
       side,
@@ -374,7 +385,7 @@ export interface SpokenLine extends TranscriptLine {
   named: boolean;
   personId: string | null;
   /**
-   * Who said it is certain: a person's naming of the label, a confirmed name-round name, or the
+   * Who said it is certain: a person's naming of the label, a clear self-introduction, a confirmed name-round name, or the
    * line's own voice at ≥ VOICE_OVER_HUMAN; never a whole label's voice, a 70–84 match or a
    * suggestion, and never when the line's own recognised voice names someone else.
    */
@@ -412,6 +423,8 @@ export function spokenLines(
         // A call's side is certain only from the line's own side, never from its label's.
         (p.source === "channel" && !p.needsConfirm && ownSide?.who != null) ||
         (p.source === "round" && !p.needsConfirm) ||
+        // A clear self-introduction by this label (lib/names/cues.ts).
+        p.source === "intro" ||
         (p.source === "voice" && own !== undefined && own.level === "match" && own.confidence >= VOICE_OVER_HUMAN));
     return {
       speaker: name ?? r.label(s.el_session_id, resolved.label),
@@ -798,11 +811,22 @@ async function loadContext(meeting: MeetingRow) {
     meeting.capture_source === "call" ? loadCallPeople(meeting.id) : Promise.resolve(null),
   ]);
   const voices: MeetingVoices = call ? { ...heard, call } : heard;
+  // Smart names (lib/names/smart.ts): clear self-introductions all meeting long, and suggestions
+  // from being addressed. Free, never throws; a write → the names are read again.
+  let speakerRows = must("tick: speakers", speakers) as SpeakerRead[];
+  speakerRows = withSuggestions(speakerRows, await loadSuggestions(meeting.id));
+  if (await applySmartNames(meeting, segments, speakerRows, { voices: { lines: heard.lines } })) {
+    const again = await db()
+      .from("speaker_map")
+      .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off")
+      .eq("meeting_id", meeting.id);
+    if (!again.error) speakerRows = withSuggestions(again.data as SpeakerRead[], await loadSuggestions(meeting.id));
+  }
   return {
     voices,
     segments,
     sessions: must("tick: sessions", sessions) as SessionRead[],
-    speakers: must("tick: speakers", speakers) as SpeakerRead[],
+    speakers: speakerRows,
     rows: shareTranscript ? noteRows : noteRows.map((r) => (r.said_at_ms == null ? r : { ...r, said_at_ms: null })),
     shareTranscript,
     orgName: (must("tick: org", org) as { name: string } | null)?.name ?? "Organisationen",
