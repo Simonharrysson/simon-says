@@ -3,7 +3,7 @@
   "lead": "Ladda upp era stadgar så gör Simon Says årsmötets dagordning.",
   "hint": "Google-dokument eller PDF, högst 10 MB. Simon Says sparar bara punkterna, aldrig stadgarna.",
   "edit": "Ni ser och kan ändra punkterna innan de sparas.",
-  "pickTitle": "Välj föreningens stadgar",
+  "pickTitle": "Välj organisationens stadgar",
   "pickerFailed": "Google-väljaren kunde inte öppnas. Försök igen.",
   "readFailed": "Simon Says kunde inte läsa stadgarna. Försök igen.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",

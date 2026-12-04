@@ -65,9 +65,7 @@ export interface LogoStepProps {
   profileOpen?: boolean;
   /** Företag: the name has its own form, so no name field here. */
   hideName?: boolean;
-  /** "Namn" instead of "Föreningens namn" (Kom igång's teamet wording, 0073). */
-  team?: boolean;
-  /** The name field's label in the org's own word (Inställningar: "Företagets namn"). */
+  /** The name field's own label (default: the org's name, one word for every organisation). */
   nameLabel?: string;
   /** Företag: its own hint under the logo, and only some of the profile fields with their own legend. */
   logoHint?: string;
@@ -92,7 +90,7 @@ export function LogoStep(p: LogoStepProps) {
       {!p.hideName && (
         <Field
           id={`${id}-name`}
-          label={p.nameLabel ?? t(p.team ? "orgNameTeam" : "orgName")}
+          label={p.nameLabel ?? t("orgName")}
           value={p.name}
           maxLength={100}
           autoComplete="organization"
@@ -182,7 +180,6 @@ export function LogoStep(p: LogoStepProps) {
           fields={p.profileFields}
           legend={p.profileLegend}
           intro={p.profileIntro}
-          team={p.team}
         />
       )}
     </div>
@@ -197,7 +194,6 @@ function ProfileSection({
   fields,
   legend,
   intro,
-  team,
 }: {
   value: ProfileInput;
   onChange: (field: keyof ProfileInput, text: string) => void;
@@ -206,7 +202,6 @@ function ProfileSection({
   fields?: ProfileField[];
   legend?: string;
   intro?: string;
-  team?: boolean;
 }) {
   const pt = useTranslations("profile");
   const id = useId();
@@ -215,7 +210,7 @@ function ProfileSection({
       <fieldset className="flex flex-col gap-4 border-t border-line pt-6">
         <legend className="float-left mb-1 font-medium">{legend ?? pt("legend")}</legend>
         <p className={cn(hintClass, "clear-left -mt-2 max-w-[40rem]")}>{intro ?? pt("intro")}</p>
-        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={fields} team={team} />
+        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={fields} />
       </fieldset>
     );
   }
@@ -224,10 +219,14 @@ function ProfileSection({
 
 function ProfileDisclosure({ value, onChange, errors, id }: { value: ProfileInput; onChange: (field: keyof ProfileInput, text: string) => void; errors?: ProfileErrors; id: string }) {
   const pt = useTranslations("profile");
-  const [open, setOpen] = useState(() => Object.values(value).some((v) => v.trim()) || Boolean(errors && Object.values(errors).some(Boolean)));
-  const shown = open || Boolean(errors && Object.values(errors).some(Boolean));
+  // The website is always shown (the one link most orgs have); the rest behind the disclosure.
+  const rest = (["about", "facebook", "instagram"] as const);
+  const restError = Boolean(errors && rest.some((f) => errors[f]));
+  const [open, setOpen] = useState(() => rest.some((f) => value[f].trim()) || restError);
+  const shown = open || restError;
   return (
     <div className="flex flex-col gap-4 border-t border-line pt-6">
+      <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={["website"]} />
       <button
         type="button"
         className="-mx-2 inline-flex min-h-10 items-center gap-2 self-start rounded-md px-2 text-sm font-medium text-ink hover:bg-sunk max-md:min-h-11"
@@ -240,7 +239,7 @@ function ProfileDisclosure({ value, onChange, errors, id }: { value: ProfileInpu
       </button>
       <div id={`${id}-profile`} hidden={!shown}>
         <p className={cn(hintClass, "mb-4 max-w-[40rem]")}>{pt("onboardingHint")}</p>
-        <OrgProfileFields value={value} onChange={onChange} errors={errors} />
+        <OrgProfileFields value={value} onChange={onChange} errors={errors} fields={[...rest]} />
       </div>
     </div>
   );
@@ -283,8 +282,6 @@ export interface BoardStepProps {
   linkActions?: ReactNode;
   /** Sends the invite e-mail to a person's address from their row; an error sentence, or null. */
   onInvite?: (email: string) => Promise<string | null>;
-  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
-  team?: boolean;
   /** "Det stämmer inte" on a "Nyss kopplad" row (0051): unlinks a member's self link. */
   onUndoSelfLink?: (personId: string) => Promise<string | null>;
   /** The signed-in admin's Google name: prefills "Lägg till namn" on their own unnamed row. */
@@ -303,11 +300,11 @@ export function BoardStep(p: BoardStepProps) {
         ))}
       </datalist>
       {p.rows.length === 0 ? (
-        <EmptyState title={t(p.team ? "emptyTitleTeam" : "emptyTitle")}>
+        <EmptyState title={t("emptyTitle")}>
           <p>{t("emptyText")}</p>
         </EmptyState>
       ) : (
-        <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none" aria-label={t(p.team ? "listLabelTeam" : "listLabel")}>
+        <ul className="flex flex-col rounded-lg bg-surface shadow-panel in-card:-mx-6 in-card:bg-transparent in-card:shadow-none" aria-label={t("listLabel")}>
           {p.rows.map((row) => {
             const key = row.personId ?? `m:${row.member?.userId}`;
             const me = Boolean(p.myEmail && (row.member?.email ?? "").toLowerCase() === p.myEmail);
@@ -351,7 +348,7 @@ export function BoardStep(p: BoardStepProps) {
         <PersonForm uid={`${id}-new`} rolesList={`${id}-roles`} initial={{ name: "", role: "", email: "" }} submitLabel={t("add")} onSubmit={(input) => p.onAdd(input)} onEditExisting={setEditing} resetOnSuccess />
       </div>
 
-      <InviteArea inviteUrl={p.inviteUrl} inviteEmail={p.inviteEmail} linkActions={p.linkActions} team={p.team} />
+      <InviteArea inviteUrl={p.inviteUrl} inviteEmail={p.inviteEmail} linkActions={p.linkActions} />
     </div>
   );
 }
@@ -361,7 +358,7 @@ export function BoardStep(p: BoardStepProps) {
  * via mejl" (several addresses at once, the e-mail's preview, every invite sent) and "Dela länk"
  * (the invite link to pass on). Someone on the list gets theirs from their own row.
  */
-function InviteArea({ inviteUrl, inviteEmail, linkActions, team }: { inviteUrl: string; inviteEmail?: ReactNode; linkActions?: ReactNode; team?: boolean }) {
+function InviteArea({ inviteUrl, inviteEmail, linkActions }: { inviteUrl: string; inviteEmail?: ReactNode; linkActions?: ReactNode }) {
   const t = useTranslations("onboarding.board");
   const id = useId();
   const [mail, setMail] = useState(false);
@@ -390,7 +387,7 @@ function InviteArea({ inviteUrl, inviteEmail, linkActions, team }: { inviteUrl: 
       )}
       {link && (
         <div id={`${id}-link`} className="flex flex-col gap-3 rounded-lg bg-surface p-4 shadow-panel animate-notice-in in-card:bg-sunk/60 in-card:shadow-none">
-          <p className="text-sm text-ink-2">{t(team ? "shareTextTeam" : "shareText")}</p>
+          <p className="text-sm text-ink-2">{t("shareText")}</p>
           <CopyField id={`${id}-invite`} value={inviteUrl} label={t("inviteLink")} />
           {linkActions && <div>{linkActions}</div>}
         </div>
@@ -673,8 +670,6 @@ export interface FolderDriveAccount {
 export type DriveAccountResult = "ok" | "nej" | "fel" | "bort";
 
 export interface FolderStepProps {
-  /** "Teamet" wording instead of "styrelsen" (the guide's preset, 0073). */
-  team?: boolean;
   /** The org's name: the automatic documents' folder is "Simon Says – <name>". */
   orgName?: string;
   folderName: string | null;
@@ -785,12 +780,12 @@ export function FolderStep(p: FolderStepProps) {
         // No folder: the automatic default (a Doc in the starter's Drive, shared with whoever may
         // see the meeting), with a shared folder as the quiet second choice.
         <>
-          {!p.exportOnly && <AutoDocs title={t("autoTitle")} text={t(p.team ? "autoTextTeam" : "autoText", { org: p.orgName ?? "" })} />}
+          {!p.exportOnly && <AutoDocs title={t("autoTitle")} text={t("autoText", { org: p.orgName ?? "" })} />}
           {p.pickerEnabled && (
             <div className="flex flex-col items-start gap-3">
               <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium">{t(p.team ? "sharedTitleTeam" : "sharedTitle")}</p>
-                <p className="max-w-[34rem] text-sm text-ink-3">{account && !account.mine ? t("account.otherAdmin") : t(p.team ? "sharedTextTeam" : "sharedText")}</p>
+                <p className="text-sm font-medium">{t("sharedTitle")}</p>
+                <p className="max-w-[34rem] text-sm text-ink-3">{account && !account.mine ? t("account.otherAdmin") : t("sharedText")}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {canPick && (
@@ -971,7 +966,7 @@ export function DoneStep({
     <div className="flex flex-col gap-8">
       <ul className="flex flex-col rounded-lg bg-surface shadow-panel">
         {stepIdsFor(ctx).map((id) => {
-          const s = { id, copy: stepCopy(id, ctx) };
+          const s = { id, copy: stepCopy(id) };
           const isDone = done.includes(s.id);
           return (
             <li key={s.id} className="flex min-h-12 items-center gap-3 border-t border-line px-4 py-2 first:border-t-0">

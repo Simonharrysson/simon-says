@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { ButtonLink, Button } from "@/components/ui/button";
 import { IconArrowRight, IconMic, IconX } from "@/components/ui/icons";
-import { handled, peopleWord, resumeStep, stepCopy, stepIdsFor, stepNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
+import { handled, resumeStep, stepCopy, stepIdsFor, stepNumber, type GuideContext, type OnboardingState } from "@/lib/onboarding/steps";
 import { cn } from "@/lib/utils";
 import { VOICE_HINT_COOKIE } from "@/lib/voice/consent";
 
@@ -33,9 +33,8 @@ export function KomIgangCard({
   const ids = stepIdsFor(ctx);
   const n = handled(state, ctx).length;
   const next = resumeStep(state, ctx);
-  const nextTitle = next ? t(`steps.${stepCopy(next, ctx)}.title`) : null;
+  const nextTitle = next ? t(`steps.${stepCopy(next)}.title`) : null;
   const href = `/orgs/${orgId}/kom-igang${next ? `?steg=${stepNumber(next, ctx)}` : "?steg=klart"}`;
-  const team = peopleWord(ctx) === "teamet";
   return (
     <section data-card aria-labelledby="kom-igang-title" className="flex flex-col gap-4 rounded-lg bg-surface p-6 shadow-panel">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -59,7 +58,7 @@ export function KomIgangCard({
         ))}
       </div>
       <p className="max-w-[60ch] text-sm text-ink-2">
-        {team ? t("card.textTeam") : t("card.text")}
+        {t("card.text")}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <ButtonLink href={href} variant="primary" size="sm" icon={<IconArrowRight size={16} />}>

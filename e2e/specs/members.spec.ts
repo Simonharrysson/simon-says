@@ -20,7 +20,7 @@ test.describe("invite link", () => {
     await expect(page).toHaveURL(new RegExp(`/login\\?fel=avbrutet&next=${encodeURIComponent(`/join/${org.inviteCode}`)}`));
     await expect(page.getByRole("heading", { name: "Försök en gång till" })).toBeVisible();
     await expect(page.getByText("Inloggningen avbröts")).toBeVisible();
-    await expect(page.getByText("Logga in för att gå med i föreningen")).toBeVisible();
+    await expect(page.getByText("Logga in för att gå med i organisationen")).toBeVisible();
 
     nextLogin.cancel = false;
     nextLogin.email = member;
@@ -63,11 +63,11 @@ test("admin handover: make a member admin, then step down", async ({ page, seedO
   const member = newEmail("blivande");
   const org = await seedOrg({ members: [member], people: ["Anna Berg"] });
 
-  // The one board list on Inställningar → Styrelsen och medlemmar: names, roles, accounts and the
+  // The one board list on Inställningar → Medlemmar: names, roles, accounts and the
   // admin handover.
   await page.goto(`${org.url}?flik=installningar&del=styrelsen`);
   await expect(page.getByText("Du är admin")).toBeVisible();
-  const members = page.getByRole("list", { name: "Styrelsen" });
+  const members = page.getByRole("list", { name: "Medlemmar", exact: true });
   const memberRow = members.getByRole("listitem").filter({ hasText: member });
   const meRow = members.getByRole("listitem").filter({ hasText: ADMIN_EMAIL });
 
@@ -81,7 +81,7 @@ test("admin handover: make a member admin, then step down", async ({ page, seedO
   await dialog.getByRole("button", { name: "Gör till admin" }).click();
   await expect(page.getByText("Medlemmen är nu admin.")).toBeVisible();
   // The action's message opens the section it is about.
-  await expect(page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Styrelsen och medlemmar" })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Medlemmar", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(memberRow).toContainText("admin");
 
   // Two admins now: the shared admin can step down.
@@ -100,7 +100,7 @@ test("admin handover: make a member admin, then step down", async ({ page, seedO
 test("person roles: the admin sets a role on a person in the board list", async ({ page, seedOrg }) => {
   const org = await seedOrg({ people: ["Erik Lund"] });
   await page.goto(`${org.url}?flik=installningar&del=styrelsen`);
-  const board = page.getByRole("list", { name: "Styrelsen" });
+  const board = page.getByRole("list", { name: "Medlemmar", exact: true });
   await board.getByRole("listitem").filter({ hasText: "Erik Lund" }).getByRole("button", { name: "Ändra Erik Lund" }).click();
   await board.getByLabel("Roll").fill("Kassör");
   await board.getByRole("button", { name: "Spara", exact: true }).click();

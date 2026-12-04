@@ -16,35 +16,35 @@ test("tabs: a member sees Möten and Översikt, an admin also Inställningar @ph
   const org = await seedOrg({ members: [member], people: ["Erik Lund"] });
 
   await page.goto(org.url);
-  const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
   await expect(tabs.getByRole("link")).toHaveText(["Möten", "Översikt", "Inställningar"]);
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
   // Möten holds the meetings only: no admin panels.
-  await expect(page.getByRole("heading", { name: "Radera föreningen" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Radera organisationen" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Mötesformat" })).toHaveCount(0);
 
   await tabs.getByRole("link", { name: "Inställningar" }).click();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar$`));
   await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
-  // The sections' sub-nav; Föreningen opens first.
+  // The sections' sub-nav; Organisationen opens first (one set of words for every org, PR E).
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
-  await expect(sections.getByRole("link")).toHaveText(["Föreningen", "Styrelsen och medlemmar", "Möten", "Efter mötet", "Funktioner", "Radera"]);
-  await expect(sections.getByRole("link", { name: "Föreningen" })).toHaveAttribute("aria-current", "true");
+  await expect(sections.getByRole("link")).toHaveText(["Organisationen", "Medlemmar", "Möten", "Efter mötet", "Funktioner", "Radera"]);
+  await expect(sections.getByRole("link", { name: "Organisationen", exact: true })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "Namn, ikon och om oss", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
   await expectNoOverflow(page);
 
-  await sections.getByRole("link", { name: "Styrelsen och medlemmar" }).click();
+  await sections.getByRole("link", { name: "Medlemmar", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar&del=styrelsen$`));
-  await expect(page.getByRole("heading", { name: "Styrelsen och medlemmar", exact: true })).toBeVisible();
-  // Back to the tab as first opened (no `del`): Föreningen again, then forward to the board.
+  await expect(page.getByRole("heading", { name: "Medlemmar", exact: true })).toBeVisible();
+  // Back to the tab as first opened (no `del`): Organisationen again, then forward to the members.
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar$`));
-  await expect(sections.getByRole("link", { name: "Föreningen" })).toHaveAttribute("aria-current", "true");
+  await expect(sections.getByRole("link", { name: "Organisationen", exact: true })).toHaveAttribute("aria-current", "true");
   await page.goForward();
-  await expect(sections.getByRole("link", { name: "Styrelsen och medlemmar" })).toHaveAttribute("aria-current", "true");
+  await expect(sections.getByRole("link", { name: "Medlemmar", exact: true })).toHaveAttribute("aria-current", "true");
   // One board list: the named person and the two accounts (nobody has named them yet).
-  const board = page.getByRole("list", { name: "Styrelsen" });
+  const board = page.getByRole("list", { name: "Medlemmar", exact: true });
   await expect(board.getByRole("listitem")).toHaveCount(3);
   await expect(board.getByRole("listitem").filter({ hasText: member }).getByRole("button", { name: "Gör till admin" })).toBeVisible();
   await expectAccessible(page);
@@ -57,13 +57,13 @@ test("tabs: a member sees Möten and Översikt, an admin also Inställningar @ph
 
   // A member: two tabs; ?flik=installningar is the Möten tab for them.
   const other = await signedIn(member, org.url);
-  const theirTabs = other.page.getByRole("navigation", { name: "Föreningens vyer" });
+  const theirTabs = other.page.getByRole("navigation", { name: "Organisationens vyer" });
   await expect(theirTabs.getByRole("link")).toHaveText(["Möten", "Översikt"]);
   await expect(other.page.getByRole("heading", { name: "Personer" })).toBeVisible();
-  await expect(other.page.getByRole("button", { name: "Lämna föreningen" })).toBeVisible();
+  await expect(other.page.getByRole("button", { name: "Lämna organisationen" })).toBeVisible();
   await other.page.goto(`${org.url}?flik=installningar`);
   await expect(theirTabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
-  await expect(other.page.getByRole("heading", { name: "Radera föreningen" })).toHaveCount(0);
+  await expect(other.page.getByRole("heading", { name: "Radera organisationen" })).toHaveCount(0);
   await expectAccessible(other.page);
 });
 
@@ -72,20 +72,20 @@ test("Inställningar's sections: a deep link opens one, the sub-nav switches at 
 
   // A deep link to a section.
   await page.goto(`${org.url}?flik=installningar&del=moten`);
-  const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
   await expect(tabs.getByRole("link", { name: "Inställningar" })).toHaveAttribute("aria-current", "page");
   await expect(sections.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "true");
   for (const name of ["Mötesformat", "Mötesdokument", "Under mötet", "Röster"]) {
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole("heading", { name: "Radera föreningen" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Radera organisationen" })).toHaveCount(0);
   await expectAccessible(page);
 
   // A click shows another section and records it in the URL; back returns.
   await sections.getByRole("link", { name: "Radera" }).click();
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}\\?flik=installningar&del=radera$`));
-  await expect(page.getByRole("heading", { name: "Radera föreningen" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Radera organisationen" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Mötesformat" })).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(/del=moten$/);
@@ -154,7 +154,7 @@ test("tabs switch in place: the URL follows ?flik=, a visited tab keeps its stat
   for (let i = 0; i < 7; i++) await seedMeeting(db, org, { daysAgo: i + 1 });
 
   await page.goto(org.url);
-  const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
   // State on Möten: the older meetings unfolded.
   await page.getByText("Visa fler (2)").click();
   const older = page.getByRole("list", { name: "Äldre möten" });

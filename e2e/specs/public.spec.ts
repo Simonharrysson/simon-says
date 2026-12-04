@@ -33,7 +33,6 @@ for (const width of [390, 1440]) {
       "Före, under och efter mötet",
       "I rummet eller i Google Meet",
       "Rätt person ser rätt möte",
-      "Styrelsen slipper skriva protokoll",
       "Och för allt annat du vill minnas",
       "Din AI vet vad ni bestämt",
       "Ditt möte, dina ord",

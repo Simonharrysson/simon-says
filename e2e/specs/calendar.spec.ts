@@ -81,7 +81,7 @@ test("Kalender: connect, choose the förening's calendar, see the next meetings,
   // A member who hasn't connected their calendar: a quiet hint in the card, and the card as without a calendar.
   const { page: memberPage } = await signedIn(member, org.url);
   const memberCard = memberPage.locator('section[data-hero="unprepared"]');
-  await expect(memberCard.getByText("Koppla din kalender så visas föreningens kommande möten här.")).toBeVisible();
+  await expect(memberCard.getByText("Koppla din kalender så visas organisationens kommande möten här.")).toBeVisible();
   await expect(memberCard.getByRole("heading", { name: /^Möte · / })).toBeVisible();
 
   // Koppla från (Inställningar): our copy is deleted.

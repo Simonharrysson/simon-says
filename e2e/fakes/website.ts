@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-// A fictional förening's website for "Hämta styrelsen från webbplatsen" (E2E_WEB_ROOT): the app
+// A fictional förening's website for "Hämta namn från webbplatsen" (E2E_WEB_ROOT): the app
 // asks `/web/<host>/<path>` instead of `https://<host>/<path>`. Only FAKE_SITE_HOST exists; every
 // other host answers 404 (so a spec that saves any other website fails softly, never reaches the
 // internet). Everything here is invented: no real association, person or page.

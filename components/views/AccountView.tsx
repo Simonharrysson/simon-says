@@ -7,7 +7,7 @@ import { IconArrowRight } from "@/components/ui/icons";
 import { cardClass } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SubmitButton } from "@/components/ui/SubmitButton";
-import type { EmailPrefs } from "@/lib/email/categories";
+import type { EmailCategory, EmailPrefs } from "@/lib/email/categories";
 import type { SectionId } from "@/lib/account/sections";
 import { mailSummary } from "@/lib/account/summary";
 import { AccountSection, AccountSections, SummaryStatus } from "./AccountSection";
@@ -28,6 +28,7 @@ export function AccountView({
   emailPrefs,
   saveEmailPrefs,
   briefForeningar,
+  briefsOffered = true,
   saveLocale,
   localeFailed,
   calendar,
@@ -44,6 +45,8 @@ export function AccountView({
   saveEmailPrefs: SaveEmailPrefs;
   /** Inför möten for föreningar (opt-in, 0059); absent: not offered. */
   briefForeningar?: BriefForeningarPref;
+  /** "Inför möten" can fire for this person (a shared org calendar); false hides it (PR E). Default: shown. */
+  briefsOffered?: boolean;
   /** Saves the language (form field `locale`): the account's row and the `lang` cookie. */
   saveLocale: FormAction;
   /** The last save reached the cookie but not the account (`?fel=sprak`). */
@@ -63,7 +66,8 @@ export function AccountView({
   const connectT = useTranslations("connect");
   const locale = useLocale();
   const forced: SectionId[] = [...openSections, ...(localeFailed ? (["sprak"] as const) : [])];
-  const mail = emailPrefs ? mailSummary(emailPrefs, briefForeningar?.initial) : null;
+  const hiddenMail: EmailCategory[] = briefsOffered ? [] : ["meeting_brief"];
+  const mail = emailPrefs ? mailSummary(emailPrefs, briefsOffered ? briefForeningar?.initial : undefined, hiddenMail) : null;
   return (
     <div className="mx-auto w-full px-gutter max-w-[40rem] lg:max-w-[60rem] flex flex-col gap-6">
       <PageHeader title={t("title")} />
@@ -113,7 +117,7 @@ export function AccountView({
             <div className="flex flex-col gap-4">
               <p className="text-ink-2 max-w-[68ch]">{t("mailIntro")}</p>
               {emailPrefs ? (
-                <EmailPrefsForm initial={emailPrefs} save={saveEmailPrefs} idPrefix="account-mail" briefForeningar={briefForeningar} />
+                <EmailPrefsForm initial={emailPrefs} save={saveEmailPrefs} idPrefix="account-mail" briefForeningar={briefsOffered ? briefForeningar : undefined} hidden={hiddenMail} />
               ) : (
                 <Banner tone="warning" title={t("mailLoadErrorTitle")}>
                   {t("mailLoadErrorText")}

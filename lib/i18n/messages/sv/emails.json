@@ -1,9 +1,9 @@
 {
   "invite": {
-    "preheader": "Gå med så kan du starta möten och läsa föreningens mötesanteckningar.",
+    "preheader": "Gå med så kan du starta möten och läsa organisationens mötesanteckningar.",
     "subject": "{inviter} bjuder in dig till {org} på Simon Says",
     "heading": "Gå med i {org}",
-    "body": "{inviter} har bjudit in dig till föreningen på Simon Says. Där skrivs mötesanteckningarna medan ni pratar. Som medlem kan du starta möten och läsa alla tidigare protokoll.",
+    "body": "{inviter} har bjudit in dig till organisationen på Simon Says. Där skrivs mötesanteckningarna medan ni pratar. Som medlem kan du starta möten och läsa alla tidigare anteckningar.",
     "button": "Gå med i {org}",
     "fallback": "Fungerar inte knappen? Öppna länken:",
     "footer": "Du får det här mejlet för att {inviter} lade till din adress i {org}. Du loggar in med Google och går med med en knapp. Väntade du dig inte mejlet kan du strunta i det, inget händer förrän du går med.",
@@ -37,7 +37,7 @@
     "settingsText": "Ändra vilka som får sammanfattningar: {url}",
     "unsubscribe": "Avsluta prenumeration",
     "unsubscribeText": "Avsluta prenumeration: {url}",
-    "accessMember": "Knappen öppnar mötet på föreningens sida i Simon Says. Där får du tillgång till dokumentet.",
+    "accessMember": "Knappen öppnar mötet på organisationens sida i Simon Says. Där får du tillgång till dokumentet.",
     "accessOther": "Protokollet är ett Google-dokument. Kommer du inte åt det, be {starter} dela det med dig.",
     "accessNoDoc": "Anteckningarna finns i Simon Says. Har du inget konto där står det viktigaste i det här mejlet.",
     "starterFallback": "den som startade mötet",
@@ -111,9 +111,9 @@
     "lastMail": "Det här var sista mejlet om mötet.",
     "unsubscribe": "Avsluta prenumeration",
     "unsubscribeText": "Avsluta prenumeration: {url}",
-    "upsellLead": "Gratis för din förening –",
+    "upsellLead": "Gratis för din organisation –",
     "upsellLink": "starta ett eget möte",
-    "upsellText": "Gratis för din förening – starta ett eget möte: {url}",
+    "upsellText": "Gratis för din organisation – starta ett eget möte: {url}",
     "from": "{starter} via Simon Says"
   }
 }

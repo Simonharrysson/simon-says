@@ -100,20 +100,20 @@
     "offline": "No internet connection. Audio is held for a minute and sent later.",
     "broken": "The connection dropped. Audio is held for a minute. You don't need to do anything.",
     "more": "Show {count, plural, one {1 more warning} other {# more warnings}}",
-    "docTitleForening": "Document paused — the association's Drive connection needs renewing",
+    "docTitleForening": "Document paused — the organisation's Drive connection needs renewing",
     "docForening": "An admin renews it under Settings › Meetings. Everything is written in later."
   },
   "limits": {
     "stop": {
       "meeting_length": "The meeting reached the 4-hour limit and ended automatically.",
-      "org_month": "The association has used its 20 hours this month, so the meeting ended automatically. The time is topped up on the 1st.",
+      "org_month": "The organisation has used its 20 hours this month, so the meeting ended automatically. The time is topped up on the 1st.",
       "global": "Simon Says has reached today's limit for the whole service, so the meeting ended automatically. You can start meetings again tomorrow.",
       "kill_switch": "The service is paused right now, so the meeting ended automatically.",
       "el_service": "The transcription service's quota is used up – tell whoever runs Simon Says. The meeting ended automatically.",
       "default": "The meeting ended automatically."
     },
     "warn": {
-      "org_month": "The association's 20 hours for this month are running out. The time is topped up on the 1st.",
+      "org_month": "The organisation's 20 hours for this month are running out. The time is topped up on the 1st.",
       "global": "Simon Says is nearing today's limit for the whole service. You can start meetings again tomorrow.",
       "default": "A meeting can be at most 4 hours. If you need more time, end it and start a new meeting."
     }
@@ -130,7 +130,7 @@
   },
   "ended": {
     "membersFailed": " {count, plural, one {One member} other {# members}} didn't get access – share the document manually.",
-    "sharedWith": " and shared with the association's members",
+    "sharedWith": " and shared with the organisation's members",
     "finalizing": "Finishing the notes…",
     "ended": "The meeting has ended",
     "waitingTitle": "{count, plural, one {# line is} other {# lines are}} waiting for the network – don't close the tab",
@@ -148,7 +148,7 @@
     "doneShared": "You talked for {duration}. The notes are done.{shared}",
     "done": "You talked for {duration}. The notes are done{shared}.",
     "openDoc": "Open the document",
-    "backToOrg": "Back to the association",
+    "backToOrg": "Back to the organisation",
     "toMeeting": "See decisions and tasks"
   },
   "speakers": {
@@ -198,7 +198,7 @@
       },
       "limit": {
         "title": "This month's time is used up",
-        "text": "The association has used its 20 hours this month. The time is topped up on the 1st."
+        "text": "The organisation has used its 20 hours this month. The time is topped up on the 1st."
       },
       "call-no-audio": {
         "title": "No sound from the tab",
@@ -222,7 +222,7 @@
     "agendaDoc": "The notes are written in the chosen agenda",
     "agendaWithTranscript": ", with the full transcript in a tab of its own.",
     "agendaNoTranscript": ". The transcript isn't put in the document.",
-    "newDoc": "The notes are written in a new Google Doc in the association's meeting folder (otherwise in your Drive) and shared with the members",
+    "newDoc": "The notes are written in a new Google Doc in the organisation's meeting folder (otherwise in your Drive) and shared with the members",
     "newWithTranscript": ", with the full transcript in a tab of its own.",
     "newNoTranscript": ". The transcript isn't shared.",
     "pause": "Pause stops the audio and the recording at once.",
@@ -256,8 +256,8 @@
     "leaveNotEnded": "The meeting hasn't ended — leave the page?",
     "stay": "Stay",
     "leave": "Leave the page",
-    "leaveLiveText": "If you leave the page, the laptop stops listening, but the meeting doesn't end. You can continue it from the association's page.",
-    "leaveText": "The meeting doesn't end when you leave the page. You can continue it, or end it, from the association's page.",
+    "leaveLiveText": "If you leave the page, the laptop stops listening, but the meeting doesn't end. You can continue it from the organisation's page.",
+    "leaveText": "The meeting doesn't end when you leave the page. You can continue it, or end it, from the organisation's page.",
     "privacy": "The audio is kept for 90 days to improve the service. Read more in the <link>privacy information</link>."
   },
   "agenda": {
@@ -283,8 +283,8 @@
     "use": "Use",
     "openInPicker": "Open in the Google picker",
     "suggestion": "Suggestion: <strong>{name}</strong>",
-    "folderNamed": "The association's meeting folder is called <strong>{folder}</strong>. Your Google account hasn't opened it yet. Choose it once in the Google picker, and the meeting document goes there.",
-    "folder": "The association has a meeting folder, but your Google account hasn't opened it yet. Choose it once in the Google picker, and the meeting document goes there.",
+    "folderNamed": "The organisation's meeting folder is called <strong>{folder}</strong>. Your Google account hasn't opened it yet. Choose it once in the Google picker, and the meeting document goes there.",
+    "folder": "The organisation has a meeting folder, but your Google account hasn't opened it yet. Choose it once in the Google picker, and the meeting document goes there.",
     "useFolder": "Use the meeting folder",
     "none": "No agenda – create a new document in the format {format}",
     "title": "Agenda",
@@ -309,12 +309,12 @@
     "tabStopped": "⚠ Stopped – Simon Says",
     "tabMeeting": "Meeting – Simon Says",
     "offline": "We couldn't reach the server. Check the network and try again.",
-    "orgBusy": "Another meeting is in progress in the association. End it first.",
+    "orgBusy": "Another meeting is in progress in the organisation. End it first.",
     "tooOld": "The meeting was interrupted more than two hours ago and can't continue. Start a new meeting.",
     "goneTitle": "The meeting no longer exists",
-    "goneText": "The meeting wasn't found, so no more audio is sent from this tab. Go back to the association.",
+    "goneText": "The meeting wasn't found, so no more audio is sent from this tab. Go back to the organisation.",
     "wrongAccountTitle": "You're signed in with the wrong account",
-    "wrongAccountText": "The account isn't in the association. Sign in with your association account again; no more audio is sent from this tab.",
+    "wrongAccountText": "The account isn't in the organisation. Sign in with the right account again; no more audio is sent from this tab.",
     "reLogin": "Sign in again",
     "signedOutTitle": "You're signed out — sign in again",
     "signedOutText": "What's said is held in the browser and sent once you've signed in. Don't close this tab.",
@@ -327,12 +327,12 @@
     "shareTitle": "{count, plural, one {One member} other {# members}} didn't get access – share the document manually",
     "shareText": "The document couldn't be shared with everyone. Share it with the Share button.",
     "folderTitle": "The document is saved in your Drive",
-    "folderText": "It is in the folder “Simon Says – {org}”, because your Google account hasn't opened the association's meeting folder. The members have got it. Next time: press “Use the meeting folder” before starting.",
+    "folderText": "It is in the folder “Simon Says – {org}”, because your Google account hasn't opened the organisation's meeting folder. The members have got it. Next time: press “Use the meeting folder” before starting.",
     "ok": "OK",
     "missingTitle": "Items the statutes require are missing",
     "supersededTitle": "The meeting is running in another tab",
     "supersededText": "The meeting continued in another tab or on another computer, so this tab stopped listening. You can close it.",
-    "backToOrg": "Back to the association"
+    "backToOrg": "Back to the organisation"
   },
   "call": {
     "question": "Where is the meeting?",
@@ -420,7 +420,7 @@
     "on": "The meeting document is left untouched – the notes are here in Simon Says",
     "onText": "No Google document. The notes show here and on the meeting page.",
     "member": "Useful when someone else writes the meeting document. Turn it off if Simon Says should write in a Google Doc.",
-    "humanDoc": "The association already has a document for today ({name}). It is left as it is.",
+    "humanDoc": "The organisation already has a document for today ({name}). It is left as it is.",
     "off": "Simon Says writes the notes in a Google Doc."
   },
   "running": {

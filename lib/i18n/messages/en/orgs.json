@@ -1,24 +1,24 @@
 {
   "metaTitle": "Organisations",
   "title": "Organisations",
-  "intro": "Associations, companies and other groups. Each has its own people list, its meetings and its invite link.",
+  "intro": "Each has its own people list, its meetings and its invite link.",
   "emptyTitle": "You're not in any organisation yet",
   "emptyText": "Did someone send you an invite link? Open it and you'll land in the right place. Otherwise create the organisation below — you become admin and can invite the rest.",
   "yours": "Your organisations",
   "admin": "Admin",
   "createTitle": "Create an organisation",
   "name": "Name",
-  "namePlaceholder": "e.g. LiU AI Society",
+  "namePlaceholder": "e.g. Ekbacken Sports Club",
   "creating": "Creating…",
   "create": "Create",
-  "limit": "You can have at most 10 associations and other groups you created yourself. Joining others' doesn't count, and neither do companies.",
+  "limit": "You can have at most 10 organisations you created yourself. Joining others' doesn't count.",
   "toYours": "To your organisations",
-  "kindLabel": "What are you?",
-  "kindHint": "It only sets the words and what's on from the start. You can turn features on and off later.",
+  "kindLabel": "Who sees which meetings?",
+  "kindHint": "It sets what's on from the start. You turn groups on and off under Settings › Features.",
   "kinds": {
-    "forening": "Association",
-    "foretag": "Company",
-    "annat": "Other"
+    "forening": "Everyone sees every meeting",
+    "foretag": "Groups and own calendar (test)",
+    "annat": "Everyone sees their group's meetings"
   },
   "annatRootName": "Everyone"
 }

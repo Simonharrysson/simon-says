@@ -35,7 +35,6 @@ import type { MeetingCards } from "@/lib/meetings/takeaways";
 
 export { MEETINGS_SHOWN, splitMeetings } from "./MeetingCards";
 import type { MeetingListInfo } from "@/lib/meetings/list";
-import type { OrgWording } from "@/lib/orgs/modules";
 
 export interface OrgDetailMeeting {
   id: string;
@@ -112,12 +111,8 @@ export interface OrgDetailViewProps {
   visibilityNote?: string;
   /** Admins: Funktioner (`OrgModules`, 0072), Inställningar → its own section. */
   modulesSettings?: ReactNode;
-  /** The org's words (0072): a förening's board, or a team (företag, annat). Default: förening. */
-  wording?: OrgWording;
   /** "Ladda upp" (0074): the org's meetings start without a Google Doc. */
   docless?: boolean;
-  /** A Företag: where it has its own word ("Företagets vyer", `org.company.*`), that one. */
-  company?: boolean;
   /** Inställningar: the status page switch (a förening only, 0072). Default: shown. */
   statusFlag?: boolean;
   /** Inställningar: the guest invites switch (a förening only, 0067/0072). Default: shown. */
@@ -177,7 +172,7 @@ function MemberControls({
   adminCount: number;
   memberCount: number;
   actions: OrgDetailViewProps["actions"];
-  /** The org's words (`useOrgWords`): "föreningens", "företagets" or "organisationens". */
+  /** The org's words (`useOrgWords`): one set for every organisation. */
   words: (key: string) => string;
 }) {
   const t = useTranslations("org");
@@ -276,14 +271,10 @@ const TABS: { id: OrgTab; label: "tabMeetings" | "tabOverview" | "tabPeople" | "
   { id: "installningar", label: "tabSettings", adminOnly: true },
 ];
 
-/**
- * A label in the org's words (0072): `org.company.<key>` for a Företag when there is one, then
- * `org.team.<key>` for a team (företag, annat), else `org.<key>` (a förening).
- */
-export function useOrgWords(wording: OrgWording | undefined, company = false) {
-  const t = useTranslations("org") as unknown as { (key: string): string; has: (key: string) => boolean };
-  return (key: string): string =>
-    company && t.has(`company.${key}`) ? t(`company.${key}`) : wording === "team" && t.has(`team.${key}`) ? t(`team.${key}`) : t(key);
+/** A label in the org's words: one set for every organisation (PR E), whatever its kind. */
+export function useOrgWords() {
+  const t = useTranslations("org") as unknown as (key: string) => string;
+  return (key: string): string => t(key);
 }
 
 /** Everyone in the list plus members nobody has named yet, the same count as Personer shows. */
@@ -295,7 +286,7 @@ function peopleTotal(people: OrgDetailViewProps["people"], members: OrgDetailVie
 export function OrgDetailView(props: OrgDetailViewProps) {
   const { org, isAdmin, userId, inviteUrl, members, people, meetings, notice, startMeetingHref, liveMeetingHref, tabs, actions, logoUrl, komIgang, inviteByEmail } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording, props.company);
+  const w = useOrgWords();
   const tc = useTranslations("common");
   // A live meeting wins over one whose notes are still being finished.
   const active = meetings.find((m) => m.status === "live") ?? meetings.find((m) => m.status === "ending");
@@ -377,7 +368,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
               <Badge tone={isAdmin ? "info" : "neutral"}>{isAdmin ? t("youAreAdmin") : t("youAreMember")}</Badge>
               <CountUp className="text-sm text-ink-3" text={t("counts", { people: peopleCount, meetings: meetings.length })} />
             </div>
-            <OrgAbout profile={org} label={props.wording === "team" ? w("onlineLabel") : undefined} />
+            <OrgAbout profile={org} />
           </div>
         }
         actions={
@@ -427,7 +418,7 @@ export function OrgDetailView(props: OrgDetailViewProps) {
 function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: ReactNode; memberControls: Record<string, ReactNode> }) {
   const { org, isAdmin, userId, members, people, meetings, meetingInfo, viewerEmail, startMeeting, liveMeetingHref, tabs, actions, tab, invitePanel, memberControls } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording, props.company);
+  const w = useOrgWords();
   const access = (m: OrgDetailMeeting): DocAccess => props.docAccess?.[m.id] ?? "open";
   const starter = (m: OrgDetailMeeting) => members?.find((x) => x.userId === m.started_by)?.email || t("starterFallback");
   // A live meeting wins over one whose notes are still being finished.

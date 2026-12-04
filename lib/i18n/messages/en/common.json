@@ -25,7 +25,7 @@
   "errorTitle": "Something went wrong",
   "errorText": "It's our fault, not yours. Try again in a moment.",
   "notFoundTitle": "Nothing here",
-  "notFoundText": "The page has moved, been deleted or you don't have access to it. If it's an association, an admin can invite you.",
+  "notFoundText": "The page has moved, been deleted or you don't have access to it. If it's an organisation, an admin can invite you.",
   "copy": "Copy",
   "copied": "Copied",
   "linkCopied": "The link is copied.",

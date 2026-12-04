@@ -31,7 +31,6 @@ export function OrgBoard({
   inviterName,
   memberControls,
   linkActions,
-  team,
   myName,
 }: {
   orgId: string;
@@ -45,8 +44,6 @@ export function OrgBoard({
   memberControls?: Record<string, ReactNode>;
   /** Under "Dela länk" (Inställningar: "Skapa ny länk"). */
   linkActions?: ReactNode;
-  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
-  team?: boolean;
   /** The signed-in admin's Google name: prefills "Lägg till namn" on their own unnamed row. */
   myName?: string | null;
 }) {
@@ -70,7 +67,6 @@ export function OrgBoard({
     );
   return (
     <BoardStep
-      team={team}
       orgName={orgName}
       rows={rows}
       inviteUrl={inviteUrl}

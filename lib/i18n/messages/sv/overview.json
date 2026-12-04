@@ -18,7 +18,7 @@
   "remove": "Ta bort",
   "goalNeedsTitle": "Varje mål behöver en titel. Ta bort de mål du inte vill ha.",
   "saveFailed": "Målen kunde inte sparas. Försök igen.",
-  "editorIntro": "Ändra, ta bort eller lägg till. Alla i föreningen ser målen. Högst {max} mål.",
+  "editorIntro": "Ändra, ta bort eller lägg till. Alla i organisationen ser målen. Högst {max} mål.",
   "goalN": "Mål {n}",
   "goalPlaceholder": "Målet, t.ex. Fler medlemmar till våren",
   "whyN": "Varför, mål {n}",
@@ -45,11 +45,11 @@
     "retry": "Försök igen",
     "failed": "Läget kunde inte uppdateras.",
     "emptyTitle": "Inget att ta upp just nu",
-    "empty": "När det finns möten eller importerade anteckningar visas läget per kund eller ämne här.",
+    "empty": "När det finns möten eller importerade anteckningar visas läget per ämne här.",
     "outdated": "Från {date}."
   },
   "intro": "Ni sätter målen. Simon Says föreslår bara mål som någon kallar mål på ett möte.",
-  "noGoalsAdmin": "Skriv målen ni jobbar mot. Alla i föreningen ser dem.",
+  "noGoalsAdmin": "Skriv målen ni jobbar mot. Alla i organisationen ser dem.",
   "markDone": "Klar: {title}",
   "done": "Klar",
   "doneOn": "Klar {date}",
@@ -61,5 +61,5 @@
   "suggestionDismiss": "Inte nu",
   "narrowAdmins": "Äldre mål som bara admins ser",
   "narrowMine": "Äldre mål som bara du ser",
-  "suggestionSeenBy": "Alla i föreningen ser målet"
+  "suggestionSeenBy": "Alla i organisationen ser målet"
 }

@@ -55,7 +55,7 @@ const failed = (error: string, status: number, message: string): PrepareFailure 
 const authLost = () => failed("google_auth_lost", 401, "Åtkomsten till din Google Drive har gått ut. Välj filen i Drive igen för att ge ny åtkomst.");
 const googleDown = () => failed("google_unavailable", 502, "Vi nådde inte Google just nu. Försök igen om en liten stund.");
 const driveAccountLost = () =>
-  failed("drive_account_lost", 409, "Föreningens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten.");
+  failed("drive_account_lost", 409, "Organisationens Drive-koppling behöver förnyas. En admin förnyar den under Inställningar › Möten.");
 
 /** 0070: the förening's Drive account that makes (or made) the agenda Doc; null: the preparer's grant. */
 type DriveAccount = { sub: string; email: string } | null;
@@ -195,7 +195,7 @@ export async function loadDraft(
   date: string,
   now = new Date(),
 ): Promise<{ ok: true; draft: DraftView } | PrepareFailure> {
-  if (!(await member(userDb, orgId))) return failed("not_found", 404, "Föreningen finns inte.");
+  if (!(await member(userDb, orgId))) return failed("not_found", 404, "Organisationen finns inte.");
   if (!validDate(date)) return failed("bad_request", 400, "Datumet är ogiltigt.");
   const existing = await preparedForDate(orgId, date);
   // A Styrelsemöte is no longer offered (todo #15); only an agenda prepared as one keeps it.
@@ -231,7 +231,7 @@ export async function savePrepared(
   now = new Date(),
 ): Promise<SaveResult> {
   const org = await member(userDb, orgId);
-  if (!org) return failed("not_found", 404, "Föreningen finns inte.");
+  if (!org) return failed("not_found", 404, "Organisationen finns inte.");
   // PR D: no org keeps live Google Docs, and an agenda Doc would be one. Refused here for every org
   // (a Privat space too: it never prepares), so every caller (the page's route, MCP's
   // prepare_agenda) is covered, not only the route's guard. Förbered is in-app

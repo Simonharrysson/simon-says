@@ -9,7 +9,7 @@
   "removeFailed": "Läsåtkomsten kunde inte tas bort. Försök igen.",
   "step1": "Steg 1 av 2: Välj mapparna med protokollen",
   "step1Text": "Kryssa i en eller flera mappar. I nästa steg ser du mötena som ligger i dem och väljer vilka som ska läsas in.",
-  "meetingFolder": "Föreningens mötesmapp",
+  "meetingFolder": "Organisationens mötesmapp",
   "searchLabel": "Sök mapp",
   "searchPlaceholder": "Sök mapp efter namn",
   "where": "Var i Drive",

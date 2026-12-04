@@ -25,7 +25,7 @@
   "errorTitle": "Något gick snett",
   "errorText": "Det är vårt fel, inte ditt. Försök igen om en stund.",
   "notFoundTitle": "Här finns ingenting",
-  "notFoundText": "Sidan har flyttats, raderats eller så har du inte tillgång till den. Är det en förening kan en admin bjuda in dig.",
+  "notFoundText": "Sidan har flyttats, raderats eller så har du inte tillgång till den. Är det en organisation kan en admin bjuda in dig.",
   "copy": "Kopiera",
   "copied": "Kopierad",
   "linkCopied": "Länken är kopierad.",

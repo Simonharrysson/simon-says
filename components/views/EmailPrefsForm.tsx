@@ -34,6 +34,7 @@ export function EmailPrefsForm({
   idPrefix = "mail",
   highlight,
   briefForeningar,
+  hidden = [],
 }: {
   initial: EmailPrefs;
   save: SaveEmailPrefs;
@@ -41,6 +42,8 @@ export function EmailPrefsForm({
   briefForeningar?: BriefForeningarPref;
   /** The category the mail's link was about: named first, so it's the obvious one to turn off. */
   highlight?: EmailCategory;
+  /** Categories not offered here (Konto: "Inför möten" when it can't fire for this person). */
+  hidden?: readonly EmailCategory[];
 }) {
   const t = useTranslations("mailPrefs");
   const [prefs, setPrefs] = useState(initial);
@@ -90,10 +93,10 @@ export function EmailPrefsForm({
 
   // Konto: the section header's "5 av 6 på" follows the switches.
   const account = useTranslations("account");
-  const count = mailSummary(prefs, briefForeningar ? orgBriefs : undefined);
+  const count = mailSummary(prefs, briefForeningar ? orgBriefs : undefined, hidden);
   useSectionSummary(count.on === 0 ? account("summaryMailAllOff") : account("summaryMailOn", { on: count.on, total: count.total }), count.on > 0);
 
-  const order = highlight ? [highlight, ...EMAIL_CATEGORIES.filter((c) => c !== highlight)] : [...EMAIL_CATEGORIES];
+  const order = (highlight ? [highlight, ...EMAIL_CATEGORIES.filter((c) => c !== highlight)] : [...EMAIL_CATEGORIES]).filter((c) => !hidden.includes(c));
 
   return (
     <div className="flex flex-col gap-4" aria-busy={pending}>

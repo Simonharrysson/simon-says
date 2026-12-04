@@ -12,9 +12,9 @@ import { Switch } from "@/components/ui/switch";
 import { presetFor, presetOfKind, switchableModules, type OrgModules as Modules } from "@/lib/orgs/modules";
 import { SaveState, useSavedValue } from "./SaveState";
 
-// Inställningar › Funktioner (0072): the org's module switches, bare. Kunder and Vem ser vad for
-// every kind, Stadgar for a förening. One panel, rows split by dividers (no box in the box). Kunder
-// and Stadgar save on change (`setOrgModuleAction`). The tree is the same switch; turning it OFF
+// Inställningar › Funktioner (0072): the org's module switches, bare. Vem ser vad for every kind,
+// Stadgar for a förening (Kunder is gone, PR E). One panel, rows split by dividers (no box in the
+// box). Stadgar saves on change (`setOrgModuleAction`). The tree is the same switch; turning it OFF
 // changes who sees what, so it opens a confirm first (`setGroupsAction`, set_org_groups).
 
 export interface OrgModulesProps {
@@ -42,7 +42,7 @@ function Row({ id, title, text, preset, control }: { id: string; title: string; 
   );
 }
 
-function SavedSwitch({ orgId, module, on }: { orgId: string; module: "customers" | "stadgar"; on: boolean }) {
+function SavedSwitch({ orgId, module, on }: { orgId: string; module: "stadgar"; on: boolean }) {
   const saved = useSavedValue(on, async (value) => {
     const r = await setOrgModuleAction(orgId, module, value);
     return r.ok ? null : r.message;
@@ -122,16 +122,13 @@ export function OrgModules({ org, modules, placed, setTree }: OrgModulesProps) {
   const t = useTranslations("org.modules");
   const preset = presetOfKind(org.kind);
   const defaults = presetFor(preset);
-  const hint = (id: keyof Modules) => t(preset === "forening" ? "presetForening" : "presetTeam", { state: t(defaults[id] ? "on" : "off") });
+  const hint = (id: keyof Modules) => t("preset", { state: t(defaults[id] ? "on" : "off") });
   const shown = switchableModules(org.kind);
 
   return (
     <Panel title={t("title")} titleId="modules-title">
       <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("intro")}</p>
       <ul className="flex flex-col divide-y divide-line" aria-labelledby="modules-title">
-        {shown.includes("customers") && (
-          <Row id="customers" title={t("customers")} text={t("customersText")} preset={hint("customers")} control={<SavedSwitch orgId={org.id} module="customers" on={modules.customers} />} />
-        )}
         {shown.includes("tree") && (
           <Row
             id="tree"

@@ -40,7 +40,7 @@ test("meeting cards: the meeting's own title, the AI takeaways, who was there, t
 
   await page.goto(`${org.url}?flik=kunder`);
   await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}$`));
-  const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
 

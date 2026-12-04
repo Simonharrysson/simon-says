@@ -64,8 +64,6 @@ export function stepIdsFor(ctx: GuideContext = {}): StepId[] {
   });
 }
 
-/** Wording: "styrelsen" for a förening, "teamet" for everyone else. */
-export const peopleWord = (ctx: GuideContext = {}): "styrelsen" | "teamet" => (presetOf(ctx) === "forening" ? "styrelsen" : "teamet");
 
 /** Any known step id: what the database may hold. */
 export const isStepId = (v: unknown): v is StepId => typeof v === "string" && (ALL_STEP_IDS as readonly string[]).includes(v);
@@ -163,19 +161,17 @@ export function stepOutcome(step: StepId, facts: StepFacts): "done" | "skipped" 
 const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 const order = (xs: StepId[]) => ALL_STEP_IDS.filter((id) => xs.includes(id));
 
-/** A step's copy in the catalog's `steps.<id>`: its own, or the "teamet" wording where it names the board. */
-export type StepCopyId = StepId | "teamet" | "mappTeam" | "namnTeam";
+/** A step's copy in the catalog's `steps.<id>`: one set of words for every organisation (PR E). */
+export type StepCopyId = StepId;
 /** A screen's heading in `titles.<id>` (the steps', and Klart's). */
-export type TitleCopyId = StepCopyId | "klart" | "klartForetag" | "kalenderForetag";
+export type TitleCopyId = StepCopyId | "klart" | "kalenderForetag";
 
-export function stepCopy(id: StepId, ctx: GuideContext = {}): StepCopyId {
-  if (peopleWord(ctx) !== "teamet") return id;
-  return id === "styrelsen" ? "teamet" : id === "mapp" ? "mappTeam" : id === "namn" ? "namnTeam" : id;
+export function stepCopy(id: StepId): StepCopyId {
+  return id;
 }
 export function titleCopy(id: StepId | "klart", ctx: GuideContext = {}): TitleCopyId {
-  // A Företag starts meetings (no Förbered möte, 0050); everyone else prepares the first one.
-  if (id === "klart") return ctx.kind === "foretag" ? "klartForetag" : "klart";
-  // A Företag's calendar is each person's own ("dina möten"); its guests become customers.
+  if (id === "klart") return "klart";
+  // A Företag's calendar is each person's own ("dina möten"), not the org's shared one (0050).
   if (id === "kalender" && ctx.kind === "foretag") return "kalenderForetag";
-  return stepCopy(id, ctx);
+  return stepCopy(id);
 }

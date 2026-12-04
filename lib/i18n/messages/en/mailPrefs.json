@@ -7,7 +7,7 @@
     },
     "invite": {
       "label": "Invitations",
-      "description": "Invitations to associations, and reminders."
+      "description": "Invitations to organisations, and reminders."
     },
     "private_summary": {
       "label": "Summaries of my recordings",
@@ -15,14 +15,14 @@
     },
     "meeting_brief": {
       "label": "Before meetings",
-      "description": "Ten minutes before customer meetings in your calendar."
+      "description": "Ten minutes before a meeting in your calendar."
     },
     "meeting_invite": {
       "label": "Notes from meetings you attended",
       "description": "Your tasks, when you have no account. At most one reminder."
     },
     "admin_notice": {
-      "label": "Changes to the association's settings",
+      "label": "Changes to the organisation's settings",
       "description": "For admins, when another admin changes something important."
     }
   },
@@ -42,7 +42,7 @@
   "errorBannerTitle": "Your choices couldn't be loaded right now",
   "errorBannerText": "Reload the page in a while. The choices you made earlier still apply.",
   "briefForeningar": {
-    "label": "Also before association meetings",
-    "description": "Also before association meetings. Off by default."
+    "label": "Also before meetings in shared calendars",
+    "description": "Also for meetings in an organisation's shared calendar. Off by default."
   }
 }

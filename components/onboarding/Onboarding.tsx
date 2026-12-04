@@ -12,7 +12,7 @@ import { useOrgDetails } from "@/components/settings/OrgDetails";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { requestCalendarAccess } from "@/app/(app)/calendar-actions";
 import type { CalendarResult } from "@/lib/calendar/events";
-import { finishGuide, markStep, peopleWord, stepIdsFor, stepNumber, titleCopy, type GuideContext, type OnboardingKind, type OnboardingState, type StepId } from "@/lib/onboarding/steps";
+import { finishGuide, markStep, stepIdsFor, stepNumber, titleCopy, type GuideContext, type OnboardingKind, type OnboardingState, type StepId } from "@/lib/onboarding/steps";
 import type { OrgProfile } from "@/lib/orgs/profile";
 import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
 import type { BoardRow } from "@/lib/people/board";
@@ -125,7 +125,6 @@ export function Onboarding(p: OnboardingProps) {
   // The org's kind and the preset it chose before (asked on the create form since 2026-11-29).
   const ctx: GuideContext = { kind, preset: state.preset ?? null };
   const ids = stepIdsFor(ctx);
-  const team = peopleWord(ctx) === "teamet";
 
   // The address the guide last wrote (?steg=, never ?kalender= or ?drivekonto=). Its replaceState
   // keeps the router's own history state (see go), so the router still holds the address the page
@@ -241,7 +240,7 @@ export function Onboarding(p: OnboardingProps) {
   })();
 
   // PR D: every org's notes live in Simon Says, so Klart starts the first meeting (never Förbered).
-  const titleId = step === "klart" ? "klartForetag" : titleCopy(step, ctx);
+  const titleId = titleCopy(step, ctx);
   const shell = {
     ctx,
     orgName: details.fields.orgName,
@@ -300,13 +299,13 @@ export function Onboarding(p: OnboardingProps) {
             if (!error) await finish("namn", "done");
           })}
         >
-          <LogoStep {...details.fields} team={team} {...(team ? { profileOpen: true, profileFields: ["website" as const] } : {})} />
+          <LogoStep {...details.fields} />
         </OnboardingShell>
       );
     case "styrelsen":
       return (
         <OnboardingShell {...shell} footer={footer("styrelsen", () => finish("styrelsen", "done"))}>
-          <OrgBoard orgId={orgId} orgName={shell.orgName} rows={p.board} inviteUrl={p.inviteUrl} myEmail={p.myEmail} myName={p.myName} invites={p.invites} inviterName={p.inviterName} team={team} />
+          <OrgBoard orgId={orgId} orgName={shell.orgName} rows={p.board} inviteUrl={p.inviteUrl} myEmail={p.myEmail} myName={p.myName} invites={p.invites} inviterName={p.inviterName} />
         </OnboardingShell>
       );
     case "personer":

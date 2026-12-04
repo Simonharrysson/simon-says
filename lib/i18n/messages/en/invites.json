@@ -1,7 +1,7 @@
 {
   "linkName": {
-    "org": "The association's name looks like a web or e-mail address, and we don't send that in e-mails. Rename the association under Settings and try again.",
-    "inviter": "Your name (on the association's people list or on your Google account) looks like a web or e-mail address, and we don't send that in e-mails. Change the name and try again."
+    "org": "The organisation's name looks like a web or e-mail address, and we don't send that in e-mails. Rename the organisation under Settings and try again.",
+    "inviter": "Your name (on the organisation's people list or on your Google account) looks like a web or e-mail address, and we don't send that in e-mails. Change the name and try again."
   },
   "result": {
     "sent": "Sent",
@@ -13,7 +13,7 @@
     "opted_out": "Doesn't want e-mail",
     "already_invited": "Already invited",
     "resend_limit": "Sent twice today",
-    "org_limit": "The association's limit for today is reached",
+    "org_limit": "The organisation's limit for today is reached",
     "user_limit": "Your limit for today is reached",
     "busy": "Already being sent"
   },
@@ -27,7 +27,7 @@
   "sendFailed": "The invitations couldn't be sent. Try again.",
   "offline": "No contact with the server. Check the network and try again.",
   "emailsLabel": "E-mail addresses",
-  "hint": "One or more, separated by commas or new lines. We send an e-mail with the association's link.",
+  "hint": "One or more, separated by commas or new lines. We send an e-mail with the organisation's link.",
   "addresses": "{count, plural, one {# address} other {# addresses}}",
   "alreadyMembers": " · {count, plural, one {# is already a member} other {# are already members}}",
   "notEmail": " · not e-mail: {list}",

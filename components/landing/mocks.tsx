@@ -1,7 +1,6 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { IconCheck, IconDoc, IconMic, IconPause, IconStop } from "@/components/ui/icons";
-import { docBoxClass, docHeadingClass, docLineClass, docPaperClass, docTitleClass } from "@/components/views/doc-paper";
 import { cn } from "@/lib/utils";
 import { ASSISTANTS } from "./config";
 
@@ -203,9 +202,9 @@ function TreeNode({ name, people, sees, seesLabel }: { name: string; people: str
   );
 }
 
-/** Personer & grupper as a tree, lit up for one meeting in Utveckling, and a customer page. */
+/** Groups as a tree, lit up for one meeting in Utveckling: who sees it. */
 export function TreeMock() {
-  const t = useTranslations("landing.foretag");
+  const t = useTranslations("landing.organisationer");
   return (
     <div className="flex w-full max-w-[34rem] flex-col gap-5">
       <p className="flex items-center gap-2 self-center rounded-full bg-surface dark:bg-sunk px-3 py-1.5 text-xs font-medium shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_20px_-10px_rgb(0_0_0/0.2)]">
@@ -236,75 +235,13 @@ export function TreeMock() {
           ))}
         </div>
       </div>
-      <div className={cn(sheetClass, "mt-2 ml-auto w-full max-w-[20rem] p-4 text-sm min-[48rem]:-mt-1 min-[48rem]:mr-[-1rem]")}>
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="flex flex-col">
-            <span className={label}>{t("customer")}</span>
-            <span className="text-base font-semibold">{t("customerName")}</span>
-          </span>
-          <span className="text-xs text-ink-3">{t("customerDomain")}</span>
-        </div>
-        <p className="mt-2 text-ink-2">
-          {t("customerMeetings")} · {t("customerLast")}
-        </p>
-        <p className="mt-3 flex items-center gap-2.5 border-t border-line pt-3">
-          <Check size="sm" />
-          <span className="flex-1">{t("customerOpen")}</span>
-          <span className="text-xs text-ink-3">{t("customerOpenMeta")}</span>
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/* ---------- Föreningar ---------- */
-
-/** Förbered möte's agenda Doc, the format chip and the Nästa möte card on Möten. */
-export function AgendaMock() {
-  const t = useTranslations("landing.foreningar");
-  return (
-    <div className="relative w-full max-w-[30rem] pt-2 pb-24">
-      <div className={cn(docPaperClass, "w-[min(100%,24rem)] -rotate-1")}>
-        <p className={docTitleClass}>{t("agenda")}</p>
-        <ol className="mt-3 flex flex-col gap-1.5 [counter-reset:item] [&>li]:[counter-increment:item] [&>li]:before:mr-2 [&>li]:before:text-[#5f6368] [&>li]:before:content-[counter(item)'.']">
-          <li>{t("agenda1")}</li>
-          <li>
-            {t("agenda2")}
-            <span className="mt-1 ml-5 flex flex-col gap-1 text-[#3c4043]">
-              <span className={docLineClass}>
-                <span className={docBoxClass} />
-                {t("agenda2a")}
-              </span>
-              <span className={docLineClass}>
-                <span className="font-bold text-[#137333]">✓</span>
-                {t("agenda2b")}
-              </span>
-            </span>
-          </li>
-          <li>
-            {t("agenda3")}
-            <span className="mt-1 ml-5 flex text-[#3c4043]">{t("agenda3a")}</span>
-          </li>
-          <li>{t("agenda4")}</li>
-        </ol>
-        <p className={cn(docHeadingClass, "mt-5")}>{t("format")}</p>
-        <p className="mt-1 text-[0.85em] text-[#5f6368]">{t("formatFrom")}</p>
-      </div>
-      <div className={cn(sheetClass, "absolute right-0 bottom-0 flex w-[15rem] flex-col gap-1 p-4 text-sm min-[48rem]:right-[-0.5rem]")}>
-        <span className={label}>{t("next")}</span>
-        <span className="font-semibold">{t("nextWhen")}</span>
-        <span className="flex items-center gap-2 text-green">
-          <IconCheck size={14} />
-          {t("nextReady")}
-        </span>
-      </div>
     </div>
   );
 }
 
 /* ---------- Privat ---------- */
 
-/** Privat: contexts, and the summary mail after a sales call. */
+/** Privat: contexts, and the summary mail after a call. */
 export function PrivatMock() {
   const t = useTranslations("landing.privat");
   return (

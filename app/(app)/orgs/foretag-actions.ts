@@ -175,19 +175,6 @@ export async function addTreePersonAction(form: FormData): Promise<void> {
   refresh(orgId);
 }
 
-/** Rename a customer (contexts, 0045/0050; Företag admins only, the database checks it). */
-export async function renameCustomerAction(form: FormData): Promise<void> {
-  const orgId = orgIdFrom(form);
-  const customerId = field(form, "customerId");
-  const name = field(form, "name").trim();
-  const db = await createSupabaseServerClient();
-  const href = `/orgs/${orgId}/kund/${customerId}`;
-  if (!isUuid(customerId) || name.length < 1 || name.length > 80) redirect(`${href}?fel=kundnamn`);
-  const { data, error } = await db.from("contexts").update({ name }).eq("id", customerId).eq("org_id", orgId).select("id");
-  if (error || !data?.length) redirect(`${href}?fel=kundnamn`);
-  revalidatePath(href);
-}
-
 /** Rename the company (admins; orgs_update). */
 export async function renameForetagAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);

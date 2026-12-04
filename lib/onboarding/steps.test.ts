@@ -7,7 +7,6 @@ import {
   isStepId,
   markStep,
   onboardingKind,
-  peopleWord,
   resumeStep,
   showCard,
   stepCopy,
@@ -53,22 +52,19 @@ describe("onboarding steps", () => {
     // An "annat" org (0072) takes the team path: teamet, no board, stadgar or old meeting notes.
     expect(onboardingKind("annat")).toBe("foretag");
     expect(stepIdsFor({ kind: onboardingKind("annat"), preset: "annat" })).toEqual(["namn", "personer", "kalender"]);
-    expect(peopleWord({ kind: onboardingKind("annat"), preset: "annat" })).toBe("teamet");
   });
 
-  it("wording follows the preset: styrelsen for a förening, teamet otherwise", () => {
-    expect(peopleWord()).toBe("styrelsen");
-    expect(peopleWord({ preset: "annat" })).toBe("teamet");
-    expect(peopleWord(COMPANY)).toBe("teamet");
-    expect(peopleWord({ ...COMPANY, preset: "forening" })).toBe("styrelsen");
-    expect(stepCopy("styrelsen", { preset: "annat" })).toBe("teamet");
-    expect(stepCopy("mapp", { preset: "foretag" })).toBe("mappTeam");
+  it("one set of words for every organisation (PR E): the kind never picks a step's copy", () => {
     expect(stepCopy("styrelsen")).toBe("styrelsen");
-    expect(stepCopy("kalender", { preset: "annat" })).toBe("kalender");
-    expect(stepCopy("namn", COMPANY)).toBe("namnTeam");
-    expect(titleCopy("klart", COMPANY)).toBe("klartForetag");
+    expect(stepCopy("mapp")).toBe("mapp");
+    expect(stepCopy("namn")).toBe("namn");
+    expect(stepCopy("kalender")).toBe("kalender");
+    expect(titleCopy("styrelsen", { preset: "annat" })).toBe("styrelsen");
+    expect(titleCopy("mapp", { preset: "foretag" })).toBe("mapp");
+    expect(titleCopy("namn", COMPANY)).toBe("namn");
+    expect(titleCopy("klart", COMPANY)).toBe("klart");
     expect(titleCopy("klart", { preset: "annat" })).toBe("klart");
-    // A Företag's calendar is each person's own: "dina möten".
+    // A Företag's calendar is each person's own: "dina möten" (behaviour, not wording).
     expect(titleCopy("kalender", COMPANY)).toBe("kalenderForetag");
     expect(titleCopy("kalender", { preset: "annat" })).toBe("kalender");
   });

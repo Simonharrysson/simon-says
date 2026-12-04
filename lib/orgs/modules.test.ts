@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORG_PRESETS, isOrgPreset, orgModules, orgWording, presetFor, presetOfKind, switchableModules } from "./modules";
+import { ORG_PRESETS, isOrgPreset, orgModules, presetFor, presetOfKind, switchableModules } from "./modules";
 
 describe("presetFor", () => {
   it("förening: stadgar, guests and the status page; no tree, no customers", () => {
@@ -34,7 +34,9 @@ describe("presetFor", () => {
 
 describe("orgModules (what an org has)", () => {
   it("reads the stored switches", () => {
-    expect(orgModules({ kind: "foretag", groups_enabled: false, customers_enabled: true })).toMatchObject({ tree: false, customers: true });
+    // Kunder is gone (PR E): off even where the old column is on.
+    expect(orgModules({ kind: "foretag", groups_enabled: false, customers_enabled: true })).toMatchObject({ tree: false, customers: false });
+    expect(orgModules({ kind: "forening", customers_enabled: true }).customers).toBe(false);
     expect(orgModules({ kind: "forening", groups_enabled: true, customers_enabled: false, stadgar_enabled: false })).toMatchObject({ tree: true, customers: false, stadgar: false });
   });
 
@@ -59,14 +61,8 @@ describe("orgModules (what an org has)", () => {
 
 describe("switches and words", () => {
   it("Funktioner: Kunder and the tree for everyone, stadgar for a förening", () => {
-    expect(switchableModules("forening")).toEqual(["customers", "tree", "stadgar"]);
-    expect(switchableModules("foretag")).toEqual(["customers", "tree"]);
-    expect(switchableModules("annat")).toEqual(["customers", "tree"]);
-  });
-
-  it("a förening's board, everyone else's team", () => {
-    expect(orgWording("forening")).toBe("forening");
-    expect(orgWording("foretag")).toBe("team");
-    expect(orgWording("annat")).toBe("team");
+    expect(switchableModules("forening")).toEqual(["tree", "stadgar"]);
+    expect(switchableModules("foretag")).toEqual(["tree"]);
+    expect(switchableModules("annat")).toEqual(["tree"]);
   });
 });

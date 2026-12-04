@@ -157,9 +157,9 @@ export async function startMeeting(
 ): Promise<StartResult> {
   // As the user: RLS hides other people's orgs (404).
   const org = await getOrg(supabase, orgId);
-  if (!org) return failed("not_found", 404, "Föreningen finns inte.");
+  if (!org) return failed("not_found", 404, "Organisationen finns inte.");
   if ((await myRole(supabase, orgId)) === null) {
-    return failed("not_member", 403, "Du är inte medlem i föreningen.");
+    return failed("not_member", 403, "Du är inte medlem i organisationen.");
   }
   // Kept apart: the Privat and Företag branches below replace `opts`.
   const captureSource = opts.captureSource === "call" ? "call" : "room";
@@ -231,7 +231,7 @@ export async function startMeeting(
     .limit(1);
   if (activeError) throw new Error(`meetings: active check: ${activeError.message}`);
   if ((active ?? []).length > 0) {
-    return failed("already_live", 409, "Ett möte pågår redan i föreningen. Avsluta det först.");
+    return failed("already_live", 409, "Ett möte pågår redan i organisationen. Avsluta det först.");
   }
 
   const limited = await startLimit(user.id);
@@ -246,7 +246,7 @@ export async function startMeeting(
 
   // The template applies to the in-app document; a Privat recording stays Enkel.
   const format = privat ? { id: null, profile: STANDARD.enkel, ensureKind: null } : await resolveFormat(orgId, opts);
-  if (!format) return failed("bad_format", 400, "Mötesformatet finns inte i föreningen. Ladda om sidan och försök igen.");
+  if (!format) return failed("bad_format", 400, "Mötesformatet finns inte i organisationen. Ladda om sidan och försök igen.");
 
   const calendarEvent = await calendarP;
   const meetingId = randomUUID();
@@ -313,7 +313,7 @@ export async function startMeeting(
   if (guardError) throw new Error(`meetings: start guard: ${guardError.message}`);
   if (guard === "starter_busy") return startBusy();
   if (guard === "start_rate") return startRate();
-  if (guard === "org_busy") return failed("already_live", 409, "Ett möte pågår redan i föreningen. Avsluta det först.");
+  if (guard === "org_busy") return failed("already_live", 409, "Ett möte pågår redan i organisationen. Avsluta det först.");
   if (guard !== "ok") throw new Error(`meetings: start guard: ${String(guard)}`);
 
   // Förbered möte (0096): claim the prep, once (one conditional update). Another start took it
@@ -614,7 +614,7 @@ async function prefill(input: {
 // Limits
 
 const startBusy = () =>
-  failed("starter_busy", 409, "Du har redan ett möte igång. Öppna det och avsluta det först (under Möten i föreningen).");
+  failed("starter_busy", 409, "Du har redan ett möte igång. Öppna det och avsluta det först (under Möten i organisationen).");
 const startRate = () =>
   failed("start_rate", 429, "Du har startat många möten den senaste timmen. Vänta en stund och försök igen.");
 

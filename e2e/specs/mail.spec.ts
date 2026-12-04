@@ -12,7 +12,7 @@ test("Bjud in via mejl: rendered invite, per-address results, opted-out address;
   const optedOut = newEmail("nej-tack");
   await db.from("email_address_preferences").insert({ email: optedOut, all_off: true });
 
-  // Inställningar → Styrelsen och medlemmar: "Bjud in via mejl" is folded under the board list.
+  // Inställningar → Medlemmar: "Bjud in via mejl" is folded under the board list.
   await page.goto(`${org.url}?flik=installningar&del=styrelsen`);
   await page.getByRole("button", { name: "Bjud in via mejl" }).click();
   const invite = page.getByRole("region", { name: "Bjud in via mejl" });

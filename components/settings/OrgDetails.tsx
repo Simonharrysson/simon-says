@@ -182,23 +182,12 @@ const sameProfileInput = (input: ProfileInput, saved: Partial<OrgProfile>) => {
 export function OrgDetailsForm({
   org,
   boardFetch = true,
-  kind = "forening",
 }: {
   org: OrgDetailsInitial;
   /** "Hämta styrelsen från webbplatsen": a förening's only (0072). */
   boardFetch?: boolean;
-  /** orgs.kind: the name field and the "Om …" legend in the org's own word (företag, annat). */
-  kind?: string | null;
 }) {
   const t = useTranslations("org.settings");
-  const logo = useTranslations("onboarding.logo");
-  const pt = useTranslations("profile");
-  const words =
-    kind === "foretag"
-      ? { team: true, nameLabel: logo("orgNameCompany"), profileLegend: pt("legendCompany"), profileIntro: pt("introTeam") }
-      : kind === "annat"
-        ? { team: true, nameLabel: logo("orgNameTeam"), profileLegend: pt("legendTeam"), profileIntro: pt("introTeam") }
-        : {};
   const details = useOrgDetails(org);
   const { status, run } = useSaveState();
   const [autoFetch, setAutoFetch] = useState(0);
@@ -218,7 +207,7 @@ export function OrgDetailsForm({
           void run(details.save);
         }}
       >
-        <LogoStep {...details.fields} profileOpen {...words} />
+        <LogoStep {...details.fields} profileOpen />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" variant="primary" loading={status.state === "saving"} disabled={!details.dirty && status.state !== "error"}>
             {t("save")}
@@ -231,27 +220,3 @@ export function OrgDetailsForm({
   );
 }
 
-/** Företag → Inställningar: the logo and the website (no name: it has its own form; no Om oss). */
-export function CompanyDetailsForm({ org }: { org: OrgDetailsInitial }) {
-  const t = useTranslations("foretag.settings");
-  const details = useOrgDetails(org);
-  const { status, run } = useSaveState();
-  return (
-    <form
-      className="flex max-w-[40rem] flex-col gap-6"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(details.save);
-      }}
-    >
-      <LogoStep {...details.fields} hideName logoHint={t("logoHint")} profileOpen profileFields={["website"]} profileLegend={t("websiteLegend")} profileIntro={t("websiteIntro")} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" variant="primary" loading={status.state === "saving"} disabled={!details.dirty && status.state !== "error"}>
-          {t("save")}
-        </Button>
-        <SaveState status={status} />
-      </div>
-    </form>
-  );
-}

@@ -4,7 +4,7 @@
   "updated": "30 November 2026",
   "stamp": "Updated {date}",
   "title": "Trust",
-  "lead": "For the board or the company that wants to know where its meetings go before trying. Everything here is checked against how the service is built today. What we can't show, we don't promise.",
+  "lead": "For anyone who wants to know where their meetings go before trying. Everything here is checked against how the service is built today. What we can't show, we don't promise.",
   "tocLabel": "Contents",
   "toc": {
     "sparas": "What we store",
@@ -24,19 +24,19 @@
     "whereTitle": "The database in the EU, the AI services outside",
     "whereText": "The database is in Ireland and the server in Stockholm. Transcription and notes are done by ElevenLabs and Anthropic, outside the EU. Voice recognition, for those who added their own voice, is done by pyannoteAI.",
     "whoTitle": "The right person sees the right meeting",
-    "whoText": "Private meetings and the tree decide who sees what. The association's admins see every meeting.",
+    "whoText": "Private meetings and groups decide who sees what. The organisation's admins see every meeting.",
     "deleteTitle": "You can delete",
     "deleteText": "Delete meeting removes it from our side and puts the document Simon Says created in the Drive trash."
   },
   "stored": {
-    "audio": "<strong>Audio:</strong> yes, for up to 90 days, in private storage in the EU. The audio goes from the browser to ElevenLabs and becomes text during the meeting, and the same audio is saved in 30-second files for quality work. Only the Simon Says team can listen and read the transcript beside it; no association members or admins. Pause stops the recording, and deleting the meeting deletes the audio at once.",
+    "audio": "<strong>Audio:</strong> yes, for up to 90 days, in private storage in the EU. The audio goes from the browser to ElevenLabs and becomes text during the meeting, and the same audio is saved in 30-second files for quality work. Only the Simon Says team can listen and read the transcript beside it; no members of the organisation or admins. Pause stops the recording, and deleting the meeting deletes the audio at once.",
     "transcript": "<strong>Transcript with speaker names:</strong> yes, in our database.",
     "notes": "<strong>Notes</strong> (decisions, tasks and what is being discussed): yes, in our database. With Save to Google Docs also as a copy in your Google Doc.",
-    "doc": "<strong>The protocol</strong> lives in Simon Says. If an admin turns on Save to Google Docs, it is saved once per meeting as a Google Doc in the association's meeting folder. Older meetings may have a Google Doc of their own.",
-    "people": "<strong>Accounts and people:</strong> name and e-mail from the Google sign-in, and the association's people list.",
-    "usage": "<strong>Usage:</strong> seconds of audio and cost per association and day, to keep the limits.",
+    "doc": "<strong>The meeting notes</strong> live in Simon Says. If an admin turns on Save to Google Docs, it is saved once per meeting as a Google Doc in the organisation's meeting folder. Older meetings may have a Google Doc of their own.",
+    "people": "<strong>Accounts and people:</strong> name and e-mail from the Google sign-in, and the organisation's people list.",
+    "usage": "<strong>Usage:</strong> seconds of audio and cost per organisation and day, to keep the limits.",
     "more": "The full list, including calendar, invitations and imported old meeting notes, is under <link>Privacy</link>.",
-    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the association added their voice, pyannoteAI analyses everyone's speech in the 30-second audio files, guests' too, only to compare it with the added voices, so the right name shows next to what is said. For people who haven't added their voice no voice profile is created or kept, and pyannoteAI deletes the audio and results within 24–48 hours. Before the meeting starts, the screen says that voices may be recognised."
+    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the organisation added their voice, pyannoteAI analyses everyone's speech in the 30-second audio files, guests' too, only to compare it with the added voices, so the right name shows next to what is said. For people who haven't added their voice no voice profile is created or kept, and pyannoteAI deletes the audio and results within 24–48 hours. Before the meeting starts, the screen says that voices may be recognised."
   },
   "where": {
     "db": "<strong>The database and files</strong> (such as logos, uploaded old meeting notes and the meeting audio) are at Supabase in Ireland (AWS eu-west-1).",
@@ -58,12 +58,12 @@
     "anthropic": {
       "name": "Anthropic (Claude)",
       "purpose": "Writes notes and summaries, and imports old meeting notes an admin picks.",
-      "data": "The transcript and what it takes to write the notes: the agenda, the names in the people list and text an admin chooses to import (old meeting notes, statutes, the association's website). Never audio.",
+      "data": "The transcript and what it takes to write the notes: the agenda, the names in the people list and text an admin chooses to import (old meeting notes, statutes, the organisation's website). Never audio.",
       "region": "Outside the EU."
     },
     "google": {
-      "purpose": "Sign-in (name and e-mail), Google Docs if the association saves its minutes there, and the calendar for whoever connects it.",
-      "data": "Name and e-mail at sign-in. With Save to Google Docs: the protocol, once per meeting.",
+      "purpose": "Sign-in (name and e-mail), Google Docs if the organisation saves its meeting notes there, and the calendar for whoever connects it.",
+      "data": "Name and e-mail at sign-in. With Save to Google Docs: the meeting notes, once per meeting.",
       "region": "Per Google's terms; may be outside the EU."
     },
     "supabase": {
@@ -84,25 +84,25 @@
     "scope": "Signing in gives no access to Drive. We ask for Drive only when it is needed, and then only <strong>drive.file</strong>: files the app created itself or that you picked. Also optional: an admin importing old meeting notes can give read access to their Drive for 24 hours, and whoever connects their calendar gives read access to it until they disconnect.",
     "pyannote": {
       "purpose": "Recognises who is speaking, among those who added their own voice.",
-      "data": "The recording when someone adds their voice (pyannoteAI deletes it within 48 hours), the voiceprints and the meeting audio in 30-second files, only in meetings where someone in the association added their voice. Results are deleted there after 24 hours.",
+      "data": "The recording when someone adds their voice (pyannoteAI deletes it within 48 hours), the voiceprints and the meeting audio in 30-second files, only in meetings where someone in the organisation added their voice. Results are deleted there after 24 hours.",
       "region": "Servers and storage in the EEA. According to pyannoteAI, the processing itself may happen outside the EEA unless the EU setting is chosen in their settings."
     }
   },
   "who": {
-    "forening": "<strong>In an association</strong> every member sees the association's meetings and protocols in Simon Says.",
-    "private": "<strong>A private meeting</strong> is seen only by the person who started it, those who attended and the association's admins.",
-    "tree": "<strong>With the tree</strong> (always in a Company, optional in an association) you see your own group's meetings and the meetings of the groups below you, never groups beside you. The person who started a meeting and those who attended always see it. Someone without a place in the tree sees only what they started or attended.",
-    "admins": "<strong>Admins</strong> see every meeting in the association, private ones too.",
+    "noGroups": "<strong>Without groups</strong> every member sees the organisation's meetings and meeting notes in Simon Says.",
+    "private": "<strong>A private meeting</strong> is seen only by the person who started it, those who attended and the organisation's admins.",
+    "tree": "<strong>With groups</strong> (a tree of who reports to whom) you see your own group's meetings and the meetings of the groups below you, never groups beside you. The person who started a meeting and those who attended always see it. Someone without a place in the tree sees only what they started or attended.",
+    "admins": "<strong>Admins</strong> see every meeting in the organisation, private ones too.",
     "privat": "<strong>Personal</strong>, your own space, is seen only by you.",
     "ai": "<strong>An AI you connect</strong> to your account can reach only what you may see yourself.",
-    "removed": "<strong>When someone is removed</strong> from an association they no longer see its meetings in Simon Says. Simon Says also removes the document access Simon Says gave them; a share someone added themselves in Drive is removed by the document's owner.",
+    "removed": "<strong>When someone is removed</strong> from an organisation they no longer see its meetings in Simon Says. Simon Says also removes the document access Simon Says gave them; a share someone added themselves in Drive is removed by the document's owner.",
     "us": "<strong>Harrysson & Company AB</strong>, as operator, has technical access to the database. The Simon Says team can also listen to the meeting audio and read the transcript beside it, one meeting at a time, for quality work for up to 90 days.",
-    "voice": "<strong>Your voiceprint</strong> can't be read by anyone, not admins and not you: only the server uses it to recognise you. The association sees how many have added their voice, never who."
+    "voice": "<strong>Your voiceprint</strong> can't be read by anyone, not admins and not you: only the server uses it to recognise you. The organisation sees how many have added their voice, never who."
   },
   "delete": {
     "meeting": "<strong>Delete meeting:</strong> transcript, notes, log and audio are deleted on our side. The document is moved to the Drive trash, if Simon Says created it and no other meeting uses it. If that fails we tell you, and you remove it in Drive.",
-    "kept": "The association's own documents, such as an agenda you picked, stay.",
-    "org": "<strong>Delete the association:</strong> meetings, audio, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
+    "kept": "The organisation's own documents, such as an agenda you picked, stay.",
+    "org": "<strong>Delete the organisation:</strong> meetings, audio, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
     "account": "<strong>Your account:</strong> there is no button for it yet. E-mail us and we will delete it.",
     "google": "<strong>The Google access</strong> can be removed at any time at <link>myaccount.google.com/connections</link>.",
     "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too. pyannoteAI offers no way to delete anything earlier: their copies of audio and results expire on their own within 24–48 hours."
@@ -112,9 +112,9 @@
     "what": "What",
     "howLong": "How long",
     "audio": "Audio",
-    "audioTime": "90 days after the meeting ends, then deleted automatically. At once if the meeting or the association is deleted.",
+    "audioTime": "90 days after the meeting ends, then deleted automatically. At once if the meeting or the organisation is deleted.",
     "meetings": "Transcript and notes",
-    "meetingsTime": "Until you delete the meeting or the association. No automatic clean-up today.",
+    "meetingsTime": "Until you delete the meeting or the organisation. No automatic clean-up today.",
     "uploads": "Uploaded old meeting notes",
     "uploadsTime": "The file is deleted once its text is imported, and after two hours at the latest if the import never finishes. Only the extracted lines (dates, decisions, tasks) are kept.",
     "driveRead": "Drive read access for importing",
@@ -139,7 +139,7 @@
     "us": "<strong>We don't train any AI models</strong> on your meetings. The audio kept for 90 days is used by the Simon Says team only for quality work: listening and comparing with the transcript and the notes.",
     "anthropic": "<strong>Anthropic</strong> may not, under its <link>commercial terms</link>, train models on what we send.",
     "elevenlabs": "<strong>ElevenLabs</strong> promises no training for its Enterprise customers. For other accounts a setting decides, and it has been off for our account since 29 November 2026 (it applies to data from then on). ElevenLabs does not say clearly whether the setting also covers speech-to-text through its API, so we promise no more than that.",
-    "pilot": "<strong>In a pilot</strong> the association can approve, in the pilot agreement, that we use transcripts and notes to measure and improve Simon Says. Only with the association's written approval.",
+    "pilot": "<strong>In a pilot</strong> the organisation can approve, in the pilot agreement, that we use transcripts and notes to measure and improve Simon Says. Only with the organisation's written approval.",
     "pyannote": "<strong>pyannoteAI</strong> promises in its terms (22 October 2026) not to use audio or results to train or improve its models without explicit consent, and we don't give that consent."
   },
   "contact": "Questions, or want to go through this before a pilot? E-mail Simon Harrysson at <mail>simon@harrysson.co</mail>. The service is run by Harrysson & Company AB."

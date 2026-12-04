@@ -1,4 +1,5 @@
 import "server-only";
+import { orgModules } from "@/lib/orgs/modules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { stockholmDateTime } from "@/lib/calendar/events";
 import { userCalendarApi } from "@/lib/calendar/load";
@@ -77,7 +78,7 @@ export async function loadBriefUser(userId: string, db: SupabaseClient = supabas
           kind: o.kind === "foretag" ? "foretag" : o.kind === "privat" ? "privat" : "forening",
           calendarId: o.calendar_id,
           calendarFilter: o.calendar_filter,
-          customers: o.customers_enabled === true,
+          customers: orgModules(o).customers,
         }),
       )
       .sort((a, b) => a.name.localeCompare(b.name, "sv") || a.id.localeCompare(b.id)),

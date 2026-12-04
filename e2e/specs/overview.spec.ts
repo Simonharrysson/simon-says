@@ -50,7 +50,7 @@ test("Översikt: a goal named in a meeting is a suggestion: Lägg till adds it, 
   await expect(suggestions).toContainText("Förslag: Sextio medlemmar till mars");
   // What was said, and who will see the goal.
   await expect(suggestions).toContainText("Vårt mål är sextio medlemmar till mars.");
-  await expect(suggestions.getByText("Alla i föreningen ser målet").first()).toBeVisible();
+  await expect(suggestions.getByText("Alla i organisationen ser målet").first()).toBeVisible();
   // Nothing is added without a click.
   await expect(page.getByText("Inga mål än")).toBeVisible();
   await expectAccessible(page);

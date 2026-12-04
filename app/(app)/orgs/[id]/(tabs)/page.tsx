@@ -15,10 +15,6 @@ import { SummarySettingsForm } from "@/components/views/SummarySettingsForm";
 import { summaryOptions } from "@/lib/summaries/recipients";
 import { OrgDetailView, type OrgTab } from "@/components/views/OrgDetailView";
 import { OverviewView } from "@/components/views/OverviewView";
-import { after } from "next/server";
-import { CustomerGrid, type CustomerGridProps } from "@/components/customers/CustomerGrid";
-import { loadCustomerGrid, type CustomerGrid as CustomerGridData } from "@/lib/customers/load";
-import { refreshCustomerLogo } from "@/lib/customers/logos";
 import { listGoals, listGoalSuggestions, loadOverview, type OrgGoal, type OrgGoalSuggestion } from "@/lib/dashboard/load";
 import { historySummary } from "@/lib/history/store";
 import { currentJobId, jobView } from "@/lib/history/jobs";
@@ -78,7 +74,7 @@ import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
 import { isRetiredTab, orgTab, orgTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
 import { loadMeetingCards } from "@/lib/meetings/cards";
 import type { MeetingCards } from "@/lib/meetings/takeaways";
-import { orgModules, orgWording } from "@/lib/orgs/modules";
+import { orgModules } from "@/lib/orgs/modules";
 import { OrgModules } from "@/components/settings/OrgModules";
 import { PeoplePanel } from "@/components/groups/PeoplePanel";
 import { boardRows } from "@/lib/people/board";
@@ -113,23 +109,10 @@ const EMPTY_OVERVIEW: Overview = {
   firstMeeting: null,
   imported: { count: 0, first: null, last: null },
 };
-/** The tab's title in the org's own word: Förening, Företag or Organisation (an unknown org: Förening). */
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+/** The tab's title: one word for every organisation (PR E). */
+export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("org");
-  const { id } = await params;
-  const kind = isUuid(id) ? await orgKind(id) : null;
-  return { title: t(kind === "foretag" ? "company.metaTitle" : orgWording(kind) === "team" ? "team.metaTitle" : "metaTitle") };
-}
-
-/** The org's kind as the viewer may read it (RLS: members only), or null. */
-async function orgKind(id: string): Promise<string | null> {
-  try {
-    const db = await createSupabaseServerClient();
-    const { data } = await db.from("orgs").select("kind").eq("id", id).maybeSingle();
-    return (data?.kind as string | undefined) ?? null;
-  } catch {
-    return null;
-  }
+  return { title: t("metaTitle") };
 }
 
 /** The Översikt tab's data, read with the user's client (RLS: members of this org only). */
@@ -167,33 +150,6 @@ async function safeOverview(
     return { overview, goals, ownGoals, suggestions, historyCount };
   } catch (err) {
     console.error("org page: overview unavailable", (err as Error)?.message);
-    return null;
-  }
-}
-
-/**
- * The customers (0086): the viewer's briefs (their tier, 0083) and the customers they may read,
- * one card per customer, read with their own client. Never breaks the page: a failure hides them.
- * Icons not fetched yet are fetched after the response (from the customer's own site only).
- */
-async function safeCustomerGrid(
-  db: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  orgId: string,
-  user: { id: string } | null,
-  isAdmin: boolean,
-  withCustomers: boolean,
-): Promise<CustomerGridData | null> {
-  if (!user) return null;
-  try {
-    const grid = await loadCustomerGrid(db, orgId, { id: user.id, isAdmin }, withCustomers);
-    if (grid.fetchLogos.length) {
-      after(async () => {
-        for (const c of grid.fetchLogos) await refreshCustomerLogo(orgId, c.id, c.host).catch(() => null);
-      });
-    }
-    return grid;
-  } catch (err) {
-    console.error("org page: customers unavailable", (err as Error)?.message);
     return null;
   }
 }
@@ -348,7 +304,6 @@ export default async function OrgPage({
   // Organisationer (0072): one page for every kind. The kind picks the words and the defaults;
   // what shows follows the org's modules (lib/orgs/modules.ts).
   const modules = orgModules(org);
-  const wording = orgWording(org.kind);
   const company = org.kind === "foretag";
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
   const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, tree: modules.tree });
@@ -387,10 +342,6 @@ export default async function OrgPage({
   const driveReadonly = isAdmin && tab === "oversikt" && userResult.data.user ? await safeDriveReadonly(userResult.data.user.id) : false;
   // Service role, so only after the role check above said admin.
   const importJob = isAdmin && tab === "oversikt" ? await safeImportJob(id, userResult.data.user?.id) : null;
-  // The page is about meetings: no Kunder tab and no Kunder pointer. An org without the Kunder
-  // module still sees the subjects grid on Översikt (0086), as before.
-  const grid = tab === "oversikt" && !modules.customers ? await safeCustomerGrid(db, id, userResult.data.user ?? null, role === "admin", false) : null;
-  const gridProps = (g: CustomerGridData): Omit<CustomerGridProps, "orgId"> => ({ cards: g.cards, stale: g.stale, generatedAt: g.generatedAt });
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   const me = userResult.data.user?.id ?? null;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
@@ -433,16 +384,13 @@ export default async function OrgPage({
   const groupNames = modules.tree && tab === "moten" ? await safeGroupNames(db, id) : null;
   // People placed in the tree: the Funktioner off confirm says how many.
   const placed = settings && tree ? tree.people.filter((p) => p.group_id).length : 0;
-  const tp = await getTranslations("foretag.picker.forening");
   const topLabel = (await getTranslations("foretag.teams"))("top");
   // Who the viewer's meetings are (0050), for an org with the tree, on Möten.
   const tv = await getTranslations("foretag.visibility");
   const myGroup = groupNames ? ((people as { member_user_id?: string | null; group_id?: string | null }[]).find((p) => p.member_user_id === me && p.group_id)?.group_id ?? null) : null;
   const visibilityNote = !groupNames
     ? undefined
-    : wording === "team"
-      ? isAdmin ? tv("admin") : myGroup && groupNames.get(myGroup) ? tv("placed", { group: groupNames.get(myGroup)! }) : tv("unplaced")
-      : isAdmin ? tv("adminForening") : myGroup && groupNames.get(myGroup) ? tv("placedForening", { group: groupNames.get(myGroup)! }) : tv("unplacedForening");
+    : isAdmin ? tv("admin") : myGroup && groupNames.get(myGroup) ? tv("placed", { group: groupNames.get(myGroup)! }) : tv("unplaced");
   const listed = groupNames
     ? meetings.map((m) => {
         // Who a meeting is for, only when it narrows it down: never "the whole company" / "Högsta nivån".
@@ -538,7 +486,8 @@ export default async function OrgPage({
         <>
           {welcome}
           {/* Kom igång for every org (0073): the steps and words follow the org's kind and chosen preset. */}
-          {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only. */}
+          {/* A förening sees it on every tab but Inställningar (as before); a company on Möten only
+              (its Personer tab is the full-width tree canvas). */}
           {role === "admin" && onboarding && showCard(onboarding, { kind: onboardingKind(org.kind), preset: onboarding?.preset ?? null }) && (onboardingKind(org.kind) === "foretag" ? tab === "moten" : tab !== "installningar") && (
             <KomIgangCard orgId={org.id} kind={onboardingKind(org.kind)} state={onboarding} onDismiss={dismissAction.bind(null, org.id, true)} voiceHint={voiceHint} />
           )}
@@ -549,8 +498,6 @@ export default async function OrgPage({
       docAccess={docAccess}
       viewerEmail={userResult.data.user?.email ?? null}
       notice={notice}
-      wording={wording}
-      company={company}
       docless={startsDocless(org)}
       visibilityNote={visibilityNote}
       membersEditPeople={!company}
@@ -572,7 +519,6 @@ export default async function OrgPage({
               narrowGoals={dashboard?.ownGoals.length ? { tier: dashboard.ownGoals[0].tier, goals: dashboard.ownGoals.map((g) => ({ title: g.title, why: g.why })) } : undefined}
               suggestions={dashboard?.suggestions ?? []}
               historyCount={dashboard?.historyCount ?? 0}
-              customers={grid ? <CustomerGrid orgId={org.id} {...gridProps(grid)} /> : null}
               loadError={!dashboard}
               importAccess={{
                 driveReadonly,
@@ -600,7 +546,6 @@ export default async function OrgPage({
                 inviterName={inviterNameFor(people.find((p) => p.member_user_id === me)?.name, userResult.data.user?.user_metadata)}
                 memberControls={memberControls}
                 linkActions={linkActions}
-                team={wording === "team"}
                 myName={userResult.data.user ? accountPersonName(userResult.data.user) || null : null}
               />
             )
@@ -622,7 +567,6 @@ export default async function OrgPage({
         settings ? (
           <OrgDetailsForm
             boardFetch={org.kind === "forening"}
-            kind={org.kind}
             org={{
               id: org.id,
               name: org.name,
@@ -664,7 +608,6 @@ export default async function OrgPage({
               <MeetingFolderDetails
                 orgId={org.id}
                 orgName={org.name}
-                team={wording === "team"}
                 folderName={org.meeting_folder_name ?? null}
                 folderSet={Boolean(org.meeting_folder_id)}
                 pickerEnabled={pickerEnabled(getEnv())}

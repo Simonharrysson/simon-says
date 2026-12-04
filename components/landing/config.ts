@@ -19,7 +19,7 @@ export const ASSISTANTS: { name: string; mark: string; status: "live" | "soon" }
  */
 export const TESTIMONIALS: { quote: string; name: string; role: string }[] = [];
 
-/** Where "Företag: hör av dig" and the founder note's mail go. */
+/** Where the pricing card's "Mejla Simon" and the founder note's mail go. */
 export const CONTACT_EMAIL = "simon@harrysson.co";
 
 export const REPO_URL = "https://github.com/Simonharrysson/simon-says";

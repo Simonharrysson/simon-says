@@ -217,9 +217,9 @@ Todo #10: the web app is Swedish by default and can be switched to English. Buil
 - **Lint-ish guard:** `lib/i18n/no-swedish-literals.test.ts` fails on å/ä/ö in string literals or
   JSX text in `components/**` and `app/**` (comments ignored; `components/design/` allowed).
 
-**Glossary (sv → en).** förening → association · Föreningar → Associations · Konto → Account ·
-Veckomöte → Weekly meeting · Styrelsemöte → Board meeting · Styrelseprotokoll → Board minutes ·
-Årsmöte → Annual meeting · namnrunda → name round · protokoll → minutes ·
+**Glossary (sv → en).** organisation → organisation · Organisationer → Organisations · medlemmar → members · grupp → group · Konto → Account ·
+Veckomöte → Weekly meeting · Styrelsemöte → Board meeting · Styrelseprotokoll → Board meeting notes ·
+Årsmöte → Annual meeting · namnrunda → name round · protokoll → meeting notes (never "minutes") ·
 dagordning → agenda · mötesmapp → meeting folder · stadgar → statutes · personlista → people list ·
 Kom igång → Get started · Översikt → Overview · Förbered möte → Prepare meeting · Pausa/Fortsätt →
 Pause/Resume · Avsluta mötet → End the meeting · Integritet → Privacy · mejl → e-mail.
@@ -347,7 +347,10 @@ no login; opening it changes nothing). Gallery: `account`, `account-mail-off`,
 `account-mail-error`, `account-mail-save-fails`, `mail-link`, `mail-link-invalid`.
 
 Touch targets: every control is ≥ 44px on screens under 48rem (`max-md:min-h-11`; Button does it).
-Term: always **förening/föreningar** in copy (routes and codes keep `org`).
+Term: one set of words for every organisation (PR E, spec 2026-12-02 §6): **organisation/organisationen/organisationer**,
+**möte**, **medlemmar** (people with an account; the name list stays **Personer**) and **grupp** in the tree. Never
+förening/företag in copy, whatever `orgs.kind` says (the column stays; routes and codes keep `org`). Where behaviour
+still differs by kind, name the feature, not the kind. No customer UI (Kunder): its data stays, nothing shows it.
 
 ## Live meeting components (`components/live/`)
 
