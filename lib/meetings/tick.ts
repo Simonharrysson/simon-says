@@ -815,7 +815,7 @@ async function loadContext(meeting: MeetingRow) {
   // from being addressed. Free, never throws; a write → the names are read again.
   let speakerRows = must("tick: speakers", speakers) as SpeakerRead[];
   speakerRows = withSuggestions(speakerRows, await loadSuggestions(meeting.id));
-  if (await applySmartNames(meeting, segments, speakerRows, { voices: { lines: heard.lines, enrolled: heard.enrolled } })) {
+  if (await applySmartNames(meeting, segments, speakerRows, { voices: { lines: heard.lines } })) {
     const again = await db()
       .from("speaker_map")
       .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off")

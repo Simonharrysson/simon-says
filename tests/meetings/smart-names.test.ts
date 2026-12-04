@@ -20,7 +20,7 @@ vi.mock("@/lib/env", async (importOriginal) => {
 });
 
 const tick = await import("@/lib/meetings/tick");
-const { applySmartNames, exactCandidate, loadCandidates, loadSuggestions, voiceAllows, withSuggestions } = await import("@/lib/names/smart");
+const { applySmartNames, exactCandidate, loadCandidates, loadEnrolled, loadSuggestions, voiceAllows, withSuggestions } = await import("@/lib/names/smart");
 const { createOrg } = await import("@/lib/db/orgs");
 const { namedMeetingCount, NUDGE_MEETINGS } = await import("@/lib/voice/nudge");
 const { runNameRound } = await import("@/lib/names/round");
@@ -76,14 +76,19 @@ describe("intro checks (pure)", () => {
     expect(exactCandidate("Magnus Eck", cands)).toBeNull(); // near is not exact
     expect(exactCandidate("Zlatan", cands)).toBeNull();
   });
-  it("(b) an enrolled person's name needs their own voice on that line, at least 70", () => {
+  it("(b) an enrolled person's name needs the voice read to have covered that line and matched them, at least 70", () => {
     const line = { el_session_id: "s", segment_index: 4, run_index: 0, speaker: "speaker_1", text: "", start_ms: 0 };
-    const v = (personId: string, confidence: number) => ({ lines: new Map([["s:4:0", { personId, level: "match", confidence }]]), enrolled: new Set(["p-magnus"]) });
-    expect(voiceAllows(cands[1], line, v("x", 0))).toBe(true); // not enrolled
-    expect(voiceAllows(cands[0], line, { lines: new Map(), enrolled: new Set(["p-magnus"]) })).toBe(false);
-    expect(voiceAllows(cands[0], line, v("p-magnus", 69))).toBe(false);
-    expect(voiceAllows(cands[0], line, v("p-other", 95))).toBe(false);
-    expect(voiceAllows(cands[0], line, v("p-magnus", 70))).toBe(true);
+    const enrolled = { personIds: new Set(["p-magnus"]), names: new Set(["magnus ek"]) };
+    const v = (personId: string, confidence: number) => ({ lines: new Map([["s:4:0", { personId, level: "match", confidence }]]) });
+    const none = { lines: new Map() };
+    expect(voiceAllows(cands[1], line, none, enrolled)).toBe(true); // no profile
+    expect(voiceAllows(cands[0], line, none, enrolled)).toBe(false); // not covered yet (no turns, Röster off, lagging)
+    expect(voiceAllows(cands[0], line, v("p-magnus", 69), enrolled)).toBe(false);
+    expect(voiceAllows(cands[0], line, v("p-other", 95), enrolled)).toBe(false);
+    expect(voiceAllows(cands[0], line, v("p-magnus", 70), enrolled)).toBe(true);
+    // A candidate without a person id is still enrolled by name; an unreadable profile list closes everything.
+    expect(voiceAllows({ name: "Magnus Ek", personId: null }, line, none, enrolled)).toBe(false);
+    expect(voiceAllows(cands[1], line, none, { personIds: new Set(), names: new Set(), unknown: true })).toBe(false);
   });
   it("rollback-safe: an intro is stored as a round name; only the 0098 column makes it an intro", () => {
     const row = { el_session_id: "s", speaker_label: "speaker_1", display_name: "Magnus Ek", named_by: "round" as const };
@@ -107,7 +112,17 @@ describe.skipIf(!hasLocalSupabase)("applySmartNames (0098)", () => {
     if (!a.ok || !b.ok) throw new Error("org");
     orgId = a.id;
     otherOrgId = b.id;
-    const { data: ppl } = await db().from("people").insert([{ org_id: orgId, name: "Magnus Ek" }, { org_id: orgId, name: "Miguel Ruiz" }]).select("id, name");
+    // Magnus has a voice profile (Röster) as a member; no meeting has any voice_turns.
+    const magnus = await createTestUser("magnus");
+    await db().from("org_members").insert({ org_id: orgId, user_id: magnus.id, role: "member" });
+    await db().from("voice_profiles").insert({ user_id: magnus.id, voiceprint_enc: "fictional-voiceprint", consent_at: new Date().toISOString(), consent_version: "test" });
+    const { data: ppl } = await db()
+      .from("people")
+      .insert([
+        { org_id: orgId, name: "Magnus Ek", member_user_id: magnus.id },
+        { org_id: orgId, name: "Miguel Ruiz" },
+      ])
+      .select("id, name");
     for (const p of ppl ?? []) personIds[p.name as string] = p.id as string;
     // Another förening's person: never a candidate here.
     await db().from("people").insert([{ org_id: otherOrgId, name: "Zelda Zorn" }]);
@@ -181,26 +196,47 @@ describe.skipIf(!hasLocalSupabase)("applySmartNames (0098)", () => {
     expect(after.find((r) => r.speaker_label === "speaker_2")).toMatchObject({ display_name: "Karin", named_by: "human", suggested_name: null });
   });
 
-  it("spoofing: an unknown name, or an enrolled person's name without their voice on the line, is only a suggestion; never a new person", async () => {
+  it("spoofing: an unknown name, or an enrolled person's name with no voice_turns yet (Röster off or lagging), is only a suggestion; never a new person", async () => {
     const m = await meeting();
+    // Who HAS a profile, read without any voice_turns.
+    expect((await loadEnrolled(m.id)).personIds.has(personIds["Magnus Ek"])).toBe(true);
     const before = await people();
     const segs = [
       seg({ el_session_id: m.sessionId, speaker: "speaker_0", text: "Välkomna.", start_ms: 0 }),
       seg({ el_session_id: m.sessionId, segment_index: 1, speaker: "speaker_1", text: "Hej, jag heter Nils Nyman.", start_ms: late }),
       seg({ el_session_id: m.sessionId, segment_index: 2, speaker: "speaker_2", text: "Hej, jag heter Magnus Ek.", start_ms: late + 5000 }),
     ];
-    const enrolled = { lines: new Map(), enrolled: new Set([personIds["Magnus Ek"]]) };
-    await applySmartNames({ id: m.id, org_id: orgId }, segs, await rows(m.id), { voices: enrolled });
+    // No voices at all (what the tick passes with no voice_turns): the real enrolled set is read.
+    await applySmartNames({ id: m.id, org_id: orgId }, segs, await rows(m.id), { voices: { lines: new Map() } });
     const after = await rows(m.id);
     expect(after.find((r) => r.speaker_label === "speaker_1")).toMatchObject({ display_name: "speaker_1", suggested_name: "Nils Nyman", name_source: null });
     expect(after.find((r) => r.speaker_label === "speaker_2")).toMatchObject({ display_name: "speaker_2", suggested_name: "Magnus Ek", name_source: null });
     expect(await people()).toEqual(before);
+  });
 
-    // With Magnus's own voice on that line (≥ 70): certain.
-    const m2 = await meeting();
-    const own = { lines: new Map([[`${m2.sessionId}:2:0`, { personId: personIds["Magnus Ek"], level: "match", confidence: 78 }]]), enrolled: enrolled.enrolled };
-    await applySmartNames({ id: m2.id, org_id: orgId }, segs.map((x) => ({ ...x, el_session_id: m2.sessionId })), await rows(m2.id), { voices: own });
-    expect((await rows(m2.id)).find((r) => r.speaker_label === "speaker_2")).toMatchObject({ display_name: "Magnus Ek", name_source: "intro" });
+  it("the voice job lags: a suggestion until Magnus's own voice covers the line, then certain; demoted again if the voice says otherwise", async () => {
+    const m = await meeting();
+    const segs = [
+      seg({ el_session_id: m.sessionId, speaker: "speaker_0", text: "Välkomna.", start_ms: 0 }),
+      seg({ el_session_id: m.sessionId, segment_index: 2, speaker: "speaker_2", text: "Hej, jag heter Magnus Ek.", start_ms: late }),
+    ];
+    const current = async () => withSuggestions(await rows(m.id), await loadSuggestions(m.id));
+    const lineKey = `${m.sessionId}:2:0`;
+    await applySmartNames({ id: m.id, org_id: orgId }, segs, await current(), { voices: { lines: new Map() } });
+    expect((await rows(m.id)).find((r) => r.speaker_label === "speaker_2")).toMatchObject({ display_name: "speaker_2", suggested_name: "Magnus Ek" });
+
+    const his = { lines: new Map([[lineKey, { personId: personIds["Magnus Ek"], level: "match", confidence: 82 }]]) };
+    await applySmartNames({ id: m.id, org_id: orgId }, segs, await current(), { voices: his });
+    expect((await rows(m.id)).find((r) => r.speaker_label === "speaker_2")).toMatchObject({ display_name: "Magnus Ek", name_source: "intro", suggested_name: null });
+
+    const someoneElse = { lines: new Map([[lineKey, { personId: "p-not-magnus", level: "match", confidence: 90 }]]) };
+    await applySmartNames({ id: m.id, org_id: orgId }, segs, await current(), { voices: someoneElse });
+    expect((await rows(m.id)).find((r) => r.speaker_label === "speaker_2")).toMatchObject({
+      display_name: "speaker_2",
+      named_by: null,
+      name_source: null,
+      suggested_name: "Magnus Ek",
+    });
   });
 
   it("a label with a different confident name gets the intro as a suggestion, never an overwrite", async () => {

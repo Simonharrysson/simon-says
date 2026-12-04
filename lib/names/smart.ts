@@ -11,7 +11,9 @@ import { validName } from "./validate";
 // A clear self-introduction ("Hej, jag heter Miguel": a greeting, then the name) is CERTAIN only
 // when both hold (anything less is a suggestion, "Miguel?"):
 //   (a) the name is a candidate exactly: its full name, or a first name only one candidate has;
-//   (b) that person has no enrolled voice (Röster), or their own voice matched that line (≥ 70).
+//   (b) that person has no voice profile (who HAS one, read on its own, never from voice_turns), or
+//       the voice read covered that line and matched them (≥ 70). Re-checked every tick: promoted
+//       when the voice arrives, demoted to a suggestion when it no longer holds.
 // So nobody becomes someone else by saying "Hej, jag heter <a colleague>". A certain intro is
 // stored with named_by 'round' and name_source 'intro' (0098): an older app reads it as a name-round
 // name. It fills an unnamed label or replaces an UNSURE name-round guess; a label that already has
@@ -38,10 +40,46 @@ type Row = SpeakerMapRow & {
 
 /** A line's recognised voice (lib/voice/lines.ts), as far as the checks need it. */
 export interface SmartVoices {
-  /** `<el_session_id>:<segment_index>:<run_index>` → the line's voice. */
-  lines: Map<string, { personId: string | null; level: string; confidence?: number }>;
-  /** Person ids with an enrolled voice in this org. */
-  enrolled: Set<string>;
+  /** `<el_session_id>:<segment_index>:<run_index>` → the line's voice (only lines the voice read covered and matched). */
+  lines: Map<string, { personId: string | null; name?: string; level: string; confidence?: number }>;
+}
+
+/**
+ * Who HAS a voice profile among the people this meeting is matched against (voice_candidates: the
+ * org's members with a profile; Privat: the person recording), read on its own, never from the
+ * meeting's voice_turns: with no turns yet (Röster off, nobody matched yet, the voice job lagging)
+ * an enrolled person must still not be claimable. `unknown`: it could not be read: everyone counts
+ * as enrolled (no certain intro at all).
+ */
+export interface Enrolled {
+  personIds: Set<string>;
+  /** Their names (normalised): a candidate without a person id is matched by name. */
+  names: Set<string>;
+  unknown?: boolean;
+}
+
+export async function loadEnrolled(meetingId: string): Promise<Enrolled> {
+  const closed: Enrolled = { personIds: new Set(), names: new Set(), unknown: true };
+  const { data: cands, error } = await db().rpc("voice_candidates", { p_meeting_id: meetingId }).select("user_id");
+  if (error) {
+    console.error(`smart names ${meetingId}: enrolled: ${error.message}`.slice(0, 200));
+    return closed;
+  }
+  const ids = [...new Set(((cands ?? []) as { user_id: string }[]).map((c) => c.user_id))];
+  if (!ids.length) return { personIds: new Set(), names: new Set() };
+  const { data: names, error: ne } = await db().rpc("voice_names", { p_meeting_id: meetingId, p_user_ids: ids });
+  if (ne) {
+    console.error(`smart names ${meetingId}: enrolled names: ${ne.message}`.slice(0, 200));
+    return closed;
+  }
+  const out: Enrolled = { personIds: new Set(), names: new Set() };
+  for (const n of (names ?? []) as { user_id: string; name: string | null; person_id: string | null }[]) {
+    if (n.person_id) out.personIds.add(n.person_id);
+    if (n.name?.trim()) out.names.add(n.name.normalize("NFC").toLocaleLowerCase("sv").replace(/\s+/g, " ").trim());
+  }
+  // A profile whose name could not be read: nobody can be told apart from them.
+  if ((names ?? []).length < ids.length) out.unknown = true;
+  return out;
 }
 
 const db = () => supabaseAdmin();
@@ -165,12 +203,18 @@ export function exactCandidate(heard: string, candidates: Candidate[]): Candidat
   return byFirst.length === 1 ? byFirst[0] : null;
 }
 
-/** (b): nobody can claim an enrolled person's name unless that person's own voice said the line. */
-export function voiceAllows(c: Candidate, line: CueSegment | undefined, voices: SmartVoices): boolean {
-  if (!c.personId || !voices.enrolled.has(c.personId)) return true;
+/**
+ * (b): nobody can claim an enrolled person's name unless the voice read has covered that very line
+ * and matched THAT person (≥ INTRO_VOICE_MIN). Not covered yet (no turns, Röster off, the job
+ * lagging) is not a match: the intro stays a suggestion until it is.
+ */
+export function voiceAllows(c: Candidate, line: CueSegment | undefined, voices: SmartVoices, enrolled: Enrolled): boolean {
+  const isEnrolled = enrolled.unknown || (c.personId !== null && enrolled.personIds.has(c.personId)) || enrolled.names.has(norm(c.name));
+  if (!isEnrolled) return true;
   if (!line || line.segment_index === undefined) return false;
   const v = voices.lines.get(`${line.el_session_id}:${line.segment_index}:${line.run_index ?? 0}`);
-  return Boolean(v && v.level === "match" && v.personId === c.personId && (v.confidence ?? 0) >= INTRO_VOICE_MIN);
+  if (!v || v.level !== "match" || (v.confidence ?? 0) < INTRO_VOICE_MIN) return false;
+  return c.personId && v.personId ? v.personId === c.personId : Boolean(v.name && norm(v.name) === norm(c.name));
 }
 
 /**
@@ -181,10 +225,10 @@ export async function applySmartNames(
   meeting: { id: string; org_id: string; is_test?: boolean },
   segments: CueSegment[],
   rows: Row[],
-  opts: { candidates?: Candidate[]; voices?: SmartVoices } = {},
+  opts: { candidates?: Candidate[]; voices?: SmartVoices; enrolled?: Enrolled } = {},
 ): Promise<boolean> {
   try {
-    const voices = opts.voices ?? { lines: new Map(), enrolled: new Set<string>() };
+    const voices = opts.voices ?? { lines: new Map() };
     const bySession = new Map<string, Row[]>();
     for (const r of rows) bySession.set(r.el_session_id, [...(bySession.get(r.el_session_id) ?? []), r]);
     const resolve = (sessionId: string, raw: string) => resolveSpeaker(bySession.get(sessionId) ?? [], raw).label;
@@ -227,6 +271,7 @@ export async function applySmartNames(
     }
     const unread = (i: Intro) => i.atMs - (firstMs.get(i.elSessionId) ?? 0) > MAX_SPAN_MS || heardAfterRound.has(`${i.elSessionId}:${i.atMs}`);
     const candidates = test ? [] : (opts.candidates ?? (await loadCandidates(meeting)));
+    const enrolled = sure.length ? (opts.enrolled ?? (await loadEnrolled(meeting.id))) : { personIds: new Set<string>(), names: new Set<string>() };
     let wrote = false;
 
     /** A suggestion for a label that has none yet ("Anna?"); never on a split label. */
@@ -259,15 +304,33 @@ export async function applySmartNames(
       if (row?.split) continue; // "Inte samma person" was a person's decision
       if (isNamed(row) && row!.named_by !== "round" && row!.named_by !== "intro") continue; // a person's naming wins
       const cand = exactCandidate(intro.name, candidates);
-      const certain = Boolean(cand && voiceAllows(cand, intro.line, voices));
+      const certain = Boolean(cand && voiceAllows(cand, intro.line, voices, enrolled));
       const name = cand?.name ?? intro.name;
       const personId = cand?.personId ?? null;
 
       if (isNamed(row)) {
         const same = norm(row!.display_name) === norm(name);
+        if (same && row!.named_by === "intro") {
+          // A stored intro is checked again every tick (voice data arrives late): no longer certain
+          // (e.g. the voice read now covers the line and it is not that enrolled person) → back to a
+          // suggestion ("Anna?"), the label unnamed.
+          if (certain) continue;
+          const res = await db()
+            .from("speaker_map")
+            .update({ display_name: intro.speakerLabel, person_id: null, named_by: null, name_source: null, needs_confirm: false, suggested_name: name, suggested_person_id: personId })
+            .eq("meeting_id", meeting.id)
+            .eq("el_session_id", intro.elSessionId)
+            .eq("speaker_label", intro.speakerLabel)
+            .eq("named_by", "round")
+            .eq("name_source", "intro");
+          if (res.error) throw new Error(`intro demote: ${res.error.message}`);
+          named.delete(`${intro.elSessionId}::${intro.speakerLabel}`);
+          wrote = true;
+          continue;
+        }
         if (same) {
           // The round heard the same and was sure, and the checks pass: now a certain intro.
-          if (!certain || row!.needs_confirm || row!.named_by === "intro") continue;
+          if (!certain || row!.needs_confirm) continue;
           const res = await db()
             .from("speaker_map")
             .update({ name_source: "intro" })
@@ -297,7 +360,8 @@ export async function applySmartNames(
       }
 
       // Certain: stored as a round name (an older app reads it so) marked as an intro.
-      const values = { display_name: name, person_id: personId, needs_confirm: false, named_by: "round" as const, name_source: "intro" };
+      // A suggestion stored while the voice lagged is promoted (and cleared).
+      const values = { display_name: name, person_id: personId, needs_confirm: false, named_by: "round" as const, name_source: "intro", suggested_name: null, suggested_person_id: null };
       if (row) {
         const base = () =>
           db().from("speaker_map").update(values).eq("meeting_id", meeting.id).eq("el_session_id", intro.elSessionId).eq("speaker_label", intro.speakerLabel).eq("split", false);
