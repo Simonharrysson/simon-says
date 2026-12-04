@@ -4,7 +4,7 @@
 // label, a confirmed name-round name, or the line's own voice at ≥ 85; SpokenLine.certain), and
 // one clause of the line must be a plain first-person promise about this very task (its verb or
 // its object is in the clause). Never from "vi", a question, a negation, a past tense, an
-// opinion, a maybe, an "if", reported speech ("hon sa: jag fixar det") or another person as
+// opinion, a maybe, an "if", a "nu"/"now" (done in the meeting itself), reported speech ("hon sa: jag fixar det") or another person as
 // subject; never when the sources point at two people. When in doubt: no owner.
 // Applied in code on the meeting's final notes pass (lib/meetings/tick.ts), never in the prompt.
 
@@ -32,11 +32,12 @@ const SV_PATTERNS = [
 /** "I'll send", "I will book", "I'm going to call", "I can take": group 1 is the verb. */
 const EN_PATTERN = /(?:^|\s)i(?:'ll| will| am going to|'m going to| am gonna|'m gonna| can)(?: also| just| then)? ([a-z]+)(?=$|[\s,.;:!?])/;
 
-/** Words that make a promise uncertain or not one: negation, maybe, if, would, past or opinion. */
+/** Words that make a promise uncertain or not one: negation, maybe, if, would, past or opinion, or
+ * done in the meeting itself ("jag skickar det nu", "I'm sending it now": no task for after it). */
 const SV_NOT = new RegExp(
-  `${START}(?:inte|aldrig|ej|icke|kanske|nog|om|ifall|skulle|borde|möjligen|eventuellt|kunde|tror|tycker|tyckte|trodde|har|hade|var|vet|vill)${END}`,
+  `${START}(?:inte|aldrig|ej|icke|kanske|nog|om|ifall|skulle|borde|möjligen|eventuellt|kunde|tror|tycker|tyckte|trodde|har|hade|var|vet|vill|nu|redan)${END}`,
 );
-const EN_NOT = /(?:^|\s)(?:not|never|maybe|might|could|would|should|if|perhaps|probably|unless|think|thought|guess|had|have|was|did|wish)(?=$|[\s,.;:!?])|n't(?=$|[\s,.;:!?])/;
+const EN_NOT = /(?:^|\s)(?:not|never|maybe|might|could|would|should|if|perhaps|probably|unless|think|thought|guess|had|have|was|did|wish|now|already)(?=$|[\s,.;:!?])|n't(?=$|[\s,.;:!?])/;
 /** Shared or someone else's: "jag och Erik", "me and Anna", "vi", "we", "du", "you". */
 const SHARED = new RegExp(`${START}(?:vi|oss|du|ni|we|us|you|jag och|och jag|me and|and i)${END}`);
 /** Reported speech: the "jag" may be someone else's words ("hon sa: jag fixar det"). */

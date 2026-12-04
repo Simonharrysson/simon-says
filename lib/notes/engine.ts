@@ -32,6 +32,7 @@ import {
 } from "@/lib/notes/schema";
 import { resolveSources, type SourceIndex } from "@/lib/notes/sources";
 import { isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
+import { repeatTargets, repeatedBy } from "@/lib/notes/duplicates";
 
 // The notes engine: transcript blocks + current notes → Claude → validated operations.
 // Settings are fixed by the plan's global constraints (model, adaptive thinking by default,
@@ -382,6 +383,8 @@ const underTopic = (section: NotesItem["section"]) => section === "note" || sect
  *   live topic its `topic` names (key or same label), else a new topic with that label (cleaned),
  *   else (no usable `topic`) the current one: the topic of the last add, else the newest topic,
  *   else a new FALLBACK_TOPIC. "now" and attendees never get one; a change never moves an item.
+ * - a note `add` that repeats a task or decision (lib/notes/duplicates.ts) is ignored (quiet, not
+ *   dropped); in the final pass every note that repeats one, or in v1 the "now" line, is removed.
  */
 export function applyOps(
   items: NotesItem[],
@@ -441,6 +444,12 @@ export function applyOps(
         now.text = op.item.text;
         assigned.set(op.item.id, now.id);
         accepted.push({ op: "change", id: now.id, text: op.item.text });
+        continue;
+      }
+      // A note that only repeats a task or decision (never the "now" line live: it moves on) is a
+      // quiet no-op, not a rejection: the model may send it again every tick.
+      if (op.item.section === "note" && repeatedBy({ id: "", text: op.item.text }, repeatTargets(work, false))) {
+        ignored++;
         continue;
       }
       const id = `n${counter++}`;
@@ -519,6 +528,22 @@ export function applyOps(
     }
     if (rewrite) rewrites++;
     accepted.push({ ...change, id });
+  }
+  if (final) {
+    // Final pass: a note that repeats a task, a decision or (v1, where the line is in the Doc) the
+    // "now" line goes. A note added in this batch just loses its add; an older one gets a remove.
+    const targets = () => repeatTargets(work, !topics && !opts.agenda);
+    for (const note of work.filter((i) => i.section === "note" && !i.carried)) {
+      if (!repeatedBy(note, targets())) continue;
+      work = work.filter((i) => i.id !== note.id);
+      const fresh = accepted.some((o) => o.op === "add" && o.item.id === note.id);
+      for (let k = accepted.length - 1; k >= 0; k--) {
+        const o = accepted[k];
+        if ((o.op === "add" && o.item.id === note.id) || (o.op !== "add" && o.id === note.id)) accepted.splice(k, 1);
+      }
+      if (fresh) ignored++;
+      else accepted.push({ op: "remove", id: note.id });
+    }
   }
   return { ops: accepted, items: work, dropped, nextId: `n${counter}`, ignored, ...(opts.agenda ? { ruled } : {}), ...(topics ? { topics } : {}) };
 }

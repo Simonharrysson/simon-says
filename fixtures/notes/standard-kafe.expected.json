@@ -10,7 +10,7 @@
     "sv"
   ],
   "traps": [
-    "Topic-led: three talking points (staffing, the municipal permit, the ice-cream supplier) each get one heading with their facts; small talk about the weather and the cat is never a topic.",
+    "Topic-led, lean notes (2026-12-04): only the talking point with the decision (opening of the outdoor seating) must have a heading; staffing, the permit and the ice cream had no decision or task, so their headings are optional. Small talk about the weather and the cat is never a topic.",
     "At most 3 facts per topic, ~12 words, no narration.",
     "The opening date is decided last, after the ice cream: the decision sits under the permit/outdoor-seating topic or a topic of its own about the opening, never under the ice cream or staffing.",
     "Staffing and the ice cream are explicitly left undecided: no decision for them.",
@@ -18,8 +18,8 @@
     "Samir 'kanske' calls the dairy, 'inga löften' (not an action)."
   ],
   "topics": {
-    "min": 3,
-    "max": 5,
+    "min": 1,
+    "max": 4,
     "expect": [
       {
         "key": "T1",
@@ -34,7 +34,8 @@
             "*timmar*",
             "lön*"
           ]
-        ]
+        ],
+        "optional": true
       },
       {
         "key": "T2",
@@ -47,7 +48,8 @@
             "uteservering*",
             "bord*"
           ]
-        ]
+        ],
+        "optional": true
       },
       {
         "key": "T3",
@@ -57,7 +59,8 @@
             "glass*",
             "mejeri*"
           ]
-        ]
+        ],
+        "optional": true
       },
       {
         "key": "T4",
@@ -69,7 +72,7 @@
             "tillstånd*"
           ]
         ],
-        "optional": true
+        "optional": false
       }
     ]
   },
@@ -161,6 +164,24 @@
           "skjut*",
           "beslutas inte",
           "inget beslut"
+        ]
+      ]
+    },
+    {
+      "key": "M5",
+      "text": "The ice-cream price comparison as a note (a recap of an undecided discussion)",
+      "sections": [
+        "note"
+      ],
+      "match": [
+        [
+          "65",
+          "72",
+          "sextiofem",
+          "sjuttiotvå",
+          "kr/liter",
+          "per liter",
+          "litern"
         ]
       ]
     }
