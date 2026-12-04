@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { IconChevronDown } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * A quiet section that is closed by default and remembers its state (a cookie, lib/ui/disclosure.ts,
  * read on the server for the first paint). No border of its own: it sits between cards or inside one, so the trigger
  * is a plain row and the content keeps its own cards. `forceOpen` (a link straight to something
- * inside) opens it and brings it into view. Opens and closes at once under reduced motion.
+ * inside) opens it; the page places it (no scrolling here). Opens and closes at once under reduced motion.
  */
 export function RememberedDisclosure({
   cookie,
@@ -34,17 +34,14 @@ export function RememberedDisclosure({
   id?: string;
 }) {
   const [open, setOpen] = useState(initialOpen || forceOpen);
-  const root = useRef<HTMLDivElement>(null);
   const [seenForce, setSeenForce] = useState(forceOpen);
   if (seenForce !== forceOpen) {
     setSeenForce(forceOpen);
     if (forceOpen) setOpen(true);
   }
   useEffect(() => {
-    if (!forceOpen) return;
     // Opened by a link: remembered as open, so a refresh or a form's redirect keeps it.
-    document.cookie = `${cookie}=1; path=/; max-age=31536000; samesite=lax`;
-    root.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    if (forceOpen) document.cookie = `${cookie}=1; path=/; max-age=31536000; samesite=lax`;
   }, [forceOpen, cookie]);
 
   const change = (next: boolean) => {
@@ -53,7 +50,7 @@ export function RememberedDisclosure({
   };
 
   return (
-    <Collapsible ref={root} open={open} onOpenChange={change} className={cn("flex flex-col scroll-mt-24", className)} id={id}>
+    <Collapsible open={open} onOpenChange={change} className={cn("flex flex-col scroll-mt-24", className)} id={id}>
       <CollapsibleTrigger
         className={cn(
           "group flex min-h-11 w-full flex-wrap items-center gap-x-2 rounded-md text-left text-sm font-medium text-ink-2 transition-colors duration-150 ease-out hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[0.99] motion-reduce:transition-none",

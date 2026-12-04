@@ -55,10 +55,10 @@ export function SettingsSections({
   }
   if (isSettingsSection(del) && del !== kept) setKept(del);
   const wanted: SettingsSectionId = isSettingsSection(del) ? del : kept;
-  // A link to Fler funktioner (`del=funktioner`, a message about groups): the first section, with
-  // Fler funktioner opened and in view.
+  // A link to Fler funktioner (`del=funktioner`, a message about groups): Fler funktioner alone,
+  // opened, at the top (server-rendered, so nothing scrolls or moves once the page is there).
   const toMore = wanted === "funktioner";
-  const active: SettingsSectionId = toMore ? "foreningen" : wanted;
+  const active: SettingsSectionId = wanted;
 
   const hrefFor = (id: SettingsSectionId) => {
     const next = new URLSearchParams(params.toString());
@@ -144,7 +144,7 @@ export function SettingsSections({
               (hidden there), so it stays as the admin left it. */}
           {sections.funktioner != null && (
             <div hidden={active === "radera"}>
-              <RememberedDisclosure cookie={MORE_FEATURES_COOKIE} initialOpen={moreOpen} forceOpen={toMore} title={t("sections.funktioner")} hint={t("moreHint")} id="fler-funktioner" className="border-t border-line pt-3">
+              <RememberedDisclosure cookie={MORE_FEATURES_COOKIE} initialOpen={moreOpen} forceOpen={toMore} title={t("sections.funktioner")} hint={t("moreHint")} id="fler-funktioner" className={toMore ? undefined : "border-t border-line pt-3"}>
                 <div data-more-features className="flex flex-col gap-6">
                   {sections.funktioner}
                 </div>

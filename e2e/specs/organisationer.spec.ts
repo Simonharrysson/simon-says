@@ -158,9 +158,11 @@ test("a förening: Fler funktioner offers stadgar, and who sees which meetings f
   await dialog.getByRole("button", { name: "Låt alla se" }).click();
   await expect.poll(groupsOn, { timeout: 15_000 }).toBe(false);
   await expect(access.getByRole("radio", { name: "Alla ser alla möten" })).toBeChecked();
-  // Stadgar off: the format card (in Fler funktioner too, never in Möten) goes.
+  // Stadgar off: the format card goes. It sits in Fler funktioner (remembered open since the link
+  // above), never in the Möten section itself.
   await page.goto(`${org.url}?flik=installningar&del=moten`);
-  await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-settings-section="moten"]').getByRole("heading", { name: "Under mötet", exact: true })).toBeVisible();
+  await expect(page.locator('[data-settings-section="moten"]').getByRole("heading", { name: "Mötesformat", exact: true })).toHaveCount(0);
   await page.goto(`${org.url}?flik=installningar&del=funktioner`);
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();
   await panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" }).click();

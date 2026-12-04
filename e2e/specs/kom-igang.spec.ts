@@ -172,7 +172,8 @@ test("a new company goes through Kom igång: skip and complete steps, resume fro
   // Inställningar in the one set of words (PR E): never "Föreningens …" or "Företagets …".
   await page.goto(`/orgs/${id}?flik=installningar`);
   await expect(page.getByRole("navigation", { name: "Organisationens vyer" })).toBeVisible();
-  await expect(page.getByLabel("Namn", { exact: true })).toHaveValue(name);
+  // Fler funktioner was left open (chosen there above, remembered): its people form has a Namn too.
+  await expect(page.getByRole("region", { name: "Namn, ikon och om oss" }).getByLabel("Namn", { exact: true })).toHaveValue(name);
   await expect(page.getByLabel(/Föreningens namn|Företagets namn/)).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Organisationen", exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Organisation · Simon Says");
