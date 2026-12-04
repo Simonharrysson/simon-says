@@ -58,10 +58,10 @@ async function frames(page: Page, info: TestInfo, name: string) {
 
 /**
  * The moment moves nothing (CLS 0): with every animation held at its first frame and then at its
- * end, the footer's Fortsätt is in the same place.
+ * end, the footer's main button (Fortsätt, or Klar on the last step) is in the same place.
  */
-async function expectFooterStill(page: Page) {
-  const fortsatt = page.getByRole("button", { name: "Fortsätt", exact: true });
+async function expectFooterStill(page: Page, name: "Fortsätt" | "Klar") {
+  const fortsatt = page.getByRole("button", { name, exact: true });
   const at = async (end: boolean) => {
     await page.evaluate((e) => document.getAnimations().forEach((a) => (a.pause(), (a.currentTime = e ? (a.effect?.getComputedTiming().endTime as number) || 0 : 0))), end);
     return fortsatt.boundingBox();
@@ -224,8 +224,9 @@ test("a förening that chose 'Annat' earlier: teamet wording, the tree step, the
   const rail = page.getByRole("list", { name: "Kom igång" });
   await expect(rail.locator("li").nth(3).locator("[data-done-fill]")).toHaveCount(1);
   await expect.poll(async () => (await db.from("org_onboarding").select("done").eq("org_id", org.id).single()).data?.done).toContain("kalender");
-  // Nothing moved while the moment played (CLS 0).
-  await expectFooterStill(page);
+  // Nothing moved while the moment played (CLS 0). Kalender is the guide's last step since PR D
+  // retired Mötesdokument, so its footer says Klar.
+  await expectFooterStill(page, "Klar");
   await expectAccessible(page);
   await shoot(page, info, "forening-annat-kalender");
 
