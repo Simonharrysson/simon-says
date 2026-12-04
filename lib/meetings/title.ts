@@ -1,4 +1,3 @@
-import { synonymRole } from "@/lib/agenda/role-words";
 import { normLabel } from "@/lib/agenda/scan";
 import { cleanTitle, parseMeetingEvent } from "@/lib/calendar/events";
 import type { ItemRole } from "@/lib/db/types";
@@ -52,20 +51,24 @@ export interface TitleSource {
 }
 
 /**
- * A label that names a real topic, not a fixed item: never a formality (Godkänn dagordning, Mötets
- * öppnande, Val av justerare…), a follow-up (Från förra veckan, Uppföljning…), the catch-all
- * (Övrigt, Övriga frågor…) or a Må-runda / check-in. Labels carry their role in their words when
- * there is no stored role (imported protocols, old meetings), so this reads the words; the same
- * words the Översikt reads (lib/agenda/role-words.ts, lib/meetings/legacy-checkin.ts). Pure.
+ * The fixed items a label may be on its own (whole label only, after normLabel: no numbering, no
+ * trailing ":" or "?"; also no trailing "." or "!"). A topic that merely contains these words
+ * ("Uppföljning från senaste möte och rekrytering", "Val av ny kassör") is a real topic.
+ */
+const FIXED_LABEL =
+  /^(?:godkänn(?:ande)? av dagordning(?:en)?|godkänn dagordning(?:en)?|mötets (?:öppnande|avslutande|avslutning)|avslutning|val av (?:mötes)?(?:justerare|justeringsperson(?:er)?|sekreterare)|föregående (?:mötes )?protokoll|från förra veckan|nästa möte)$/;
+
+/**
+ * A label that names a real topic, not a fixed item: never a whole-label formality (FIXED_LABEL),
+ * the catch-all (Övrigt, Övriga frågor, Övriga punkter…: isOtherLabel) or a Må-runda / check-in
+ * (any label that speaks of one: what was said there stays out of titles). Labels carry no role in
+ * imported protocols and old meetings, so this reads the words. Pure.
  */
 export function isRealTopic(label: unknown): label is string {
   if (typeof label !== "string" || !label.trim()) return false;
-  const n = normLabel(label);
-  return synonymRole(label) === null && !isCheckinLabel(n) && !isOtherLabel(label) && !CLOSING.test(n);
+  const n = normLabel(label).replace(/[.!]+$/, "").trim();
+  return !FIXED_LABEL.test(n) && !isCheckinLabel(n) && !isOtherLabel(label);
 }
-
-/** "Avslutning" / "Mötets avslutning": the closing formality in its other common form (role-words has "avslutande"). */
-const CLOSING = /^(?:mötets )?avslutning$/;
 
 const agendaNumber = (key: string) => Number(/^ag-(\d+)$/.exec(key)?.[1] ?? Number.MAX_SAFE_INTEGER);
 

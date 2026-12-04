@@ -59,7 +59,7 @@ describe("agendaTitle", () => {
         "ag-3": "Mötets öppnande",
         "ag-4": "Val av justerare",
         "ag-5": "Från förra veckan",
-        "ag-6": "Uppföljning från senaste möte",
+        "ag-6": "Nästa möte",
         "ag-7": "Övrigt?",
         "ag-8": "Incheckning",
       },
@@ -78,8 +78,25 @@ describe("agendaTitle", () => {
 describe("isRealTopic", () => {
   it("passes topics, never fixed items, the catch-all or a check-in", () => {
     for (const label of ["Budget", "Vårfesten", "IT-frågor"]) expect(isRealTopic(label)).toBe(true);
-    for (const label of ["Godkänn dagordning", "Godkännande av dagordning", "Mötets avslutande", "Avslutning", "Må-runda", "Check-in", "Från förra veckan", "Övriga frågor", "Any other business", " ", null])
+    for (const label of ["Godkänn dagordning", "Godkännande av dagordningen", "Mötets öppnande", "Mötets avslutande", "Avslutning", "Val av justerare", "Val av sekreterare", "Föregående protokoll", "Från förra veckan", "Övrigt", "Övriga frågor", "Övriga punkter", "Nästa möte", "Må-runda", "Check-in", "Any other business", " ", null])
       expect(isRealTopic(label)).toBe(false);
+  });
+
+  it("matches a formality only as the whole label, after numbering and punctuation", () => {
+    expect(isRealTopic("3. Val av justerare:")).toBe(false);
+    expect(isRealTopic("§ 1 Godkänn dagordning.")).toBe(false);
+    expect(isRealTopic("Övrigt?")).toBe(false);
+    // Topics that only contain those words stay.
+    expect(isRealTopic("Uppföljning från senaste möte och rekrytering")).toBe(true);
+    expect(isRealTopic("Val av ny kassör")).toBe(true);
+    expect(isRealTopic("Godkänna budgeten för våren")).toBe(true);
+  });
+
+  it("a topic that contains a formality's words names the meeting", () => {
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Godkänn dagordning", "ag-2": "Uppföljning från senaste möte och rekrytering" } }, "och")).toBe(
+      "Uppföljning från senaste möte och rekrytering",
+    );
+    expect(agendaTitle({ agenda_labels: { "ag-1": "Mötets öppnande", "ag-2": "Val av ny kassör" } }, "och")).toBe("Val av ny kassör");
   });
 });
 
