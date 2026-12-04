@@ -37,10 +37,19 @@ export async function meetingDocx(m: ExportMeeting): Promise<Buffer> {
     children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(LABELS.attendees)] }));
     children.push(new Paragraph({ children: [new TextRun(m.attendees.join(", "))] }));
   }
-  children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(LABELS.decisions)] }));
-  if (m.decisions.length) {
-    for (const d of m.decisions) children.push(new Paragraph({ bullet: { level: 0 }, children: [new TextRun(d.text)] }));
-  } else children.push(new Paragraph({ children: [meta(LABELS.noDecisions)] }));
+  if (m.sections?.length) {
+    // The document, as the meeting page and the share link show it: each heading, its prepared note, its lines.
+    for (const sec of m.sections) {
+      children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(sec.heading)] }));
+      for (const line of sec.note) children.push(new Paragraph({ children: [meta(line)] }));
+      for (const line of sec.lines) children.push(new Paragraph({ children: [new TextRun(line)] }));
+    }
+  } else {
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(LABELS.decisions)] }));
+    if (m.decisions.length) {
+      for (const d of m.decisions) children.push(new Paragraph({ bullet: { level: 0 }, children: [new TextRun(d.text)] }));
+    } else children.push(new Paragraph({ children: [meta(LABELS.noDecisions)] }));
+  }
   children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(LABELS.tasks)] }));
   if (m.tasks.length) for (const t of m.tasks) children.push(...taskParagraphs(t));
   else children.push(new Paragraph({ children: [meta(LABELS.noTasks)] }));

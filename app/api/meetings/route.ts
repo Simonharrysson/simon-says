@@ -51,6 +51,8 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
   // "Skriv inte i protokollet": no Google Doc for this meeting. Only "none" is a value.
   const docMode = opt("docMode");
   if (docMode !== undefined && docMode !== "none") return null;
+  const prepId = opt("prepId");
+  if (prepId !== undefined && (typeof prepId !== "string" || !isUuid(prepId))) return null;
   const attendeeIds = opt("attendeeIds");
   if (attendeeIds !== undefined && (!Array.isArray(attendeeIds) || attendeeIds.length > 100 || !attendeeIds.every((a) => typeof a === "string" && isUuid(a)))) return null;
   return {
@@ -64,6 +66,7 @@ function startOptions(body: Record<string, unknown>): StartOptions | null {
     ...(contextId !== undefined ? { contextId: contextId as string } : {}),
     ...(withDoc !== undefined ? { withDoc: withDoc as boolean } : {}),
     ...(goalIds !== undefined ? { goalIds: goalIds as string[] } : {}),
+    ...(prepId !== undefined ? { prepId: prepId as string } : {}),
     agendaDocId: agendaDocId as string | undefined,
     formatProfileId: formatProfileId as string | undefined,
     formatKind: formatKind as StartOptions["formatKind"],

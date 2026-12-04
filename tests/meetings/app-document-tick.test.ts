@@ -232,6 +232,37 @@ describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
     expect((await read(id)).agenda_outline).toEqual(outline);
   });
 
+  it("a prepared agenda (Förbered möte, 0096) on Standard: its items are the outline, a point's note reaches the engine as the human text under it", async () => {
+    const { prepOutline } = await import("@/lib/prep/model");
+    // Standard (no format row: Enkel), started from a prepared agenda: layout "format", its points.
+    const outline = prepOutline([
+      { id: "followup", label: "Från förra veckan", role: "followup" },
+      { id: "a:1", label: "Budget för våren", role: "topic", note: "Anna visar siffrorna" },
+      { id: "f:1", label: "Övriga punkter", role: "topic" },
+    ]);
+    const { id, sessionId } = await appMeeting({
+      layout: "format",
+      format_profile_id: null,
+      section_ranges: {},
+      agenda_outline: outline,
+      agenda_roles: Object.fromEntries(outline.map((o) => [o.key, o.role])),
+    });
+    await say(id, sessionId, "Budgeten för våren är fyrtiotusen", 1000);
+    const f = fakes(() => ({ items: [{ id: "n1", section: "note", text: "Budgeten är 40 000 kr", anchor: "ag-2" }] }));
+    expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+    const input = f.calls[0];
+    expect(buildRequest(input).system).toBe(AGENDA_SYSTEM_PROMPT);
+    expect(input.agenda?.anchors).toEqual([
+      { key: "ag-1", label: "Från förra veckan", role: "followup", humanText: "" },
+      { key: "ag-2", label: "Budget för våren", role: "topic", humanText: "Anna visar siffrorna" },
+      { key: "ag-3", label: "Övriga punkter", role: "topic", humanText: "" },
+    ]);
+    expect((await noteRows(id)).find((r) => r.id === "n1")).toMatchObject({ anchor: "ag-2" });
+    // The outline (and its note) stays what the start set.
+    expect((await read(id)).agenda_outline).toEqual(outline);
+    await adminClient().from("meetings").update({ status: "done", ended_at: new Date().toISOString() }).eq("id", id);
+  });
+
   it("the fictional club's Testmöte (test_fixture): Claude gets the fixture's people, never the org's; no real owner_person_id is stored", async () => {
     const { AGENDA_TEST_PEOPLE } = await import("@/lib/testmeeting/fixture");
     const { data: real, error: pe } = await adminClient().from("people").insert({ org_id: orgId, name: "Karin Ek", role: "Ordförande" }).select("id").single();

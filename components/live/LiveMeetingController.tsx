@@ -20,6 +20,7 @@ import { ContextPicker, type CreateContext, type PrivatChoice } from "@/componen
 import { GroupPicker, type ForetagChoice, type ForetagEventOffer } from "@/components/foretag/GroupPicker";
 import { humanDocTurnsOn, ProtocolChoice, protocolDefaultOn, ProtocolSwitchRow, type ProtocolReason } from "./ProtocolChoice";
 import { AgendaStep, missingItemsText, type AgendaChoice, type AgendaFormatOption, type GoalOption } from "./AgendaStep";
+import { PreparedStart, type PreparedStartInfo } from "./PreparedStart";
 import { CallSetup, type CallShareError } from "./CallSetup";
 import type { StartError } from "./ConsentStep";
 import { LiveMeeting, type LiveNotice } from "./LiveMeeting";
@@ -181,6 +182,11 @@ export interface LiveMeetingControllerProps {
    */
   docless?: boolean;
   /**
+   * Förbered möte (0096): the agenda prepared for this meeting, preselected ("Starta med den");
+   * the meeting's document starts from it. Absent: nothing prepared.
+   */
+  prepared?: PreparedStartInfo | null;
+  /**
    * A new meeting of a förening that writes Google Docs: offer "Skriv inte i protokollet" (this
    * meeting writes no Doc). On by default for a member who isn't an admin, and when the förening's
    * folder already has today's Doc written by a person (found by the agenda step).
@@ -232,6 +238,16 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   const [foretagChoice, setForetagChoice] = useState<ForetagChoice | null>(null);
   /** A förening with groups (0054): "Möte för" and Privat möte, sent with the agenda choice. */
   const [groupChoice, setGroupChoice] = useState<ForetagChoice | null>(null);
+  /**
+   * The prepared agenda is the whole org's: only a meeting for the whole org starts from it (no
+   * group, not a Privat möte, no customer). A narrower start shows no switch and sends no prepId;
+   * the server checks the same (lib/meetings/start.ts prepFitsAudience).
+   */
+  const audience = props.foretag ? foretagChoice : groupChoice;
+  const customerEvent = Boolean(props.foretag && foretagChoice?.calendarEventId && props.foretag.event?.customerDomain);
+  const prepOffered = Boolean(props.prepared) && (!audience || (audience.groupId === null && !audience.private)) && !customerEvent;
+  /** Förbered möte (0096): start from the prepared agenda (preselected when there is one). */
+  const [usePrep, setUsePrep] = useState(true);
   // The growth loop (0067): invite attendees without an account after this meeting (default on).
   const [inviteGuests, setInviteGuests] = useState(true);
   /** Remounts the AgendaStep on "new Doc", confirmed (after an agenda_* error). */
@@ -724,7 +740,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
           body: JSON.stringify({
             // Which consent was given: a video call (0058) is recorded as such.
             ...(source === "call" ? { captureSource: "call" } : {}),
-            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(keptFormat?.formatProfileId ? { formatProfileId: keptFormat.formatProfileId } : keptFormat?.formatKind ? { formatKind: keptFormat.formatKind } : {}), ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}) } : noDocStart ? {
+            ...(privatStart ? { orgId: props.orgId, consent: true, contextId: privatStart.contextId, withDoc: privatStart.withDoc } : foretagStart ? { orgId: props.orgId, consent: true, groupId: foretagStart.groupId, private: foretagStart.private, ...(keptFormat?.formatProfileId ? { formatProfileId: keptFormat.formatProfileId } : keptFormat?.formatKind ? { formatKind: keptFormat.formatKind } : {}), ...(foretagStart.calendarEventId ? { calendarEventId: foretagStart.calendarEventId, attendeeIds: foretagStart.attendeeIds } : {}), ...(props.prepared && prepOffered && usePrep ? { prepId: props.prepared.id } : {}) } : noDocStart ? {
             // "Skriv inte i protokollet": nothing about a Doc is sent; who the meeting is for stays.
             orgId: props.orgId,
             consent: true,
@@ -748,6 +764,8 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
             ...(groupStart ? { groupId: groupStart.groupId, private: groupStart.private } : {}),
             // The starter turned the invite mail off for this meeting.
             ...(inviteGuests ? {} : { inviteAttendees: false }),
+            // Förbered möte (0096): the server re-reads it as the starter.
+            ...(props.prepared && prepOffered && usePrep ? { prepId: props.prepared.id } : {}),
           }),
           }),
         });
@@ -1338,7 +1356,10 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
       }
       agenda={
         props.meeting === null && props.foretag ? (
-          <GroupPicker groups={props.foretag.groups} initialGroupId={props.foretag.initialGroupId} event={props.foretag.event ?? null} onChange={setForetagChoice} disabled={phase === "starting"} />
+          <div className="flex flex-col gap-6">
+            <GroupPicker groups={props.foretag.groups} initialGroupId={props.foretag.initialGroupId} event={props.foretag.event ?? null} onChange={setForetagChoice} disabled={phase === "starting"} />
+            {props.prepared && prepOffered && <PreparedStart prepared={props.prepared} on={usePrep} onChange={setUsePrep} disabled={phase === "starting"} />}
+          </div>
         ) : props.meeting === null && props.privat ? (
           <ContextPicker
             contexts={props.privat.contexts ?? []}
@@ -1359,6 +1380,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
                 disabled={phase === "starting"}
               />
             )}
+            {props.prepared && prepOffered && <PreparedStart prepared={props.prepared} on={usePrep} onChange={setUsePrep} disabled={phase === "starting"} />}
             <DoclessStartNote eventTitle={props.calendarEvent?.title ?? null} />
           </div>
         ) : props.meeting === null ? (

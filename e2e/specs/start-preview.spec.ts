@@ -103,9 +103,9 @@ test("Nästa möte: the förening's format is preselected, its page is the docum
   const preview = card.getByRole("figure", { name: "Så blir dokumentet: Veckomöte" });
   await expect(preview).toContainText("Mötesprotokoll");
   await expect(preview).toContainText("Godkänn dagordning");
-  // One primary action; no Förbered (it wrote an agenda Doc, PR D).
+  // One primary action; Förbered (in the app, 0096) quietly beside it.
   await expect(card.getByRole("link", { name: "Starta mötet" })).toHaveAttribute("href", /\?mall=f-[0-9a-f-]{36}$/);
-  await expect(card.getByRole("link", { name: /Förbered/ })).toHaveCount(0);
+  await expect(card.getByRole("link", { name: /Förbered/ })).toHaveAttribute("href", `/orgs/${org.id}/forbered`);
   await expect(card).not.toContainText("Ingen dagordning");
   await expectNoOverflow(page);
   await expectAccessible(page);

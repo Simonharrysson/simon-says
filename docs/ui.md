@@ -653,7 +653,25 @@ a signed ticket the estimate/import routes require before using the read access)
 `DELETE` = Ta bort läsåtkomst. Gallery: `org-overview-import-access`,
 `-declined`, `-files`, `-progress`.
 
-## Förbered möte (todo #6, migration 0033)
+## Förbered möte, in the app (migration 0096)
+
+Since PR D no agenda Doc is written; preparing came back inside Simon Says. `/orgs/<id>/forbered`
+(`?datum=`, or `?event=<id>` for a calendar event) renders `PrepEditor`
+(`components/views/PrepEditor.tsx`): one page, no steps. The **Dagordning** card: numbered rows with
+the label edited in place (borderless; tint on hover and focus), ✎ for an optional note (a tinted
+textarea that opens under the row), ↑ ↓ and a grey trash. "Från förra veckan" keeps its name and
+can't be removed; under it the open tasks the start will carry, read live (`carriedPreview`): owner
+and text only, never a status. "Lägg till punkt" adds before the closing items and "Övriga punkter".
+**Mål att ta upp** below the card (tinted rows, "Lägg till"). Every change saves itself (`PUT
+/api/orgs/<id>/forbered`, one request at a time, flushed on leave); a quiet "Sparat" in the card
+header. "Klart" (and "Starta mötet" when the meeting is today) also adds a point typed but not added.
+
+Every org kind but Privat (Företag too). Saved per meeting in `meeting_preps` (slot `event:<id>` or `date:<day>`). Who may start may prepare
+(RLS); members read it when they can see the meeting. The Nästa möte card's prepared state shows the
+agenda's page in the default template with "Ändra"; the start screen shows "Förberedd dagordning"
+with "Starta med den" (on), and the meeting's outline is the agenda (notes under their headings).
+
+## Förbered möte (todo #6, migration 0033; the Doc version, gone since PR D)
 
 `/orgs/<id>/forbered` (any member; "Förbered möte" next to "Starta möte", whose "Nästa möte" row links the
 next prepared agenda with "Dagordning" and "Ändra"). `PrepareMeeting` (container) / `PrepareMeetingView`

@@ -36,6 +36,10 @@ const m = vi.hoisted(() => ({
   liveRows: (): { id: string; started_at: string }[] => [],
   recentRows: (): { id: string; started_at: string }[] => [],
   guard: vi.fn(async (_fn: string, _args: unknown) => ({ data: "ok" as string, error: null })),
+  /** foretag_can_see (the meetings rule): may the starter see that earlier meeting? Default yes. */
+  canSee: vi.fn(async (_args: { p_user: string; p_meeting_id: string }) => ({ data: true as boolean, error: null })),
+  /** Imported protocols the starter's own client reads (RLS, their audience). Default: every one. */
+  userReads: (_protocolId: string): boolean => true,
   /** Rows of other tables, as the admin client sees them. */
   docMeetings: [] as { id: string; doc_id: string; status: string }[],
   prevMeetings: [] as { id: string; org_id: string; is_test: boolean; status: string; started_at: string; agenda_doc?: boolean; test_fixture?: boolean }[],
@@ -166,13 +170,18 @@ function builder(table: string) {
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
     auth: { getUser: async () => ({ data: { user: m.user } }) },
-    from: () => ({
-      select: () => ({ eq: () => ({ in: () => ({ limit: async () => ({ data: m.active, error: null }) }) }) }),
-    }),
+    from: (table: string) =>
+      table === "history_protocols"
+        ? // The starter's own read of an imported protocol (RLS): its audience decides.
+          { select: () => ({ eq: (_col: string, id: string) => ({ limit: async () => ({ data: m.protocols.some((p) => p.id === id) && m.userReads(id) ? [{ id }] : [], error: null }) }) }) }
+        : { select: () => ({ eq: () => ({ in: () => ({ limit: async () => ({ data: m.active, error: null }) }) }) }) },
   }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
-  supabaseAdmin: () => ({ rpc: m.guard, from: (table: string) => builder(table) }),
+  supabaseAdmin: () => ({
+    rpc: (fn: string, args: unknown) => (fn === "foretag_can_see" ? m.canSee(args as { p_user: string; p_meeting_id: string }) : m.guard(fn, args)),
+    from: (table: string) => builder(table),
+  }),
 }));
 vi.mock("@/lib/db/orgs", () => ({ getOrg: m.getOrg, myRole: m.myRole }));
 vi.mock("@/lib/db/members", () => ({ orgMemberList: m.memberEmails }));
@@ -242,6 +251,8 @@ beforeEach(() => {
   m.liveRows = () => [];
   m.recentRows = () => [];
   m.guard.mockReset().mockResolvedValue({ data: "ok", error: null });
+  m.canSee.mockReset().mockResolvedValue({ data: true, error: null });
+  m.userReads = () => true;
   m.noteInsert.mockReset();
   m.meetingUpdate.mockReset();
   m.noteUpdate.mockReset();
@@ -599,6 +610,17 @@ describe("POST /api/meetings: Från förra veckan straight into the document (PR
     m.profiles = [{ id: "pdef", org_id: ORG, kind: "veckomote", profile: VECKOMOTE, is_default: true }];
   });
 
+  it("a previous meeting the starter may not see carries nothing (the meetings rule, 0096 review)", async () => {
+    m.prevMeetings = [{ id: "prev1", org_id: ORG, is_test: false, status: "done", started_at: ago(7 * 86400) }];
+    m.noteRows = [task("n1", { owner: "Kalle Fiktiv" })];
+    m.canSee.mockResolvedValue({ data: false, error: null });
+    const res = await call({ orgId: ORG, consent: true });
+    expect(res.status).toBe(200);
+    expect((await res.json()).carried).toBe(0);
+    expect(m.noteInsert).not.toHaveBeenCalled();
+    expect(m.canSee).toHaveBeenCalledWith({ p_user: "u1", p_meeting_id: "prev1" });
+  });
+
   it("the previous done meeting's open tasks (c1, c2) under the followup item; no Doc read or written", async () => {
     m.prevMeetings = [
       { id: "prev0", org_id: ORG, is_test: false, status: "done", started_at: ago(30 * 86400) },
@@ -730,6 +752,15 @@ describe("POST /api/meetings: Från förra veckan straight into the document (PR
       ]);
       expect(m.logEvent).toHaveBeenCalledWith(json.meetingId, "followup_prefilled", expect.objectContaining({ count: 2, from: "import" }));
       expectNoGoogle();
+    });
+
+    it("a protocol the starter's own client can't read (their audience) is never carried (0096 review)", async () => {
+      setup("org");
+      m.userReads = () => false;
+      const res = await call({ orgId: ORG, consent: true });
+      expect(res.status).toBe(200);
+      expect((await res.json()).carried).toBe(0);
+      expect(m.noteInsert).not.toHaveBeenCalled();
     });
 
     it("tree on: protocols every member can't read (no audience, Bara admins, Bara jag) are never carried", async () => {

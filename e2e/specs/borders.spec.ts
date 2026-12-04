@@ -45,6 +45,8 @@ test("no double borders: Hem, Organisationer, a förening's tabs, a meeting's pa
   await visit(page, `${org.url}?flik=oversikt`, offenders, tab("Översikt"));
   // A meeting's page: the recap, decisions and tasks.
   await visit(page, `${org.url}/mote/${meeting.id}`, offenders, (p) => p.getByRole("heading", { name: "Protokoll", exact: true }));
+  // Förbered möte (0096): the agenda card, its rows, last meeting's open task under Från förra veckan.
+  await visit(page, `${org.url}/forbered`, offenders, (p) => p.getByRole("list", { name: "Dagordning" }));
   const sections: Record<string, (p: Page) => Locator> = {
     foreningen: (p) => p.getByRole("heading", { name: "Namn, ikon och om oss", exact: true }),
     styrelsen: (p) => p.getByRole("list", { name: "Medlemmar", exact: true }),

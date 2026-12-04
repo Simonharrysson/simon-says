@@ -48,6 +48,8 @@ export interface DocGroup {
   label: string | null;
   role: ItemRole | null;
   lines: DocLine[];
+  /** The note the item was prepared with (0096), shown under the heading; never a line. */
+  note?: string;
 }
 
 export interface MeetingDocument {
@@ -137,13 +139,18 @@ export function lineCtx(meeting: DocMeeting, profile: DocInput["profile"], peopl
 }
 
 /** The agenda items in order: the outline (0091), else the stored labels and the rows' anchors by number. */
-export function agendaOrder(meeting: DocMeeting, rows: NoteItemRow[]): { key: string; label: string | null; role: ItemRole | null }[] {
+export function agendaOrder(meeting: DocMeeting, rows: NoteItemRow[]): { key: string; label: string | null; role: ItemRole | null; note?: string }[] {
   const roles = meeting.agenda_roles ?? {};
   const labels = meeting.agenda_labels ?? {};
   const outline = (Array.isArray(meeting.agenda_outline) ? meeting.agenda_outline : []).filter(
     (o): o is AgendaOutlineItem => Boolean(o) && agKey(o.key) && typeof o.label === "string",
   );
-  const out = outline.map((o) => ({ key: o.key, label: clean(o.label) || labels[o.key] || null, role: (roles[o.key] ?? o.role ?? null) as ItemRole | null }));
+  const out: { key: string; label: string | null; role: ItemRole | null; note?: string }[] = outline.map((o) => ({
+    key: o.key,
+    label: clean(o.label) || labels[o.key] || null,
+    role: (roles[o.key] ?? o.role ?? null) as ItemRole | null,
+    ...(typeof o.note === "string" && o.note.trim() ? { note: o.note.trim() } : {}),
+  }));
   const seen = new Set(out.map((o) => o.key));
   const rest = [...new Set([...Object.keys(roles), ...Object.keys(labels), ...rows.map((r) => r.anchor)].filter(agKey))]
     .filter((k) => !seen.has(k))
@@ -160,7 +167,7 @@ export function buildDocument(input: DocInput): MeetingDocument {
   const rows = input.rows.filter((r) => shownRow(r, roles)).sort(byDocOrder);
 
   const order = agendaOrder(meeting, input.rows).filter((o) => !isLegacyCheckinRole(o.role));
-  const groups: DocGroup[] = order.map((o) => ({ key: o.key, label: o.label, role: o.role, lines: [] }));
+  const groups: DocGroup[] = order.map((o) => ({ key: o.key, label: o.label, role: o.role, lines: [], ...(o.note ? { note: o.note } : {}) }));
   const byKey = new Map(groups.map((g) => [g.key, g]));
   const notes: DocGroup = { key: "notes", label: profile.notesSection?.label ?? null, role: null, lines: [] };
   const tasks: DocGroup = { key: "tasks", label: profile.tasksSection?.label ?? null, role: null, lines: [] };
