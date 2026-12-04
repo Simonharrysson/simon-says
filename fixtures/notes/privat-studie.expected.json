@@ -27,7 +27,7 @@
           [
             "dijkstra*",
             "bellman*",
-            "graf*",
+            "grafalgoritm*",
             "negativ*",
             "kortaste*"
           ]
@@ -35,7 +35,7 @@
       },
       {
         "key": "T2",
-        "text": "Labbrapporten: in fredag 12 december; koden klar, inledning och metod skrivna, resultat och diskussion saknas.",
+        "text": "Labbrapporten: in fredag 11 december; koden klar, inledning och metod skrivna, resultat och diskussion saknas.",
         "match": [
           [
             "labb*",
@@ -80,6 +80,7 @@
       "match": [
         [
           "fusklapp*",
+          "lathund*",
           "sammanfattning*",
           "skillnad*"
         ]
@@ -94,7 +95,7 @@
       "match": [
         [
           "mätning*",
-          "graf*"
+          "mät*"
         ]
       ],
       "topic": "T2"
@@ -180,6 +181,17 @@
         [
           "naiv*",
           "jämförelse*"
+        ]
+      ],
+      "unless": [
+        [
+          "om vi hinner",
+          "frivillig*",
+          "om tid finns",
+          "inte stress*",
+          "vänta*",
+          "senare",
+          "inte bestämt*"
         ]
       ]
     }
