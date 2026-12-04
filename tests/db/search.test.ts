@@ -76,7 +76,7 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
 
     // A förening that shares its transcript, with a Må-runda window at 02:00–03:00.
     forening = (must("forening", await admin.from("orgs").insert({ name: "Sökföreningen", created_by: anna.id, share_transcript: true }).select("id").single()) as { id: string }).id;
-    must("fmembers", await admin.from("org_members").insert([{ org_id: forening, user_id: anna.id, role: "admin" }, { org_id: forening, user_id: fmember.id, role: "member" }]));
+    must("fmembers", await admin.from("org_members").upsert([{ org_id: forening, user_id: anna.id, role: "admin" }, { org_id: forening, user_id: fmember.id, role: "member" }], { onConflict: "org_id,user_id", ignoreDuplicates: true }));
     fMeeting = await meeting(forening, anna.id, "Styrelsemöte", { checkin_window: { startMs: 120_000, endMs: 180_000, closed: true } });
     await transcript(fMeeting, [
       { text: "Vi pratar om kanotuthyrningen nu", ms: 60_000 },
@@ -85,7 +85,7 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
 
     // Another org (the outsider's) with the same words.
     grannar = (must("grannar", await admin.from("orgs").insert({ name: "Grannföreningen", created_by: outsider.id }).select("id").single()) as { id: string }).id;
-    must("gmember", await admin.from("org_members").insert({ org_id: grannar, user_id: outsider.id, role: "admin" }));
+    must("gmember", await admin.from("org_members").upsert({ org_id: grannar, user_id: outsider.id, role: "admin" }, { onConflict: "org_id,user_id", ignoreDuplicates: true }));
     otherMeeting = await meeting(grannar, outsider.id, "Rymdraketen hos grannarna");
     must("gnote", await admin.from("note_items").insert({ meeting_id: otherMeeting, id: "d1", section: "decision", text: "Julfesten och kanotuthyrningen" }));
 
