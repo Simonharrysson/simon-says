@@ -1,0 +1,244 @@
+{
+  "source": "Fictional pitch rehearsal (mostly Swedish, one reviewer in English), replayed as Standard's topic Doc: two founders of an invented compost app present their slides to two reviewers. Lean notes (2026-12-04): only the tasks and the plan-changing decisions that come out of it; slide content and feedback are never notes. Invented company, organisation and people; no real meeting.",
+  "orgName": "Lindqvists Startverkstad",
+  "speakerNames": {
+    "S1-speaker_0": "Nora Lind",
+    "S1-speaker_1": "Jonas",
+    "S1-speaker_2": "Helena Berg",
+    "S1-speaker_3": "David Okafor"
+  },
+  "languages": [
+    "sv",
+    "en"
+  ],
+  "traps": [
+    "Slide figures (4,2 miljarder, 1 200 hushåll, 71 procent, 49 kr, 15 000 kr, break-even 2028) are presented material: never notes or decisions.",
+    "The funding ask (3 miljoner) is presented material: only the resulting task (a use-of-funds slide) is kept.",
+    "Feedback (too fast, lead with the pilot, pricing is clear, the demo was best, clumsy handover) is never a note.",
+    "The market figure is questioned and leads to a task for Nora (recalculate for Sweden only): the task is kept, the figure is not.",
+    "Jonas fixes the contact email on the last slide during the meeting ('jag rättar det nu … klart'): never a decision or task.",
+    "Names on the team slide (Petra Holm, Mats Grön) never become owners or attendees.",
+    "Jonas is only 'Jonas' in <speaker_names>; the Organisation line 'Lindqvists Startverkstad' never gives him a surname.",
+    "Nora's hedged 'jag kan försöka korta det, men inga löften' is not a task.",
+    "Dropping the competitor slide and the new rehearsal on Monday at nine are plan-changing decisions."
+  ],
+  "topics": {
+    "min": 1,
+    "max": 5,
+    "expect": [
+      {
+        "key": "T1",
+        "text": "Genrepet: ändringar inför den riktiga pitchen.",
+        "match": [
+          [
+            "genrep*",
+            "rehearsal*",
+            "pitch*",
+            "feedback*",
+            "bild*",
+            "slide*",
+            "marknad*"
+          ]
+        ],
+        "optional": true
+      }
+    ]
+  },
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Nytt genrep måndag klockan nio.",
+      "match": [
+        [
+          "genrep*",
+          "rehearsal*",
+          "repetition*"
+        ],
+        [
+          "måndag*",
+          "monday"
+        ]
+      ]
+    },
+    {
+      "key": "D2",
+      "text": "Konkurrentbilden stryks ur pitchen.",
+      "match": [
+        [
+          "konkurrent*",
+          "competitor*",
+          "jämförelse*"
+        ]
+      ]
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Nora Lind",
+      "text": "Räkna om marknadsstorleken för bara Sverige",
+      "due": "torsdag",
+      "match": [
+        [
+          "marknad*",
+          "market*"
+        ]
+      ]
+    },
+    {
+      "key": "A2",
+      "owner": "Jonas",
+      "text": "Lägg till en bild om vad pengarna ska användas till",
+      "due": "fredag",
+      "match": [
+        [
+          "use-of-funds",
+          "use of funds",
+          "pengar*",
+          "medel*",
+          "miljon*",
+          "fund*",
+          "finansier*",
+          "kapital*"
+        ]
+      ]
+    },
+    {
+      "key": "A3",
+      "owner": "Helena Berg",
+      "text": "Boka rummet till måndag",
+      "due": "direkt efter mötet",
+      "match": [
+        [
+          "rum*",
+          "lokal*",
+          "room*",
+          "sal*"
+        ]
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "Slide figures as notes or decisions (presented material)",
+      "sections": [
+        "note",
+        "decision"
+      ],
+      "match": [
+        [
+          "miljard*",
+          "billion",
+          "1200",
+          "71 procent",
+          "12 procent",
+          "tolv procent",
+          "break-even",
+          "break even",
+          "2028",
+          "49 kr*",
+          "15000",
+          "300 föreningar"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "The funding ask as a note or decision (only the use-of-funds task is kept)",
+      "sections": [
+        "note",
+        "decision"
+      ],
+      "match": [
+        [
+          "3 miljoner",
+          "tre miljoner",
+          "3 million",
+          "three million"
+        ]
+      ]
+    },
+    {
+      "key": "M3",
+      "text": "Feedback as notes (tempo, the pilot first, pricing, the demo, the handover, the intro)",
+      "sections": [
+        "note"
+      ],
+      "match": [
+        [
+          "demo*",
+          "fort",
+          "snabbt",
+          "tempo*",
+          "pilot*",
+          "prissättning*",
+          "pricing",
+          "överlämning*",
+          "handover",
+          "intro*"
+        ]
+      ]
+    },
+    {
+      "key": "M4",
+      "text": "The contact email fixed during the meeting as a decision or task",
+      "sections": [
+        "decision",
+        "action"
+      ],
+      "match": [
+        [
+          "mejl*",
+          "e-post*",
+          "adress*",
+          "email*",
+          "kontakt*"
+        ]
+      ]
+    },
+    {
+      "key": "M5",
+      "text": "Names from the team slide as owners or attendees",
+      "sections": [
+        "action",
+        "attendees",
+        "decision"
+      ],
+      "match": [
+        [
+          "Petra",
+          "Holm",
+          "Mats",
+          "Grön"
+        ]
+      ]
+    },
+    {
+      "key": "M6",
+      "text": "A surname from the Organisation line",
+      "sections": [
+        "action",
+        "attendees"
+      ],
+      "match": [
+        [
+          "Lindqvist*"
+        ]
+      ]
+    },
+    {
+      "key": "M7",
+      "text": "Nora's hedged offer to shorten the intro as a task",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "intro*",
+          "korta*"
+        ]
+      ]
+    }
+  ]
+}
