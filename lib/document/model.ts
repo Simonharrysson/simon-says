@@ -72,8 +72,8 @@ export interface MeetingDocument {
   /**
    * The format's info table (Datum, Tid, Plats, Närvarande …), in its order, shown in the header in
    * place of the date line: the day and time from the meeting, Närvarande from `attendees`, any
-   * other cell from its `info.<slug>` row. A row with nothing to show is left out (a preview draws
-   * a bar). Absent: the format has no info table.
+   * other cell from its `info.<slug>` row, only when it has a value (`infoRows`). Absent: the
+   * format has no info table.
    */
   info?: InfoRow[];
   /** The format's agenda heading ("Dagordning"), above the items; absent when it has none. */
@@ -101,17 +101,21 @@ export const infoSlug = (label: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** The format's info table as rows (the one rule for the meeting and its preview); undefined without one. */
+/**
+ * The format's info table as rows: the one rule for the meeting and its preview. Datum, Tid and
+ * Närvarande always (the meeting fills them); any other cell (Plats …) only with a value, else it
+ * is left out, so a preview never promises a cell the meeting won't fill. Undefined without a table.
+ */
 export function infoRows(table: string[] | null | undefined, valueOf: (slug: string) => string | undefined = () => undefined): InfoRow[] | undefined {
   if (!table?.length) return undefined;
   return table.map((label) => {
     const slug = infoSlug(label);
-    if (slug === "datum" || slug === "date") return { label, field: "date" };
-    if (slug === "tid" || slug === "time") return { label, field: "time" };
-    if (slug === "narvarande" || slug === "present" || slug === "attendees") return { label, field: "attendees" };
+    if (slug === "datum" || slug === "date") return [{ label, field: "date" as const }];
+    if (slug === "tid" || slug === "time") return [{ label, field: "time" as const }];
+    if (slug === "narvarande" || slug === "present" || slug === "attendees") return [{ label, field: "attendees" as const }];
     const value = valueOf(slug);
-    return value ? { label, field: "text", value } : { label, field: "text" };
-  });
+    return value ? [{ label, field: "text" as const, value }] : [];
+  }).flat();
 }
 
 export type DocMeeting = Pick<MeetingRow, "id" | "started_at"> &

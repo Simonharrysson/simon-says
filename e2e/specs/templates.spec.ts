@@ -115,7 +115,9 @@ test("Mallar: an admin uploads an old protocol; it becomes a template, offered a
   await expect(picker.getByRole("button")).toHaveText(["Standard", "Tom", "Protokoll bokcirkeln"]);
   await pick(picker.getByRole("button", { name: "Protokoll bokcirkeln" }));
   const preview = card.getByRole("figure", { name: "Så blir dokumentet: Protokoll bokcirkeln" });
-  for (const line of ["Protokoll bokcirkeln", "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.", "Datum", "Plats", "Dagordning", "Mötets öppnande", "Övrigt", "Att göra", "Protokollet justeras vid nästa möte."]) await expect(preview).toContainText(line);
+  for (const line of ["Protokoll bokcirkeln", "Protokoll fört vid ordinarie möte i Bokcirkeln Ekdala.", "Datum", "Dagordning", "Mötets öppnande", "Övrigt", "Att göra", "Protokollet justeras vid nästa möte."]) await expect(preview).toContainText(line);
+  // Plats only when the meeting will fill it (a calendar location, the template's own text): here neither.
+  await expect(preview).not.toContainText("Plats");
   await expect(preview).not.toContainText("Månadens bok");
   await expect(preview).not.toContainText("Biblioteket");
   const { data: tpl } = await db.from("format_templates").select("format_profile_id").eq("org_id", org.id).single();

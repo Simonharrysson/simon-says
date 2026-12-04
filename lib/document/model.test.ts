@@ -140,7 +140,7 @@ describe("buildDocument: the Doc writer's structure", () => {
     expect(model.groups.length).toBe(5);
   });
 
-  it("a format's info table and agenda heading are in the document, filled from the meeting; a cell with nothing is left out by the page", () => {
+  it("a format's info table and agenda heading are in the document, filled from the meeting; a cell with nothing is left out", () => {
     const profile = { ...VECKOMOTE, infoTable: ["Datum", "Tid", "Plats", "Närvarande"], agendaHeading: "Dagordning" };
     const base = { meeting_id: "m", owner: null, due: null, locked: false, deleted_by_human: false, last_rendered_text: null, range_name: null };
     const rows: NoteItemRow[] = [
@@ -158,9 +158,9 @@ describe("buildDocument: the Doc writer's structure", () => {
     expect(model.attendees).toEqual(["Anna, Erik"]);
     // The info cell is never a line.
     expect(documentLines(model).some((l) => l.id === "i1")).toBe(false);
-    // Plats not known: the row is there without a value (the page leaves it out quietly).
+    // Plats not known: left out quietly (Datum, Tid and Närvarande stay: the meeting fills them).
     const unknown = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows: [], profile });
-    expect(unknown.info?.find((r) => r.label === "Plats")).toEqual({ label: "Plats", field: "text" });
+    expect(unknown.info?.map((r) => r.label)).toEqual(["Datum", "Tid", "Närvarande"]);
   });
 
   it("a format without an info table or agenda heading shows neither", () => {

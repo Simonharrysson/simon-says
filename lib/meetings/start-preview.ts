@@ -109,6 +109,11 @@ export interface PreviewInput {
   date: string;
   /** The planned start (`HH:MM`), when known: shown in a template's Tid cell. Absent: "when you start". */
   time?: string | null;
+  /**
+   * Values the meeting will have for its other info cells, by slug (`infoSlug`): a calendar event's
+   * location, a template's fixed text. A cell without one is left out, as the document leaves it out.
+   */
+  info?: Record<string, string>;
 }
 
 /**
@@ -237,7 +242,7 @@ export function previewDocument(input: PreviewInput): MeetingDocument {
   // The tasks section holds a copy of every task (a format's preview draws its tasks under the item only).
   if (tasks && !tasks.lines.length)
     for (const g of groups) for (const l of g.lines) if (l.kind === "task") tasks.lines.push(skeletonLine(`${l.id}-t`, TASK_MARK, l.skeleton ?? 50, l.id));
-  const info = infoRows(profile.infoTable);
+  const info = infoRows(profile.infoTable, (slug) => input.info?.[slug]?.trim() || undefined);
   const fixed = before.length + after.length + signatures.length ? { fixed: { before, after, signatures } } : {};
   return {
     title,

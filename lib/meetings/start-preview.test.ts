@@ -369,7 +369,7 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
     expect(doc.title).toBe(texts(blocks, "title")[0]);
     // The info rows by the meeting's own rule; the day and planned time from the meeting it previews.
     expect(doc.info).toEqual(infoRows(VECKOMOTE.infoTable));
-    expect(doc.info?.map((r) => r.label)).toEqual(VECKOMOTE.infoTable);
+    expect(doc.info?.map((r) => r.label)).toEqual(VECKOMOTE.infoTable?.filter((l) => ["Datum", "Tid", "Närvarande"].includes(l)));
     expect(doc.info?.find((r) => r.label === "Datum")?.field).toBe("date");
     expect(doc.info?.find((r) => r.label === "Tid")?.field).toBe("time");
     expect(doc.startedAt.slice(0, 10)).toBe("2026-12-09");
@@ -384,6 +384,17 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
     expect(doc.tasks?.label).toBe(VECKOMOTE.tasksSection?.label);
     expect(doc.tasks?.lines).toHaveLength(1);
     expect(doc.tasks?.lines[0]).toMatchObject({ kind: "task", copyOf: other?.lines[2].id });
+  });
+
+  it("an info cell the meeting won't fill (Plats without a location) is left out, as the document leaves it out", () => {
+    const profile = profileWith({ infoTable: ["Datum", "Tid", "Plats", "Närvarande"] });
+    const bare = previewDocument({ profile, date: "2026-12-02" });
+    expect(bare.info?.map((r) => r.label)).toEqual(["Datum", "Tid", "Närvarande"]);
+    // The same rule as the meeting's document (buildDocument → infoRows).
+    expect(bare.info).toEqual(infoRows(profile.infoTable));
+    const located = previewDocument({ profile, date: "2026-12-02", info: { plats: "Klubbstugan" } });
+    expect(located.info?.find((r) => r.label === "Plats")).toEqual({ label: "Plats", field: "text", value: "Klubbstugan" });
+    expect(previewDocument({ profile, date: "2026-12-02", info: { plats: "  " } }).info?.some((r) => r.label === "Plats")).toBe(false);
   });
 
   it("without a planned time, Tid says it is written at the start", () => {
