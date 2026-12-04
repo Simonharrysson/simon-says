@@ -1,6 +1,6 @@
 import type { AgendaOutlineItem, ItemRole, MeetingRow, NoteItemRow } from "@/lib/db/types";
 import { formatLine, kindRank, type LineCtx } from "@/lib/docs/format-render";
-import { clean, toNotesItem } from "@/lib/docs/notes";
+import { clean, toNotesItem } from "@/lib/docs/notes-pure";
 import type { FormatProfile } from "@/lib/formats/schema";
 import { ownerLabel, resolveOwner, type RolePerson } from "@/lib/people/roles";
 import { isLegacyCheckin, isLegacyCheckinRole } from "@/lib/meetings/legacy-checkin";
