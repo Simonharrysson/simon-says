@@ -19,3 +19,14 @@ export function canEndMeeting(role: OrgRole): boolean {
 export function canEndFromOrgPage(role: OrgRole, isStarter: boolean): boolean {
   return role === "admin" || (isStarter && canRunMeeting(role));
 }
+
+/**
+ * The live page's transcript (the speakers read's runs, the drift corrections, the live signal
+ * topic): the person who started the meeting (in the room, recording it), or a member when the
+ * org shares its transcript (share_transcript), never in a Privat space. The caller has already
+ * checked membership (canRunMeeting).
+ */
+export function seesLiveTranscript(isStarter: boolean, org: { share_transcript?: boolean | null; kind?: string | null } | null): boolean {
+  if (isStarter) return true;
+  return Boolean(org) && org!.share_transcript !== false && org!.kind !== "privat";
+}

@@ -20,7 +20,7 @@ export function DocumentPanel({
   meetingId: string;
   /** "Visa var det sades" after the lines the viewer may follow to the transcript (the page's MomentsProvider). */
   moments?: Record<string, number>;
-  initial: { doc: MeetingDocumentModel; people: DocumentPerson[]; canEdit: boolean; untickable?: string[] };
+  initial: { doc: MeetingDocumentModel; people: DocumentPerson[]; canEdit: boolean; untickable?: string[]; signals?: { url: string; key: string; doc: string } | null };
   /** /design: edits stay in the page (no server), and nothing is read. */
   demo?: { onEdit: (op: LineOp) => Promise<EditResult>; initialEditing?: string };
 }) {

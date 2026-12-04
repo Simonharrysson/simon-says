@@ -21,3 +21,15 @@ describe("meeting access", () => {
     expect(canEndFromOrgPage(null, true)).toBe(false);
   });
 });
+
+describe("seesLiveTranscript", () => {
+  it("the starter always; members when the org shares it; never Privat", async () => {
+    const { seesLiveTranscript } = await import("./access");
+    expect(seesLiveTranscript(true, { share_transcript: false, kind: "forening" })).toBe(true);
+    expect(seesLiveTranscript(false, { share_transcript: true, kind: "forening" })).toBe(true);
+    expect(seesLiveTranscript(false, { share_transcript: null, kind: "foretag" })).toBe(true);
+    expect(seesLiveTranscript(false, { share_transcript: false, kind: "forening" })).toBe(false);
+    expect(seesLiveTranscript(false, { share_transcript: true, kind: "privat" })).toBe(false);
+    expect(seesLiveTranscript(false, null)).toBe(false);
+  });
+});
