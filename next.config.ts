@@ -20,9 +20,9 @@ const nextConfig: NextConfig = {
   // bundled; pdfkit's files go with the export route.
   serverExternalPackages: ["pdfkit", "unpdf", "mammoth"],
   // A page visited in the last 30 s shows from the browser's router cache at once (Organisationer
-  // ↔ a förening ↔ Hem), then refreshes in the background (components/views/Fresh.tsx on every
-  // signed-in page). The cache lives in this tab's memory only, never shared between users; a
-  // server action that revalidates, router.refresh() and sign-out (cookies change) clear it.
+  // ↔ a förening ↔ Hem); after a write in this tab it refreshes in the background
+  // (components/views/Freshness.tsx). The cache lives in this tab's memory only, never shared
+  // between users; revalidatePath, router.refresh() and sign-out (cookies change) clear it.
   experimental: {
     staleTimes: { dynamic: 30 },
   },

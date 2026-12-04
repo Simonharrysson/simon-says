@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { signOut } from "@/app/login/actions";
 import { AppNav } from "@/components/views/AppNav";
 import { DriveConsentNotice } from "@/components/google/DriveConsentNotice";
-import { RefreshOnBack } from "@/components/views/RefreshOnBack";
+import { TrackWrites } from "@/components/views/Freshness";
 import { ViewTransitionGuard } from "@/components/motion/ViewTransitionGuard";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </ViewTransition>
       <SiteFooter />
-      <RefreshOnBack />
+      <TrackWrites />
       <ViewTransitionGuard />
     </OrgSwitcherProvider>
   );
