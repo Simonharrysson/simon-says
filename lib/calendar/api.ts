@@ -2,7 +2,7 @@ import { parseEvent, type CalendarEvent, type CalendarInfo } from "./events";
 
 // A thin, read-only Google Calendar v3 client over fetch (no googleapis package for Calendar is
 // installed). Only titles, times, the organiser and guests are asked for (`fields`): never descriptions, places or
-// conference links. Calendar ids contain "@" and "#": always encoded.
+// conference links. 0097: whether an event has a video entry point (its type only, never the link). Calendar ids contain "@" and "#": always encoded.
 
 export const CALENDAR_ROOT = "https://www.googleapis.com/";
 
@@ -25,7 +25,7 @@ export interface CalendarApi {
   getEvent(calendarId: string, eventId: string): Promise<CalendarEvent | null>;
 }
 
-const EVENT_FIELDS = "id,status,summary,start(dateTime),end(dateTime),organizer(email,self),attendees(email,displayName,responseStatus,resource,self)";
+const EVENT_FIELDS = "id,status,summary,start(dateTime),end(dateTime),organizer(email,self),attendees(email,displayName,responseStatus,resource,self),conferenceData(entryPoints(entryPointType))";
 
 export function calendarApi(opts: {
   accessToken: () => Promise<string>;

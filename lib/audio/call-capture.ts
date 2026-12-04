@@ -4,6 +4,7 @@
 // MicCapture gives the stream. Browser only. The room path (capture.ts) is untouched.
 import { CALL_MIC_CONSTRAINTS, classifyDisplayStream, DISPLAY_OPTIONS, floatLevel, MIX_GAIN, mixBlocks, softLimit, type DisplayCheck } from "./call";
 import { resumeWithin } from "./capture";
+import { rms, type ChannelEnergy } from "./channels";
 import { resampleTo16kPcm16 } from "./resample";
 import type { AudioSource } from "./stream";
 
@@ -33,7 +34,9 @@ export class CallCapture implements AudioSource {
   /** Tab tracks whose "ended" is already listened to (open() re-attaches after a recover). */
   private watched = new WeakSet<MediaStreamTrack>();
   private watchedStreams = new WeakSet<MediaStream>();
-  private onChunk: ((pcm: Int16Array) => void) | null = null;
+  /** Counts each tab source wired into the graph (a new tab, a switch, a rebuilt graph): ChannelEnergy.share. */
+  private shareNo = 0;
+  private onChunk: ((pcm: Int16Array, energy?: ChannelEnergy) => void) | null = null;
   /** The meters on the start screen (set by the page; null stops reporting). */
   onLevels: ((levels: CallLevels) => void) | null = null;
   /** The mic track ended or was muted (set by LiveStream: it recovers the mic). */
@@ -208,16 +211,20 @@ export class CallCapture implements AudioSource {
     source.connect(this.node, 0, 1);
     if (this.record) source.connect(this.record.call);
     this.callNode = source;
+    this.shareNo++;
   }
 
   private block(mic: Float32Array, call: Float32Array, rate: number): void {
     const sharing = this.callNode !== null;
     this.onLevels?.({ mic: floatLevel(mic), call: sharing ? floatLevel(call) : null });
     if (!this.onChunk) return;
-    this.onChunk(resampleTo16kPcm16(mixBlocks(mic, sharing ? call : null), rate));
+    // Each side's loudness travels with the mixed block (lib/audio/channels.ts): which side a
+    // line came from. Loudness only; the sound itself is only ever the mix.
+    const energy: ChannelEnergy = { mic: rms(mic), tab: sharing ? rms(call) : null, share: this.shareNo };
+    this.onChunk(resampleTo16kPcm16(mixBlocks(mic, sharing ? call : null), rate), energy);
   }
 
-  async start(onChunk: (pcm: Int16Array) => void): Promise<void> {
+  async start(onChunk: (pcm: Int16Array, energy?: ChannelEnergy) => void): Promise<void> {
     await this.open();
     this.onChunk = onChunk;
   }

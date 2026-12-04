@@ -3,9 +3,11 @@ import { speakerKeyString, type PersonOption, type Speaker } from "@/components/
 import { speakerLabelText, type RecentRun } from "@/lib/live/turns";
 import { resolveSpeaker, type SpeakerMapRow } from "@/lib/segments/resolve";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { labelVoices, nameLines, type VoiceSegment } from "@/lib/voice/lines";
+import { channelName, labelChannels, type CallPeople, type Channel } from "@/lib/voice/channel";
+import { labelVoices, nameLines, NO_VOICES, type MeetingVoices, type VoiceSegment } from "@/lib/voice/lines";
 import { pickName } from "@/lib/voice/precedence";
 import { loadVoiceData } from "@/lib/voice/read";
+import { loadCallPeople } from "./channels";
 import { isNamed } from "./round";
 
 // The live page's speaker list (Task 11): every label heard so far, per ElevenLabs session,
@@ -180,6 +182,8 @@ export async function loadSpeakerView(
     id: string;
     org_id: string;
     current_el_session_id: string | null;
+    /** 0058: "call" names the call's sides (0097); absent or "room": nothing more is read. */
+    capture_source?: string | null;
   },
   /**
    * Also read the recent transcript runs (server-only table, 0019). The caller decides who may see
@@ -209,6 +213,8 @@ export async function loadSpeakerView(
     // Röster (0081): recognised voices, if anyone in this meeting was recognised.
     loadVoiceData(meeting.id),
   ]);
+  // A video call (0097): who each side of the call is.
+  const call = meeting.capture_source === "call" ? await loadCallPeople(meeting.id) : null;
   for (const [what, res] of Object.entries({ heard, sessions, rows, people, recent })) {
     if (res.error) throw new Error(`speakers: ${what}: ${res.error.message}`);
   }
@@ -232,7 +238,7 @@ export async function loadSpeakerView(
         }))
     : undefined;
   let entries = withPersonIds(speakerEntries((heard.data ?? []) as HeardLabel[], sessionRows, mapRows), mapRows);
-  if (voiceData) entries = await withVoices(meeting.id, entries, mapRows, bySession, voiceData);
+  if (voiceData || call) entries = await withVoices(meeting.id, entries, mapRows, bySession, voiceData, call);
   const speakers = mergeSpeakers(entries);
   return {
     currentElSessionId: meeting.current_el_session_id,
@@ -245,15 +251,18 @@ export async function loadSpeakerView(
 
 /**
  * Röster: each speaker's name by the precedence of lib/voice/precedence.ts, with the voice that
- * holds most of that label's talk (a label two people share keeps its own name or none).
+ * holds most of that label's talk (a label two people share keeps its own name or none), and in a
+ * video call (0097) the side of the call that clearly holds it.
  */
 async function withVoices<S extends Speaker & { personId: string | null }>(
   meetingId: string,
   speakers: S[],
   rows: SpeakerRow[],
   bySession: Map<string, SpeakerRow[]>,
-  data: NonNullable<Awaited<ReturnType<typeof loadVoiceData>>>,
+  voiceData: Awaited<ReturnType<typeof loadVoiceData>>,
+  call: CallPeople | null = null,
 ): Promise<S[]> {
+  const data = voiceData ?? { turns: [], users: NO_VOICES.users, enrolled: NO_VOICES.enrolled };
   const db = supabaseAdmin();
   const { data: meeting } = await db.from("meetings").select("started_at").eq("id", meetingId).maybeSingle();
   if (!meeting) return speakers;
@@ -261,7 +270,7 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
   for (let from = 0; from < 20_000; from += 1000) {
     const { data: page, error } = await db
       .from("segments")
-      .select("el_session_id, segment_index, run_index, speaker, start_ms, end_ms, wall_start_at")
+      .select(`el_session_id, segment_index, run_index, speaker, start_ms, end_ms, wall_start_at${call ? ", channel" : ""}`)
       .eq("meeting_id", meetingId)
       .order("el_session_id")
       .order("segment_index")
@@ -271,15 +280,18 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
       console.error(`speakers ${meetingId}: voice lines: ${error.message}`.slice(0, 200));
       return speakers;
     }
-    segments.push(...((page ?? []) as (VoiceSegment & { speaker: string })[]));
+    segments.push(...((page ?? []) as unknown as (VoiceSegment & { speaker: string })[]));
     if ((page ?? []).length < 1000) break;
   }
-  const voices = nameLines(segments, Date.parse(meeting.started_at as string), data.turns, data.users, data.enrolled);
+  const voices: MeetingVoices = nameLines(segments, Date.parse(meeting.started_at as string), data.turns, data.users, data.enrolled);
   const labelKey = (s: VoiceSegment) => {
     const raw = (s as VoiceSegment & { speaker: string }).speaker;
     return raw === "unknown" ? null : `${s.el_session_id}::${resolveSpeaker(bySession.get(s.el_session_id) ?? [], raw).label}`;
   };
   const byLabel = labelVoices(segments, voices, labelKey);
+  // A call's sides (0097): each label's side, as a name (or a name ruled out).
+  const sides = call ? labelChannels(segments, labelKey) : new Map<string, Channel>();
+  const sideOf = (sp: S) => channelName(call, sp.elSessionId, sides.get(`${sp.elSessionId}::${sp.speakerLabel}`));
   const rowOf = (sessionId: string, label: string) => rows.find((r) => r.el_session_id === sessionId && r.speaker_label === label);
   const labelOf = (sp: S, row: SpeakerRow | undefined) => ({
     name: sp.displayName,
@@ -298,14 +310,15 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
     if (!key || !v) continue;
     const sp = speakers.find((x) => `${x.elSessionId}::${x.speakerLabel}` === key);
     if (!sp) continue;
-    const p = pickName(labelOf(sp, rowOf(sp.elSessionId, sp.speakerLabel)), v);
+    const p = pickName(labelOf(sp, rowOf(sp.elSessionId, sp.speakerLabel)), v, channelName(call, s.el_session_id, s.channel) ?? sideOf(sp));
     if (p.source === "voice" && p.name) lineNames.set(key, (lineNames.get(key) ?? new Set()).add(p.name));
   }
   return speakers.map((sp) => {
     const key = `${sp.elSessionId}::${sp.speakerLabel}`;
     const voice = byLabel.get(key);
+    const side = sideOf(sp);
     const row = rowOf(sp.elSessionId, sp.speakerLabel);
-    const p = voice ? pickName(labelOf(sp, row), voice) : null;
+    const p = voice || side ? pickName(labelOf(sp, row), voice, side) : null;
     const out = p
       ? {
           ...sp,
@@ -313,6 +326,7 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
           needsConfirm: p.needsConfirm,
           personId: p.personId ?? sp.personId,
           ...(p.source === "voice" || p.source === "suggest" ? { byVoice: true } : {}),
+          ...(p.source === "channel" && side ? { byChannel: side.channel } : {}),
         }
       : sp;
     const also = [...(lineNames.get(key) ?? [])].filter((n) => n !== out.displayName);

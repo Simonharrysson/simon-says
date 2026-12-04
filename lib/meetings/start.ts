@@ -20,7 +20,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { withGoalItems } from "@/lib/prepare/goals";
 import { goalTitles } from "@/lib/prepare/goals-load";
 import type { MeetingCalendarEvent } from "@/lib/calendar/events";
-import { calendarSnapshotForStart } from "@/lib/calendar/load";
+import { attendeesForCall, calendarSnapshotForStart, foretagEventById, foretagEventNow } from "@/lib/calendar/load";
+import { saveCallGuests } from "@/lib/names/channels";
 import { isUuid } from "@/lib/db/ids";
 import { privatTitle } from "@/lib/privat/format";
 import { isPrivat } from "@/lib/privat/space";
@@ -244,6 +245,22 @@ export async function startMeeting(
       ? calendarSnapshotForStart({ userId: user.id, org, eventId: opts.calendarEventId ?? null })
       : Promise.resolve(null);
 
+  // A video call (0097): the event's guest list suggests the call's other side when there is exactly
+  // one other guest. A förening: only its chosen shared calendar. Privat and a Företag: the starter's
+  // own calendar event (the confirmed one, else the one happening now), and only when it has a video
+  // meeting link and covers this moment. Best effort; only a count and a person id are kept.
+  const callEventId = opts.calendarEventId ?? null;
+  const callAttendeesP =
+    captureSource === "call" && eventKind === "started" && !opts.isTest
+      ? attendeesForCall({
+          ownCalendar: Boolean(privat) || company,
+          orgEvent: calendarP,
+          confirmed: foretag?.callEvent ?? null,
+          readOwn: async () => (callEventId ? (await foretagEventById(user.id, callEventId))?.call : (await foretagEventNow(user.id))?.call),
+          at: new Date(),
+        })
+      : Promise.resolve(null);
+
   // The template applies to the in-app document; a Privat recording stays Enkel.
   const format = privat ? { id: null, profile: STANDARD.enkel, ensureKind: null } : await resolveFormat(orgId, opts);
   if (!format) return failed("bad_format", 400, "Mötesformatet finns inte i organisationen. Ladda om sidan och försök igen.");
@@ -349,6 +366,8 @@ export async function startMeeting(
 
   if (calendarEvent) await saveCalendarEvent(meetingId, calendarEvent);
   if (foretag) await saveAttendees(meetingId, foretag.attendees);
+  const callAttendees = await callAttendeesP;
+  if (callAttendees) await saveCallGuests(meetingId, orgId, { id: user.id, email: user.email ?? null }, callAttendees);
 
   const log = (kind: MeetingEventKind, detail: Record<string, unknown>) =>
     logEvent(meetingId, kind, detail).catch((e: Error) => console.error(`meetings: logEvent: ${e.message}`));
@@ -415,7 +434,7 @@ export async function startMeeting(
  * attendance. Best effort: a database without 0046, or any failure, only logs.
  */
 async function saveCalendarEvent(meetingId: string, event: MeetingCalendarEvent): Promise<void> {
-  const { guests, ...stored } = event;
+  const { guests, attendees: _attendees, ...stored } = event;
   const { error } = await supabaseAdmin().from("meetings").update({ calendar_event: stored }).eq("id", meetingId);
   if (error) console.warn(`meetings ${meetingId}: calendar event not saved (${error.code ?? ""}): ${error.message}`);
   // The guests outside the people list (0067): server only, never in the row members read.

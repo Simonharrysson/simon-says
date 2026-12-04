@@ -26,6 +26,8 @@ interface MeetingRef {
   started_by: string | null;
   status: string;
   current_el_session_id: string | null;
+  /** 0058: a video call names its sides (0097, lib/names/channels.ts). */
+  capture_source?: string | null;
 }
 
 /** The meeting, if the signed-in user may run it (any member); else the error response. */
@@ -39,7 +41,7 @@ async function runnableMeeting(id: string): Promise<MeetingRef | Response> {
   // As the user: RLS hides meetings of other orgs.
   const { data, error } = await supabase
     .from("meetings")
-    .select("id, org_id, started_by, status, current_el_session_id")
+    .select("id, org_id, started_by, status, current_el_session_id, capture_source")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(`speakers: meeting: ${error.message}`);

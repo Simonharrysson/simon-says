@@ -6,6 +6,7 @@ import {
   isNow,
   matchAttendees,
   matchesFilter,
+  otherAttendees,
   parseEvent,
   parseMeetingEvent,
   stockholmDateTime,
@@ -125,6 +126,62 @@ describe("matchAttendees", () => {
       members,
     );
     expect(res).toEqual({ expected: ["p-olle"], declined: ["p-anna"] });
+  });
+});
+
+describe("otherAttendees (0097: a video call's tab side, any calendar)", () => {
+  const people = [
+    { id: "p-anna", name: "Anna Berg", email: null, member_user_id: "u-anna" },
+    { id: "p-erik", name: "Erik Lund", email: "erik@example.com" },
+  ];
+  const members = new Map([["u-anna", "anna@example.com"]]);
+  const anna = { userId: "u-anna", email: "anna@example.com" };
+  it("the starter left out: one other person in the people list, as a person id", () => {
+    expect(
+      otherAttendees(
+        [
+          { email: "anna@example.com", name: "Anna", response: "accepted" },
+          { email: "erik@example.com", name: "E", response: "needsAction" },
+        ],
+        people,
+        members,
+        anna,
+      ),
+    ).toEqual({ others: 1, sole: "p-erik" });
+  });
+  it("an outside guest is only counted: never a name or address", () => {
+    expect(otherAttendees([{ email: "kund@other.org", name: "Karin Kund", response: "accepted" }], [], new Map(), { userId: "u-x", email: "x@example.com" })).toEqual({ others: 1 });
+  });
+  it("the starter on their own calendar by Google's self flag, else by address (any case)", () => {
+    // `self` with another address than the account's (an alias): still the starter.
+    expect(otherAttendees([{ email: "alias@example.com", name: "Ada", response: "accepted", self: true }, { email: "erik@example.com", name: null, response: null }], people, members, { userId: "u-ada", email: "ada@example.com" })).toEqual({ others: 1, sole: "p-erik" });
+    expect(otherAttendees([{ email: "x@example.com", name: "X", response: "accepted" }, { email: "erik@example.com", name: null, response: null }], people, members, { userId: "u-x", email: "X@example.com" })).toEqual({ others: 1, sole: "p-erik" });
+  });
+  it("declined guests don't count; two others is no sole; the starter matched as a person; one per person", () => {
+    expect(
+      otherAttendees(
+        [
+          { email: "erik@example.com", name: null, response: "accepted" },
+          { email: "gast@other.org", name: "Gäst", response: "tentative" },
+          { email: "nej@other.org", name: "Nej", response: "declined" },
+        ],
+        people,
+        members,
+        anna,
+      ),
+    ).toEqual({ others: 2 });
+    expect(otherAttendees([{ email: null, name: "Anna Berg", response: "accepted" }, { email: "erik@example.com", name: null, response: null }], people, members, anna)).toEqual({ others: 1, sole: "p-erik" });
+    expect(otherAttendees([{ email: "erik@example.com", name: null, response: null }, { email: null, name: "Erik Lund", response: null }], people, members, anna)).toEqual({ others: 1, sole: "p-erik" });
+    expect(otherAttendees([], people, members, anna)).toEqual({ others: 0 });
+  });
+});
+
+describe("parseEvent: a video meeting link (0097)", () => {
+  const raw = { id: "e", summary: "Möte", start: { dateTime: "2026-12-04T10:00:00Z" }, end: { dateTime: "2026-12-04T11:00:00Z" } };
+  it("only the entry point's type, set only when there is a video one", () => {
+    expect(parseEvent({ ...raw, conferenceData: { entryPoints: [{ entryPointType: "phone" }, { entryPointType: "video" }] } })?.conference).toBe(true);
+    expect(parseEvent({ ...raw, conferenceData: { entryPoints: [{ entryPointType: "phone" }] } })).not.toHaveProperty("conference");
+    expect(parseEvent(raw)).not.toHaveProperty("conference");
   });
 });
 

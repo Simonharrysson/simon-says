@@ -114,6 +114,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   const maxSeconds = claim.maxSeconds!;
 
+  // 0097: whose mic this session hears (a video call's mic lines are this person). Best effort: a
+  // database without the column, or a failure, only loses the naming.
+  {
+    const { error: re } = await supabaseAdmin().from("el_sessions").update({ recorded_by: user.id }).eq("id", sessionId);
+    if (re) console.error(`token: session recorder: ${re.message}`);
+  }
+
   // Dev/test fake ElevenLabs (ignored in production): book the session as 'test', so it never
   // reserves or books ElevenLabs hours or dollars against the caps (0011).
   if (devWsOverride()) {
