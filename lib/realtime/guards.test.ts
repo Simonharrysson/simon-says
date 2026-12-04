@@ -44,4 +44,19 @@ describe("live signals: guards", () => {
   it("no table joins the supabase_realtime publication", () => {
     expect(migration).not.toMatch(/alter publication/i);
   });
+
+  it("every sign-out and account switch goes through SignOutForm (it resets the live listens)", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(join(root, dir), { withFileTypes: true }).flatMap((d) =>
+        d.isDirectory() ? walk(join(dir, d.name)) : d.name.endsWith(".tsx") ? [join(dir, d.name)] : [],
+      );
+    const files = [...walk("components"), ...walk("app")].filter((f) => !f.startsWith("components/design"));
+    let uses = 0;
+    for (const f of files) {
+      const src = readFileSync(join(root, f), "utf8");
+      expect(src, f).not.toMatch(/<form[^>]*action=\{[^}]*(signOut|switchAccount)/);
+      uses += (src.match(/<SignOutForm/g) ?? []).length;
+    }
+    expect(uses).toBeGreaterThanOrEqual(5);
+  });
 });

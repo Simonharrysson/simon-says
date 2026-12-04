@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { startTransition, useEffect, useOptimistic } from "react";
-import { noteAccount, resetRealtime } from "@/lib/realtime/browser";
+import { noteAccount } from "@/lib/realtime/browser";
 import { AppLink } from "@/components/ui/AppLink";
 import { useTranslations } from "next-intl";
 import { useSlider } from "@/components/motion/Slider";
@@ -12,6 +12,7 @@ import { IconChevronDown, IconUser } from "@/components/ui/icons";
 import { OrgSwitcher, useSwitcherOrgs } from "@/components/orgs/OrgSwitcher";
 import { navLinkClass as baseLinkClass } from "@/components/ui/SiteHeader";
 import { navSection, type NavSection } from "@/lib/nav/section";
+import { SignOutForm } from "@/components/auth/SignOutForm";
 
 // Four links (Hem · Privat · Organisationer · Konto) take their own row on a phone (SiteHeader
 // `wideNav`): "Organisationer" is long, so Konto shrinks to an icon there.
@@ -97,11 +98,11 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
         </span>
       )}
       {/* Signing out drops every live listen first (0100_realtime.sql). */}
-      <form action={signOut} onSubmit={() => resetRealtime()} className="max-md:hidden">
+      <SignOutForm action={signOut} className="max-md:hidden">
         <SubmitButton variant="ghost" size="sm" pendingLabel={t("signingOut")}>
           {t("signOut")}
         </SubmitButton>
-      </form>
+      </SignOutForm>
     </>
   );
 }

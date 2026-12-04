@@ -83,7 +83,7 @@ describe.skipIf(!hasLocalSupabase)("realtime signal topics", () => {
     for (const db of [member.db, starter.db, anonClient()]) {
       const { data, error } = await db.from("meeting_signal_topics").select("*").limit(5);
       expect(Boolean(error) || (data ?? []).length === 0, error?.message).toBe(true);
-      expect((await db.rpc("meeting_signal_topics_ensure", { p_meeting_id: meetingId })).error).not.toBeNull();
+      expect((await db.rpc("meeting_signal_topics_ensure", { p_meeting_id: meetingId, p_user: member.id, p_live: true })).error).not.toBeNull();
     }
   });
 
@@ -126,6 +126,44 @@ describe.skipIf(!hasLocalSupabase)("realtime signal topics", () => {
     expect(gone.body.signals).toBeUndefined();
     const next = (await doc(starter, meetingId)).body.signals!;
     expect(next.doc).not.toBe(fresh.doc);
+  });
+
+  const ensure = async (userId: string, live: boolean) => {
+    const { data, error } = await adminClient().rpc("meeting_signal_topics_ensure", { p_meeting_id: meetingId, p_user: userId, p_live: live });
+    expect(error).toBeNull();
+    return ((data ?? []) as { doc_topic: string; live_topic: string | null }[])[0] ?? null;
+  };
+
+  it("the database re-checks access when handing out topics (a revoke during the read gives nothing)", async () => {
+    // The app's read passed for the outsider? Never mind: the statement itself says no.
+    expect(await ensure(outsider.id, true)).toBeNull();
+    // A member's access is revoked after their read passed, before the topics are fetched.
+    const { error } = await adminClient().from("org_members").upsert({ org_id: orgId, user_id: member.id, role: "member" });
+    expect(error).toBeNull();
+    expect((await ensure(member.id, false))?.doc_topic).toMatch(TOPIC);
+    await adminClient().from("org_members").delete().eq("org_id", orgId).eq("user_id", member.id);
+    expect(await ensure(member.id, false)).toBeNull();
+    // The live topic by the transcript rule, in the same statement.
+    await adminClient().from("orgs").update({ share_transcript: false }).eq("id", orgId);
+    expect((await ensure(starter.id, true))?.live_topic).toMatch(TOPIC);
+    await adminClient().from("org_members").upsert({ org_id: orgId, user_id: member.id, role: "member" });
+    const noLive = await ensure(member.id, true);
+    expect(noLive?.doc_topic).toMatch(TOPIC);
+    expect(noLive?.live_topic ?? null).toBeNull();
+    await adminClient().from("orgs").update({ share_transcript: true }).eq("id", orgId);
+  });
+
+  it("a no-op update does not rotate", async () => {
+    await doc(starter, meetingId);
+    const before = await topicsRow();
+    expect(before).not.toBeNull();
+    await adminClient().from("org_members").update({ role: "member" }).eq("org_id", orgId).eq("user_id", member.id);
+    await adminClient().from("orgs").update({ share_transcript: true }).eq("id", orgId);
+    await adminClient().from("people").update({ group_id: null }).eq("org_id", orgId);
+    expect(await topicsRow()).toEqual(before);
+    // A real change does.
+    await adminClient().from("org_members").update({ role: "admin" }).eq("org_id", orgId).eq("user_id", member.id);
+    expect(await topicsRow()).toBeNull();
   });
 
   it("writes still succeed with topics in place (a signal never blocks a write)", async () => {

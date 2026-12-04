@@ -14,6 +14,7 @@ import { AccountSection, AccountSections, SummaryStatus } from "./AccountSection
 import { EmailPrefsForm, type BriefForeningarPref, type SaveEmailPrefs } from "./EmailPrefsForm";
 import { LanguageSelect } from "./LanguageSelect";
 import { cn } from "@/lib/utils";
+import { SignOutForm } from "@/components/auth/SignOutForm";
 
 const LANGUAGE_NAMES: Record<string, string> = { sv: "Svenska", en: "English" };
 
@@ -83,9 +84,9 @@ export function AccountView({
                 {email}
               </p>
             </div>
-            <form action={signOut}>
+            <SignOutForm action={signOut}>
               <SubmitButton pendingLabel={common("signingOut")}>{common("signOut")}</SubmitButton>
-            </form>
+            </SignOutForm>
           </section>
           <AccountSection id="sprak" title={t("languageTitle")} summary={LANGUAGE_NAMES[locale] ?? locale}>
             <form action={saveLocale} className="flex flex-col gap-4">

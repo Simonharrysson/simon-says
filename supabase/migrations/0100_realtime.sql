@@ -35,9 +35,45 @@ alter table public.meeting_signal_topics enable row level security;
 revoke all on public.meeting_signal_topics from public, anon, authenticated;
 grant select, insert, delete on public.meeting_signal_topics to service_role;
 
--- A meeting's topics, made on first ask. Service role only: the caller (the app) has already
--- checked that the viewer may read the meeting.
-create function public.meeting_signal_topics_ensure(p_meeting_id uuid)
+-- Does p_user see p_meeting (the meetings_select rule: foretag_can_see), or hold a live guest
+-- grant to it (guest_can_see_meeting, for an explicit user)? Service role only.
+create function public.signal_may_see(p_user uuid, p_meeting_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select p_user is not null and (
+    public.foretag_can_see(p_user, p_meeting_id)
+    or exists (
+      select 1
+      from public.meeting_guests g
+      join public.meetings mt on mt.id = g.meeting_id
+      join public.orgs o on o.id = mt.org_id
+      where g.meeting_id = p_meeting_id and g.user_id = p_user and g.revoked_at is null
+        and not coalesce(mt.private, false) and o.kind = 'forening'
+    )
+  );
+$$;
+revoke all on function public.signal_may_see(uuid, uuid) from public, anon, authenticated;
+
+-- The live page's transcript rule (lib/meetings/access.ts seesLiveTranscript): the starter, or
+-- a member who sees the meeting when the org shares its transcript, never Privat.
+create function public.signal_sees_transcript(p_user uuid, p_meeting_id uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select p_user is not null and public.foretag_can_see(p_user, p_meeting_id) and exists (
+    select 1 from public.meetings mt join public.orgs o on o.id = mt.org_id
+    where mt.id = p_meeting_id
+      and (mt.started_by = p_user or (o.share_transcript is distinct from false and o.kind <> 'privat'))
+  );
+$$;
+revoke all on function public.signal_sees_transcript(uuid, uuid) from public, anon, authenticated;
+
+-- A meeting's topics for p_user, made on first ask. Service role only. Access is checked HERE, in
+-- the statement that returns the topics (not only by the app's read before it): a revoke that
+-- lands between the app's read and this call yields nothing. live_topic only when p_live and the
+-- transcript rule holds. No row = no access.
+create function public.meeting_signal_topics_ensure(p_meeting_id uuid, p_user uuid, p_live boolean)
 returns table (doc_topic text, live_topic text)
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -46,13 +82,17 @@ begin
   select p_meeting_id,
          'd' || encode(extensions.gen_random_bytes(24), 'hex'),
          'l' || encode(extensions.gen_random_bytes(24), 'hex')
-  where exists (select 1 from public.meetings where id = p_meeting_id)
+  where public.signal_may_see(p_user, p_meeting_id)
   on conflict (meeting_id) do nothing;
-  return query select t.doc_topic, t.live_topic from public.meeting_signal_topics t where t.meeting_id = p_meeting_id;
+  return query
+    select t.doc_topic,
+           case when p_live and public.signal_sees_transcript(p_user, p_meeting_id) then t.live_topic end
+    from public.meeting_signal_topics t
+    where t.meeting_id = p_meeting_id and public.signal_may_see(p_user, p_meeting_id);
 end;
 $$;
-revoke all on function public.meeting_signal_topics_ensure(uuid) from public, anon, authenticated;
-grant execute on function public.meeting_signal_topics_ensure(uuid) to service_role;
+revoke all on function public.meeting_signal_topics_ensure(uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function public.meeting_signal_topics_ensure(uuid, uuid, boolean) to service_role;
 
 -- One broadcast. Never raises: a Realtime problem must not fail the write that caused it.
 create function public.realtime_ping(p_topic text, p_kind text)
@@ -247,18 +287,27 @@ $$;
 revoke all on function public.rotate_signal_topics_trg() from public, anon, authenticated;
 
 -- A member leaves, is removed or changes role.
-create trigger org_members_rotate_signals after delete or update of role, org_id, user_id on public.org_members
+create trigger org_members_rotate_signals_del after delete on public.org_members
   for each row execute function public.rotate_signal_topics_trg('org');
+create trigger org_members_rotate_signals after update of role, org_id, user_id on public.org_members
+  for each row when ((old.role, old.org_id, old.user_id) is distinct from (new.role, new.org_id, new.user_id))
+  execute function public.rotate_signal_topics_trg('org');
 -- The org's kind, its tree (groups_enabled) or whether it shares its transcript.
 create trigger orgs_rotate_signals after update of kind, groups_enabled, share_transcript on public.orgs
   for each row when ((old.kind, old.groups_enabled, old.share_transcript) is distinct from (new.kind, new.groups_enabled, new.share_transcript))
   execute function public.rotate_signal_topics_trg('org_id');
 -- A person's place in the tree (Företag/tree visibility) or their account link.
-create trigger people_rotate_signals after delete or update of group_id, member_user_id, org_id on public.people
+create trigger people_rotate_signals_del after delete on public.people
   for each row execute function public.rotate_signal_topics_trg('org');
+create trigger people_rotate_signals after update of group_id, member_user_id, org_id on public.people
+  for each row when ((old.group_id, old.member_user_id, old.org_id) is distinct from (new.group_id, new.member_user_id, new.org_id))
+  execute function public.rotate_signal_topics_trg('org');
 -- A group moved in the tree.
-create trigger groups_rotate_signals after delete or update of depth on public.groups
+create trigger groups_rotate_signals_del after delete on public.groups
   for each row execute function public.rotate_signal_topics_trg('org');
+create trigger groups_rotate_signals after update of depth on public.groups
+  for each row when (old.depth is distinct from new.depth)
+  execute function public.rotate_signal_topics_trg('org');
 -- The meeting's audience: private, its group, its org, who started it.
 create trigger meetings_rotate_signals after update of private, group_id, org_id, started_by on public.meetings
   for each row when ((old.private, old.group_id, old.org_id, old.started_by) is distinct from (new.private, new.group_id, new.org_id, new.started_by))
@@ -267,5 +316,8 @@ create trigger meetings_rotate_signals after update of private, group_id, org_id
 create trigger meeting_attendees_rotate_signals after delete on public.meeting_attendees
   for each row execute function public.rotate_signal_topics_trg('meeting');
 -- A guest's access removed (or the grant deleted).
-create trigger meeting_guests_rotate_signals after delete or update of revoked_at on public.meeting_guests
+create trigger meeting_guests_rotate_signals_del after delete on public.meeting_guests
   for each row execute function public.rotate_signal_topics_trg('meeting');
+create trigger meeting_guests_rotate_signals after update of revoked_at on public.meeting_guests
+  for each row when (old.revoked_at is distinct from new.revoked_at)
+  execute function public.rotate_signal_topics_trg('meeting');
