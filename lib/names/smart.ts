@@ -178,14 +178,17 @@ export async function applySmartNames(
       if (row?.split) continue; // "Inte samma person" was a person's decision
       if (isNamed(row) && row!.named_by !== "round") continue; // a person's naming wins; an intro stays
       if (isNamed(row) && norm(row!.display_name) === norm(intro.name)) {
-        // The round heard the same: now certain, over a recognised voice (70–84).
+        // The round heard the same and was sure: an intro now, over a recognised voice (70–84).
+        // One the round was unsure of stays a guess: the same words are no proof against mishearing.
+        if (row!.needs_confirm) continue;
         const res = await db()
           .from("speaker_map")
-          .update({ named_by: "intro", needs_confirm: false })
+          .update({ named_by: "intro" })
           .eq("meeting_id", meeting.id)
           .eq("el_session_id", intro.elSessionId)
           .eq("speaker_label", intro.speakerLabel)
           .eq("named_by", "round")
+          .eq("needs_confirm", false)
           .eq("split", false);
         if (res.error) throw new Error(`intro: ${res.error.message}`);
         wrote = true;
