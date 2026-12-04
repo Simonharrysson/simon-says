@@ -188,7 +188,8 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
     const { data: after } = await adminClient().from("meeting_preps").select("used_meeting_id, used_at").eq("id", saved.prep.id).single();
     expect(after).toMatchObject({ used_meeting_id: null });
     expect(after!.used_at).not.toBeNull();
-    expect((await store.prepsOn(member.db, orgId, today)).map((p) => p.id)).toEqual([second.ok ? second.prep.id : ""]);
+    // (The event test's own row is on today too: only the day's slot is asked about here.)
+    expect((await store.prepsOn(member.db, orgId, today)).filter((p) => p.slot === `date:${today}`).map((p) => p.id)).toEqual([second.ok ? second.prep.id : ""]);
     // A stale admin write can't reopen it either.
     await adminClient().from("meeting_preps").update({ used_at: null }).eq("id", saved.prep.id);
     expect((await adminClient().from("meeting_preps").select("used_at").eq("id", saved.prep.id).single()).data!.used_at).not.toBeNull();
@@ -274,7 +275,8 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
         .single();
       expect((await adminClient().from("note_items").insert({ meeting_id: m!.id, id: "n1", section: "action", kind: "task", text: "Skicka offerten", position: 1 })).error).toBeNull();
       const { VECKOMOTE } = await import("@/lib/formats/standard");
-      const opts = { tree: true, company: true, groupId: null, private: false, profile: VECKOMOTE };
+      // Seen from a day ago: the meetings the tests above started today are later, so this one is "last".
+      const opts = { tree: true, company: true, groupId: null, private: false, profile: VECKOMOTE, now: new Date(Date.now() - 86_400_000) };
       const seen = await store.carriedPreview(companyId, day(1), { ...opts, viewer: { id: vd.id, db: vd.db } });
       expect(seen.lines.map((l) => l.text)).toContain("Skicka offerten");
       const hidden = await store.carriedPreview(companyId, day(1), { ...opts, viewer: { id: unplaced.id, db: unplaced.db } });
