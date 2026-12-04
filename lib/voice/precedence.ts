@@ -9,7 +9,8 @@
 //   -  "Stämmer inte" on a voice (speaker_map.voice_off): no voice names the label or its lines.
 //   1. a name a person gave on the live page (speaker_map, named_by 'human'; null = before 0081;
 //      never one still waiting for "Stämmer");
-//   1½. a clear self-introduction ("Jag heter Miguel", named_by 'intro', lib/names/cues.ts);
+//   1½. a clear self-introduction ("Hej, jag heter Miguel", lib/names/smart.ts: a known person, and
+//      their own voice when they are enrolled; stored as named_by 'round' + name_source 'intro');
 //   2. a recognised voice (confidence ≥ 70);
 //   3. the name round (speaker_map, named_by 'round');
 //   4. suggestions, shown as "Magnus?" to confirm and never used as a fact: being addressed
@@ -99,7 +100,10 @@ export interface PickedName {
 
 /** Rule 0: a line's own voice at ≥ VOICE_OVER_HUMAN that names the line over its label's name. */
 export function voiceOverrides(label: LabelName, voice: VoiceName): boolean {
-  if (label.split || label.voiceOff || label.enrolled) return false;
+  if (label.split || label.voiceOff) return false;
+  // The enrolled exception trusts a PERSON's naming. A self-introduction is someone's own claim: an
+  // enrolled person's own strong voice on the line always beats an intro naming someone else.
+  if (label.enrolled && label.namedBy !== "intro") return false;
   return voice.level === "match" && typeof voice.confidence === "number" && voice.confidence >= VOICE_OVER_HUMAN;
 }
 

@@ -46,7 +46,10 @@ describe("pickName: self-introductions and being addressed", () => {
     expect(pickName({ ...addressed, split: true }, null)).toMatchObject({ name: null, source: "label" });
     expect(pickName({ name: null, suggestion: ADA }, null, tabBo)).toMatchObject({ name: BO.name, source: "channel", needsConfirm: true });
   });
-  it("rule 0 as for a person's naming: an intro for someone with an enrolled voice keeps a line's voice ≥ 85 out", () => {
-    expect(pickName({ ...intro, enrolled: true }, voice(BO, 90))).toMatchObject({ name: MIGUEL.name, source: "intro" });
+  it("an enrolled person's own voice ≥ 85 on a line always beats an intro naming someone else (no spoofing)", () => {
+    expect(pickName({ ...intro, enrolled: true }, voice(BO, 90))).toMatchObject({ name: BO.name, source: "voice" });
+    expect(pickName({ ...intro, enrolled: true }, voice(BO, 85))).toMatchObject({ name: BO.name, source: "voice" });
+    // A person's own naming keeps its enrolled exception.
+    expect(pickName({ name: MIGUEL.name, namedBy: "human", personId: MIGUEL.personId, enrolled: true }, voice(BO, 90))).toMatchObject({ source: "human" });
   });
 });

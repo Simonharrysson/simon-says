@@ -10,18 +10,30 @@ const seg = (speaker: string, text: string, start_ms = 0, end_ms?: number, el_se
 });
 
 describe("findIntroductions", () => {
-  it("finds clear self-introductions in Swedish and English, anywhere in the meeting", () => {
+  it("finds clear self-introductions (a greeting, then the name) in Swedish and English, anywhere in the meeting", () => {
     const out = findIntroductions([
       seg("speaker_0", "Hej, jag heter Miguel."),
-      seg("speaker_1", "Det är Anna här, jag ringer från bilen.", 30 * 60_000),
+      seg("speaker_1", "Hej, det är Anna här, jag ringer från bilen.", 30 * 60_000),
       seg("speaker_2", "Hi everyone, I'm Daniel Holm.", 45 * 60_000),
-      seg("speaker_3", "Okej. Mitt namn är Leila och jag är ny.", 50 * 60_000),
+      seg("speaker_3", "Okej. Hallå, mitt namn är Leila och jag är ny.", 50 * 60_000),
     ]);
     expect(out.filter((i) => i.sure).map((i) => [i.speakerLabel, i.name])).toEqual([
       ["speaker_0", "Miguel"],
       ["speaker_1", "Anna"],
       ["speaker_2", "Daniel Holm"],
       ["speaker_3", "Leila"],
+    ]);
+  });
+  it("without a greeting it is only a hint: 'Jag heter X', 'Det är X här', 'My name is X' (quoted, read aloud, a role)", () => {
+    const out = findIntroductions([
+      seg("speaker_0", "Jag heter Miguel."),
+      seg("speaker_1", "Det är Anna här."),
+      seg("speaker_2", "My name is Daniel."),
+    ]);
+    expect(out.map((i) => [i.speakerLabel, i.name, i.sure])).toEqual([
+      ["speaker_0", "Miguel", false],
+      ["speaker_1", "Anna", false],
+      ["speaker_2", "Daniel", false],
     ]);
   });
   it("never takes a name said about someone else, or a lowercase word", () => {
@@ -43,17 +55,18 @@ describe("findIntroductions", () => {
   });
   it("is not sure when a label gives two names, or two labels give one name", () => {
     const out = findIntroductions([
-      seg("speaker_0", "Jag heter Anna."),
-      seg("speaker_0", "Jag heter Bo.", 1000),
-      seg("speaker_1", "Jag heter Cilla."),
-      seg("speaker_2", "Jag heter Cilla.", 2000),
-      seg("speaker_3", "Jag heter Dana."),
+      seg("speaker_0", "Hej, jag heter Anna."),
+      seg("speaker_0", "Hej, jag heter Bo.", 1000),
+      seg("speaker_1", "Hej, jag heter Cilla."),
+      seg("speaker_2", "Hej, jag heter Cilla.", 2000),
+      seg("speaker_3", "Hej, jag heter Dana."),
     ]);
     expect(out.filter((i) => i.sure).map((i) => i.name)).toEqual(["Dana"]);
   });
   it("reads resolved labels (merges) and skips undiarized runs", () => {
-    const out = findIntroductions([seg("speaker_4", "Jag heter Eva."), seg("unknown", "Jag heter Fia.")], (_s, raw) => (raw === "speaker_4" ? "speaker_0" : raw));
-    expect(out).toEqual([{ elSessionId: "s1", speakerLabel: "speaker_0", name: "Eva", atMs: 0, sure: true }]);
+    const out = findIntroductions([seg("speaker_4", "Hej, jag heter Eva."), seg("unknown", "Hej, jag heter Fia.")], (_s, raw) => (raw === "speaker_4" ? "speaker_0" : raw));
+    expect(out).toEqual([expect.objectContaining({ elSessionId: "s1", speakerLabel: "speaker_0", name: "Eva", atMs: 0, sure: true })]);
+    expect(out).toHaveLength(1);
   });
 });
 

@@ -1,9 +1,9 @@
 // Who is speaking, from what is said (smart names). Pure, no Claude, no database.
 //
-//   - Self-introductions: "Hej, jag heter Miguel", "Hi, I'm Miguel", "Det är Anna här". A clear one
-//     (`sure`) names the speaker's label for certain, all through the meeting, not only in the name
-//     round's first minutes. An unclear one ("Det är Anna", "I'm Anna" without a greeting) is only
-//     a hint for the name round's Claude call (no call of its own).
+//   - Self-introductions: "Hej, jag heter Miguel", "Hi, I'm Miguel", "Hej, det är Anna här". A clear
+//     one (`sure`: a greeting, then the name) MAY name the speaker's label for certain, all through
+//     the meeting (lib/names/smart.ts adds the spoofing checks). Without a greeting ("Det är Anna",
+//     "Jag heter Anna") it is only a hint for the name round's Claude call (no call of its own).
 //   - Being addressed: "Magnus, you take the lead" and a reply from a different label within ~5 s
 //     → that label MIGHT be Magnus: a suggestion to confirm ("Magnus?"), never a fact. Only names
 //     from the candidate set (the event's invitees, the org's people, names confirmed in its earlier
@@ -17,6 +17,9 @@ import { validName } from "./validate";
 
 export interface CueSegment {
   el_session_id: string;
+  /** The line's key parts (to look up its recognised voice); absent in pure callers. */
+  segment_index?: number;
+  run_index?: number;
   /** Raw diarization label ("unknown": not a person). */
   speaker: string;
   text: string;
@@ -30,8 +33,10 @@ export interface Intro {
   speakerLabel: string;
   name: string;
   atMs: number;
-  /** A clear self-introduction (certain); false: a hint for the name round only. */
+  /** A clear self-introduction (a greeting, then the name); false: a hint for the name round only. */
   sure: boolean;
+  /** The line it was said on. */
+  line?: CueSegment;
 }
 
 export interface Addressed {
@@ -71,17 +76,19 @@ const ok = (raw: string): string | null => {
   return validName(raw);
 };
 
-// Clear: the speaker states their own name. Each matches at a sentence start.
-const SURE: RegExp[] = [
-  new RegExp(`${START}${GREETING}?(?:${ci("och")}\\s+)?${any("jag heter", "mitt namn är")}\\s+${NAME}`, "gu"),
-  new RegExp(`${START}${GREETING}?${ci("det är")}\\s+${NAME}\\s+här\\b`, "gu"),
-  new RegExp(`${START}${GREETING}?${any("my name is", "my name's")}\\s+${NAME}`, "gu"),
-  new RegExp(`${START}${GREETING}${any("I'm", "I am")}\\s+${NAME}`, "gu"),
-  new RegExp(`${START}${GREETING}?${ci("this is")}\\s+${NAME}\\s+(?:here|speaking)\\b`, "gu"),
+// What a self-introduction says, after the greeting (if any).
+const SAYS = [
+  `(?:${ci("och")}\\s+)?${any("jag heter", "mitt namn är")}\\s+${NAME}`,
+  `${ci("det är")}\\s+${NAME}\\s+här\\b`,
+  `${any("my name is", "my name's", "I'm", "I am")}\\s+${NAME}`,
+  `${ci("this is")}\\s+${NAME}\\s+(?:here|speaking)\\b`,
 ];
-// Unclear: may be a self-introduction (Claude decides, inside the name round).
+// Clear only WITH a greeting at a sentence start ("Hej, jag heter Miguel", "Hi, I'm Miguel"):
+// without one the same words are easily something else (quoting, a role, a slide read aloud).
+const SURE: RegExp[] = SAYS.map((says) => new RegExp(`${START}${GREETING}${says}`, "gu"));
+// Unclear: may be a self-introduction (Claude decides, inside the name round). Never certain.
 const HINT: RegExp[] = [
-  new RegExp(`${START}${any("I'm", "I am")}\\s+${NAME}(?=[,.!?]|\\s+(?:and|from|och)\\b|$)`, "gu"),
+  ...SAYS.map((says) => new RegExp(`${START}${says}`, "gu")),
   new RegExp(`${START}${GREETING}?${ci("det är")}\\s+${NAME}(?=[,.!?]|$)`, "gu"),
   new RegExp(`^${NAME}\\s+här\\b`, "gu"),
 ];
@@ -115,9 +122,9 @@ export function findIntroductions(segments: CueSegment[], resolve: (sessionId: s
     const text = s.text.replace(/\s*\n\s*/g, " ").trim();
     const speakerLabel = resolve(s.el_session_id, s.speaker);
     const sure = matches(SURE, text);
-    for (const name of sure) found.push({ elSessionId: s.el_session_id, speakerLabel, name, atMs: s.start_ms, sure: true });
+    for (const name of sure) found.push({ elSessionId: s.el_session_id, speakerLabel, name, atMs: s.start_ms, sure: true, line: s });
     if (sure.length) continue;
-    for (const name of matches(HINT, text)) found.push({ elSessionId: s.el_session_id, speakerLabel, name, atMs: s.start_ms, sure: false });
+    for (const name of new Set(matches(HINT, text))) found.push({ elSessionId: s.el_session_id, speakerLabel, name, atMs: s.start_ms, sure: false, line: s });
   }
   // One clear name per label, and each name for one label only (labels can mix people).
   const namesOf = new Map<string, Set<string>>();
