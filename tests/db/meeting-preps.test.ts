@@ -125,6 +125,19 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
     expect((await store.prepById(member.db, orgId, res.prep.id))?.meeting_time).toBe("18:30");
   });
 
+  it("event A never takes event B's agenda on the same day; a start without an event never takes an event's", async () => {
+    const today = day(0);
+    const b = await store.savePrep(admin.db, orgId, "event:evB0096", { items: ITEMS as never, created: async () => ({ date: today, time: "19:00", title: "Möte B" }) });
+    expect(b.ok).toBe(true);
+    if (!b.ok) return;
+    expect(await startMeeting(admin.db, as(admin), orgId, "started", { prepId: b.prep.id, calendarEventId: "evA0096" })).toMatchObject({ ok: false, error: "prep_other_meeting" });
+    expect(await startMeeting(admin.db, as(admin), orgId, "started", { prepId: b.prep.id })).toMatchObject({ ok: false, error: "prep_other_meeting" });
+    // Refused before anything was written: no meeting, the agenda unused.
+    expect((await adminClient().from("meetings").select("id").eq("org_id", orgId).eq("status", "live")).data ?? []).toHaveLength(0);
+    expect((await adminClient().from("meeting_preps").select("used_at").eq("id", b.prep.id).single()).data!.used_at).toBeNull();
+    await adminClient().from("meeting_preps").delete().eq("id", b.prep.id);
+  });
+
   it("a Privat möte's agenda: its preparer and the admins read it, other members never; no collision with theirs", async () => {
     const date = day(5);
     // The editor prepares the whole org's agenda: a person can't make a private or a group's one yet.
@@ -230,7 +243,8 @@ describe.skipIf(!hasLocalSupabase)("meeting_preps (0096)", () => {
 
     it("two starts from one agenda at once: exactly one gets it; the other is undone, nothing left live", async () => {
       const date = day(0);
-      const saved = await store.savePrep(vd.db, companyId, `event:ev-race-${Date.now()}`, { items: ITEMS as never, created: async () => ({ date, time: null, title: null }) });
+      // The day's agenda again (the first test's was used, which freed the day).
+      const saved = await store.savePrep(vd.db, companyId, `date:${date}`, { items: ITEMS as never, created: created(date) });
       expect(saved.ok).toBe(true);
       if (!saved.ok) return;
       const [a, b] = await Promise.all([

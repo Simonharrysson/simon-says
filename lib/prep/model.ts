@@ -148,31 +148,23 @@ export function slotFor(at: { eventId?: string | null; date: string }): string {
 }
 
 /**
- * The one rule (the card and the start screen): the prep for a meeting. A calendar event's own
- * prep first; else the prep made for its date; else, when the meeting has no event, the only
- * event-prep of that date (prepared from the calendar, started from "Starta" before its time).
- * Never a used one.
+ * The one rule (the card, the start screen and the start): the prep for a meeting. A meeting from
+ * a calendar event has only that event's prep; a meeting without one only its day's (`date:`)
+ * prep. Never another event's, never a used one.
  */
 export function pickPrep<P extends Pick<MeetingPrep, "slot" | "meeting_date" | "used_at">>(preps: P[], at: { eventId?: string | null; date: string }): P | null {
-  const open = preps.filter((p) => !p.used_at);
-  if (at.eventId) {
-    const own = open.find((p) => p.slot === `event:${at.eventId}`);
-    if (own) return own;
-  }
-  const byDate = open.find((p) => p.slot === `date:${at.date}`);
-  if (byDate) return byDate;
-  if (at.eventId) return null;
-  const events = open.filter((p) => p.slot.startsWith("event:") && p.meeting_date === at.date);
-  return events.length === 1 ? events[0] : null;
+  return preps.find((p) => !p.used_at && prepIsForMeeting(p, { calendarEventId: at.eventId ?? null, today: at.date })) ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Starting from it (lib/meetings/start.ts checks both; the start screen offers by them)
 
-/** Was this prep made for the meeting being started: its calendar event, or today? */
+/** Was this prep made for the meeting being started: its calendar event exactly, else (no event) today's date prep? */
 export function prepIsForMeeting(prep: Pick<MeetingPrep, "slot" | "meeting_date">, at: { calendarEventId: string | null; today: string }): boolean {
-  if (at.calendarEventId && prep.slot === `event:${at.calendarEventId}`) return true;
-  return prep.meeting_date === at.today;
+  // A calendar event on either side: exactly that event (event A never takes event B's agenda).
+  if (at.calendarEventId || prep.slot.startsWith("event:")) return prep.slot === `event:${at.calendarEventId}`;
+  // No event: the day's agenda.
+  return prep.slot === `date:${at.today}`;
 }
 
 /** Does the meeting's audience equal the prep's: the same group, the same Privat möte, no customer? */

@@ -90,17 +90,14 @@ describe("normalizeItems (the request body)", () => {
 describe("which prep a meeting has (the card and the start screen)", () => {
   const p = (slot: string, date: string, used: string | null = null) => ({ slot, meeting_date: date, used_at: used });
 
-  it("the event's own, else the day's; never a used one", () => {
+  it("a meeting from an event: only that event's prep; without one: only the day's; never a used one", () => {
     const preps = [p("date:2026-12-08", "2026-12-08"), p("event:ev1", "2026-12-08")];
     expect(pickPrep(preps, { eventId: "ev1", date: "2026-12-08" })?.slot).toBe("event:ev1");
-    expect(pickPrep(preps, { eventId: "ev2", date: "2026-12-08" })?.slot).toBe("date:2026-12-08");
-    expect(pickPrep([p("event:ev1", "2026-12-08", "m1")], { eventId: "ev1", date: "2026-12-08" })).toBeNull();
-  });
-
-  it("started before the event's time (no event): its prep, when it is the only one that day", () => {
-    expect(pickPrep([p("event:ev1", "2026-12-08")], { date: "2026-12-08" })?.slot).toBe("event:ev1");
-    expect(pickPrep([p("event:ev1", "2026-12-08"), p("event:ev2", "2026-12-08")], { date: "2026-12-08" })).toBeNull();
-    expect(pickPrep([p("event:ev1", "2026-12-09")], { date: "2026-12-08" })).toBeNull();
+    // Event A never takes event B's agenda, nor the day's, on the same day.
+    expect(pickPrep(preps, { eventId: "ev2", date: "2026-12-08" })).toBeNull();
+    expect(pickPrep(preps, { date: "2026-12-08" })?.slot).toBe("date:2026-12-08");
+    expect(pickPrep([p("event:ev1", "2026-12-08")], { date: "2026-12-08" })).toBeNull();
+    expect(pickPrep([p("event:ev1", "2026-12-08", "2026-12-08T17:00:00Z")], { eventId: "ev1", date: "2026-12-08" })).toBeNull();
   });
 
   it("slots", () => {
@@ -158,12 +155,18 @@ describe("the Nästa möte card", () => {
 });
 
 describe("starting from it (the security review's rules)", () => {
-  it("only the meeting it was prepared for: its calendar event, or its day", () => {
-    const ev = { slot: "event:ev1", meeting_date: "2026-12-08" };
-    expect(prepIsForMeeting(ev, { calendarEventId: "ev1", today: "2026-12-04" })).toBe(true);
-    expect(prepIsForMeeting(ev, { calendarEventId: "ev2", today: "2026-12-04" })).toBe(false);
-    expect(prepIsForMeeting(ev, { calendarEventId: null, today: "2026-12-08" })).toBe(true);
-    expect(prepIsForMeeting({ slot: "date:2026-12-08", meeting_date: "2026-12-08" }, { calendarEventId: null, today: "2026-12-04" })).toBe(false);
+  it("only the meeting it was prepared for: exactly its calendar event, else (no event) its day", () => {
+    const evA = { slot: "event:evA", meeting_date: "2026-12-08" };
+    const day = { slot: "date:2026-12-08", meeting_date: "2026-12-08" };
+    // Moved event: still its own (the slot, not the stored day).
+    expect(prepIsForMeeting(evA, { calendarEventId: "evA", today: "2026-12-04" })).toBe(true);
+    // Event B the same day never takes event A's agenda, nor the day's.
+    expect(prepIsForMeeting(evA, { calendarEventId: "evB", today: "2026-12-08" })).toBe(false);
+    expect(prepIsForMeeting(day, { calendarEventId: "evB", today: "2026-12-08" })).toBe(false);
+    // No event: never an event's agenda; the day's on its day only.
+    expect(prepIsForMeeting(evA, { calendarEventId: null, today: "2026-12-08" })).toBe(false);
+    expect(prepIsForMeeting(day, { calendarEventId: null, today: "2026-12-08" })).toBe(true);
+    expect(prepIsForMeeting(day, { calendarEventId: null, today: "2026-12-04" })).toBe(false);
   });
 
   it("a whole-org agenda only for a whole-org meeting (no group, not private, no customer)", () => {

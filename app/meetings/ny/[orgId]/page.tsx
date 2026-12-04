@@ -154,7 +154,7 @@ export default async function NewMeetingPage({
       // Förbered möte (0096): the card's agenda (`?forberedd=`), else today's, as this starter sees it.
       startPreps(db, orgId, forberedd, null),
     ]);
-    const prep = pickPrep(preps, { date: localDate(new Date()) }) ?? (preps.length === 1 ? preps[0] : null);
+    const prep = pickPrep(preps, { date: localDate(new Date()) });
     // Only a format of this company (the start re-checks it, lib/meetings/start.ts).
     const initialFormat =
       template && "formatProfileId" in template
@@ -223,7 +223,7 @@ export default async function NewMeetingPage({
     startPreps(db, orgId, forberedd, event && EVENT_ID.test(event) ? event : null),
   ]);
   // The one rule the Nästa möte card follows too: the event's own agenda, else the day's.
-  const prep = pickPrep(preps, { eventId: event && picked ? picked.id : null, date: localDate(new Date()) }) ?? (preps.length === 1 && forberedd ? preps[0] : null);
+  const prep = pickPrep(preps, { eventId: event && picked ? picked.id : null, date: localDate(new Date()) });
   const groupRows = tree ? treeRows(tree[0]) : [];
   const formats = startFormats(def, rows, await getLocale());
   // The template picked on the Nästa möte card: preselected only when this förening offers it
