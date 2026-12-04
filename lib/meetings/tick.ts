@@ -988,8 +988,9 @@ export async function runTick(
     // Name rounds first, so this tick's transcript lines and speakerNames already have the names.
     const holdTranscript = spendOk ? await nameRounds(meeting, deps, final, opts.deadlineAt) : false;
     const ctx = await loadContext(meeting);
-    // A docless meeting is flat v1 (a Privat recording, an org meeting from before PR D), topic-led
-    // (Standard since PR D: isAppTopicMeeting) or in a template's format (layout "format").
+    // A docless meeting is flat v1 (an org meeting from before PR D, a Privat recording from before
+    // privat-topics), topic-led (Standard since PR D, Privat since: isAppTopicMeeting) or in a
+    // template's format (layout "format").
     const layout = meeting.layout ?? "v1";
     const appTopics = isAppTopicMeeting(meeting);
     const left = () => (opts.deadlineAt ? opts.deadlineAt.getTime() - deps.now().getTime() : Infinity);

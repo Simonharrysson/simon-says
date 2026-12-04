@@ -17,6 +17,7 @@ import {
   cleanTopicLabel,
   findTopic,
   groupByTopic,
+  isAppTopicMeeting,
   isTopicDoc,
   nextTopicKey,
   topicOutline,
@@ -98,6 +99,21 @@ describe("isTopicDoc", () => {
     expect(isTopicDoc({ layout: "format", section_ranges: { tasks: "x", "ag-1": "y" } })).toBe(false);
     expect(isTopicDoc({ layout: "v1", section_ranges: {} })).toBe(false);
     expect(isTopicDoc({ layout: null, section_ranges: null })).toBe(false);
+  });
+});
+
+describe("isAppTopicMeeting (Standard and Privat without a Doc)", () => {
+  it("a new Doc-less recording with the flag (Standard since PR D, Privat since privat-topics)", () => {
+    expect(isAppTopicMeeting({ doc_id: null, layout: "v1", section_ranges: { app_topics: true } })).toBe(true);
+    expect(isAppTopicMeeting({ doc_id: null, layout: null, section_ranges: { app_topics: true, topic_labels: { "ag-1": "Grafer" } } })).toBe(true);
+  });
+  it("never an older Privat recording (no flag): it keeps its flat layout", () => {
+    expect(isAppTopicMeeting({ doc_id: null, layout: "v1", section_ranges: {} })).toBe(false);
+    expect(isAppTopicMeeting({ doc_id: null, layout: "v1", section_ranges: null })).toBe(false);
+  });
+  it("never a meeting with a Doc or in a template's format", () => {
+    expect(isAppTopicMeeting({ doc_id: "doc1", layout: "v1", section_ranges: { app_topics: true } })).toBe(false);
+    expect(isAppTopicMeeting({ doc_id: null, layout: "format", section_ranges: { app_topics: true } })).toBe(false);
   });
 });
 

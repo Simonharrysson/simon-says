@@ -26,7 +26,7 @@ export interface DocumentView {
 
 /** The meeting columns the document needs. */
 export const DOC_MEETING_COLUMNS =
-  "id, org_id, started_at, ended_at, title, status, is_test, agenda_doc, layout, format_profile_id, agenda_outline, agenda_labels, agenda_roles, doc_id, notes_tab_id, started_by, drive_account_sub";
+  "id, org_id, started_at, ended_at, title, status, is_test, agenda_doc, layout, format_profile_id, agenda_outline, agenda_labels, agenda_roles, doc_id, notes_tab_id, started_by, drive_account_sub, section_ranges";
 
 export type DocMeetingRow = Pick<
   MeetingRow,
@@ -47,6 +47,7 @@ export type DocMeetingRow = Pick<
   | "notes_tab_id"
   | "started_by"
   | "drive_account_sub"
+  | "section_ranges"
 >;
 
 /** The document as `userId` may see it, or null (not found for them). `db` is the viewer's own client. */
