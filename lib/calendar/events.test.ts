@@ -6,6 +6,7 @@ import {
   isNow,
   matchAttendees,
   matchesFilter,
+  otherAttendees,
   parseEvent,
   parseMeetingEvent,
   stockholmDateTime,
@@ -128,10 +129,59 @@ describe("matchAttendees", () => {
   });
 });
 
+describe("otherAttendees (0097: a video call's tab side)", () => {
+  const people = [
+    { id: "p-anna", name: "Anna Berg", email: null, member_user_id: "u-anna" },
+    { id: "p-erik", name: "Erik Lund", email: "erik@example.com" },
+  ];
+  const members = new Map([["u-anna", "anna@example.com"]]);
+  const anna = { userId: "u-anna", email: "anna@example.com" };
+  it("the starter left out: one other person in the people list is `sole`", () => {
+    expect(
+      otherAttendees(
+        [
+          { email: "anna@example.com", name: "Anna", response: "accepted" },
+          { email: "erik@example.com", name: null, response: "needsAction" },
+        ],
+        people,
+        members,
+        anna,
+      ),
+    ).toEqual({ others: 1, sole: "p-erik" });
+  });
+  it("one outside guest: counted, never named here (their name stays server-side)", () => {
+    expect(otherAttendees([{ email: "gast@other.org", name: "Gäst", response: "accepted" }], people, members, anna)).toEqual({ others: 1 });
+  });
+  it("declined guests don't count; two others is no sole; the starter matched as a person or by address", () => {
+    expect(
+      otherAttendees(
+        [
+          { email: "erik@example.com", name: null, response: "accepted" },
+          { email: "gast@other.org", name: "Gäst", response: "tentative" },
+          { email: "nej@other.org", name: "Nej", response: "declined" },
+        ],
+        people,
+        members,
+        anna,
+      ),
+    ).toEqual({ others: 2 });
+    // Anna by her people row's name only (no address on the invite): still the starter.
+    expect(otherAttendees([{ email: null, name: "Anna Berg", response: "accepted" }, { email: "erik@example.com", name: null, response: null }], people, members, anna)).toEqual({ others: 1, sole: "p-erik" });
+    // A starter without a people row: left out by their address.
+    expect(otherAttendees([{ email: "ny@example.com", name: "Ny", response: "accepted" }, { email: "erik@example.com", name: null, response: null }], people, members, { userId: "u-ny", email: "ny@example.com" })).toEqual({ others: 1, sole: "p-erik" });
+    // The same person twice is one.
+    expect(otherAttendees([{ email: "erik@example.com", name: null, response: null }, { email: null, name: "Erik Lund", response: null }], people, members, anna)).toEqual({ others: 1, sole: "p-erik" });
+  });
+});
+
 describe("parseMeetingEvent", () => {
   it("reads the stored form defensively", () => {
     expect(parseMeetingEvent({ title: "Möte\n1", expected: ["a", 3], declined: "x" })).toEqual({ title: "Möte 1", expected: ["a"], declined: [] });
     expect(parseMeetingEvent(null)).toBeNull();
+    // 0097: the count of others, and the sole one only with a count of 1.
+    expect(parseMeetingEvent({ title: "M", expected: [], declined: [], others: 1, sole: "p-erik" })).toMatchObject({ others: 1, sole: "p-erik" });
+    expect(parseMeetingEvent({ title: "M", expected: [], declined: [], others: 2, sole: "p-erik" })).toEqual({ title: "M", expected: [], declined: [], others: 2 });
+    expect(parseMeetingEvent({ title: "M", others: -1 })).toEqual({ title: "M", expected: [], declined: [] });
   });
 });
 

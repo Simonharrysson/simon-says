@@ -22,9 +22,13 @@
 //   as one run with speaker "unknown".
 // - Watchdogs: no mic audio for 5 s → ask the mic to recover; a socket that stays silent while
 //   we send speech is treated as dropped. `health` tells the page when something is stuck.
+// - A video call (0097): each block's per-side loudness is kept by the socket's audio time
+//   (EnergyTrack, memory only), and each run is posted with the side that holds its time span
+//   (lib/audio/channels.ts): "mic" (the person recording) or "tab" (the others in the call).
 import { parseEvent, toRuns, UNKNOWN_SPEAKER } from "@/lib/elevenlabs/events";
 import type { MergeIn, SegmentIn } from "@/lib/segments/types";
 import { PRESENCE_TOKEN_HEADER } from "@/lib/meetings/presence";
+import { attributeChannel, EnergyTrack, type ChannelEnergy } from "./channels";
 import { pcm16ToBase64, rmsLevel, TARGET_RATE } from "./resample";
 
 export const BACKOFF_MS = [1000, 2000, 5000] as const;
@@ -172,7 +176,11 @@ export interface SocketLike {
 
 /** Mic audio as 100 ms blocks of 16 kHz PCM16. */
 export interface AudioSource {
-  start(onChunk: (pcm: Int16Array) => void): Promise<void>;
+  /**
+   * `energy`: a video call's per-side loudness of the same block (call-capture.ts), for which
+   * side a line came from (lib/audio/channels.ts). The room's mic sends none.
+   */
+  start(onChunk: (pcm: Int16Array, energy?: ChannelEnergy) => void): Promise<void>;
   stop(): void;
   /** No blocks are arriving: try to get them going again (resume the context, reopen the mic). */
   recover?(attempt: number): Promise<void>;
@@ -268,7 +276,8 @@ export class LiveStream {
   private limitWaits = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private connecting = false;
-  private ring: string[] = [];
+  /** Audio held while no session is open, with each block's per-side loudness (calls only). */
+  private ring: { msg: string; energy?: ChannelEnergy }[] = [];
   private readonly ringMax = BUFFER_MS / CHUNK_MS;
   private langBySegment = new Map<number, string>();
   /** Committed segments of the current socket not diarized yet (posted as "unknown" if the socket ends). */
@@ -281,6 +290,8 @@ export class LiveStream {
    * the audio since. Per socket, like socketAudioMs.
    */
   private audioClock: { audio: number; wall: number }[] = [];
+  /** A video call's per-side loudness by the socket's audio time (lib/audio/channels.ts). Per socket. */
+  private energy = new EnergyTrack(CHUNK_MS);
   private lastCommitAudioMs = 0;
   private lastMessageAt = 0;
   /** Times of loud chunks sent since the socket's last message, newest last (sliding window). */
@@ -347,7 +358,7 @@ export class LiveStream {
     this.setStatus({ state: "connecting", connection: "ok" });
     this.o.audio.onProblem = (why) => this.micProblem(why);
     try {
-      await this.o.audio.start((pcm) => this.onChunk(pcm));
+      await this.o.audio.start((pcm, energy) => this.onChunk(pcm, energy));
     } catch (e) {
       this.setStatus({ state: "error", connection: "ok", error: micError(e) });
       return;
@@ -522,7 +533,7 @@ export class LiveStream {
     return `/api/meetings/${this.o.meetingId}/${path}`;
   }
 
-  private onChunk(pcm: Int16Array): void {
+  private onChunk(pcm: Int16Array, energy?: ChannelEnergy): void {
     const level = rmsLevel(pcm);
     this.emit("level", level);
     const now = Date.now();
@@ -543,10 +554,11 @@ export class LiveStream {
     if (this.socket && this.socket.readyState === OPEN && this.sessionStarted) {
       this.socket.send(msg);
       this.noteClock(this.socketAudioMs, now - CHUNK_MS);
+      if (energy) this.energy.set(this.socketAudioMs, energy);
       this.socketAudioMs += CHUNK_MS;
       if (level > LOUD_LEVEL) this.loudAt.push(now);
     } else {
-      this.ring.push(msg);
+      this.ring.push(energy ? { msg, energy } : { msg });
       if (this.ring.length > this.ringMax) this.ring.splice(0, this.ring.length - this.ringMax);
     }
   }
@@ -747,6 +759,7 @@ export class LiveStream {
     this.undiarized = new Map();
     this.socketAudioMs = 0;
     this.audioClock = [];
+    this.energy = new EnergyTrack(CHUNK_MS);
     this.lastCommitAudioMs = 0;
     this.lastMessageAt = Date.now();
     this.loudAt = [];
@@ -779,9 +792,10 @@ export class LiveStream {
       if (how !== "session_started") this.log(`socket: no session_started; sending held audio (${how})`);
       const held = this.ring;
       this.ring = [];
-      for (const msg of held) socket.send(msg);
+      for (const h of held) socket.send(h.msg);
       // Held blocks are the ones just before now, in order.
       if (held.length) this.noteClock(this.socketAudioMs, Date.now() - held.length * CHUNK_MS);
+      held.forEach((h, i) => h.energy && this.energy.set(this.socketAudioMs + i * CHUNK_MS, h.energy));
       this.socketAudioMs += held.length * CHUNK_MS;
     };
     socket.onopen = () => {
@@ -962,12 +976,25 @@ export class LiveStream {
     return undefined;
   }
 
+  /**
+   * A video call: the side that holds the run's time span (lib/audio/channels.ts), logged with
+   * its block counts (loudness only); undefined in the room or when no side is clear.
+   */
+  private channelOf(r: SegmentIn): SegmentIn["channel"] {
+    if (!this.energy.length) return undefined;
+    const a = attributeChannel(this.energy.between(r.startMs, r.endMs));
+    this.log(`channel ${r.segmentIndex}/${r.runIndex}: ${a.channel ?? "unsure"} (mic ${a.mic}, tab ${a.tab}, both ${a.both})`);
+    return a.channel ?? undefined;
+  }
+
   /** Sanitize and queue runs (the ingest rejects a whole batch over one bad field). */
   private enqueue(runs: SegmentIn[]): void {
     const clean = runs
-      .map((r) => ({
+      .map((r) => ({ ...r, channel: r.channel ?? this.channelOf(r) }))
+      .map(({ channel, ...r }) => ({
         ...r,
         ...(r.wallStartMs === undefined && this.wallAt(r.startMs) !== undefined ? { wallStartMs: this.wallAt(r.startMs) } : {}),
+        ...(channel ? { channel } : {}),
         speaker: (r.speaker || "unknown").slice(0, MAX_SPEAKER_CHARS),
         text: r.text.slice(0, MAX_RUN_CHARS),
         startMs: Math.max(0, Math.round(r.startMs)),

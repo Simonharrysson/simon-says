@@ -128,7 +128,7 @@ describe.skipIf(!hasLocalSupabase)("segment ingest + heartbeat", () => {
     envOverride.GLOBAL_DAILY_USD = 1_000_000;
   });
 
-  async function meeting(opts: { status?: string; startedAgoSec?: number } = {}) {
+  async function meeting(opts: { status?: string; startedAgoSec?: number; call?: boolean } = {}) {
     const startedAt = new Date(Date.now() - (opts.startedAgoSec ?? 0) * 1000).toISOString();
     const { data, error } = await adminClient()
       .from("meetings")
@@ -140,6 +140,7 @@ describe.skipIf(!hasLocalSupabase)("segment ingest + heartbeat", () => {
         status: opts.status ?? "live",
         consent_confirmed_at: new Date().toISOString(),
         started_at: startedAt,
+        ...(opts.call ? { capture_source: "call" } : {}),
       })
       .select("id")
       .single();
@@ -181,6 +182,18 @@ describe.skipIf(!hasLocalSupabase)("segment ingest + heartbeat", () => {
     expect(Date.parse(stored.find((r) => r.segment_index === 0)!.wall_start_at)).toBe(wall);
     expect(stored.find((r) => r.segment_index === 1)!.wall_start_at).toBeNull();
     expect(stored.find((r) => r.segment_index === 2)!.wall_start_at).toBeNull();
+  });
+
+  it("a video call (0097): keeps each run's side; a bad side is dropped, not the run; a room meeting never stores one", async () => {
+    const m = await meeting({ call: true });
+    const s = await session(m);
+    expect((await ingestSegments(m, [run(s, 0, 0, { channel: "mic" }), run(s, 1, 0, { channel: "tab" }), run(s, 2, 0, { channel: "radio" }), run(s, 3)])).stored).toBe(4);
+    const stored = await rows(m);
+    expect(stored.map((r) => [r.segment_index, r.channel])).toEqual([[0, "mic"], [1, "tab"], [2, null], [3, null]]);
+    const room = await meeting();
+    const rs = await session(room);
+    await ingestSegments(room, [run(rs, 0, 0, { channel: "mic" })]);
+    expect((await rows(room))[0].channel).toBeNull();
   });
 
   it("does not overwrite an existing key with different text", async () => {

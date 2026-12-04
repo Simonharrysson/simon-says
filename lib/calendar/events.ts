@@ -145,6 +145,13 @@ export interface MeetingCalendarEvent {
   /** People who declined: clearly absent by the calendar. */
   declined: string[];
   /**
+   * 0097 (a video call's tab side): how many others are on the guest list (not declined, the starter
+   * left out, people and outside guests alike). Absent on events stored before.
+   */
+  others?: number;
+  /** 0097: when `others` is 1 and that one is in the people list: their person id. */
+  sole?: string;
+  /**
    * At start only, never stored in meetings.calendar_event: guests outside the people list (with an
    * address, not declined), written to meeting_calendar_guests (0067, server only).
    */
@@ -187,6 +194,38 @@ export function matchAttendees(
 }
 
 /**
+ * Everyone on the guest list but the starter (0097): not declined, never the starter themself (by
+ * their address, or as the person linked to their account). Only the count, and the one person
+ * when there is exactly one other and the people list knows them (`sole`, an id). A guest outside
+ * the people list stays a count here: their name is only kept server-side (meeting_calendar_guests).
+ */
+export function otherAttendees(
+  attendees: CalendarAttendee[],
+  people: MatchPerson[],
+  memberEmails: Map<string, string>,
+  starter: { userId: string; email: string | null },
+): { others: number; sole?: string } {
+  const starterEmail = starter.email?.trim().toLowerCase() ?? null;
+  const starterPeople = new Set(people.filter((p) => p.member_user_id === starter.userId).map((p) => p.id));
+  const seen = new Set<string>();
+  let others = 0;
+  let sole: string | undefined;
+  for (const a of attendees) {
+    if (a.response === "declined") continue;
+    if (a.email && a.email === starterEmail) continue;
+    const id = matchAttendees([{ ...a, response: null }], people, memberEmails).expected[0];
+    if (id && starterPeople.has(id)) continue;
+    // One per person or address (a person listed twice is still one).
+    const key = id ? `p:${id}` : a.email ? `e:${a.email}` : null;
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    others++;
+    sole = others === 1 ? id : undefined;
+  }
+  return { others, ...(others === 1 && sole ? { sole } : {}) };
+}
+
+/**
  * Guests the förening's people list doesn't know (the same matching as matchAttendees), with an
  * address and not declined: the growth loop's calendar-only guests (0067, meeting_calendar_guests).
  * Never the organiser's own row twice; one per address.
@@ -212,10 +251,17 @@ export function unmatchedGuests(attendees: CalendarAttendee[], people: MatchPers
 
 /** The stored form (meetings.calendar_event) read back, or null. */
 export function parseMeetingEvent(raw: unknown): MeetingCalendarEvent | null {
-  const r = raw as { title?: unknown; expected?: unknown; declined?: unknown } | null;
+  const r = raw as { title?: unknown; expected?: unknown; declined?: unknown; others?: unknown; sole?: unknown } | null;
   if (!r || typeof r !== "object") return null;
   const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  return { title: cleanTitle(r.title), expected: ids(r.expected), declined: ids(r.declined) };
+  const others = typeof r.others === "number" && Number.isSafeInteger(r.others) && r.others >= 0 ? r.others : undefined;
+  return {
+    title: cleanTitle(r.title),
+    expected: ids(r.expected),
+    declined: ids(r.declined),
+    ...(others !== undefined ? { others } : {}),
+    ...(others === 1 && typeof r.sole === "string" && r.sole ? { sole: r.sole } : {}),
+  };
 }
 
 /** The `?kalender=` result the consent (or "Koppla från") returns with. */

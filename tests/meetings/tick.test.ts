@@ -229,6 +229,87 @@ describe("Röster: recognised voices in the transcript (0081)", () => {
   });
 });
 
+describe("a video call's sides in the transcript (0097)", () => {
+  const sessions = [{ id: "sess-a", started_at: "2026-11-24T12:00:00Z" }];
+  // Fictional: Ada records the call (mic); speaker_1 and speaker_2 are heard through the tab.
+  const ADA = { name: "Ada Andersson", personId: "p-ada" };
+  const BO = { name: "Bo Berg", personId: "p-bo" };
+  const segs = [
+    seg({ start_ms: 1000, end_ms: 9000, segment_index: 0, text: "Välkomna.", channel: "mic" }),
+    seg({ start_ms: 10_000, end_ms: 18_000, segment_index: 1, speaker: "speaker_1", text: "Tack.", channel: "tab" }),
+    seg({ start_ms: 19_000, end_ms: 27_000, segment_index: 2, text: "Budgeten då?", channel: "mic" }),
+    // Crosstalk: no side of its own; its label's side (mic) names it.
+    seg({ start_ms: 27_000, end_ms: 28_000, segment_index: 3, text: "Ja.", channel: null }),
+    seg({ start_ms: 30_000, end_ms: 38_000, segment_index: 4, speaker: "speaker_2", text: "Jag håller med.", channel: "tab" }),
+  ];
+  const withCall = (tab: Map<string, { name: string; personId: string | null }> = new Map()) => ({
+    ...NO_VOICES,
+    call: { mic: new Map([["sess-a", ADA]]), tab },
+  });
+
+  it("mic lines are the person recording; unknown people in the call stay labelled; blocks unchanged", () => {
+    const out = tick.buildTranscript(segs, sessions, [], withCall());
+    expect(out.blocks).toEqual(tick.buildTranscript(segs, sessions, []).blocks);
+    expect(out.speakerNames).toEqual({ "S1-speaker_0": "Ada Andersson" });
+    expect(tick.transcriptLines(segs, sessions, [], withCall()).map((l) => l.speaker)).toEqual([
+      "Ada Andersson",
+      "S1-speaker_1",
+      "Ada Andersson",
+      "Ada Andersson",
+      "S1-speaker_2",
+    ]);
+    expect(tick.attendeesText([], segs, sessions, withCall())).toBe("Ada Andersson");
+  });
+
+  it("certain only from a line's own side (Taltid, task owners)", () => {
+    const certain = tick.spokenLines(segs, sessions, [], withCall()).map((l) => [l.speaker, l.certain]);
+    expect(certain).toEqual([
+      ["Ada Andersson", true],
+      ["S1-speaker_1", false],
+      ["Ada Andersson", true],
+      ["Ada Andersson", false],
+      ["S1-speaker_2", false],
+    ]);
+    expect(tick.spokenLines(segs, sessions, [], withCall())[0].personId).toBe("p-ada");
+  });
+
+  it("the calendar's only other guest names the tab side", () => {
+    const call = withCall(new Map([["sess-a", BO]]));
+    expect(tick.buildTranscript(segs, sessions, [], call).speakerNames).toEqual({
+      "S1-speaker_0": "Ada Andersson",
+      "S1-speaker_1": "Bo Berg",
+      "S1-speaker_2": "Bo Berg",
+    });
+    expect(tick.attendeesText([], segs, sessions, call)).toBe("Ada Andersson, Bo Berg");
+  });
+
+  it("the name round never gives the recorder's name to a tab label; a person's naming still wins", () => {
+    const round = [{ el_session_id: "sess-a", speaker_label: "speaker_1", display_name: "Ada Andersson", person_id: "p-ada", named_by: "round" as const }];
+    expect(tick.buildTranscript(segs, sessions, round, withCall()).speakerNames["S1-speaker_1"]).toBeUndefined();
+    expect(tick.transcriptLines(segs, sessions, round, withCall())[1].speaker).toBe("S1-speaker_1");
+    const human = [{ ...round[0], named_by: "human" as const }];
+    expect(tick.buildTranscript(segs, sessions, human, withCall()).speakerNames["S1-speaker_1"]).toBe("Ada Andersson");
+    // Another name from the round is fine on the tab side.
+    const cilla = [{ el_session_id: "sess-a", speaker_label: "speaker_2", display_name: "Cilla Ceder", named_by: "round" as const }];
+    expect(tick.buildTranscript(segs, sessions, cilla, withCall()).speakerNames["S1-speaker_2"]).toBe("Cilla Ceder");
+  });
+
+  it("a label ElevenLabs mixed across the sides: no label name, each line by its own side", () => {
+    const mixed = [
+      ...segs.slice(0, 3),
+      // A tab line under Ada's label: 8 s tab against 16 s mic (under the label's 85 % share).
+      seg({ start_ms: 40_000, end_ms: 48_000, segment_index: 5, text: "Från samtalet.", channel: "tab" }),
+    ];
+    const out = tick.buildTranscript(mixed, sessions, [], withCall());
+    expect(out.speakerNames).toEqual({ "S1-speaker_0 00:00:01–00:00:19": "Ada Andersson" });
+    expect(tick.transcriptLines(mixed, sessions, [], withCall()).map((l) => l.speaker)).toEqual(["Ada Andersson", "S1-speaker_1", "Ada Andersson", "S1-speaker_0"]);
+  });
+
+  it("a room meeting (no call) is exactly as before, sides stored or not", () => {
+    expect(tick.transcriptLines(segs, sessions, [], NO_VOICES).map((l) => l.speaker)).toEqual(["S1-speaker_0", "S1-speaker_1", "S1-speaker_0", "S1-speaker_0", "S1-speaker_2"]);
+  });
+});
+
 describe("buildTranscript", () => {
   const sessions = [
     { id: "sess-b", started_at: "2026-11-24T12:10:00Z" },

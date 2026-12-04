@@ -2,6 +2,7 @@
 // Pure (no database): lib/voice/read.ts loads the turns and names, tick.ts and speakers.ts apply.
 
 import { dominantVoice, lineTime, voicesForLines, type LineVoice, type VoiceLevel, type VoiceTurn } from "./align";
+import type { CallPeople } from "./channel";
 import type { VoiceName } from "./precedence";
 
 export interface VoiceUser {
@@ -18,6 +19,8 @@ export interface MeetingVoices {
   users: Map<string, VoiceUser>;
   /** Person ids in the org with an enrolled voice (precedence: a label named for one isn't overruled). */
   enrolled: Set<string>;
+  /** A video call (0097): who each side is, per session (lib/voice/channel.ts). Absent in the room. */
+  call?: CallPeople;
 }
 
 export const NO_VOICES: MeetingVoices = { lines: new Map(), users: new Map(), enrolled: new Set() };
@@ -29,6 +32,8 @@ export interface VoiceSegment {
   start_ms: number;
   end_ms?: number | null;
   wall_start_at?: string | null;
+  /** A video call's side of the line (0097, segments.channel). */
+  channel?: "mic" | "tab" | null;
 }
 
 const keyOf = (s: VoiceSegment) => `${s.el_session_id}:${s.segment_index}:${s.run_index}`;

@@ -69,6 +69,8 @@ function validate(segments: unknown, merges: unknown): { segments: SegmentIn[]; 
       endMs: s.endMs,
       ...(typeof s.lang === "string" ? { lang: s.lang } : {}),
       ...(wall !== undefined ? { wallStartMs: wall } : {}),
+      // 0097: the call side; anything else is dropped like a bad wall time (the words matter more).
+      ...(s.channel === "mic" || s.channel === "tab" ? { channel: s.channel } : {}),
     });
   }
   const ms: MergeIn[] = [];
@@ -119,7 +121,7 @@ export async function ingestSegments(
 
   const { data: meeting, error: me } = await db
     .from("meetings")
-    .select("id, status, started_at")
+    .select("id, status, started_at, capture_source")
     .eq("id", meetingId)
     .maybeSingle();
   if (me) throw new Error(`ingest: meeting: ${me.message}`);
@@ -148,6 +150,8 @@ export async function ingestSegments(
     if (s.endMs > info.get(s.elSessionId)!.maxMs) throw bad("time beyond session length");
   }
 
+  // A side means something only in a video call: a room meeting never stores one (0097).
+  const call = (meeting as { capture_source?: string | null }).capture_source === "call";
   const rows = segments.map((s) => {
     const { offset } = info.get(s.elSessionId)!;
     return {
@@ -160,6 +164,7 @@ export async function ingestSegments(
       end_ms: Math.max(0, s.endMs + offset),
       lang: s.lang ?? null,
       wall_start_at: s.wallStartMs !== undefined ? new Date(s.wallStartMs).toISOString() : null,
+      channel: call ? (s.channel ?? null) : null,
     };
   });
   const { data, error } = await db.rpc("ingest_segments", {

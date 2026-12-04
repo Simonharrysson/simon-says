@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChannelEnergy } from "./channels";
 import { base64ToPcm16 } from "./resample";
 import {
   AUDIO_STALL_MS,
@@ -60,11 +61,11 @@ class FakeSocket implements SocketLike {
 }
 
 class FakeAudio implements AudioSource {
-  onChunk: ((pcm: Int16Array) => void) | null = null;
+  onChunk: ((pcm: Int16Array, energy?: ChannelEnergy) => void) | null = null;
   onProblem: ((why: string) => void) | null = null;
   stopped = false;
   error: Error | null = null;
-  async start(onChunk: (pcm: Int16Array) => void) {
+  async start(onChunk: (pcm: Int16Array, energy?: ChannelEnergy) => void) {
     if (this.error) throw this.error;
     this.onChunk = onChunk;
   }
@@ -80,6 +81,12 @@ class FakeAudio implements AudioSource {
     const pcm = new Int16Array(1600).fill(loud ? 8000 : 0);
     pcm[0] = tag;
     this.onChunk?.(pcm);
+  }
+  /** A video call's block (0097): loud speech, with each side's loudness. */
+  pushCall(tag: number, energy: ChannelEnergy) {
+    const pcm = new Int16Array(1600).fill(8000);
+    pcm[0] = tag;
+    this.onChunk?.(pcm, energy);
   }
 }
 
@@ -231,6 +238,57 @@ describe("LiveStream", () => {
     const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; wallStartMs?: number }[];
     expect(posted.find((r) => r.text === "Före")?.wallStartMs).toBe(first - 100 + 100);
     expect(posted.find((r) => r.text === "Efter")?.wallStartMs).toBe(later - 100 + 50);
+  });
+
+  it("a video call (0097): each run carries the side that holds its time span; held audio counts too", async () => {
+    const lines: string[] = [];
+    const t = setup({ log: (m) => lines.push(m) });
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    const MIC = { mic: 0.1, tab: 0.002 };
+    const TAB = { mic: 0.01, tab: 0.1 }; // the call, with its echo in the mic
+    const BOTH = { mic: 0.1, tab: 0.09 };
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC); // 0–1 s: the person recording
+    for (let i = 10; i < 20; i++) t.audio.pushCall(i, TAB); // 1–2 s: someone in the call
+    for (let i = 20; i < 30; i++) t.audio.pushCall(i, BOTH); // 2–3 s: crosstalk
+    const word = (text: string, start: number, end: number, speaker_id: string) => ({ text, start, end, type: "word", speaker_id });
+    t.sockets[0].emit({
+      message_type: "diarized_transcript",
+      segment_index: 0,
+      words: [word("Hej", 0.1, 0.9, "speaker_0"), word("Tjena", 1.1, 1.9, "speaker_1"), word("Både", 2.1, 2.9, "speaker_0")],
+    });
+    // A drop: audio held during the reconnect is attributed on the new socket's clock.
+    t.sockets[0].drop();
+    for (let i = 30; i < 40; i++) t.audio.pushCall(i, TAB);
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    t.sockets[1].open();
+    t.sockets[1].emit({ message_type: "diarized_transcript", segment_index: 0, words: [word("Sen", 0.1, 0.9, "speaker_0")] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
+    expect(posted.map((r) => [r.text, r.channel])).toEqual([
+      ["Hej", "mic"],
+      ["Tjena", "tab"],
+      ["Både", undefined],
+      ["Sen", "tab"],
+    ]);
+    // The loudness track is logged per run (block counts only, never sound).
+    expect(lines).toContain("channel 0/0: mic (mic 8, tab 0, both 0)");
+    expect(lines).toContain("channel 0/2: unsure (mic 0, tab 0, both 8)");
+  });
+
+  it("in the room (no loudness per side) a run has no side", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    for (let i = 0; i < 10; i++) t.audio.push(i, true);
+    t.sockets[0].emit(diarized(0, [["Hej", "speaker_0"]]));
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    expect(t.of("segments")[0].body.segments[0]).not.toHaveProperty("channel");
   });
 
   it("backs off 1 s, 2 s, 5 s, then every 5 s while the socket keeps failing", async () => {

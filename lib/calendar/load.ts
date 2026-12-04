@@ -7,6 +7,7 @@ import { calendarApi, type CalendarApi } from "./api";
 import {
   eventForNow,
   matchAttendees,
+  otherAttendees,
   NOW_WINDOW_MS,
   upcomingEvents,
   type CalendarEvent,
@@ -198,6 +199,7 @@ export async function meetingEventForStart(input: {
   now?: Date;
   timeoutMs?: number;
 }): Promise<MeetingCalendarEvent | null> {
+  const starter = { userId: input.userId, email: input.memberEmails.get(input.userId) ?? null };
   const { org } = input;
   if (!org.calendar_id || !isOrgCalendarId(org.calendar_id)) return null;
   const now = input.now ?? new Date();
@@ -217,7 +219,9 @@ export async function meetingEventForStart(input: {
     return {
       title: event.title,
       ...matchAttendees(event.attendees, input.people, input.memberEmails),
-      guests: unmatchedGuests(event.attendees, input.people, input.memberEmails),
+      ...otherAttendees(event.attendees, input.people, input.memberEmails, starter),
+      // Never the starter as a "guest" (one without a people row): they are no invitee to the loop.
+      guests: unmatchedGuests(event.attendees, input.people, input.memberEmails).filter((g) => !starter.email || g.email !== starter.email),
     };
   } catch (err) {
     if (!(err instanceof CalendarAccessMissingError)) console.warn("calendar: start lookup failed", (err as Error)?.message);

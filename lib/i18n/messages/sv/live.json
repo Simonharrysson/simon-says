@@ -173,6 +173,8 @@
     "badName": "Skriv ett namn, t.ex. Anna.",
     "failed": "Det gick inte att spara. Försök igen.",
     "byVoice": "känd röst",
+    "byMic": "din mikrofon",
+    "byCall": "enda gästen i samtalet",
     "notSame": "Inte samma person:",
     "separate": "Inte samma person: {label}",
     "alsoVoice": "även {name} (röst)",

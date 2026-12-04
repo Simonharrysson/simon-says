@@ -16,30 +16,36 @@ function fakeCall({ micHz, callHz }: { micHz: number; callHz: number }) {
     __tabAudio: boolean;
     __display: MediaStream | null;
     __heard: { chunks: number; mic: number; call: number };
+    __gain: { mic: GainNode[]; call: GainNode[] };
+    __level: { mic: number; call: number };
   };
   w.__tabAudio = true;
+  // Each side's loudness (0097): 0 silences that side's tone, now and for tones made later.
+  w.__gain = { mic: [], call: [] };
+  w.__level = { mic: 0.3, call: 0.3 };
   w.__display = null;
   w.__heard = { chunks: 0, mic: 0, call: 0 };
   let ctx: AudioContext | null = null;
-  const tone = (hz: number) => {
+  const tone = (hz: number, side: "mic" | "call") => {
     ctx ??= new AudioContext();
     const osc = ctx.createOscillator();
     osc.frequency.value = hz;
     const gain = ctx.createGain();
-    gain.gain.value = 0.3;
+    gain.gain.value = w.__level[side];
+    w.__gain[side].push(gain);
     const out = ctx.createMediaStreamDestination();
     osc.connect(gain).connect(out);
     osc.start();
     return out.stream;
   };
   const md = navigator.mediaDevices;
-  md.getUserMedia = async () => tone(micHz);
+  md.getUserMedia = async () => tone(micHz, "mic");
   md.getDisplayMedia = async () => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 16;
     canvas.getContext("2d")!.fillRect(0, 0, 16, 16);
     const tracks: MediaStreamTrack[] = [canvas.captureStream(1).getVideoTracks()[0]];
-    if (w.__tabAudio) tracks.push(tone(callHz).getAudioTracks()[0]);
+    if (w.__tabAudio) tracks.push(tone(callHz, "call").getAudioTracks()[0]);
     const stream = new MediaStream(tracks);
     w.__display = stream;
     return stream;
@@ -205,4 +211,41 @@ test("video call in Privat: the user's own responsibility, no announcement", asy
   await expect(page.getByRole("checkbox", { name: /^Jag spelar in samtalet jag själv deltar i/ })).toBeVisible();
   await expect(page.getByText("Ingen bot ansluter och inget syns för de andra i samtalet.", { exact: false })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Alla i (rummet|samtalet) vet/ })).toHaveCount(0);
+});
+
+/** Set each side's loudness (0 = silent) on the fake mic and tab (see fakeCall). */
+async function sides(page: Page, level: { mic: number; call: number }) {
+  await page.evaluate((l) => {
+    const w = window as unknown as { __gain: { mic: GainNode[]; call: GainNode[] }; __level: { mic: number; call: number } };
+    w.__level = l;
+    for (const g of w.__gain.mic) g.gain.value = l.mic;
+    for (const g of w.__gain.call) g.gain.value = l.call;
+  }, level);
+}
+
+test("video call (0097): lines are stored with the side of the call they were heard on", async ({ seedOrg, signedIn, newEmail, db }) => {
+  const { org, page } = await freshStarter(seedOrg, signedIn, newEmail);
+  await page.goto(org.url);
+  await page.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
+  await chooseCall(page);
+  await page.getByRole("checkbox", { name: "Alla i samtalet vet att mötet spelas in och transkriberas, att ljudet sparas i upp till 90 dagar och att de kan be om paus" }).check();
+  await page.getByRole("button", { name: "Välj mötesfliken" }).click();
+  await expect(page.getByText("Vi hör både dig och samtalet.")).toBeVisible();
+  // Only the starter talks: the tab is silent.
+  await sides(page, { mic: 0.3, call: 0 });
+  await page.getByRole("button", { name: "Starta mötet" }).click();
+  await expect(page.getByRole("heading", { name: "Namnrunda" })).toBeVisible({ timeout: 30_000 });
+  const meetingId = page.url().split("/").at(-1)!;
+  const channels = async () => {
+    const { data } = await db.from("segments").select("channel, start_ms").eq("meeting_id", meetingId).order("start_ms");
+    return (data ?? []) as { channel: string | null; start_ms: number }[];
+  };
+  await expect.poll(async () => (await channels()).filter((r) => r.channel === "mic").length, { timeout: 30_000, message: "lines from the mic" }).toBeGreaterThan(1);
+  expect((await channels()).some((r) => r.channel === "tab")).toBe(false);
+
+  // Now only the call talks: new lines are the tab's, and once the tab is heard no line is the mic's.
+  await sides(page, { mic: 0, call: 0.3 });
+  await expect.poll(async () => (await channels()).filter((r) => r.channel === "tab").length, { timeout: 30_000, message: "lines from the call" }).toBeGreaterThan(1);
+  const rows = await channels();
+  expect(rows.slice(rows.findIndex((r) => r.channel === "tab")).some((r) => r.channel === "mic")).toBe(false);
 });

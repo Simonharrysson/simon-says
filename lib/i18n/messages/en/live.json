@@ -173,6 +173,8 @@
     "badName": "Type a name, e.g. Anna.",
     "failed": "Couldn't save. Try again.",
     "byVoice": "known voice",
+    "byMic": "your microphone",
+    "byCall": "only guest in the call",
     "notSame": "Not the same person:",
     "separate": "Not the same person: {label}",
     "alsoVoice": "also {name} (voice)",
