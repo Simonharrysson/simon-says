@@ -121,7 +121,7 @@ describe("goalMeetings", () => {
 });
 
 describe("withGoalItems (Starta möte, a new Doc)", () => {
-  it("ticked goals become topic items before Övriga punkter; the stored profile is untouched", async () => {
+  it("ticked goals become topic items before the catch-all (Övriga punkter, or the format's own Övrigt); the stored profile is untouched", async () => {
     const { VECKOMOTE } = await import("@/lib/formats/standard");
     const { rolesFromSkeleton, skeletonBlocks } = await import("@/lib/formats/skeleton");
     const { withGoalItems } = await import("./goals");
@@ -129,7 +129,9 @@ describe("withGoalItems (Starta möte, a new Doc)", () => {
     expect(VECKOMOTE.fixedAgendaItems.some((i) => i.key.startsWith("goal-"))).toBe(false);
     const items = skeletonBlocks(p).filter((b) => b.type === "item").map((b) => ("text" in b ? b.text : ""));
     expect(items.filter((t) => t === "Mål: Ny lokal för styrelsen")).toHaveLength(1);
-    expect(items.indexOf("Mål: Ny lokal för styrelsen")).toBe(items.indexOf("Övriga punkter") - 1);
+    // Veckomöte's own "Övrigt" is its one catch-all (no "Övriga punkter" beside it).
+    expect(items).not.toContain("Övriga punkter");
+    expect(items.indexOf("Mål: Ny lokal för styrelsen")).toBe(items.indexOf("Övrigt") - 1);
     const roles = rolesFromSkeleton(p);
     expect(roles[`ag-${items.indexOf("Mål: Ny lokal för styrelsen") + 1}`]).toBe("topic");
     expect(withGoalItems(VECKOMOTE, [])).toBe(VECKOMOTE);

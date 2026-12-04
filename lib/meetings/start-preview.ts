@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { TOPIC_TASKS_TITLE } from "@/lib/docs/sections";
 import { infoRows, type DocGroup, type DocLine, type MeetingDocument } from "@/lib/document/model";
 import type { FormatProfile } from "@/lib/formats/schema";
-import { OTHER_TOPICS, SIGNATURE_BLANK, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
+import { isOtherLabel, OTHER_TOPICS, SIGNATURE_BLANK, skeletonBlocks, type SkeletonItem } from "@/lib/formats/skeleton";
 import { ENKEL, TOM, type StandardKind } from "@/lib/formats/standard";
 import type { HeroState } from "@/lib/meetings/next-meeting";
 
@@ -139,7 +139,9 @@ export function previewBlocks(input: PreviewInput): PreviewBlock[] {
   // The format layout writes under each item: short facts, ✓ decisions, ☐ tasks. Shown once, as
   // quiet bars, under the item where loose topics land (else the first item).
   const items = blocks.flatMap((b) => (b.type === "item" ? [b.text] : []));
-  const topicAt = Math.max(0, items.findIndex((t) => t.endsWith(OTHER_TOPICS)));
+  // "Övriga punkter", else the format's own catch-all ("Övrigt"), else the first item.
+  const bare = items.map((t) => t.replace(/^§\d+\s+/, ""));
+  const topicAt = Math.max(0, bare.indexOf(OTHER_TOPICS) >= 0 ? bare.indexOf(OTHER_TOPICS) : bare.findIndex(isOtherLabel));
   const out: PreviewBlock[] = [];
   let n = 0;
   for (const b of blocks) {

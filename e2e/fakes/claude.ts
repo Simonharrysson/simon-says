@@ -1,9 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ROLES_SYSTEM_PROMPT } from "@/lib/agenda/roles";
-import { BRIEF_PICK_SYSTEM_PROMPT } from "@/lib/brief/pick";
 import { LEARN_SYSTEM_PROMPT } from "@/lib/formats/learn-prompt";
 import { STADGAR_SYSTEM_PROMPT } from "@/lib/formats/stadgar";
-import { BRIEF_SYSTEM_PROMPT } from "@/lib/history/briefs-input";
 import { EXTRACT_SYSTEM_PROMPT } from "@/lib/history/extract-prompt";
 import { NAMES_SYSTEM_PROMPT } from "@/lib/names/extract";
 import { AGENDA_SYSTEM_PROMPT } from "@/lib/notes/agenda-prompt";
@@ -24,7 +22,7 @@ export { SCRIPTED };
 // test/meeting-sim.ts `scriptedClient` does, and answered with fixed, schema-valid JSON. An
 // unknown prompt is a 500 and lands in `problems`: a call nobody scripted never passes quietly.
 
-export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "extract" | "roles" | "brief" | "website-board" | "memory" | "history-briefs" | "tips" | "format-learn";
+export type ClaudeKind = "privat-summary" | "meeting-summary" | "notes" | "agenda-notes" | "names" | "stadgar" | "stadgar-both" | "extract" | "roles" | "website-board" | "memory" | "tips" | "format-learn";
 
 const KINDS: [string, ClaudeKind][] = [
   [PRIVAT_SUMMARY_SYSTEM_PROMPT, "privat-summary"],
@@ -37,10 +35,8 @@ const KINDS: [string, ClaudeKind][] = [
   [STADGAR_SYSTEM_PROMPT, "stadgar"],
   [EXTRACT_SYSTEM_PROMPT, "extract"],
   [ROLES_SYSTEM_PROMPT, "roles"],
-  [BRIEF_PICK_SYSTEM_PROMPT, "brief"],
   [BOARD_SYSTEM_PROMPT, "website-board"],
   [MEMORY_SYSTEM_PROMPT, "memory"],
-  [BRIEF_SYSTEM_PROMPT, "history-briefs"],
   [TIPS_SYSTEM_PROMPT, "tips"],
   [LEARN_SYSTEM_PROMPT, "format-learn"],
 ];
@@ -157,12 +153,6 @@ function answer(kind: ClaudeKind, text: string): unknown {
         names: ["Anna Berg"],
       };
     }
-    case "brief": {
-      // Inför möten: picks the OLDEST three (the list is newest first), so a spec can tell a pick
-      // from the template's newest-first fallback.
-      const ids = [...text.matchAll(/^\[(d\d+)\] /gm)].map((m) => m[1]);
-      return { ids: ids.reverse().slice(0, 3) };
-    }
     case "roles": {
       const keys = [...new Set(text.match(/ag-\d+/g) ?? [])];
       return { roles: keys.map((key) => ({ key, role: "topic" })) };
@@ -180,33 +170,6 @@ function answer(kind: ClaudeKind, text: string): unknown {
               { section: "priorities", text: m.foreign, sources: ["00000000-0000-4000-8000-000000000000"] },
             ]
           : [],
-      };
-    }
-    case "history-briefs": {
-      // Kunder (0086): one subject per "Ämne/kund" in the history, its meetings, and its first task
-      // as the card's dated line (a promise with its item reference). Dated facts only.
-      const blocks = text.split(/\n(?=### M\d+ )/);
-      const by = new Map<string, { refs: string[]; task: { ref: string; text: string } | null }>();
-      for (const b of blocks) {
-        const head = /^### (M\d+) .*?Ämne\/kund: ([^·\n]+)/m.exec(b);
-        if (!head) continue;
-        const name = head[2].trim();
-        const entry = by.get(name) ?? { refs: [], task: null };
-        entry.refs.push(head[1]);
-        const task = /^Uppgifter:\n- (M\d+\.\d+) (?:\([^)]*\) )?(.+?)(?: \[[^\]]+\])?$/m.exec(b);
-        if (task && !/\[(?:markerad|avbockad|klar)/.test(b.split(task[1])[1]?.split("\n")[0] ?? "")) entry.task = { ref: task[1], text: task[2] };
-        by.set(name, entry);
-      }
-      return {
-        subjects: [...by].map(([subject, e]) => ({
-          subject,
-          description: "Kund i testet",
-          website: null,
-          brief: `Ni har haft ${e.refs.length} möten med ${subject}.`,
-          next: e.task ? { kind: "promise", text: `Du lovade: ${e.task.text}`.slice(0, 100), ref: e.task.ref } : null,
-          watch: [],
-          meetings: e.refs,
-        })),
       };
     }
     case "tips":

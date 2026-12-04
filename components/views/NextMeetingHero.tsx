@@ -20,7 +20,8 @@ import { RefreshWhile } from "./RefreshWhile";
 import { PAGE_HEIGHT } from "./doc-page";
 import { StartDisclosure } from "./StartDisclosure";
 import { StartPreview, type PreviewTemplate } from "./StartPreview";
-import { plannedStart, previewDocument, startOffer, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
+import { plannedStart, previewDocument, STANDARD_KEY, startOffer, templateParam, type StartTemplate } from "@/lib/meetings/start-preview";
+import { summaryWordsOf, templateSummaries } from "@/lib/templates/naming";
 
 /** "ons 2 dec" (+ " 12.00"); English "Wed 2 Dec" (+ " 12:00"). */
 export function nextMeetingWhen(date: string, time: string | null, locale: Locale = "sv"): string {
@@ -141,11 +142,19 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
   // The templates as the card shows them, every one dated like the meeting the card is about:
   // the planned day (and time), one source for all (`plannedStart`).
   const planned = plannedStart(state, today);
+  // Each with what tells it apart ("Agenda: … · numrerad"): two templates never look alike.
+  // Standard is topic-led (its own line), so it never sets the others apart.
+  const formats = (props.templates ?? []).filter((tpl) => tpl.key !== STANDARD_KEY);
+  const summaries = templateSummaries(
+    formats.map((tpl) => tpl.profile),
+    summaryWordsOf((k) => tTemplates(`summary.${k}`)),
+  );
   const templates: PreviewTemplate[] = (props.templates ?? []).map((tpl) => ({
     key: tpl.key,
     name: tpl.name,
     param: templateParam(tpl),
     doc: previewDocument({ profile: tpl.profile, date: planned.date, time: planned.time }),
+    description: tpl.key === STANDARD_KEY ? t("standardSummary") : summaries[formats.indexOf(tpl)],
   }));
   const offer = startOffer(state.kind, templates.length > 0);
   const initialKey = props.initialTemplate ?? templates[0]?.key ?? "";
@@ -400,7 +409,13 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
           {/* The page and its picker keep their place while the calendar answers (no layout shift). */}
           {pendingPage ? (
             <>
-              {pendingPicker && <Skeleton className="h-10 w-56 max-w-full" aria-hidden="true" />}
+              {pendingPicker && (
+                // The picker and its one description line (StartPreview), the same height.
+                <div className="flex flex-col gap-1.5" aria-hidden="true">
+                  <Skeleton className="h-10 w-56 max-w-full" />
+                  <Skeleton className="my-0.5 h-3 w-64 max-w-full" />
+                </div>
+              )}
               <div aria-hidden="true" className={cn("w-full max-w-xl rounded-md bg-sunk px-5 pt-4 sm:px-7 sm:pt-5", PAGE_HEIGHT)}>
                 <div className="flex flex-col gap-3">
                   <Skeleton className="h-3 w-24" />

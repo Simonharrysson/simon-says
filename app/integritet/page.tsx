@@ -76,6 +76,7 @@ export default async function PrivacyPage() {
           <h2 id="videosamtal">{t("toc.videosamtal")}</h2>
           <p>{t("call.what")}</p>
           <p>{t("call.processing")}</p>
+          <p>{t("call.sides")}</p>
           <p>{t("call.responsibility")}</p>
 
           <h2 id="sparas">{t("toc.sparas")}</h2>

@@ -2,17 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import type { DashInput, DashItem, DashMeeting } from "@/lib/dashboard/overview";
 import type { HistoryMeeting } from "./types";
 
-// Briefs (0083): the pure parts and one scripted call. Fictional companies and names; no API call.
+// Briefs (0083): the pure read-side parts. Fictional companies and names; no API call.
 
 const env = { KILL_SWITCH: false, GLOBAL_DAILY_USD: 25, ANTHROPIC_API_KEY: "test" };
 vi.mock("@/lib/env", () => ({ getEnv: () => env }));
 vi.mock("@/lib/db/usage", () => ({ dayUsd: async () => 0 }));
 vi.mock("@/lib/db/claude-usage", () => ({ recordClaudeUsage: async () => undefined }));
 
-const { ownBriefHistory, briefHistory, buildBriefUserText, finalizeBriefs, fitSentences, subjectDetail, visibleBriefs, applyDoneMarks, itemKey, inferred, hostOf, currentBasis, BRIEF_SYSTEM_PROMPT } = await import("./briefs-input");
+const { ownBriefHistory, briefHistory, visibleBriefs, applyDoneMarks, itemKey, currentBasis } = await import("./briefs-input");
 const { scrubHistory } = await import("./digest-input");
-const { buildBriefs } = await import("./briefs");
-const { scriptedClient } = await import("@/scripts/lib/goals-scripted");
 
 /** LEGACY: the role an old meeting with Må-runda hiding on stored; rows under it stay hidden (lib/meetings/legacy-checkin.ts). */
 const LEGACY_CHECKIN = "checkin" as never;
@@ -92,122 +90,9 @@ const hist: HistoryMeeting[] = [
   { id: "p-4", date: "2026-10-20", source: "import", subject: null, items: [{ kind: "topic", text: "Övrigt", topic: null, owner: null, done: null }] },
 ];
 
-describe("briefHistory / the user text", () => {
+describe("briefHistory", () => {
   it("oldest first, meetings with only topics dropped", () => {
     expect(briefHistory(hist.slice(2), hist.slice(0, 2)).map((m) => m.id)).toEqual(["p-1", "p-2", "m-3"]);
-  });
-
-  it("refs M1…, today, the viewer, task states; no förening-only wording in the prompt", () => {
-    const text = buildBriefUserText(briefHistory(hist), { today: "2026-12-01", viewer: "Ada Kask", orgName: "Kask Konsult", orgKind: "företag" });
-    expect(text).toContain("Idag: 2026-12-01.");
-    expect(text).toContain("### M3 · 2026-10-04 · Simon Says-möte · Ämne/kund: Kvarnbolaget");
-    // An open task carries no state: the notes never say it wasn't done.
-    expect(text).toContain("- M3.1 (Ada) Ringa banken\n");
-    expect(text).not.toMatch(/ej klar|status okänd/);
-    expect(text).toContain("- M2.1 (Ada) Skicka prislista [klar enligt anteckningarna]");
-    expect(text).toContain("Du skriver för: Ada Kask");
-    expect(BRIEF_SYSTEM_PROMPT).not.toMatch(/förening/i);
-    expect(BRIEF_SYSTEM_PROMPT).toMatch(/Every claim must come from the notes/);
-    expect(BRIEF_SYSTEM_PROMPT).toMatch(/only certain claims/);
-  });
-});
-
-describe("finalizeBriefs", () => {
-  const h = briefHistory(hist);
-  const line = (text: string, ref: string, kind: "promise" | "plan" | "money" | "deadline" | "parked" | "decision" = "promise") => ({ kind, text, ref });
-  const subject = (over: Record<string, unknown> = {}) => ({
-    subject: "Kvarnbolaget",
-    description: "Kvarn i Järla",
-    website: null as string | null,
-    brief: "Du är rådgivare åt Ada, en timme i månaden.",
-    next: line("Du lovade att ringa banken.", "M3.1"),
-    watch: [] as ReturnType<typeof line>[],
-    meetings: ["M1", "M2", "M3"],
-    ...over,
-  });
-
-  it("maps refs to sources (id, date, kind), keeps the item key and the meetings", () => {
-    const [b] = finalizeBriefs({ subjects: [subject()] }, h);
-    expect(b.next).toEqual({ kind: "promise", text: "Du lovade att ringa banken.", source: { id: "m-3", date: "2026-10-04", source: "simonsays" }, item: itemKey("Ringa banken") });
-    expect(b.meetings).toEqual(["p-1", "p-2", "m-3"]);
-  });
-
-  it("drops lines with an unknown ref, over 110 characters, a promise whose item is done or unknown, duplicates; at most 3 watch lines", () => {
-    const [b] = finalizeBriefs(
-      {
-        subjects: [
-          subject({
-            next: line("Du lovade en prislista.", "M2.1"),
-            watch: [line("Okänd källa", "M9"), line("x".repeat(111), "M1"), line("Löfte utan punkt", "M1", "promise"), line("A", "M1", "plan"), line("A", "M1", "plan"), line("B", "M1", "money"), line("C", "M3", "deadline"), line("D", "M3", "parked")],
-          }),
-        ],
-      },
-      h,
-    );
-    // The done promise is gone; the first watch line takes the card's place.
-    expect(b.next?.text).toBe("A");
-    expect(b.watch.map((w) => w.text)).toEqual(["B", "C"]);
-  });
-
-  it("never an inferred status: lines and brief sentences with one are dropped", () => {
-    const [b] = finalizeBriefs(
-      {
-        subjects: [
-          subject({
-            brief: "Du är rådgivare åt Ada. Nu väntar Ada på ditt förslag. Banken är försenad.",
-            next: line("Försenat: ring banken.", "M3.1"),
-            watch: [line("Inte gjort än: prislistan.", "M1", "plan"), line("Snart dags för nästa möte.", "M1", "plan"), line("Ada ville ha ett nytt möte i december.", "M1", "plan")],
-          }),
-        ],
-      },
-      h,
-    );
-    expect(b.brief).toBe("Du är rådgivare åt Ada.");
-    expect(b.next?.text).toBe("Ada ville ha ett nytt möte i december.");
-    expect(b.watch).toEqual([]);
-    for (const s of ["Försenat", "inte gjort", "Väntar på dig", "Snart", "dags att boka", "fortfarande öppet", "Overdue"]) expect(inferred(s)).toBe(true);
-    expect(inferred("Du lovade Gunnar ett skriftligt förslag.")).toBe(false);
-    expect(inferred("Sara behöver offerten senast 12 dec.")).toBe(false);
-  });
-
-  it("briefs: whole sentences, at most 3 and 45 words; a description over 4 words dropped; subjects once", () => {
-    const long = `${"ord ".repeat(30).trim()}. ${"mer ".repeat(40).trim()}.`;
-    const out = finalizeBriefs(
-      {
-        subjects: [
-          subject({ subject: "Lugn", brief: long, description: "en alldeles för lång beskrivning" }),
-          subject({ subject: "Fyra", brief: "Ett. Två. Tre. Fyra." }),
-          subject({ subject: "lugn" }),
-          subject({ subject: "Tom", brief: "   " }),
-        ],
-      },
-      h,
-    );
-    expect(out.map((b) => b.subject)).toEqual(["Lugn", "Fyra"]);
-    expect(out[0].brief.split(" ")).toHaveLength(30);
-    expect(out[0].description).toBeNull();
-    expect(out[1].brief).toBe("Ett. Två. Tre.");
-  });
-
-  it("a website only when the subject's notes write it out", () => {
-    const withSite: HistoryMeeting[] = [{ id: "p-9", date: "2026-11-01", source: "import", subject: "Kvarn", items: [{ kind: "report", text: "Nya sajten kvarnbolaget.se är uppe", topic: null, owner: null, done: null }] }];
-    expect(finalizeBriefs({ subjects: [subject({ next: null, meetings: ["M1"], website: "https://www.Kvarnbolaget.se/" })] }, withSite)[0].website).toBe("kvarnbolaget.se");
-    expect(finalizeBriefs({ subjects: [subject({ next: null, meetings: ["M1"], website: "annan.se" })] }, withSite)[0].website).toBeNull();
-    expect(hostOf("http://localhost")).toBeNull();
-    expect(hostOf("www.a.se/x?y")).toBe("a.se");
-  });
-
-  it("fitSentences: null when even the first sentence is too long", () => {
-    expect(fitSentences("a b c. d e.", 3)).toBe("a b c.");
-    expect(fitSentences("a b c d.", 3)).toBeNull();
-  });
-
-  it("subjectDetail: the brief's meetings newest first with decisions and tasks from the rows (done only when certain)", () => {
-    const [b] = finalizeBriefs({ subjects: [subject()] }, h);
-    const d = subjectDetail(b, h);
-    expect(d.meetings.map((m) => m.id)).toEqual(["m-3", "p-2", "p-1"]);
-    expect(d.meetings[0].tasks).toEqual([{ text: "Ringa banken", owner: "Ada", done: null }]);
-    expect(d.meetings[1].tasks).toEqual([{ text: "Skicka prislista", owner: "Ada", done: true }]);
   });
 });
 
@@ -218,8 +103,6 @@ describe("Gjort ✓ (0086)", () => {
   it("marks the item done in the history the next build reads, with the day", () => {
     const marked = applyDoneMarks(h, [mark]);
     expect(marked.find((m) => m.id === "m-3")!.items[0]).toMatchObject({ done: true, marked: "2026-11-30" });
-    const text = buildBriefUserText(marked, { today: "2026-12-01", viewer: null, orgName: "X", orgKind: "företag" });
-    expect(text).toContain("Ringa banken [markerad gjord i appen 2026-11-30]");
   });
 
   it("hides the marked line at once (the next open line takes the card)", () => {
@@ -254,12 +137,6 @@ describe("tiers (0083) and what the viewer still reads", () => {
     expect(out.map((x) => x.subject)).toEqual(["Kept"]);
     expect(out[0]).toMatchObject({ description: "beskrivning", next: { text: "n" } });
   });
-
-  it("a shared tier speaks to the organisation, never 'du'", () => {
-    const text = buildBriefUserText(briefHistory(hist), { today: "2026-12-01", viewer: null, orgName: "X", orgKind: "förening" });
-    expect(text).toMatch(/skriv "ni"/);
-    expect(text).not.toMatch(/Du skriver för: /);
-  });
 });
 
 describe("goals keep names out (scrubHistory)", () => {
@@ -267,29 +144,5 @@ describe("goals keep names out (scrubHistory)", () => {
     const out = scrubHistory([hist[2]], ["Ada Kask"]);
     expect(out[0].items[0]).toMatchObject({ text: "Ringa banken", owner: null });
     expect(JSON.stringify(scrubHistory([hist[0]], ["Ada Kask"]))).not.toMatch(/Ada/);
-  });
-});
-
-describe("buildBriefs (scripted)", () => {
-  it("one call, finalized answer", async () => {
-    const client = scriptedClient([
-      {
-        subjects: [
-          {
-            subject: "Kvarnbolaget",
-            description: null,
-            brief: "Du är rådgivare sedan juli.",
-            website: null,
-            next: { kind: "promise", text: "Du lovade att ringa banken.", ref: "M3.1" },
-            watch: [],
-            meetings: ["M3"],
-          },
-        ],
-      },
-    ]);
-    const res = await buildBriefs({ orgId: null, history: briefHistory(hist), context: { today: "2026-12-01", viewer: "Ada", orgName: "X", orgKind: "företag" } }, { client });
-    expect(client.calls).toBe(1);
-    expect(res.ok && res.briefs[0]).toMatchObject({ subject: "Kvarnbolaget", next: { source: { id: "m-3" } } });
-    expect(await buildBriefs({ orgId: null, history: [], context: { today: "2026-12-01", viewer: null, orgName: "X", orgKind: "företag" } }, { client })).toMatchObject({ ok: false, error: "empty" });
   });
 });

@@ -31,6 +31,11 @@ export interface Speaker extends SpeakerKey {
   /** Röster: the name comes from a recognised voice (Konto → Din röst), not from a person. */
   byVoice?: boolean;
   /**
+   * A video call (0097): the name comes from the side of the call this speaker is heard on: "mic"
+   * (the person recording) or "tab" (the calendar's only other guest), not from a person.
+   */
+  byChannel?: "mic" | "tab";
+  /**
    * The same person under other labels (another session after Pausa or a reconnect, or two
    * labels with the same name): their lines show under this entry, and a rename names them all.
    */

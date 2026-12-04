@@ -210,6 +210,10 @@ function SpeakerRow({
               {t("byVoice")}
             </span>
           )}
+          {speaker.byChannel && named && !speaker.byVoice && (
+            // A video call: named by the side of the call it is heard on, not by a person.
+            <span className="flex-none text-xs whitespace-nowrap text-ink-3">{t(speaker.byChannel === "mic" ? "byMic" : "byCall")}</span>
+          )}
         </span>
         <span className="flex flex-none gap-1">
           {unsure && !editing && (

@@ -67,7 +67,6 @@ import { onboardingRender } from "./onboarding-demo";
 import { SummarySettingsDemo, summaryRender } from "./summary-demo";
 import { inviteRender } from "./invite-demo";
 import { privatRender } from "./privat-demo";
-import { briefRender } from "./brief-demo";
 import { homeRender } from "./home-demo";
 import { demoDocument, demoEdit, demoPeople, emptyDemoDocument } from "./document-demo";
 import { OrgMeetingView } from "@/components/home/OrgMeetingView";
@@ -1197,14 +1196,15 @@ const render: Record<string, () => ReactNode> = {
       formats={savedFormats}
     />
   ),
-  // Inställningar → Möten → Mallar (0093): fictional templates, one with its kept file, one learned before uploads.
+  // Inställningar → Möten → Mallar (0093): fictional templates, one with its kept file, one learned before uploads (still
+  // under its automatic name, so it asks for one).
   "org-templates": () => (
     <Panel title="Mallar" titleId="demo-templates-title" id="mallar">
       <TemplatesSettings
         orgId={ORG_ID}
         templates={[
-          { id: "00000000-0000-4000-8000-00000000a001", name: "Styrelsemöte", fileKind: "docx", createdAt: "2026-12-02T10:00:00Z" },
-          { id: "00000000-0000-4000-8000-00000000a002", name: "Ert format", fileKind: null, createdAt: "2026-11-26T10:00:00Z" },
+          { id: "00000000-0000-4000-8000-00000000a001", name: "Styrelsemöte", fileKind: "docx", createdAt: "2026-12-02T10:00:00Z", description: "Agenda: Mötets öppnande, Val av justerare, Föregående protokoll, Övriga frågor · §-numrerad" },
+          { id: "00000000-0000-4000-8000-00000000a002", name: "Ert format", fileKind: null, createdAt: "2026-11-26T10:00:00Z", description: "Agenda: Godkänn dagordning, Från förra veckan, Övrigt · numrerad" },
         ]}
       />
     </Panel>
@@ -1241,7 +1241,7 @@ const render: Record<string, () => ReactNode> = {
           kind: "veckomote",
           docUrl: "https://docs.google.com/document/d/exempel/edit",
           profile: VECKOMOTE,
-          items: ["Godkänn dagordning", "Från förra veckan", "Julfika för medlemmar", "Ny hemsida", "Övriga punkter", "Övrigt"],
+          items: ["Godkänn dagordning", "Från förra veckan", "Julfika för medlemmar", "Ny hemsida", "Övrigt"],
         },
         event: { id: "ev1", title: "Veckomöte", date: "2026-12-03", time: "18:00", now: false, expected: ["Anna Berg", "Erik Lund", "Sara Holm"] },
         day: { type: "tomorrow" },
@@ -1666,7 +1666,6 @@ const render: Record<string, () => ReactNode> = {
   "doc-readonly": () => <AppChrome><DocMeetingDemo readOnly /></AppChrome>,
   ...Object.fromEntries(Object.entries(privatRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   ...Object.fromEntries(Object.entries(treeCanvasRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
-  ...Object.fromEntries(Object.entries(briefRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   ...Object.fromEntries(Object.entries(adminRender).map(([id, view]) => [id, () => <AppChrome>{view()}</AppChrome>])),
   "live-privat-consent": () => <PrivatConsentDemo contexts={[{ id: "c1", name: "TDDE15" }, { id: "c2", name: "Exjobb" }, { id: "c3", name: "Övrigt" }]} />,
   "live-privat-first": () => <PrivatConsentDemo contexts={[]} />,

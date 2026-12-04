@@ -11,6 +11,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { formatTimestamp } from "@/lib/docs/transcript";
 import { NO_VOICES } from "@/lib/voice/lines";
 import { loadMeetingVoices } from "@/lib/voice/read";
+import { loadCallPeople } from "@/lib/names/channels";
 import { renderPrivatEmail } from "./email";
 import { isUserOwner } from "./owner";
 import type { PrivatLocale } from "./format";
@@ -93,13 +94,15 @@ export async function meetingTranscript(
   const { spokenLines } = await import("@/lib/meetings/tick");
   const db = supabaseAdmin();
   const hidden = legacyCheckinSpan(opts.skip);
+  // A video call (0097): each line's side names it (the column is read only for a call).
+  const call = (must("meeting", await db.from("meetings").select("capture_source").eq("id", meetingId).maybeSingle()) as { capture_source?: string | null } | null)?.capture_source === "call";
   const segments: import("@/lib/meetings/tick").SegmentRead[] = [];
   for (let from = 0; ; from += 1000) {
     const page = must(
       "segments",
       await db
         .from("segments")
-        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, wall_start_at")
+        .select(`el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, wall_start_at${call ? ", channel" : ""}`)
         .eq("meeting_id", meetingId)
         .not("tick_no", "is", null)
         .order("tick_no")
@@ -107,7 +110,7 @@ export async function meetingTranscript(
         .order("segment_index")
         .order("run_index")
         .range(from, from + 999),
-    ) as import("@/lib/meetings/tick").SegmentRead[];
+    ) as unknown as import("@/lib/meetings/tick").SegmentRead[];
     // Every line, written to the Doc or not (a Privat meeting has none).
     segments.push(...page.map((s) => ({ ...s, start_ms: Number(s.start_ms), end_ms: Number(s.end_ms ?? s.start_ms), transcript_written_at: null })).filter((s) => !inLegacyCheckinSpan(hidden, s.start_ms)));
     if (page.length < 1000) break;
@@ -120,7 +123,11 @@ export async function meetingTranscript(
   ]);
   const startedAt = (must("meeting", meeting) as { started_at: string } | null)?.started_at;
   // Röster: the recorder's own recognised voice names their lines.
-  const voices = startedAt ? await loadMeetingVoices(meetingId, startedAt, segments) : NO_VOICES;
+  const [heard, sides] = await Promise.all([
+    startedAt ? loadMeetingVoices(meetingId, startedAt, segments) : Promise.resolve(NO_VOICES),
+    call ? loadCallPeople(meetingId) : Promise.resolve(null),
+  ]);
+  const voices = sides ? { ...heard, call: sides } : heard;
   return spokenLines(segments, must("sessions", sessions) as never, must("speakers", speakers) as never, voices);
 }
 

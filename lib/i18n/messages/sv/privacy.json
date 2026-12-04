@@ -116,6 +116,7 @@
   "call": {
     "what": "Ett möte i ett videosamtal (t.ex. Google Meet) spelas in från webbläsaren hos den som startar det: ljudet från fliken med samtalet och den personens mikrofon. Ingen bot ansluter till samtalet. Bilden från fliken används aldrig och sparas inte. Ljudet blir text medan ni pratar och sparas i upp till 90 dagar, precis som i rummet (se Vad som sparas).",
     "processing": "Det som alla i samtalet säger transkriberas och behandlas på samma sätt som vid ett möte i rummet: samma tjänster, samma anteckningar och samma lagring och radering.",
+    "sides": "Vem som pratar: medan mötet pågår mäter webbläsaren bara hur starkt mikrofonen och fliken låter (en siffra per tiondels sekund, aldrig själva ljudet, och den sparas inte). Varje rad i transkriptionen sparas med om den hördes i mikrofonen eller i fliken. När mötet startas läses också den matchade kalenderhändelsen: organisationens valda kalender, eller i Privat och i testläget för företag den pågående händelsen med möteslänk i startarens egen kalender. Av den sparas bara hur många andra som är bjudna, och om det är exakt en som finns i organisationens personlista, den personens id. Aldrig adresser eller namn på gäster.",
     "responsibility": "Den som spelar in ansvarar för att ha rätt att spela in samtalet. Oftast bekräftar den som startar att alla i samtalet vet att mötet transkriberas. I Privat och i testläget för företag bekräftar den som startar i stället att hen själv deltar i samtalet. Bekräftelsen och att mötet hölls i ett videosamtal sparas med mötet."
   }
 }

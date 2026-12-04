@@ -113,10 +113,15 @@ describe("previewBlocks: a format (the skeleton Doc)", () => {
     expect(first).toEqual({ type: "item", text: "§1 Mötets öppnande", number: null });
   });
 
-  it("shows the notes layout once (fact, ✓, ☐) under the item loose topics land in", () => {
-    for (const profile of [VECKOMOTE, STYRELSEPROTOKOLL, TOM]) {
+  it("shows the notes layout once (fact, ✓, ☐) under the item loose topics land in (the one catch-all)", () => {
+    for (const [profile, other] of [
+      [VECKOMOTE, "Övrigt"],
+      [STYRELSEPROTOKOLL, "Övriga frågor"],
+      [TOM, "Övriga punkter"],
+    ] as const) {
       const blocks = previewBlocks({ profile, date: "2026-12-02" });
-      const at = blocks.findIndex((b) => b.type === "item" && b.text.endsWith("Övriga punkter"));
+      expect(blocks.filter((b) => b.type === "item" && /Övrig/.test(b.text))).toHaveLength(1);
+      const at = blocks.findIndex((b) => b.type === "item" && b.text.endsWith(other));
       expect(at).toBeGreaterThan(-1);
       expect(blocks.slice(at + 1, at + 4)).toEqual(NOTES_LAYOUT);
       expect(blocks.filter((b) => b.type === "placeholder")).toHaveLength(3);
@@ -377,8 +382,8 @@ describe("previewDocument: the preview as the meeting's own document (read-only)
     expect(doc.agendaHeading).toBe(VECKOMOTE.agendaHeading);
     expect(doc.groups.map((g) => g.label)).toEqual(texts(blocks, "item"));
     expect(doc.groups.map((g) => g.key)).toEqual(doc.groups.map((_, i) => `ag-${i + 1}`));
-    // The notes layout once, under Övriga punkter; its task copied into the tasks section.
-    const other = doc.groups.find((g) => g.label?.endsWith("Övriga punkter"));
+    // The notes layout once, under the one catch-all item (Veckomöte's own "Övrigt"); its task copied into the tasks section.
+    const other = doc.groups.find((g) => g.label === "Övrigt");
     expect(other?.lines.map((l) => l.kind)).toEqual(["fact", "decision", "task"]);
     expect(doc.groups.filter((g) => g !== other).every((g) => g.lines.length === 0)).toBe(true);
     expect(doc.tasks?.label).toBe(VECKOMOTE.tasksSection?.label);

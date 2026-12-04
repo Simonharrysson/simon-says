@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TAB_HEARD_BLOCKS, TAB_SILENT_RESET_BLOCKS, type ChannelEnergy } from "./channels";
 import { base64ToPcm16 } from "./resample";
 import {
   AUDIO_STALL_MS,
@@ -60,11 +61,11 @@ class FakeSocket implements SocketLike {
 }
 
 class FakeAudio implements AudioSource {
-  onChunk: ((pcm: Int16Array) => void) | null = null;
+  onChunk: ((pcm: Int16Array, energy?: ChannelEnergy) => void) | null = null;
   onProblem: ((why: string) => void) | null = null;
   stopped = false;
   error: Error | null = null;
-  async start(onChunk: (pcm: Int16Array) => void) {
+  async start(onChunk: (pcm: Int16Array, energy?: ChannelEnergy) => void) {
     if (this.error) throw this.error;
     this.onChunk = onChunk;
   }
@@ -80,6 +81,12 @@ class FakeAudio implements AudioSource {
     const pcm = new Int16Array(1600).fill(loud ? 8000 : 0);
     pcm[0] = tag;
     this.onChunk?.(pcm);
+  }
+  /** A video call's block (0097): loud speech, with each side's loudness. */
+  pushCall(tag: number, energy: ChannelEnergy) {
+    const pcm = new Int16Array(1600).fill(8000);
+    pcm[0] = tag;
+    this.onChunk?.(pcm, energy);
   }
 }
 
@@ -231,6 +238,114 @@ describe("LiveStream", () => {
     const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; wallStartMs?: number }[];
     expect(posted.find((r) => r.text === "Före")?.wallStartMs).toBe(first - 100 + 100);
     expect(posted.find((r) => r.text === "Efter")?.wallStartMs).toBe(later - 100 + 50);
+  });
+
+  it("a video call (0097): each run carries the side that holds its time span; held audio counts too", async () => {
+    const lines: string[] = [];
+    const t = setup({ log: (m) => lines.push(m) });
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    const MIC = { mic: 0.1, tab: 0.002 };
+    const TAB = { mic: 0.01, tab: 0.1 }; // the call, with its echo in the mic
+    const BOTH = { mic: 0.1, tab: 0.09 };
+    // Before the tab has been heard (a silent or wrong tab), no line gets a side.
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC);
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Tidigt", start: 0.1, end: 0.9, type: "word", speaker_id: "speaker_0" }] });
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, TAB);
+    // The track goes on: these runs are timed from 3 s of socket audio on.
+    t.sockets[0].drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    t.sockets[1].open();
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC); // 0–1 s: the person recording
+    for (let i = 10; i < 20; i++) t.audio.pushCall(i, TAB); // 1–2 s: someone in the call
+    for (let i = 20; i < 30; i++) t.audio.pushCall(i, BOTH); // 2–3 s: crosstalk
+    const word = (text: string, start: number, end: number, speaker_id: string) => ({ text, start, end, type: "word", speaker_id });
+    t.sockets[1].emit({
+      message_type: "diarized_transcript",
+      segment_index: 0,
+      words: [word("Hej", 0.1, 0.9, "speaker_0"), word("Tjena", 1.1, 1.9, "speaker_1"), word("Både", 2.1, 2.9, "speaker_0")],
+    });
+    // A drop: audio held during the reconnect is attributed on the new socket's clock.
+    t.sockets[1].drop();
+    for (let i = 30; i < 40; i++) t.audio.pushCall(i, TAB);
+    await vi.advanceTimersByTimeAsync(2000);
+    await settle();
+    t.sockets[2].open();
+    t.sockets[2].emit({ message_type: "diarized_transcript", segment_index: 0, words: [word("Sen", 0.1, 0.9, "speaker_0")] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
+    expect(posted.map((r) => [r.text, r.channel])).toEqual([
+      ["Tidigt", undefined],
+      ["Hej", "mic"],
+      ["Tjena", "tab"],
+      ["Både", undefined],
+      ["Sen", "tab"],
+    ]);
+    // The loudness track is logged per run (block counts only, never sound).
+    expect(lines).toContain("channel 0/0: mic (mic 8, tab 0, both 0)");
+    expect(lines).toContain("channel 0/2: unsure (mic 0, tab 0, both 8)");
+  });
+
+  it("a video call: another shared tab has to be heard again before lines get a side", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, { mic: 0.01, tab: 0.1, share: 1 });
+    // "Dela den här fliken i stället": a new tab; only the mic is heard on it.
+    for (let i = 0; i < 10; i++) t.audio.pushCall(100 + i, { mic: 0.1, tab: 0.002, share: 2 });
+    const at = TAB_HEARD_BLOCKS / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Ny", start: at + 0.1, end: at + 0.9, type: "word", speaker_id: "speaker_0" }] });
+    // Heard again on the new tab: sides come back.
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(200 + i, { mic: 0.01, tab: 0.1, share: 2 });
+    for (let i = 0; i < 10; i++) t.audio.pushCall(300 + i, { mic: 0.1, tab: 0.002, share: 2 });
+    const later = (2 * TAB_HEARD_BLOCKS + 10) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 1, words: [{ text: "Sen", start: later + 0.1, end: later + 0.9, type: "word", speaker_id: "speaker_0" }] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
+    expect(posted.map((r) => [r.text, r.channel])).toEqual([["Ny", undefined], ["Sen", "mic"]]);
+  });
+
+  it("a video call: the tab silent for 30 s (a switched tab keeps its tracks) re-arms the guard", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    const MIC = { mic: 0.1, tab: 0.002 };
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, { mic: 0.01, tab: 0.1 });
+    // 29.9 s with only the mic: still sided.
+    for (let i = 0; i < TAB_SILENT_RESET_BLOCKS - 1; i++) t.audio.pushCall(i, MIC);
+    const s1 = (TAB_HEARD_BLOCKS + TAB_SILENT_RESET_BLOCKS - 11) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 0, words: [{ text: "Före", start: s1, end: s1 + 0.8, type: "word", speaker_id: "speaker_0" }] });
+    // 30 s: re-armed; the next lines get no side…
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC);
+    const s2 = (TAB_HEARD_BLOCKS + TAB_SILENT_RESET_BLOCKS) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 1, words: [{ text: "Efter", start: s2, end: s2 + 0.8, type: "word", speaker_id: "speaker_0" }] });
+    // …until the tab has been heard for 2 s again.
+    for (let i = 0; i < TAB_HEARD_BLOCKS; i++) t.audio.pushCall(i, { mic: 0.01, tab: 0.1 });
+    for (let i = 0; i < 10; i++) t.audio.pushCall(i, MIC);
+    const s3 = (2 * TAB_HEARD_BLOCKS + TAB_SILENT_RESET_BLOCKS + 9) / 10;
+    t.sockets[0].emit({ message_type: "diarized_transcript", segment_index: 2, words: [{ text: "Igen", start: s3 + 0.1, end: s3 + 0.9, type: "word", speaker_id: "speaker_0" }] });
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    const posted = t.of("segments").flatMap((c) => c.body.segments) as { text: string; channel?: string }[];
+    expect(posted.map((r) => [r.text, r.channel])).toEqual([["Före", "mic"], ["Efter", undefined], ["Igen", "mic"]]);
+  });
+
+  it("in the room (no loudness per side) a run has no side", async () => {
+    const t = setup();
+    await t.stream.start();
+    await settle();
+    t.sockets[0].open();
+    for (let i = 0; i < 10; i++) t.audio.push(i, true);
+    t.sockets[0].emit(diarized(0, [["Hej", "speaker_0"]]));
+    await vi.advanceTimersByTimeAsync(FLUSH_MS);
+    await settle();
+    expect(t.of("segments")[0].body.segments[0]).not.toHaveProperty("channel");
   });
 
   it("backs off 1 s, 2 s, 5 s, then every 5 s while the socket keeps failing", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useSlider } from "@/components/motion/Slider";
 import { AppLink } from "@/components/ui/AppLink";
@@ -18,6 +18,8 @@ export interface PreviewTemplate {
   /** The start screen's `?mall=` for it. */
   param: string;
   doc: MeetingDocumentModel;
+  /** What tells it apart ("Agenda: Godkänn dagordning, Övrigt · numrerad"), shown under the picker. */
+  description?: string;
 }
 
 export interface StartPreviewProps {
@@ -49,44 +51,53 @@ export function StartPreview({ templates, initialKey, startHref, fixed, prepare,
   const [switched, setSwitched] = useState(false);
   const chosen = templates.find((x) => x.key === key) ?? templates[0];
   const slider = useSlider<HTMLDivElement>(key);
+  const describedBy = useId();
   if (!chosen) return null;
   const href = fixed ? startHref : withParam(startHref, "mall", chosen.param);
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {!fixed && templates.length > 1 && (
-        <div
-          ref={slider.ref}
-          role="group"
-          aria-label={t("templateLabel")}
-          data-slider={slider.ready || undefined}
-          className="relative flex max-w-full self-start overflow-x-auto rounded-md bg-sunk p-1 [scrollbar-width:none]"
-        >
-          <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0 rounded-[5px] bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)]" style={slider.activeStyle} />
-          {templates.map((x) => {
-            const on = x.key === chosen.key;
-            return (
-              <button
-                key={x.key}
-                type="button"
-                aria-pressed={on}
-                data-slider-key={x.key}
-                onClick={() => {
-                  if (on) return;
-                  setSwitched(true);
-                  setKey(x.key);
-                }}
-                className={cn(
-                  "relative z-[1] h-8 shrink-0 rounded-[5px] px-3 text-sm whitespace-nowrap transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
-                  on ? "font-medium text-ink" : "text-ink-3 hover:text-ink-2",
-                  // Before the marker is measured (server HTML), the chosen one carries its own pill.
-                  on && !slider.ready && "bg-surface",
-                )}
-              >
-                {x.name}
-              </button>
-            );
-          })}
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div
+            ref={slider.ref}
+            role="group"
+            aria-label={t("templateLabel")}
+            data-slider={slider.ready || undefined}
+            className="relative flex max-w-full self-start overflow-x-auto rounded-md bg-sunk p-1 [scrollbar-width:none]"
+          >
+            <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0 rounded-[5px] bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.08)]" style={slider.activeStyle} />
+            {templates.map((x) => {
+              const on = x.key === chosen.key;
+              return (
+                <button
+                  key={x.key}
+                  type="button"
+                  aria-pressed={on}
+                  aria-describedby={on && chosen.description ? describedBy : undefined}
+                  title={x.description}
+                  data-slider-key={x.key}
+                  onClick={() => {
+                    if (on) return;
+                    setSwitched(true);
+                    setKey(x.key);
+                  }}
+                  className={cn(
+                    "relative z-[1] h-8 shrink-0 rounded-[5px] px-3 text-sm whitespace-nowrap transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100",
+                    on ? "font-medium text-ink" : "text-ink-3 hover:text-ink-2",
+                    // Before the marker is measured (server HTML), the chosen one carries its own pill.
+                    on && !slider.ready && "bg-surface",
+                  )}
+                >
+                  {x.name}
+                </button>
+              );
+            })}
+          </div>
+          {/* One line, always there: switching never moves the page below. */}
+          <p id={describedBy} className="h-4 truncate text-xs leading-4 text-ink-3" title={chosen.description}>
+            {chosen.description}
+          </p>
         </div>
       )}
       <DocPage key={chosen.key} doc={chosen.doc} animate={switched} label={t("previewLabel", { name: chosen.name })} />

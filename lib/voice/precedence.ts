@@ -13,6 +13,22 @@
 //   3. the name round (speaker_map, named_by 'round');
 //   4. a voice suggestion (50–69): shown as "Simon?" to confirm, never used as a fact;
 //   5. the ElevenLabs label.
+//
+// A video call's side (0097, lib/audio/channels.ts). The mic side is the person recording (certain);
+// the tab side is "the others in the call", never the person recording, and SUGGESTED as the
+// calendar's one other guest when there is exactly one (an invite is not proof of who joined).
+// With a side (`ChannelName`):
+//
+//   0. as above (a line's own voice at ≥ 85), and it also beats the side's name, mic or tab;
+//   1. a person's naming still wins (their word over everything, as before);
+//   -  "Inte samma person": the label stays as it is;
+//   1½. the mic side: the person recording, certain;
+//   2–3. a recognised voice, the name round: as above, but never the name the side rules out (the
+//      tab side is never the person recording: such a name is dropped);
+//   3½. the tab side's one calendar guest: a suggestion, shown as "Bo?" to confirm ("Stämmer");
+//   4–5. a voice suggestion, the ElevenLabs label: as above (never a ruled-out name).
+//
+// Never a guess as a fact: a side without a known person names nobody; it only rules a name out.
 
 import type { VoiceLevel } from "./align";
 
@@ -42,7 +58,24 @@ export interface VoiceName {
   confidence?: number;
 }
 
-export type NameSource = "human" | "voice" | "round" | "suggest" | "label";
+/** A person a call side stands for. */
+export interface ChannelWho {
+  name: string;
+  personId: string | null;
+}
+
+/** A line's (or a label's) side of a video call, with who it is and who it can't be (0097). */
+export interface ChannelName {
+  channel: "mic" | "tab";
+  /** Who this side is (mic: the person recording; tab: the calendar's one other guest). */
+  who: ChannelWho | null;
+  /** `who` is certain (the mic); false: a suggestion to confirm (the tab's calendar guest). */
+  certain: boolean;
+  /** Who this side certainly is NOT (tab: the person recording). */
+  not: ChannelWho | null;
+}
+
+export type NameSource = "human" | "channel" | "voice" | "round" | "suggest" | "label";
 
 export interface PickedName {
   /** null: no name (show the label). */
@@ -58,9 +91,27 @@ export function voiceOverrides(label: LabelName, voice: VoiceName): boolean {
   return voice.level === "match" && typeof voice.confidence === "number" && voice.confidence >= VOICE_OVER_HUMAN;
 }
 
-export function pickName(label: LabelName, voiceIn?: VoiceName | null): PickedName {
+const normName = (s: string) => s.normalize("NFC").toLocaleLowerCase("sv").replace(/\s+/g, " ").trim();
+
+/** The same person: by person id when both have one, else by name. */
+export function samePerson(a: { name: string; personId?: string | null }, b: ChannelWho): boolean {
+  if (a.personId && b.personId) return a.personId === b.personId;
+  return normName(a.name) === normName(b.name);
+}
+
+/** A name shown with "?" to confirm, never used as a fact (notes, Taltid, attendance). */
+export function isGuess(p: PickedName): boolean {
+  return p.source === "suggest" || (p.source === "channel" && p.needsConfirm);
+}
+
+export function pickName(label: LabelName, voiceIn?: VoiceName | null, channel?: ChannelName | null): PickedName {
   const named = Boolean(label.name);
-  const voice = label.voiceOff ? null : voiceIn;
+  // A name the call side rules out (0097) is no name for this line: not by voice, round or guess.
+  const ruledOut = (n: { name: string; personId?: string | null }) => Boolean(channel?.not && samePerson(n, channel.not));
+  const voiceKept = label.voiceOff ? null : voiceIn;
+  const voice = voiceKept && !ruledOut(voiceKept) ? voiceKept : null;
+  const sideWho = channel?.who ?? null;
+  const verySure = voice?.level === "match" && typeof voice.confidence === "number" && voice.confidence >= VOICE_OVER_HUMAN;
   // A line's own voice, very sure: over any name of its label (labels mix people), see above.
   if (voice && voiceOverrides(label, voice)) return { name: voice.name, source: "voice", needsConfirm: false, personId: voice.personId };
   // A guess waiting for "Stämmer" is never a person's word, whoever wrote it.
@@ -68,8 +119,15 @@ export function pickName(label: LabelName, voiceIn?: VoiceName | null): PickedNa
   if (human) return { name: label.name, source: "human", needsConfirm: false, personId: label.personId ?? null };
   // A person's "Inte samma person" is their word too: the label stays as it is, voice or not.
   if (label.split) return { name: null, source: "label", needsConfirm: false, personId: null };
+  // A very sure voice beats the side's name too (mic or tab).
+  if (sideWho && verySure) return { name: voice!.name, source: "voice", needsConfirm: false, personId: voice!.personId };
+  if (sideWho && channel!.certain) return { name: sideWho.name, source: "channel", needsConfirm: false, personId: sideWho.personId };
   if (voice?.level === "match") return { name: voice.name, source: "voice", needsConfirm: false, personId: voice.personId };
-  if (named) return { name: label.name, source: "round", needsConfirm: Boolean(label.needsConfirm), personId: label.personId ?? null };
+  if (named && !ruledOut({ name: label.name!, personId: label.personId })) {
+    return { name: label.name, source: "round", needsConfirm: Boolean(label.needsConfirm), personId: label.personId ?? null };
+  }
+  // The tab's calendar guest: who was invited, not proof of who joined: a suggestion to confirm.
+  if (sideWho) return { name: sideWho.name, source: "channel", needsConfirm: true, personId: sideWho.personId };
   if (voice?.level === "suggest") return { name: voice.name, source: "suggest", needsConfirm: true, personId: voice.personId };
   return { name: null, source: "label", needsConfirm: false, personId: null };
 }

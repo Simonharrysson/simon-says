@@ -13,6 +13,16 @@ export const EMAIL_CATEGORIES = ["meeting_summary", "invite", "private_summary",
 
 export type EmailCategory = (typeof EMAIL_CATEGORIES)[number];
 
+/**
+ * The switches people see. 'meeting_brief' ("Inför möten") is no longer sent: it stays in the list
+ * above (the database's list, stored choices, old unsubscribe links) but is never offered.
+ */
+export const OFFERED_CATEGORIES: readonly EmailCategory[] = EMAIL_CATEGORIES.filter((c) => c !== "meeting_brief");
+
+export function isOfferedCategory(value: unknown): value is EmailCategory {
+  return isEmailCategory(value) && OFFERED_CATEGORIES.includes(value);
+}
+
 // Labels and descriptions are UI copy: lib/i18n/messages/*/mailPrefs.json (categories.*).
 
 export function isEmailCategory(value: unknown): value is EmailCategory {

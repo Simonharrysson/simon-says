@@ -43,7 +43,9 @@ import { planTopicRender, topicsFromDoc, virtualRows, type TopicRenderPlan } fro
 import { ENKEL } from "@/lib/formats/standard";
 import { TOPIC_LABELS_KEY, isAppTopicMeeting, isTopicDoc, nextTopicLabels, storedTopicLabels, storedTopics, type Topic } from "@/lib/notes/topics";
 import { knownTopics, saveTopicOutline, topicDesired, topicHeader, topicOwnLines, topicRangesAfterRender } from "@/lib/meetings/topic-tick";
-import { pickName, VOICE_OVER_HUMAN, type PickedName, type VoiceName } from "@/lib/voice/precedence";
+import { isGuess, pickName, VOICE_OVER_HUMAN, type ChannelName, type PickedName, type VoiceName } from "@/lib/voice/precedence";
+import { channelName, labelChannels, type Channel } from "@/lib/voice/channel";
+import { loadCallPeople } from "@/lib/names/channels";
 import { loadMeetingVoices } from "@/lib/voice/read";
 import { extractNames } from "@/lib/names/extract";
 import { pendingNameRounds, runNameRound, type ExtractFn } from "@/lib/names/round";
@@ -187,6 +189,8 @@ export interface SegmentRead {
   /** Röster (0081): the line's length and browser time, to match it with a recognised voice. */
   end_ms?: number;
   wall_start_at?: string | null;
+  /** A video call's side of the line (0097): "mic" (the person recording) or "tab" (the others). */
+  channel?: Channel | null;
 }
 
 export interface SessionRead {
@@ -223,10 +227,10 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[], enrolled: Se
   const resolve = (sessionId: string, raw: string) => resolveSpeaker(bySession.get(sessionId) ?? [], raw);
   /**
    * The name of a label (through merges) by the precedence of lib/voice/precedence.ts: a person's
-   * naming, a recognised voice, the name round, a voice suggestion. Without voices: exactly the
-   * label's speaker_map name, as before Röster.
+   * naming, a call side (0097), a recognised voice, the name round, a voice suggestion. Without
+   * voices or sides: exactly the label's speaker_map name, as before Röster.
    */
-  const pick = (sessionId: string, raw: string, voice?: VoiceName | null): PickedName => {
+  const pick = (sessionId: string, raw: string, voice?: VoiceName | null, side?: ChannelName | null): PickedName => {
     const res = resolve(sessionId, raw);
     const row = (bySession.get(sessionId) ?? []).find((r) => r.speaker_label === res.label);
     const named = res.displayName !== res.label;
@@ -241,6 +245,7 @@ function resolver(sessions: SessionRead[], speakers: SpeakerRead[], enrolled: Se
         enrolled: Boolean(named && res.personId && enrolled.has(res.personId)),
       },
       voice,
+      side,
     );
   };
   return { numbers, label, resolve, pick };
@@ -253,6 +258,19 @@ const lineKey = (s: SegmentRead) => `${s.el_session_id}:${s.segment_index}:${s.r
 function labelVoiceMap(segments: SegmentRead[], r: ReturnType<typeof resolver>, voices: MeetingVoices) {
   if (!voices.lines.size) return new Map<string, VoiceName>();
   return labelVoices(segments.filter((s) => s.tick_no !== null), voices, (s) => `${s.el_session_id}::${r.resolve(s.el_session_id, (s as SegmentRead).speaker).label}`);
+}
+
+/**
+ * A video call (0097): each line's side as a ChannelName (its own, else its label's), and the
+ * label's own. `own` is null for a line without a side of its own. Room meetings: always null.
+ */
+function sideNames(segments: SegmentRead[], r: ReturnType<typeof resolver>, voices: MeetingVoices) {
+  const call = voices.call;
+  const labelKey = (s: SegmentRead) => `${s.el_session_id}::${r.resolve(s.el_session_id, s.speaker).label}`;
+  const labels = call ? labelChannels(segments.filter((s) => s.tick_no !== null && s.speaker !== "unknown"), labelKey) : new Map<string, Channel>();
+  const label = (s: SegmentRead): ChannelName | null => (call ? channelName(call, s.el_session_id, labels.get(labelKey(s))) : null);
+  const own = (s: SegmentRead): ChannelName | null => (call ? channelName(call, s.el_session_id, s.channel) : null);
+  return { label, own, labelSide: (s: SegmentRead) => labels.get(labelKey(s)) ?? null };
 }
 
 /**
@@ -274,6 +292,14 @@ export function buildTranscript(
 ): { blocks: string[]; speakerNames: Record<string, string>; sources: SegmentSource[][] } {
   const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
+  const sides = sideNames(segments, r, voices);
+  // 0097: a label with a line on the other side of the call gets no name from its own side here
+  // (Claude's map is per label): each line's own side names it through a time range instead.
+  const mixed = new Set<string>();
+  for (const s of segments) {
+    const side = s.tick_no !== null ? sides.labelSide(s) : null;
+    if (side && s.channel && s.channel !== side) mixed.add(`${s.el_session_id}::${r.resolve(s.el_session_id, s.speaker).label}`);
+  }
   // Röster: lines whose recognised voice differs from their label's name. Sent blocks never change
   // (prompt cache), so these go to the speaker-name map as time ranges: `S1-speaker_3 00:12:31–00:12:58`.
   const overrides: { label: string; name: string; from: number; to: number }[] = [];
@@ -300,12 +326,17 @@ export function buildTranscript(
     byTick.set(s.tick_no, lines);
     srcByTick.set(s.tick_no, [...(srcByTick.get(s.tick_no) ?? []), { key: segmentKey(s), startMs: s.start_ms }]);
     const resolvedLabel = r.resolve(s.el_session_id, s.speaker).label;
-    const labelPick = r.pick(s.el_session_id, s.speaker, byLabel.get(`${s.el_session_id}::${resolvedLabel}`));
-    if (labelPick.name !== null && labelPick.source !== "suggest") speakerNames[label] = labelPick.name;
+    const key = `${s.el_session_id}::${resolvedLabel}`;
+    const labelSide = sides.label(s);
+    // A mixed label gets nothing from its side (its lines name themselves).
+    const labelPickSide = labelSide && mixed.has(key) ? null : labelSide;
+    const labelPick = r.pick(s.el_session_id, s.speaker, byLabel.get(key), labelPickSide);
+    if (labelPick.name !== null && !isGuess(labelPick)) speakerNames[label] = labelPick.name;
     const lineVoice = voices.lines.get(lineKey(s));
-    if (lineVoice) {
-      const linePick = r.pick(s.el_session_id, s.speaker, lineVoice);
-      if (linePick.source === "voice" && linePick.name && linePick.name !== speakerNames[label]) {
+    const lineSide = sides.own(s);
+    if (lineVoice || lineSide) {
+      const linePick = r.pick(s.el_session_id, s.speaker, lineVoice ?? null, lineSide ?? labelPickSide);
+      if ((linePick.source === "voice" || (linePick.source === "channel" && !linePick.needsConfirm)) && linePick.name && linePick.name !== speakerNames[label]) {
         const last = overrides[overrides.length - 1];
         if (last && last.label === label && last.name === linePick.name) last.to = s.start_ms;
         else overrides.push({ label, name: linePick.name, from: s.start_ms, to: s.start_ms });
@@ -363,18 +394,23 @@ export function spokenLines(
 ): SpokenLine[] {
   const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
+  const sides = sideNames(segments, r, voices);
   return transcriptWritable(segments, sessions, held).map((s) => {
     const resolved = r.resolve(s.el_session_id, s.speaker);
     // The line's own voice first, else its label's (Röster); without voices: the label's name.
     const own = voices.lines.get(lineKey(s));
     const voice = own ?? byLabel.get(`${s.el_session_id}::${resolved.label}`);
-    const p = r.pick(s.el_session_id, s.speaker, voice);
-    const name = p.name !== null && p.source !== "suggest" ? p.name : null;
+    // A call's side (0097): the line's own, else its label's.
+    const ownSide = sides.own(s);
+    const p = r.pick(s.el_session_id, s.speaker, voice, ownSide ?? sides.label(s));
+    const name = p.name !== null && !isGuess(p) ? p.name : null;
     const sameAsOwn = !own || own.level !== "match" || (own.personId && p.personId ? own.personId === p.personId : own.name === name);
     const certain =
       name !== null &&
       sameAsOwn &&
       (p.source === "human" ||
+        // A call's side is certain only from the line's own side, never from its label's.
+        (p.source === "channel" && !p.needsConfirm && ownSide?.who != null) ||
         (p.source === "round" && !p.needsConfirm) ||
         (p.source === "voice" && own !== undefined && own.level === "match" && own.confidence >= VOICE_OVER_HUMAN));
     return {
@@ -465,13 +501,14 @@ export const TID_ROW = "info-tid";
 export function attendeesText(speakers: SpeakerRead[], segments: SegmentRead[] = [], sessions: SessionRead[] = [], voices: MeetingVoices = NO_VOICES): string {
   const r = resolver(sessions, speakers, voices.enrolled);
   const byLabel = labelVoiceMap(segments, r, voices);
+  const sides = sideNames(segments, r, voices);
   const first = new Map<string, number>();
   for (const s of segments) {
     if (s.tick_no === null) continue;
     const res = r.resolve(s.el_session_id, s.speaker);
-    // A recognised voice was there (Röster); a suggestion is not attendance.
-    const p = r.pick(s.el_session_id, s.speaker, voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${res.label}`));
-    if (p.name === null || p.source === "suggest") continue;
+    // A recognised voice was there (Röster), or a call's side (0097); a suggestion is not attendance.
+    const p = r.pick(s.el_session_id, s.speaker, voices.lines.get(lineKey(s)) ?? byLabel.get(`${s.el_session_id}::${res.label}`), sides.own(s) ?? sides.label(s));
+    if (p.name === null || isGuess(p)) continue;
     first.set(p.name, Math.min(first.get(p.name) ?? Infinity, s.start_ms));
   }
   for (const sp of speakers) {
@@ -714,7 +751,8 @@ async function assignTick(meetingId: string): Promise<number | null> {
   return (res.count ?? 0) > 0 ? next : null;
 }
 
-async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
+/** `call`: a video call also reads each line's side (0097); a room meeting never needs the column. */
+async function loadSegments(meetingId: string, call = false): Promise<SegmentRead[]> {
   const out: SegmentRead[] = [];
   const page = 1000;
   for (let from = 0; ; from += page) {
@@ -722,7 +760,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
       "tick: segments",
       await db()
         .from("segments")
-        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, transcript_written_at, wall_start_at")
+        .select(`el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, transcript_written_at, wall_start_at${call ? ", channel" : ""}`)
         .eq("meeting_id", meetingId)
         .not("tick_no", "is", null)
         .order("tick_no")
@@ -730,7 +768,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
         .order("segment_index")
         .order("run_index")
         .range(from, from + page - 1),
-    ) as SegmentRead[];
+    ) as unknown as SegmentRead[];
     out.push(...rows.map((r) => ({ ...r, start_ms: Number(r.start_ms), end_ms: Number(r.end_ms ?? r.start_ms) })));
     if (rows.length < page) return out;
   }
@@ -738,7 +776,7 @@ async function loadSegments(meetingId: string): Promise<SegmentRead[]> {
 
 async function loadContext(meeting: MeetingRow) {
   const [segments, sessions, speakers, rows, org] = await Promise.all([
-    loadSegments(meeting.id),
+    loadSegments(meeting.id, meeting.capture_source === "call"),
     db().from("el_sessions").select("id, started_at").eq("meeting_id", meeting.id),
     db()
       .from("speaker_map")
@@ -753,8 +791,13 @@ async function loadContext(meeting: MeetingRow) {
   // citation is resolved and no " (41:52)" is rendered in the Doc (the segment ids are kept).
   const shareTranscript = Boolean(o) && o!.share_transcript !== false && o!.kind !== "privat";
   const noteRows = must("tick: note items", rows) as NoteItemRow[];
-  // Röster (0081): recognised voices, if anyone in the meeting was recognised.
-  const voices = await loadMeetingVoices(meeting.id, meeting.started_at, segments);
+  // Röster (0081): recognised voices, if anyone in the meeting was recognised. A video call (0097):
+  // who each side of the call is.
+  const [heard, call] = await Promise.all([
+    loadMeetingVoices(meeting.id, meeting.started_at, segments),
+    meeting.capture_source === "call" ? loadCallPeople(meeting.id) : Promise.resolve(null),
+  ]);
+  const voices: MeetingVoices = call ? { ...heard, call } : heard;
   return {
     voices,
     segments,

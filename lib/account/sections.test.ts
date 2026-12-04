@@ -102,14 +102,12 @@ describe("pre-paint script", () => {
 
 describe("Mejl summary", () => {
   it("counts the switches that are on", () => {
-    expect(mailSummary({ allOff: false, off: [] })).toEqual({ on: 6, total: 6 });
-    // "Inför möten" not offered (no shared org calendar, PR E): not counted.
-    expect(mailSummary({ allOff: false, off: [] }, undefined, ["meeting_brief"])).toEqual({ on: 5, total: 5 });
-    expect(mailSummary({ allOff: false, off: ["invite"] }, true)).toEqual({ on: 6, total: 7 });
-    expect(mailSummary({ allOff: false, off: ["meeting_brief"] }, true)).toEqual({ on: 5, total: 7 });
-    expect(mailSummary({ allOff: false, off: [] }, false)).toEqual({ on: 6, total: 7 });
+    expect(mailSummary({ allOff: false, off: [] })).toEqual({ on: 5, total: 5 });
+    expect(mailSummary({ allOff: false, off: ["invite"] })).toEqual({ on: 4, total: 5 });
+    // "Inför möten" is no longer sent or offered: a stored opt-out of it changes nothing.
+    expect(mailSummary({ allOff: false, off: ["meeting_brief"] })).toEqual({ on: 5, total: 5 });
   });
   it("Stäng av alla mejl: none on", () => {
-    expect(mailSummary({ allOff: true, off: [] }, true)).toEqual({ on: 0, total: 7 });
+    expect(mailSummary({ allOff: true, off: [] })).toEqual({ on: 0, total: 5 });
   });
 });
