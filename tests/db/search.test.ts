@@ -1,0 +1,184 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { adminClient, createTestUser, hasLocalSupabase, type TestUser } from "@/test/local-supabase";
+
+// Sök (0101) against the real schema, as each user's own client (auth.uid()) and through the MCP
+// wrapper: another org's meetings never come back; a Företag's group and private meetings stay
+// with those who may see them; transcript lines only where the org shares its transcript (never
+// a Privat space); another user's Privat never; imports by their audience; never a deleted line,
+// an info cell, a Må-runda row or a line in a Må-runda window. Fictional data.
+
+vi.mock("@/lib/supabase/admin", async () => ({ supabaseAdmin: (await import("@/test/local-supabase")).adminClient }));
+
+const { searchAsUser, searchForUser } = await import("@/lib/search/read");
+const { snippetText } = await import("@/lib/search/query");
+
+const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+  return r.data;
+};
+
+describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
+  let admin: ReturnType<typeof adminClient>;
+  let anna: TestUser, jonas: TestUser, maja: TestUser, outsider: TestUser, fmember: TestUser;
+  let bolag: string, forening: string, grannar: string;
+  let devMeeting: string, privateMeeting: string, allMeeting: string, fMeeting: string, otherMeeting: string;
+  let annaPrivat: string, annaRecording: string;
+  const ids = async (u: TestUser, q: string, all = true) => (await searchAsUser(u.db, q, { all })).map((r) => r.id);
+
+  const meeting = async (org: string, by: string, title: string | null, over: Record<string, unknown> = {}) =>
+    (must("meeting", await admin.from("meetings").insert({ org_id: org, started_by: by, doc_id: "doc", notes_tab_id: "t.0", status: "done", ended_at: new Date().toISOString(), title, ...over }).select("id").single()) as { id: string }).id;
+
+  async function transcript(meetingId: string, lines: { text: string; ms: number }[]) {
+    const session = `el-${randomUUID()}`;
+    must("session", await admin.from("el_sessions").insert({ id: session, meeting_id: meetingId, max_seconds: 3600 }));
+    must("speaker", await admin.from("speaker_map").insert({ meeting_id: meetingId, el_session_id: session, speaker_label: "speaker_0", display_name: "Karin Sjö" }));
+    must(
+      "segments",
+      await admin.from("segments").insert(
+        lines.map((l, i) => ({ meeting_id: meetingId, el_session_id: session, segment_index: i, run_index: 0, speaker: "speaker_0", text: l.text, start_ms: l.ms, end_ms: l.ms + 4000, tick_no: 1 })),
+      ),
+    );
+  }
+
+  beforeAll(async () => {
+    admin = adminClient();
+    [anna, jonas, maja, outsider, fmember] = await Promise.all(["s-anna", "s-jonas", "s-maja", "s-out", "s-fmem"].map((l) => createTestUser(l)));
+
+    // A Företag with a tree: Jonas in Utveckling, Maja in Kommunikation, Anna admin.
+    bolag = must("create", await admin.rpc("create_foretag", { p_user: anna.id, p_name: "Sökbolaget", p_root_name: "VD", p_person_name: "Anna" })) as string;
+    const root = (must("root", await admin.from("groups").select("id").eq("org_id", bolag).single()) as { id: string }).id;
+    const group = async (name: string) => (must(name, await admin.from("groups").insert({ org_id: bolag, name, parent_group_id: root }).select("id").single()) as { id: string }).id;
+    const [dev, com] = [await group("Utveckling"), await group("Kommunikation")];
+    must("members", await admin.from("org_members").insert([jonas, maja].map((u) => ({ org_id: bolag, user_id: u.id, role: "member" }))));
+    must(
+      "people",
+      await admin.from("people").insert([
+        { org_id: bolag, name: "Jonas", member_user_id: jonas.id, group_id: dev },
+        { org_id: bolag, name: "Maja", member_user_id: maja.id, group_id: com },
+      ]),
+    );
+    devMeeting = await meeting(bolag, jonas.id, "Sprintmöte", { group_id: dev });
+    privateMeeting = await meeting(bolag, jonas.id, "Lönesamtal", { private: true });
+    allMeeting = await meeting(bolag, anna.id, "Hela bolaget", { agenda_roles: { "ag-1": "checkin" } });
+    must(
+      "notes",
+      await admin.from("note_items").insert([
+        { meeting_id: devMeeting, id: "d1", section: "decision", text: "Vi lanserar rymdraketen i mars", said_at_ms: 61_000 },
+        { meeting_id: privateMeeting, id: "d1", section: "decision", text: "Rymdraketen får mer budget" },
+        { meeting_id: allMeeting, id: "d1", section: "decision", text: "Julfesten blir den 18 december" },
+        { meeting_id: allMeeting, id: "n1", section: "decision", text: "Raderad julfest", deleted_by_human: true },
+        { meeting_id: allMeeting, id: "n2", section: "decision", text: "Mående julfest", anchor: "ag-1" },
+        { meeting_id: allMeeting, id: "n3", section: "decision", text: "Infocell julfest", anchor: "info.x" },
+      ]),
+    );
+
+    // A förening that shares its transcript, with a Må-runda window at 02:00–03:00.
+    forening = (must("forening", await admin.from("orgs").insert({ name: "Sökföreningen", created_by: anna.id, share_transcript: true }).select("id").single()) as { id: string }).id;
+    must("fmembers", await admin.from("org_members").insert([{ org_id: forening, user_id: anna.id, role: "admin" }, { org_id: forening, user_id: fmember.id, role: "member" }]));
+    fMeeting = await meeting(forening, anna.id, "Styrelsemöte", { checkin_window: { startMs: 120_000, endMs: 180_000, closed: true } });
+    await transcript(fMeeting, [
+      { text: "Vi pratar om kanotuthyrningen nu", ms: 60_000 },
+      { text: "Jag mår dåligt, kanotuthyrningen stressar mig", ms: 150_000 },
+    ]);
+
+    // Another org (the outsider's) with the same words.
+    grannar = (must("grannar", await admin.from("orgs").insert({ name: "Grannföreningen", created_by: outsider.id }).select("id").single()) as { id: string }).id;
+    must("gmember", await admin.from("org_members").insert({ org_id: grannar, user_id: outsider.id, role: "admin" }));
+    otherMeeting = await meeting(grannar, outsider.id, "Rymdraketen hos grannarna");
+    must("gnote", await admin.from("note_items").insert({ meeting_id: otherMeeting, id: "d1", section: "decision", text: "Julfesten och kanotuthyrningen" }));
+
+    // Anna's Privat recording, with a transcript (never searchable: transcript_visible excludes Privat).
+    annaPrivat = must("privat", await anna.db.rpc("ensure_my_privat_space")) as string;
+    const ctx = (must("ctx", await admin.from("contexts").insert({ org_id: annaPrivat, name: "Kurs TDDE99" }).select("id").single()) as { id: string }).id;
+    annaRecording = await meeting(annaPrivat, anna.id, null, { context_id: ctx, doc_id: null, notes_tab_id: null });
+    must("summary", await admin.from("private_summaries").insert({ meeting_id: annaRecording, context_id: ctx, summary: "Tentamen om bayesiska nätverk", decisions: ["Plugga kapitel fyra"], facts: [] }));
+    await transcript(annaRecording, [{ text: "Hemlig privat kanotuthyrningen", ms: 10_000 }]);
+
+    // Imports: one for every member, one only for Anna ("Bara jag").
+    const protocol = async (audience: string, text: string) => {
+      const p = (must("protocol", await admin.from("history_protocols").insert({ org_id: forening, drive_file_id: `drive${randomUUID().replace(/-/g, "")}`, meeting_date: "2025-05-01", date_from: "doc", imported_by: anna.id, audience }).select("id").single()) as { id: string }).id;
+      must("items", await admin.from("history_items").insert([
+        { protocol_id: p, org_id: forening, position: 0, kind: "decision", text },
+        { protocol_id: p, org_id: forening, position: 1, kind: "report", text: `Må-runda: ${text}`, topic: "Må-runda" },
+      ]));
+      return p;
+    };
+    await protocol("org", "Bryggan målas om i juni");
+    await protocol("me", "Styrelsearvodet höjs");
+  });
+
+  it("another org's meetings never come back", async () => {
+    expect(await ids(anna, "rymdraketen")).not.toContain(otherMeeting);
+    expect(await ids(outsider, "rymdraketen")).toEqual([otherMeeting]);
+    expect(await ids(maja, "julfesten")).not.toContain(otherMeeting);
+  });
+
+  it("a Företag's group and private meetings: only those who may see them", async () => {
+    expect(await ids(maja, "rymdraketen")).toEqual([]);
+    expect(await ids(jonas, "rymdraketen")).toEqual(expect.arrayContaining([devMeeting, privateMeeting]));
+    expect((await ids(anna, "rymdraketen")).sort()).toEqual([devMeeting, privateMeeting].sort());
+    // And through MCP, for the same users.
+    expect((await searchForUser(admin, maja.id, "rymdraketen", { all: true })).map((r) => r.id)).toEqual([]);
+    expect((await searchForUser(admin, jonas.id, "rymdraketen", { all: true })).map((r) => r.id)).toContain(devMeeting);
+  });
+
+  it("never a deleted line, an info cell or a Må-runda row", async () => {
+    const [r] = await searchAsUser(maja.db, "julfest", { all: true });
+    expect(r.id).toBe(allMeeting);
+    expect(r.hits.map((h) => snippetText(h.text))).toEqual(["Julfesten blir den 18 december"]);
+  });
+
+  it("word forms, prefixes, every word or any word; a snippet marks the match; a moment links", async () => {
+    const [r] = await searchAsUser(jonas.db, "lansera rymdraket", { all: true });
+    expect(r).toMatchObject({ id: devMeeting, orgName: "Sökbolaget", orgKind: "foretag", title: "Sprintmöte" });
+    expect(r.hits[0]).toMatchObject({ source: "decision", itemId: "d1", atMs: 61_000 });
+    expect(r.hits[0].text).toContain("");
+    expect(await ids(jonas, "rymdraketen kanelbulle", true)).toEqual([]);
+    expect(await ids(jonas, "rymdraketen kanelbulle", false)).toContain(devMeeting);
+  });
+
+  it("transcript lines only where the org shares its transcript, never in the Må-runda window", async () => {
+    const [r] = await searchAsUser(fmember.db, "kanotuthyrningen", { all: true });
+    expect(r.id).toBe(fMeeting);
+    expect(r.hits.map((h) => [h.source, snippetText(h.text), h.who])).toEqual([["transcript", "Vi pratar om kanotuthyrningen nu", "Karin Sjö"]]);
+    must("off", await admin.from("orgs").update({ share_transcript: false }).eq("id", forening));
+    expect(await ids(fmember, "kanotuthyrningen")).toEqual([]);
+    must("on", await admin.from("orgs").update({ share_transcript: true }).eq("id", forening));
+  });
+
+  it("Privat: the owner finds the summary (never the transcript); nobody else finds anything", async () => {
+    const [r] = await searchAsUser(anna.db, "bayesiska", { all: true });
+    expect(r).toMatchObject({ id: annaRecording, orgKind: "privat", contextName: "Kurs TDDE99" });
+    expect(r.hits[0].source).toBe("summary");
+    expect(await ids(anna, "hemlig privat")).toEqual([]);
+    for (const u of [jonas, fmember, outsider]) expect(await ids(u, "bayesiska")).toEqual([]);
+  });
+
+  it("imports by their audience, never a Må-runda line", async () => {
+    const memberHits = await searchAsUser(fmember.db, "bryggan", { all: true });
+    expect(memberHits.map((r) => [r.kind, r.hits.map((h) => snippetText(h.text))])).toEqual([["import", ["Bryggan målas om i juni"]]]);
+    expect(await ids(fmember, "styrelsearvodet")).toEqual([]);
+    expect((await searchAsUser(anna.db, "styrelsearvodet", { all: true })).map((r) => r.kind)).toEqual(["import"]);
+    expect(await ids(outsider, "bryggan")).toEqual([]);
+  });
+
+  it("signed out, raw tsquery and the helpers: nothing", async () => {
+    const { createClient } = await import("@supabase/supabase-js");
+    const signedOut = createClient(process.env.LOCAL_SUPABASE_API_URL!, process.env.LOCAL_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    expect((await signedOut.rpc("search_meetings", { p_terms: ["julfesten"], p_all: true, p_limit: 20 })).error).not.toBeNull();
+    // Syntax is never syntax.
+    expect((await maja.db.rpc("search_meetings", { p_terms: ["julf:* | rymd:*", "!&()<->"], p_all: true, p_limit: 20 })).error).toBeNull();
+    for (const fn of ["search_terms_query", "search_in_checkin", "search_checkin_label", "mcp_search_meetings"]) {
+      const args =
+        fn === "search_terms_query"
+          ? { p_terms: ["x"], p_all: true }
+          : fn === "search_in_checkin"
+            ? { p_window: {}, p_ms: 0 }
+            : fn === "search_checkin_label"
+              ? { p_topic: "x" }
+              : { p_user: anna.id, p_terms: ["rymdraketen"], p_all: true, p_limit: 5 };
+      expect((await maja.db.rpc(fn, args)).error, fn).not.toBeNull();
+    }
+  });
+});

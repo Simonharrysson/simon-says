@@ -24,6 +24,7 @@ interface Open {
 
 const Ctx = createContext<((m: Open, from: HTMLElement) => void) | null>(null);
 
+
 export function MomentsProvider({ meetingId, children }: { meetingId: string; children: ReactNode }) {
   const [open, setOpen] = useState<Open | null>(null);
   const [shown, setShown] = useState(false);
@@ -54,6 +55,21 @@ export function MomentsProvider({ meetingId, children }: { meetingId: string; ch
     },
     [fetchLines],
   );
+
+  // A search hit's link (`?moment=<item id>`, lib/search/query.ts hitHref) opens that line's sheet
+  // once, as a click on its own link would (the server still decides what it may show). The
+  // parameter is dropped at once, so a reload or a second provider on the page doesn't reopen it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("moment");
+    if (!id) return;
+    const el = document.querySelector<HTMLElement>(`[data-moment="${CSS.escape(id)}"]`);
+    if (!el) return;
+    url.searchParams.delete("moment");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    el.click();
+  }, []);
 
   const load = open ? (cache.current.get(open.itemId) ?? { state: "loading" as const }) : null;
   return (
