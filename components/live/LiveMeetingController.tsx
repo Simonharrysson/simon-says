@@ -30,15 +30,23 @@ import { speakerKeys } from "./types";
 import type { LiveTip, LiveTipKind } from "./TipsPanel";
 import type { EndStats, TaskAnswer, TaskMode, TaskView } from "@/lib/notes/tasks";
 import { useMeetingDocument } from "@/components/document/useMeetingDocument";
+import { coalesce, fallbackMs, type SignalKind } from "@/lib/realtime/signals";
+import { useMeetingSignals } from "@/lib/realtime/useMeetingSignals";
 import type { EndAsk } from "./EndTasksDialog";
 
 /** Notes count as stale when runs posted this long ago have not reached the Doc yet. */
 const STALE_AFTER_MS = 3 * 60_000;
+// Live signals (0100_realtime.sql): the page re-reads when the database says something changed.
+// The *_POLL_MS paces below are the fallback while the signals are down; while they flow, every
+// poll slows to fallbackMs (30–60 s), a safety net for a missed signal.
 /** How often the page re-reads the meeting while the final pass runs elsewhere. */
 const ENDING_POLL_MS = 5000;
 /** How often the speaker list is re-read: often during the name round, calmly after. */
 const SPEAKERS_POLL_NAME_ROUND_MS = 4000;
 const SPEAKERS_POLL_MS = 15_000;
+/** Transcript lines signal often: the speaker list (new voices) re-reads at most this often then. */
+const SPEAKERS_LINES_GAP_NAME_ROUND_MS = 2000;
+const SPEAKERS_LINES_GAP_MS = 10_000;
 /** How often "Uppgifter" is re-read while the meeting runs (a tick is ~45 s). */
 /** Drift guard (0088): how often re-heard lines are read. */
 const CORRECTIONS_POLL_MS = 20_000;
@@ -407,15 +415,6 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     const t = setInterval(() => router.refresh(), TEST_POLL_MS);
     return () => clearInterval(t);
   }, [testPlayback, router]);
-
-  // While the final pass runs on the server, re-read the meeting until it is done.
-  useEffect(() => {
-    // Not while /end failed or waits for a sign-in: the meeting is still live on the server, and a
-    // refresh would turn this page into "Fortsätt mötet" under the user's feet.
-    if (phase !== "ending" || busy || endFailed || signedOutUnsent != null) return;
-    const t = setInterval(() => router.refresh(), ENDING_POLL_MS);
-    return () => clearInterval(t);
-  }, [phase, busy, endFailed, signedOutUnsent, router]);
 
   // Leaving while the mic runs (or lines still wait for the net after Avsluta) loses them: ask
   // first, and post what we have.
@@ -896,6 +895,16 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
     [closeNameRound],
   );
 
+  // Live signals for this meeting (0100_realtime.sql), as the user (RLS): each kind re-reads what
+  // it concerns through the usual route, coalesced (a notes write is one read, not twenty).
+  const signalHandlers = useRef<{ onSignal: (kind: SignalKind) => void; onRejoin: () => void }>({ onSignal: () => {}, onRejoin: () => {} });
+  const signalsOn = Boolean(meeting?.id) && (phase === "name-round" || phase === "live" || phase === "paused" || phase === "ending");
+  const signalsUp = useMeetingSignals(
+    meeting?.id,
+    { onSignal: (kind) => signalHandlers.current.onSignal(kind), onRejoin: () => signalHandlers.current.onRejoin() },
+    { live: true, enabled: signalsOn },
+  );
+
   const speakersUrl = meeting ? `/api/meetings/${meeting.id}/speakers` : null;
   const loadSpeakers = useCallback(async () => {
     if (!speakersUrl) return;
@@ -909,7 +918,7 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
 
   // The speaker list follows the server while the meeting runs.
   const polling = phase === "name-round" || phase === "live" || phase === "paused";
-  const pollMs = phase === "name-round" ? SPEAKERS_POLL_NAME_ROUND_MS : SPEAKERS_POLL_MS;
+  const pollMs = fallbackMs(signalsUp, phase === "name-round" ? SPEAKERS_POLL_NAME_ROUND_MS : SPEAKERS_POLL_MS, 30_000);
   useEffect(() => {
     if (!polling || !speakersUrl) return;
     void loadSpeakers();
@@ -989,27 +998,72 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   useEffect(() => {
     if (!tasksPolling || !tasksUrl) return;
     void fetchTasks();
-    const t = setInterval(() => void fetchTasks(), TASKS_POLL_MS);
+    const t = setInterval(() => void fetchTasks(), fallbackMs(signalsUp, TASKS_POLL_MS));
     return () => clearInterval(t);
-  }, [tasksPolling, tasksUrl, fetchTasks]);
+  }, [tasksPolling, tasksUrl, fetchTasks, signalsUp]);
   // Drift guard (0088): lines the server re-heard in the meeting's language replace what was heard
-  // live, marked "rättad" in the whole text. A calm poll; nothing changes when nothing drifted.
+  // live, marked "rättad" in the whole text. Read when a fix lands (signal), and a calm poll;
+  // nothing changes when nothing drifted.
+  const correctionsUrl = meeting ? `/api/meetings/${meeting.id}/corrections` : null;
+  const readCorrections = useCallback(async () => {
+    if (!correctionsUrl) return;
+    try {
+      const res = await fetch(correctionsUrl, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) return;
+      const v = (await res.json()) as { corrections?: Pick<HeardRun, "elSessionId" | "segmentIndex" | "runIndex" | "text">[] };
+      if (v.corrections?.length) setHeard((kept) => applyCorrections(kept, v.corrections!));
+    } catch {
+      // next signal or poll
+    }
+  }, [correctionsUrl]);
   useEffect(() => {
-    if (!tasksPolling || !meeting?.id) return;
-    const url = `/api/meetings/${meeting.id}/corrections`;
-    const read = async () => {
-      try {
-        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
-        if (!res.ok) return;
-        const v = (await res.json()) as { corrections?: Pick<HeardRun, "elSessionId" | "segmentIndex" | "runIndex" | "text">[] };
-        if (v.corrections?.length) setHeard((kept) => applyCorrections(kept, v.corrections!));
-      } catch {
-        // next poll
-      }
-    };
-    const t = setInterval(() => void read(), CORRECTIONS_POLL_MS);
+    if (!tasksPolling || !correctionsUrl) return;
+    const t = setInterval(() => void readCorrections(), fallbackMs(signalsUp, CORRECTIONS_POLL_MS));
     return () => clearInterval(t);
-  }, [tasksPolling, meeting?.id]);
+  }, [tasksPolling, correctionsUrl, readCorrections, signalsUp]);
+
+  // While the final pass runs on the server, re-read the meeting until it is done: at once when
+  // the meeting row changes (signal), and a poll as the safety net.
+  // Not while /end failed or waits for a sign-in: the meeting is still live on the server, and a
+  // refresh would turn this page into "Fortsätt mötet" under the user's feet.
+  const followEnding = phase === "ending" && !busy && !endFailed && signedOutUnsent == null;
+  useEffect(() => {
+    if (!followEnding) return;
+    const t = setInterval(() => router.refresh(), fallbackMs(signalsUp, ENDING_POLL_MS, 15_000));
+    return () => clearInterval(t);
+  }, [followEnding, router, signalsUp]);
+
+  // What each signal re-reads. Transcript lines come often: the speaker list follows them calmly.
+  const inNameRound = phase === "name-round";
+  useEffect(() => {
+    const speakersNow = coalesce(() => void loadSpeakers());
+    const speakersLines = coalesce(() => void loadSpeakers(), {
+      wait: 300,
+      maxWait: 1500,
+      minGap: inNameRound ? SPEAKERS_LINES_GAP_NAME_ROUND_MS : SPEAKERS_LINES_GAP_MS,
+    });
+    const tasksNow = coalesce(() => void fetchTasks());
+    const correctionsNow = coalesce(() => void readCorrections(), { wait: 300 });
+    const endingNow = coalesce(() => router.refresh(), { wait: 200 });
+    signalHandlers.current = {
+      onSignal: (kind) => {
+        if (kind === "speakers") speakersNow.trigger();
+        else if (kind === "segments") speakersLines.trigger();
+        else if (kind === "notes") tasksNow.trigger();
+        else if (kind === "corrections") correctionsNow.trigger();
+        else if (kind === "meeting" && followEnding) endingNow.trigger();
+      },
+      onRejoin: () => {
+        speakersNow.trigger();
+        tasksNow.trigger();
+        correctionsNow.trigger();
+        if (followEnding) endingNow.trigger();
+      },
+    };
+    return () => {
+      for (const c of [speakersNow, speakersLines, tasksNow, correctionsNow, endingNow]) c.cancel();
+    };
+  }, [inNameRound, loadSpeakers, fetchTasks, readCorrections, followEnding, router]);
   // A notes write just landed (the heartbeat says so): read the notes and tasks now, so they show
   // on the live page as soon as they are written, not at the next calm poll.
   useEffect(() => {
