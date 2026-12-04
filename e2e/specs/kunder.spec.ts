@@ -2,9 +2,9 @@ import { ADMIN_EMAIL } from "../env";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
-// Kunder (0086): the org page is about meetings now, so there is no Kunder tab and no pointer on
-// Översikt; imported meetings show as Möten cards. The customer page and its data stay: "Gjort" on
-// a promise hides it at once and for good.
+// Kunder (0086, PR E): the org page is about meetings, so there is no Kunder tab, no grid on
+// Översikt and no customer page (an old link lands on Möten); imported meetings show as Möten
+// cards. The customer data and its API stay.
 // Fictional data only (the fake Claude answers the briefs, e2e/fakes/claude.ts).
 
 const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
@@ -12,7 +12,7 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
   return r.data;
 };
 
-test("Kunder: no tab, the imports are Möten cards; the customer page keeps its brief and Gjort hides the promise @phone", async ({ db, signedIn }, info) => {
+test("Kunder: no tab, the imports are Möten cards; the old customer page lands on Möten and the data stays @phone", async ({ db, signedIn }, info) => {
   test.setTimeout(120_000);
   const admin = await ensureUser(db, ADMIN_EMAIL);
   const id = must("create", await db.rpc("create_foretag", { p_user: admin, p_name: `Rådgivning ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Admin Adminsson" })) as string;
@@ -44,7 +44,7 @@ test("Kunder: no tab, the imports are Möten cards; the customer page keeps its 
   const { page } = await signedIn(ADMIN_EMAIL, `/orgs/${id}?flik=kunder`);
   if (info.project.name === "desktop") await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
-  await expect(page.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
   const imported = page.getByRole("list", { name: "Möten" }).getByRole("article", { name: "Kvarnbacken Bageri" });
   await expect(imported).toHaveCount(2);
   await expect(imported.first()).toContainText("Fast pris per månad");
@@ -57,32 +57,23 @@ test("Kunder: no tab, the imports are Möten cards; the customer page keeps its 
   // Översikt no longer points to Kunder.
   await page.goto(`/orgs/${id}?flik=oversikt`);
   await expect(page.getByRole("link", { name: /Kunder.*kund/ })).toHaveCount(0);
+  // No customer grid either (PR E): neither its intro nor its cards.
+  await expect(page.getByRole("heading", { name: "Mål" }).first()).toBeVisible();
+  await expect(page.getByText("Alla du har möten med", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Kvarnbacken Bageri")).toHaveCount(0);
 
-  // The customer page stays at its address (its data is kept). The admin's private customer, as the briefs make it.
+  // The old customer address lands on Möten (PR E): nothing customer-specific shows. The data stays.
   const cid = (must("customer", await db.from("contexts").insert({ org_id: id, name: "Kvarnbacken Bageri", tier: `user:${admin}` }).select("id").single()) as { id: string }).id;
   await page.goto(`/orgs/${id}/kund/${cid}`);
-  // The brief is built on open: the dated fact with Gjort, both meetings.
-  await expect(page.getByRole("heading", { name: "Kvarnbacken Bageri", level: 1 })).toBeVisible();
-  await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible({ timeout: 30_000 });
-  // Möten: one line per meeting (date · title), nothing repeated.
-  await expect(page.getByText("Beslut: Fast pris per månad")).toHaveCount(0);
-  await expectAccessible(page);
-  expect(formatOffenders("kund", await auditBorders(page))).toEqual([]);
-  await page.getByRole("button", { name: /Markera som gjort: Du lovade: Skicka ett skriftligt förslag/ }).click();
-  await expect(page.getByText("Markerat som gjort.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Markera som gjort/ })).toHaveCount(0);
-  await expect.poll(async () => (await db.from("customer_done").select("tier").eq("org_id", id)).data).toEqual([{ tier: `user:${admin}` }]);
-  // For good: after a reload the promise is gone from the customer and from the card.
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Kvarnbacken Bageri", level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Markera som gjort/ })).toHaveCount(0);
-  // Gjort never blanks the rest: the brief is still shown, not held back for a rebuild.
-  await expect(page.getByText("Ni har haft 2 möten med Kvarnbacken Bageri.")).toBeVisible();
-  // Still one customer row: the briefs used the existing one.
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
+  await expect(page.getByRole("heading", { name: "Kvarnbacken Bageri", level: 1 })).toHaveCount(0);
+  await expect(page.getByText(/Ni har haft 2 möten med/)).toHaveCount(0);
+  // Kept: the customer row and the imported meetings.
   expect((await db.from("contexts").select("id").eq("org_id", id)).data).toEqual([{ id: cid }]);
+  await expect(page.getByRole("list", { name: "Möten" }).getByRole("article", { name: "Kvarnbacken Bageri" })).toHaveCount(2);
 });
 
-test("Kunder: the website is the customer's own; an admin sets it; a member never sees an admin's private customer", async ({ db, signedIn, newEmail }) => {
+test("Kunder: the old page is gone for everyone; an admin may still set the website by API; a member never reaches an admin's private customer", async ({ db, signedIn, newEmail }) => {
   test.setTimeout(90_000);
   const admin = await ensureUser(db, ADMIN_EMAIL);
   const id = must("create", await db.rpc("create_foretag", { p_user: admin, p_name: `Byrå ${Date.now().toString(36)}`, p_root_name: "Ledning", p_person_name: "Admin Adminsson" })) as string;
@@ -92,18 +83,17 @@ test("Kunder: the website is the customer's own; an admin sets it; a member neve
   must("join", await db.from("org_members").insert({ org_id: id, user_id: member, role: "member" }));
   const priv = (must("private customer", await db.from("contexts").insert({ org_id: id, name: "Hemlig Kund", tier: `user:${admin}` }).select("id").single()) as { id: string }).id;
 
-  // A member can't read it, not even by its address.
+  // A member can't read it, not even by its address: the old page lands on Möten, and the API refuses.
   const { page: m } = await signedIn(memberEmail, `/orgs/${id}/kund/${priv}`);
-  await expect(m.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
+  await expect(m).toHaveURL(new RegExp(`/orgs/${id}$`));
+  await expect(m.getByText("Hemlig Kund")).toHaveCount(0);
   expect((await m.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "exempel.example" } })).status()).toBe(404);
 
-  // The admin sets the website (a host name; anything else is refused); no icon on a site without one: the monogram stays.
+  // The admin's old page lands on Möten too; the data API stays: a host name only, anything else is refused.
   const { page } = await signedIn(ADMIN_EMAIL, `/orgs/${id}/kund/${priv}`);
-  await expect(page.getByRole("heading", { name: "Hemlig Kund", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
+  await expect(page.getByRole("heading", { name: "Hemlig Kund", level: 1 })).toHaveCount(0);
   expect((await page.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "http://10.0.0.1:8080/x" } })).status()).toBe(400);
-  await page.getByLabel("Kundens webbplats").fill("https://www.hemlig-kund.example/om");
-  await page.getByRole("button", { name: "Spara" }).nth(1).click();
-  await expect(page.getByText("Sparat.")).toBeVisible();
+  expect((await page.request.patch(`/api/orgs/${id}/customers/${priv}`, { data: { website: "https://www.hemlig-kund.example/om" } })).status()).toBe(200);
   await expect.poll(async () => (await db.from("contexts").select("website, logo_at").eq("id", priv).single()).data).toEqual({ website: "hemlig-kund.example", logo_at: null });
-  await expect(page.getByText("hemlig-kund.example")).toBeVisible();
 });

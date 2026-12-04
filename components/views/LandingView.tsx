@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { CONTACT_EMAIL, REPO_URL, TESTIMONIALS } from "@/components/landing/config";
 import { HeroDemo } from "@/components/landing/HeroDemo";
 import {
-  AgendaMock,
   AssistantTiles,
   BriefMock,
   CallMock,
@@ -18,7 +17,7 @@ import {
 import { StartAction } from "@/components/landing/StartAction";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import type { FormAction } from "@/components/ui/ConfirmAction";
-import { IconArrowRight, IconCheck, IconMail } from "@/components/ui/icons";
+import { IconCheck, IconMail } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 
 export interface LandingViewProps {
@@ -39,7 +38,7 @@ const mailto = (subject: string) => `mailto:${CONTACT_EMAIL}?subject=${encodeURI
 
 /**
  * The public front page. One big idea per section, each with a picture of the real product:
- * the live demo, then before/during/after, room or Meet, Företag, Föreningar, Privat, your AI,
+ * the live demo, then before/during/after, room or Meet, Organisationer, Privat, your AI,
  * trust, price, questions and one last call to action. Every claim is something the app does
  * today; the pictures use fictional names (docs/ui.md, PRODUCT.md).
  */
@@ -118,50 +117,22 @@ export function LandingView({ user, signIn }: LandingViewProps) {
         </div>
       </Section>
 
-      {/* ---------- Företag ---------- */}
+      {/* ---------- Organisationer ---------- */}
       <Split
-        id="foretag"
-        title={t("foretag.title")}
-        lead={t("foretag.text")}
+        id="organisationer"
+        title={t("organisationer.title")}
+        lead={t("organisationer.text")}
         picture={
-          <Stage label={t("foretag.treeLabel")}>
+          <Stage label={t("organisationer.treeLabel")}>
             <TreeMock />
           </Stage>
         }
       >
         <Points
           items={[
-            [t("foretag.point1Title"), t("foretag.point1Text")],
-            [t("foretag.point2Title"), t("foretag.point2Text")],
-            [t("foretag.point3Title"), t("foretag.point3Text")],
-          ]}
-        />
-        <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
-          {t("foretag.pilot")}
-          <a href={mailto(t("pricing.mailSubject"))} className="inline-flex min-h-11 items-center gap-1 font-medium">
-            {t("foretag.contact")}
-            <IconArrowRight size={16} />
-          </a>
-        </p>
-      </Split>
-
-      {/* ---------- Föreningar ---------- */}
-      <Split
-        id="foreningar"
-        title={t("foreningar.title")}
-        lead={t("foreningar.text")}
-        reverse
-        picture={
-          <Stage>
-            <AgendaMock />
-          </Stage>
-        }
-      >
-        <Points
-          items={[
-            [t("foreningar.point1Title"), t("foreningar.point1Text")],
-            [t("foreningar.point2Title"), t("foreningar.point2Text")],
-            [t("foreningar.point3Title"), t("foreningar.point3Text")],
+            [t("organisationer.point1Title"), t("organisationer.point1Text")],
+            [t("organisationer.point2Title"), t("organisationer.point2Text")],
+            [t("organisationer.point3Title"), t("organisationer.point3Text")],
           ]}
         />
       </Split>
@@ -171,6 +142,7 @@ export function LandingView({ user, signIn }: LandingViewProps) {
         id="privat"
         title={t("privat.title")}
         lead={t("privat.text")}
+        reverse
         picture={
           <Stage label={t("privat.mailLabel")}>
             <PrivatMock />
@@ -263,17 +235,17 @@ export function LandingView({ user, signIn }: LandingViewProps) {
           </div>
           <div className="flex flex-col gap-6 rounded-2xl bg-board p-[clamp(1.5rem,3vw,2.5rem)]">
             <div className="flex flex-col gap-1">
-              <h3 className="text-base font-semibold text-ink-2">{t("pricing.foretagName")}</h3>
-              <p className="text-[clamp(2rem,1.6rem+1.6vw,2.75rem)] leading-none font-semibold tracking-[-0.035em]">{t("pricing.foretagPrice")}</p>
-              <p className="mt-2 text-ink-2">{t("pricing.foretagFor")}</p>
+              <h3 className="text-base font-semibold text-ink-2">{t("pricing.contactName")}</h3>
+              <p className="text-[clamp(2rem,1.6rem+1.6vw,2.75rem)] leading-none font-semibold tracking-[-0.035em]">{t("pricing.contactPrice")}</p>
+              <p className="mt-2 text-ink-2">{t("pricing.contactFor")}</p>
             </div>
-            <p className="text-ink-2">{t("pricing.foretagText")}</p>
+            <p className="text-ink-2">{t("pricing.contactText")}</p>
             <a
               href={mailto(t("pricing.mailSubject"))}
               className="press mt-auto inline-flex min-h-12 items-center justify-center gap-2 self-start rounded-md border border-control bg-surface px-6 text-base font-medium text-ink no-underline hover:bg-sunk hover:no-underline max-[30rem]:self-stretch"
             >
               <IconMail size={18} />
-              {t("pricing.foretagCta")}
+              {t("pricing.contactCta")}
             </a>
           </div>
         </div>

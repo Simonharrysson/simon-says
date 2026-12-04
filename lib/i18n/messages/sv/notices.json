@@ -15,10 +15,10 @@
   },
   "orgs": {
     "limit": {
-      "text": "Du kan ha högst tio föreningar som du har skapat (företag räknas inte). Radera en du inte använder, eller be någon annan skapa den."
+      "text": "Du kan ha högst tio organisationer som du har skapat. Radera en du inte använder, eller be någon annan skapa den."
     },
     "cap": {
-      "text": "Du har skapat många föreningar på kort tid. Mejla simon@harrysson.co om du behöver fler."
+      "text": "Du har skapat många organisationer på kort tid. Mejla simon@harrysson.co om du behöver fler."
     },
     "invalid": {
       "text": "Ange ett namn (högst 100 tecken)."
@@ -28,19 +28,19 @@
       "text": "Be den som bjöd in dig om en ny länk."
     },
     "raderad": {
-      "text": "Föreningen är raderad. Google-dokumenten ligger kvar i Drive."
+      "text": "Organisationen är raderad. Google-dokumenten ligger kvar i Drive."
     },
     "lamnat": {
-      "text": "Du har lämnat föreningen. Dokument som redan delats med dig ligger kvar i din Drive."
+      "text": "Du har lämnat organisationen. Dokument som redan delats med dig ligger kvar i din Drive."
     },
     "foretag": {
       "text": "Ditt konto kan inte skapa företag än. Under testperioden är det bara för inbjudna. Mejla simon@harrysson.co."
     },
     "foretag-raderat": {
-      "text": "Företaget är raderat. Google-dokumenten ligger kvar i Drive."
+      "text": "Organisationen är raderad. Google-dokumenten ligger kvar i Drive."
     },
     "foretag-lamnat": {
-      "text": "Du har lämnat företaget. Dokument som redan delats med dig ligger kvar i din Drive."
+      "text": "Du har lämnat organisationen. Dokument som redan delats med dig ligger kvar i din Drive."
     }
   },
   "org": {
@@ -69,16 +69,16 @@
       "text": "Avsluta mötet innan du raderar det."
     },
     "org-active": {
-      "text": "Ett möte pågår. Avsluta det innan du raderar föreningen."
+      "text": "Ett möte pågår. Avsluta det innan du raderar organisationen."
     },
     "org-name_mismatch": {
-      "text": "Namnet stämde inte. Skriv föreningens namn exakt för att radera den."
+      "text": "Namnet stämde inte. Skriv organisationens namn exakt för att radera den."
     },
     "org-forbidden": {
-      "text": "Bara admins kan radera föreningen."
+      "text": "Bara admins kan radera organisationen."
     },
     "org-not_found": {
-      "text": "Föreningen finns inte längre."
+      "text": "Organisationen finns inte längre."
     },
     "avslutat": {
       "text": "Mötet avslutas. Anteckningarna görs klara i dokumentet om en liten stund."
@@ -96,7 +96,7 @@
       "text": "Mötet är raderat."
     },
     "mote-dok-kvar": {
-      "text": "Mötet är raderat. Google-dokumentet ligger kvar i Drive: det är föreningens eget eller används av fler möten."
+      "text": "Mötet är raderat. Google-dokumentet ligger kvar i Drive: det är organisationens eget eller används av fler möten."
     },
     "mote-dokfel": {
       "text": "Mötet är raderat. Dokumentet kunde inte flyttas till papperskorgen – ta bort det i Drive."
@@ -105,7 +105,7 @@
       "text": "Medlemmen är borttagen. Åtkomsten till mötesdokumenten som Simon Says delade med hen tas bort."
     },
     "medlem-last_admin": {
-      "text": "Föreningen måste ha minst en admin. Gör någon annan till admin först – eller radera föreningen om den inte ska användas längre."
+      "text": "Organisationen måste ha minst en admin. Gör någon annan till admin först – eller radera organisationen om den inte ska användas längre."
     },
     "medlem-not_member": {
       "text": "Personen är inte medlem längre."
@@ -114,7 +114,7 @@
       "text": "Bara admins kan ta bort medlemmar."
     },
     "medlem-not_found": {
-      "text": "Föreningen finns inte längre."
+      "text": "Organisationen finns inte längre."
     },
     "admin-ny": {
       "text": "Medlemmen är nu admin."
@@ -123,7 +123,7 @@
       "text": "Adminrollen är borttagen. Personen är kvar som medlem."
     },
     "admin-last_admin": {
-      "text": "Föreningen måste ha minst en admin. Gör någon annan till admin först."
+      "text": "Organisationen måste ha minst en admin. Gör någon annan till admin först."
     },
     "admin-forbidden": {
       "text": "Bara admins kan ändra vem som är admin."
@@ -132,7 +132,7 @@
       "text": "Personen är inte medlem längre."
     },
     "admin-not_found": {
-      "text": "Föreningen finns inte längre."
+      "text": "Organisationen finns inte längre."
     },
     "admin-invalid": {
       "text": "Rollen gick inte att ändra. Ladda om sidan och försök igen."

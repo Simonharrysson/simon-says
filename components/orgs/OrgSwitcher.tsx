@@ -46,25 +46,14 @@ function here(): { pathname: string; search: string } {
   return typeof window === "undefined" ? { pathname: "", search: "" } : { pathname: window.location.pathname, search: window.location.search };
 }
 
-function useKindLabel() {
-  const t = useTranslations("orgs.kinds");
-  return (org: SwitcherOrg) => t(org.kind);
-}
-
-/** One org's row: mark, name, small type label; the current one has a check (`spoken`: and says so,
+/** One org's row: mark and name (one kind of organisation, PR E: no type label); the current one has a check (`spoken`: and says so,
  * where the row has no aria-checked of its own). */
 function OrgRowBody({ org, current, spoken = false }: { org: SwitcherOrg; current: boolean; spoken?: boolean }) {
-  const kind = useKindLabel();
   const t = useTranslations("common.switcher");
   return (
     <>
       <OrgMark name={org.name} src={org.iconUrl} size="xs" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{org.name}</span>
-        <span className="text-xs font-normal text-ink-3" data-org-kind={org.kind}>
-          {kind(org)}
-        </span>
-      </span>
+      <span className="min-w-0 flex-1 truncate">{org.name}</span>
       {current ? (
         <>
           <IconCheck size={16} aria-hidden="true" className="flex-none text-ink" />
@@ -118,7 +107,6 @@ function MenuRows({ orgs, current, onNavigate }: { orgs: SwitcherOrg[]; current:
 /** 7+ orgs and the phone sheet: a Command list (a search field when there are many). */
 function CommandRows({ orgs, current, search, onPick }: { orgs: SwitcherOrg[]; current: string | null; search: boolean; onPick: (href: string) => void }) {
   const t = useTranslations("common.switcher");
-  const kind = useKindLabel();
   const router = useRouter();
   const from = here();
   const hrefOf = (value: string) => {
@@ -146,7 +134,7 @@ function CommandRows({ orgs, current, search, onPick }: { orgs: SwitcherOrg[]; c
             <CommandItem
               key={org.id}
               value={org.id}
-              keywords={[org.name, kind(org)]}
+              keywords={[org.name]}
               onSelect={() => onPick(hrefOf(org.id)!)}
               onPointerEnter={() => warm(org.id)}
               aria-current={org.id === current ? "true" : undefined}

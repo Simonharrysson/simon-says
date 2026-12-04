@@ -37,7 +37,7 @@ describe("the invite mail", () => {
     expect(m.text).toContain("Läs allt och bocka av: https://app.test/r/tok");
     expect(m.text).toContain("du stod på mötets gästlista. Vi skickar högst en påminnelse.");
     expect(m.text).toContain("Avsluta prenumeration: https://app.test/mejl?t=x&amp;k=meeting_invite".replace("&amp;", "&"));
-    expect(m.text).toContain("Gratis för din förening – starta ett eget möte: https://app.test/r/tok?till=eget");
+    expect(m.text).toContain("Gratis för din organisation – starta ett eget möte: https://app.test/r/tok?till=eget");
     expect(m.html).toContain(">Läs allt och bocka av</a>");
     expect(m.html).toContain("starta ett eget möte</a>");
     expect(m.html).not.toContain("<img");
@@ -69,7 +69,7 @@ describe("the invite mail", () => {
     expect(m.text).toContain("Det här är den enda påminnelsen.");
     expect(m.text).toContain("Det här var sista mejlet om mötet.");
     expect(m.text).not.toContain("BESLUT");
-    expect(m.text).not.toContain("Gratis för din förening");
+    expect(m.text).not.toContain("Gratis för din organisation");
     expect(m.html).not.toContain("starta ett eget möte");
   });
 

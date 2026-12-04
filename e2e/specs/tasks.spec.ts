@@ -130,18 +130,18 @@ test("an admin turns the question off from the dialog, Ångra turns it back on; 
 
   await page.getByRole("button", { name: "Avsluta", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Avsluta mötet?" });
-  await dialog.getByRole("button", { name: "Fråga inte igen i den här föreningen" }).click();
-  await expect(dialog.getByRole("status")).toContainText("Vi frågar inte igen i den här föreningen.");
+  await dialog.getByRole("button", { name: "Fråga inte igen i den här organisationen" }).click();
+  await expect(dialog.getByRole("status")).toContainText("Vi frågar inte igen i den här organisationen.");
   await expect(dialog.getByRole("button", { name: "Ångra" })).toBeFocused();
   await expect.poll(asks).toBe(false);
   await expectAccessible(page);
 
   await dialog.getByRole("button", { name: "Ångra" }).click();
-  await expect(dialog.getByRole("button", { name: "Fråga inte igen i den här föreningen" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Fråga inte igen i den här organisationen" })).toBeVisible();
   await expect.poll(asks).toBe(true);
 
   // Off again, then keep the meeting going: the next Avsluta asks only the usual question.
-  await dialog.getByRole("button", { name: "Fråga inte igen i den här föreningen" }).click();
+  await dialog.getByRole("button", { name: "Fråga inte igen i den här organisationen" }).click();
   await expect(dialog.getByRole("status")).toContainText("Vi frågar inte igen");
   await expect.poll(asks).toBe(false);
   await dialog.getByRole("button", { name: "Fortsätt mötet" }).click();
@@ -149,7 +149,7 @@ test("an admin turns the question off from the dialog, Ångra turns it back on; 
   await page.getByRole("button", { name: "Avsluta", exact: true }).click();
   const usual = page.getByRole("dialog", { name: "Avsluta mötet?" });
   await expect(usual).toContainText("Ljudet stängs av");
-  await expect(usual.getByRole("button", { name: "Fråga inte igen i den här föreningen" })).toHaveCount(0);
+  await expect(usual.getByRole("button", { name: "Fråga inte igen i den här organisationen" })).toHaveCount(0);
   await usual.getByRole("button", { name: "Avsluta mötet" }).click();
   await expect(page.getByRole("heading", { name: "Mötet är avslutat" })).toBeVisible({ timeout: 60_000 });
 

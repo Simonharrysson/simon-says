@@ -3,7 +3,7 @@
   "lead": "Upload your statutes and Simon Says makes the annual meeting's agenda.",
   "hint": "Google Doc or PDF, at most 10 MB. Simon Says only stores the items, never the statutes.",
   "edit": "You see and can change the items before they're saved.",
-  "pickTitle": "Choose the association's statutes",
+  "pickTitle": "Choose the organisation's statutes",
   "pickerFailed": "The Google picker couldn't be opened. Try again.",
   "readFailed": "Simon Says couldn't read the statutes. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",

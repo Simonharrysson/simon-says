@@ -91,7 +91,7 @@
     "change": "Ändra",
     "switchHint": "Ett standardformat eller ett ni sparat",
     "switch": "Byt format",
-    "folderHint": "Nya mötesdokument hamnar där och får mappens delning, även transkriptet. Dela mappen bara med styrelsen.",
+    "folderHint": "Nya mötesdokument hamnar där och får mappens delning, även transkriptet. Dela mappen bara med dem som får läsa transkriptet.",
     "changeFolder": "Byt mötesmapp",
     "pickFolder": "Välj mötesmapp",
     "title": "Mötesformat",

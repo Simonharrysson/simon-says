@@ -106,7 +106,7 @@ function Progress({ ctx, step, done, skipped, onGo }: { ctx?: GuideContext; step
     <ol className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${ids.length}, minmax(0, 1fr))` }} aria-label={t("shell.label")}>
       {ids.map((id, i) => {
         const s = { id };
-        const copy = stepCopy(id, ctx);
+        const copy = stepCopy(id);
         const here = s.id === step;
         const isDone = done.includes(s.id);
         const isSkipped = !isDone && skipped.includes(s.id);

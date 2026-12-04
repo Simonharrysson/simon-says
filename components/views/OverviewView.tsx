@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { AppLink } from "@/components/ui/AppLink";
@@ -23,8 +23,8 @@ import { HistoryImport, type ImportAccess, type ImportPhase, type ImportResult }
 import { ProtocolUpload } from "./ProtocolUpload";
 import type { GoalTier } from "@/lib/history/audience";
 
-// The org's "Översikt" tab: first the customers (0086: a pointer to Kunder, or in an org without
-// Kunder the same calm grid of subjects), then the goals (Mål) and the import of old notes.
+// The org's "Översikt" tab: the goals (Mål) and the import of old notes. The page is about
+// meetings: no customers here (PR E; the customer data and tables stay, nothing shows them).
 // Goals are made by people (spec 2026-12-02 §7, 0095): admins add, edit, mark done and remove
 // them. Simon Says only suggests a goal someone explicitly named in a meeting ("Förslag: … ·
 // Lägg till · Inte nu"); nothing is added without a click, and no status is ever inferred.
@@ -72,8 +72,6 @@ export interface OverviewViewProps {
   importJob?: JobView | null;
   /** "Ladda upp" (0074): the förening keeps no Google Docs, so old minutes come in as files. */
   docless?: boolean;
-  /** The customers (0086): the Kunder pointer or the subjects grid; null: hidden. */
-  customers?: ReactNode;
   /** The org uses the tree: an import starts on "Bara jag" (0082). */
   tree?: boolean;
   /** Admins: an older narrower set they see instead of 'alla' elsewhere (0082, from imports), read-only. */
@@ -82,7 +80,7 @@ export interface OverviewViewProps {
 
 const MAX_GOALS = 5;
 
-export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, narrowGoals, customers, now = new Date() }: OverviewViewProps) {
+export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyCount = 0, loadError, initialGoalsPhase, importAccess, importJob, docless = false, tree = false, narrowGoals, now = new Date() }: OverviewViewProps) {
   const t = useTranslations("overview");
   if (loadError) {
     return (
@@ -93,7 +91,6 @@ export function OverviewView({ orgId, isAdmin, goals, suggestions = [], historyC
   }
   return (
     <div className="flex flex-col gap-6">
-      {customers}
       <GoalsPanel orgId={orgId} isAdmin={isAdmin} goals={goals} suggestions={isAdmin ? suggestions : []} historyCount={historyCount} initial={initialGoalsPhase ?? (isAdmin && importJob ? { phase: "import", initial: { phase: "job", job: importJob } } : undefined)} importAccess={importAccess} docless={docless} tree={tree} narrowGoals={isAdmin ? narrowGoals : undefined} now={now} />
     </div>
   );

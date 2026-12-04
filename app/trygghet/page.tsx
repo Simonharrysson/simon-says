@@ -28,7 +28,7 @@ const processorNames: Record<(typeof processors)[number], string | null> = {
   vercel: "Vercel",
   resend: "Resend",
 };
-const who = ["forening", "private", "tree", "admins", "privat", "ai", "voice", "removed", "us"] as const;
+const who = ["noGroups", "private", "tree", "admins", "privat", "ai", "voice", "removed", "us"] as const;
 const retention = [
   ["audio", "audioTime"],
   ["meetings", "meetingsTime"],

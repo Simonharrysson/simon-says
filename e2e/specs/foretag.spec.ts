@@ -56,7 +56,7 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   await expectAccessible(page);
   await navFits(page);
   const create = page.getByRole("region", { name: "Skapa en organisation" });
-  await create.getByText("Företag", { exact: true }).click();
+  await create.getByText("Företag (testläge)", { exact: true }).click();
   await create.getByLabel("Namn").fill(name);
   await create.getByRole("button", { name: "Skapa" }).click();
   // A new company starts in Kom igång (0073), like every org (kom-igang.spec.ts walks it).
@@ -68,12 +68,12 @@ async function buildCompany(page: Page, db: SupabaseClient, people: { dev: strin
   // Every org's pages sit under Organisationer; the back link leads there.
   await expect(nav.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("main").getByRole("link", { name: "Organisationer", exact: true })).toHaveAttribute("href", "/orgs");
-  // Listed in the one list with its type label; an old /foretag link lands there.
+  // Listed in the one list by name, no type label (PR E); an old /foretag link lands there.
   await page.goto("/foretag");
   await expect(page).toHaveURL(/\/orgs$/);
   const listed = page.getByRole("region", { name: "Dina organisationer" }).getByRole("link", { name });
   await expect(listed).toBeVisible();
-  await expect(listed).toContainText("Företag");
+  await expect(listed).not.toContainText(/Förening|Företag|Annat/);
   await page.goto(`/orgs/${id}?flik=personer`);
 
   // People, not groups (0062): the colleagues join (the invite link's join_org) and show up under
@@ -160,7 +160,7 @@ async function sees(page: Page, company: Company, meetingId: string, yes: boolea
  */
 async function devMeeting(dev: Page, db: SupabaseClient, company: Company, people: { dev: string; head: string; com: string }) {
   const headsTeam = `${ownerOf(company.names.head, "sv")} team`;
-  await expect(dev.getByText(`Du ser möten för ${headsTeam}, alla team under det och hela företaget.`)).toBeVisible();
+  await expect(dev.getByText(`Du ser möten för ${headsTeam}, alla grupper under den och hela organisationen.`)).toBeVisible();
   // One org page for every kind (0072): the Nästa möte card's "Starta mötet".
   await dev.getByRole("link", { name: /^Starta mötet?$/ }).first().click();
   await expect(dev.getByRole("heading", { name: "Innan ni börjar" })).toBeVisible();
@@ -193,7 +193,7 @@ async function devMeeting(dev: Page, db: SupabaseClient, company: Company, peopl
 }
 
 // One flow in four tests, each on a company of its own (parallel, and none near its timeout): the
-// tree built in the UI; a meeting and who sees it; Kunder and the customer page; a move that takes
+// tree built in the UI; a meeting and who sees it; no Kunder UI (PR E); a move that takes
 // the meeting away from someone again.
 
 test("Företag: create the company and build the tree in the UI @phone", async ({ db, signedIn, newEmail }) => {
@@ -233,20 +233,21 @@ test("Företag: a developer starts a meeting for Utveckling; visibility per leve
   expect((await com.request.post(`/api/orgs/${company.id}/formats`, { data: {} })).status()).toBe(404);
 });
 
-test("Företag: Kunder is off until an admin turns it on; no Kunder tab; the customer page per level @phone", async ({ db, signedIn, newEmail }) => {
+test("Företag: no Kunder switch, tab or customer page, even with the old module on; the data stays @phone", async ({ db, signedIn, newEmail }) => {
   test.setTimeout(120_000);
   const people = { dev: newEmail("utvecklare"), head: newEmail("kommchef"), com: newEmail("kommunikator") };
   const company = await seedCompany(db, people);
   const { page: ceo } = await signedIn(ADMIN_EMAIL, company.url);
 
-  // Kunder is a module (0072), off by default: no tab, no customer page until an admin turns it on.
-  await expect(ceo.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  // Kunder is gone from the UI (PR E): no tab and no switch under Funktioner.
+  await expect(ceo.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await ceo.goto(`${company.url}?flik=installningar&del=funktioner`);
-  await ceo.getByRole("switch", { name: "Kunder" }).click();
-  await expect(ceo.getByRole("switch", { name: "Kunder" })).toBeChecked();
-  await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", company.id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(true);
+  await expect(ceo.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).toBeVisible();
+  await expect(ceo.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
+  // An org that had the module on keeps its data; still nothing customer-specific shows.
+  must("customers on", await db.from("orgs").update({ customers_enabled: true }).eq("id", company.id));
 
-  // The customer page: a meeting with Acme (found from a guest's domain) and its open task.
+  // A meeting with Acme (found from a guest's domain) and its open task.
   const devId = await ensureUser(db, people.dev);
   const acme = must("customer", await db.rpc("customer_for_domain", { p_org_id: company.id, p_domain: "acme.se", p_name: "Acme" })) as string;
   const doc = await fake.createDoc({ name: "Kundmöte Acme", owner: people.dev });
@@ -259,26 +260,30 @@ test("Företag: Kunder is off until an admin turns it on; no Kunder tab; the cus
       .single(),
   ) as { id: string }).id;
   must("acme task", await db.from("note_items").insert({ meeting_id: acmeMeeting, id: "a1", section: "action", kind: "task", text: "Skicka offert till Acme", owner: "Utvecklaren", due: "fredag" }));
-  // The page is about meetings: no Kunder tab; the old link lands on Möten. The customer page stays at its address.
+  // The page is about meetings: no Kunder tab; the old links land on Möten, for every level.
   await ceo.goto(`${company.url}?flik=kunder`);
   await expect(ceo).toHaveURL(new RegExp(`/orgs/${company.id}$`));
-  await expect(ceo.getByRole("navigation", { name: "Företagets vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
+  await expect(ceo.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await ceo.goto(`/orgs/${company.id}/kund/${acme}`);
-  await expect(ceo.getByRole("heading", { name: "Acme", level: 1 })).toBeVisible();
-  await expect(ceo.getByText("acme.se", { exact: true })).toBeVisible();
-  await expect(ceo.getByRole("list", { name: "Öppna uppgifter" }).getByText("Skicka offert till Acme")).toBeVisible();
+  await expect(ceo).toHaveURL(new RegExp(`/orgs/${company.id}$`));
+  await expect(ceo.getByRole("heading", { name: "Acme", level: 1 })).toHaveCount(0);
+  await expect(ceo.getByText("acme.se", { exact: true })).toHaveCount(0);
   await expectAccessible(ceo);
-  await snap(ceo, "kund");
-  // The cousin sees no meeting with the customer, so not the customer either (its name tells).
+  // The cousin sees no meeting with the customer, and no customer page either.
   const { page: com } = await signedIn(people.com, company.url);
   await com.goto(`/orgs/${company.id}/kund/${acme}`);
-  await expect(com.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
+  await expect(com).toHaveURL(new RegExp(`/orgs/${company.id}$`));
   await expect(com.getByText("Skicka offert till Acme")).toHaveCount(0);
-  // The developer (a member) reads it but can't rename it; renaming is the admins'.
+  await expect(com.getByRole("heading", { name: "Acme", level: 1 })).toHaveCount(0);
+  // The developer lands on Möten too: no customer page and no rename field.
   const { page: dev } = await signedIn(people.dev, company.url);
   await dev.goto(`/orgs/${company.id}/kund/${acme}`);
-  await expect(dev.getByRole("heading", { name: "Acme", level: 1 })).toBeVisible();
+  await expect(dev).toHaveURL(new RegExp(`/orgs/${company.id}$`));
+  await expect(dev.getByRole("heading", { name: "Acme", level: 1 })).toHaveCount(0);
   await expect(dev.getByLabel("Kundens namn")).toHaveCount(0);
+  // Kept: the customer row and its meeting.
+  expect((must("context", await db.from("contexts").select("id").eq("id", acme)) as { id: string }[]).length).toBe(1);
+  expect((must("meeting", await db.from("meetings").select("context_id").eq("id", acmeMeeting).single()) as { context_id: string }).context_id).toBe(acme);
 });
 
 test("Företag: moving people in the tree takes the meeting away from who no longer sees it @phone", async ({ db, signedIn, newEmail }) => {
@@ -416,13 +421,14 @@ test("Företag: the calendar event attaches only when the starter confirms it, w
   await expect(link).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Lisa Lind/ })).toHaveCount(0);
   await link.check();
-  // The colleagues on the invite: the accepted one pre-ticked, the other not; the customer from the outside domain.
+  // The colleagues on the invite: the accepted one pre-ticked, the other not.
   await expect(page.getByRole("checkbox", { name: /Lisa Lind/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /Per Persson/ })).not.toBeChecked();
   // Dan declined: shown as such and can't be ticked.
   await expect(page.getByRole("checkbox", { name: /Dan Dahl/ })).toBeDisabled();
   await expect(page.getByText("Tackade nej, räknas inte som deltagare")).toBeVisible();
-  await expect(page.getByText("Kund: gästerna från acme.se")).toBeVisible();
+  // Kunder is gone from the UI (PR E): the outside guests are never labelled a customer.
+  await expect(page.getByText(/Kund: /)).toHaveCount(0);
   await expect(page.getByText(/Plus 1 deltagare du kryssat i/)).toBeVisible();
   await expectAccessible(page);
   await snap(page, "starta-mote-kalender");

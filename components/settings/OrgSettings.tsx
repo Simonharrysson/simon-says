@@ -16,7 +16,7 @@ import { SettingsSections } from "./SettingsSections";
 export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record<string, ReactNode>; rotateInvite: ReactNode }) {
   const { org, actions, boardList, memberControls, rotateInvite, detailsSettings, reopenKomIgang, formatCard, templatesSettings, folderSettings, calendarSettings, voiceSettings, languageSettings, summarySettings, groupSettings, modulesSettings } = props;
   const t = useTranslations("org");
-  const w = useOrgWords(props.wording, props.company);
+  const w = useOrgWords();
   const tasks = useTranslations("tasks.settings");
   const s = useTranslations("org.settings");
   const tpl = useTranslations("formats.templates");
@@ -26,8 +26,6 @@ export function OrgSettings(props: OrgDetailViewProps & { memberControls: Record
       <SaveStatesProvider>
       <SettingsSections
         notice={props.settingsSection ?? null}
-        wording={props.wording}
-        company={props.company}
         sections={{
           foreningen: (
             <>

@@ -122,16 +122,13 @@ export function OrgModules({ org, modules, placed, setTree }: OrgModulesProps) {
   const t = useTranslations("org.modules");
   const preset = presetOfKind(org.kind);
   const defaults = presetFor(preset);
-  const hint = (id: keyof Modules) => t(preset === "forening" ? "presetForening" : "presetTeam", { state: t(defaults[id] ? "on" : "off") });
+  const hint = (id: keyof Modules) => t("preset", { state: t(defaults[id] ? "on" : "off") });
   const shown = switchableModules(org.kind);
 
   return (
     <Panel title={t("title")} titleId="modules-title">
       <p className="-mt-2 mb-4 max-w-[68ch] text-sm text-ink-3">{t("intro")}</p>
       <ul className="flex flex-col divide-y divide-line" aria-labelledby="modules-title">
-        {shown.includes("customers") && (
-          <Row id="customers" title={t("customers")} text={t("customersText")} preset={hint("customers")} control={<SavedSwitch orgId={org.id} module="customers" on={modules.customers} />} />
-        )}
         {shown.includes("tree") && (
           <Row
             id="tree"

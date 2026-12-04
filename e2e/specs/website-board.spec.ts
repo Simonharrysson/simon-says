@@ -2,7 +2,7 @@ import { ADMIN_EMAIL } from "../env";
 import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 import { FAKE_BOARD, FAKE_SITE_HOST } from "../fakes/website";
 
-// "Hämta styrelsen från webbplatsen" (0061): the admin saves the förening's website; the app reads
+// "Hämta namn från webbplatsen" (0061): the admin saves the förening's website; the app reads
 // the fake site (e2e/fakes/website.ts: robots.txt, the start page, the board page in ISO-8859-1),
 // asks the fake Claude once and suggests the board. Nothing is saved until the admin confirms; a
 // name the fake Claude made up (not on the site) is never offered; someone already on the board is
@@ -18,10 +18,10 @@ test("Hämta styrelsen: suggestions from the website, added only after confirmin
   await expect(form.getByText("Sparat")).toBeVisible();
 
   // Saving a new website starts the fetch by itself.
-  const card = form.getByRole("region", { name: "Styrelsen från webbplatsen" });
+  const card = form.getByRole("region", { name: "Personer från webbplatsen" });
   await expect(card.getByText("Vi hittade på er webbplats:")).toBeVisible({ timeout: 30_000 });
   await expect(card.getByText(`${FAKE_BOARD.length} personer i styrelsen – lägg till?`)).toBeVisible();
-  const list = card.getByRole("list", { name: "Föreslagna personer i styrelsen" });
+  const list = card.getByRole("list", { name: "Föreslagna personer" });
   await expect(list.getByRole("listitem")).toHaveCount(FAKE_BOARD.length);
   // å/ä/ö survive the ISO-8859-1 page; the made-up name is not offered.
   await expect(list.getByRole("textbox", { name: "Namn" }).nth(2)).toHaveValue("Åsa Lindqvist");
@@ -76,18 +76,18 @@ test("Företag: the admin sets the website; it shows in the header, no board fet
   const { data: id, error } = await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Admin" });
   if (error) throw new Error(error.message);
   // Organisationer (0072): a company has the förening's details editor (name, logo, Om oss, links)
-  // but never "Hämta styrelsen från webbplatsen" (a board is a förening's).
+  // but never "Hämta namn från webbplatsen" (a board is a förening's).
   await page.goto(`/orgs/${id}?flik=installningar`);
   const panel = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) });
   await expect(panel.getByRole("button", { name: "Ladda upp ikon", exact: true })).toBeVisible();
   await panel.getByLabel("Webbplats").fill("bolaget-exempel.example");
   await panel.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(panel.getByText("Sparat")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Styrelsen från webbplatsen" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Personer från webbplatsen" })).toHaveCount(0);
   await expectAccessible(page);
 
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByRole("list", { name: "Företaget på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
+  await expect(header.getByRole("list", { name: "Organisationen på nätet" }).getByRole("link", { name: /bolaget-exempel\.example/ })).toHaveAttribute("href", "https://bolaget-exempel.example/");
   const { data } = await db.from("orgs").select("website_url, about").eq("id", id).single();
   expect(data).toEqual({ website_url: "https://bolaget-exempel.example/", about: null });
 });

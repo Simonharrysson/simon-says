@@ -5,8 +5,8 @@
       "short": "Namn"
     },
     "styrelsen": {
-      "title": "Styrelsen",
-      "short": "Styrelsen"
+      "title": "Medlemmar",
+      "short": "Medlemmar"
     },
     "mapp": {
       "title": "Mötesdokument",
@@ -28,10 +28,6 @@
       "title": "Vad är ni?",
       "short": "Typ"
     },
-    "teamet": {
-      "title": "Teamet",
-      "short": "Teamet"
-    },
     "personer": {
       "title": "Vem rapporterar till vem",
       "short": "Personer"
@@ -40,17 +36,9 @@
       "title": "Kalender",
       "short": "Kalender"
     },
-    "mappTeam": {
-      "title": "Mötesdokument",
-      "short": "Dokument"
-    },
     "ai": {
       "title": "Koppla din AI",
       "short": "AI"
-    },
-    "namnTeam": {
-      "title": "Namn, ikon och webbplats",
-      "short": "Namn"
     }
   },
   "titles": {
@@ -59,7 +47,7 @@
       "lead": "Lägg gärna till en ikon."
     },
     "styrelsen": {
-      "title": "Vilka sitter i styrelsen?",
+      "title": "Vilka är med?",
       "lead": "Namn och roll. E-post för den som ska starta möten."
     },
     "mapp": {
@@ -86,37 +74,21 @@
       "title": "Vad är ni?",
       "lead": "Styr orden och stegen. Går att byta."
     },
-    "teamet": {
-      "title": "Vilka är med i teamet?",
-      "lead": "Namn och roll. E-post för den som ska starta möten."
-    },
     "personer": {
       "title": "Vilka jobbar här?",
-      "lead": "Var och en ser sitt teams möten."
+      "lead": "Var och en ser sin grupps möten."
     },
     "kalender": {
       "title": "Ska vi hålla koll på era möten?",
       "lead": "Bara läsning, så nästa möte är redo."
     },
-    "mappTeam": {
-      "title": "Var ska anteckningarna bo?",
-      "lead": "Går att byta under Inställningar."
-    },
     "ai": {
       "title": "Koppla din AI (valfritt)",
       "lead": "Fråga din AI om era möten."
     },
-    "klartForetag": {
-      "title": "Nu är ni redo",
-      "lead": "Det du hoppade över gör du under Inställningar."
-    },
-    "namnTeam": {
-      "title": "Välkommen! Hur ser ni ut?",
-      "lead": "Lägg gärna till ikon och webbplats."
-    },
     "kalenderForetag": {
       "title": "Ska vi hålla koll på dina möten?",
-      "lead": "Bara läsning. Gäster blir kunder av sig själva."
+      "lead": "Bara läsning, så nästa möte är redo."
     }
   },
   "card": {
@@ -128,7 +100,6 @@
     "continue": "Fortsätt",
     "hide": "Dölj",
     "continueTitle": "Fortsätt konfigurera ({n} av {total})",
-    "textTeam": "Några minuter, allt valfritt.",
     "voiceHint": "Lär Simon Says din röst, 20 sekunder.",
     "voiceHintGo": "Gör det nu",
     "voiceHintHide": "Inte nu"
@@ -159,7 +130,7 @@
     "wrongType": "Välj en PNG-, JPEG- eller WebP-bild.",
     "tooBigInput": "Bilden är för stor (max 15 MB).",
     "cantOpen": "Bilden gick inte att öppna. Prova en annan.",
-    "orgName": "Föreningens namn",
+    "orgName": "Namn",
     "label": "Ikon (valfritt)",
     "drop": "Släpp en bild här",
     "change": "Byt ikon",
@@ -167,7 +138,6 @@
     "changeImage": "Byt ikon",
     "remove": "Ta bort",
     "hint": "Kvadratisk bild funkar bäst.",
-    "orgNameTeam": "Namn",
     "edit": "Redigera ikon",
     "editor": {
       "title": "Redigera ikon",
@@ -201,8 +171,7 @@
       "cancel": "Avbryt",
       "cantRender": "Ikonen gick inte att skapa i den här webbläsaren.",
       "originalTooBig": "Bilden är för stor för att sparas. Prova en mindre."
-    },
-    "orgNameCompany": "Företagets namn"
+    }
   },
   "pickerFailed": "Google-väljaren kunde inte öppnas. Försök igen.",
   "offline": "Vi nådde inte servern. Kontrollera nätet och försök igen.",
@@ -219,14 +188,14 @@
       "Suppleant",
       "PR-ansvarig"
     ],
-    "emptyTitle": "Vilka sitter i styrelsen?",
-    "emptyText": "Börja med dig själv. Namnen känns igen i mötet, rollerna hamnar i protokollet.",
-    "listLabel": "Styrelsen",
+    "emptyTitle": "Vilka är med?",
+    "emptyText": "Börja med dig själv. Namnen känns igen i mötet, rollerna hamnar i anteckningarna.",
+    "listLabel": "Medlemmar",
     "save": "Spara",
     "add": "Lägg till",
     "addSomeone": "Lägg till någon",
     "inviteByEmail": "Bjud in via mejl",
-    "inviteText": "Vi mejlar föreningens länk till adresserna.",
+    "inviteText": "Vi mejlar organisationens länk till adresserna.",
     "orShare": "Eller dela länken själv",
     "shareText": "Den som loggar in via länken blir medlem.",
     "inviteLink": "Inbjudningslänk",
@@ -253,10 +222,7 @@
     "shareLink": "Dela länk",
     "selfLinked": "Nyss kopplad: kopplade sig själv till namnet {when}.",
     "undoSelfLink": "Det stämmer inte",
-    "undoSelfLinkLabel": "Det stämmer inte, koppla bort kontot från {name}",
-    "emptyTitleTeam": "Vilka är med i teamet?",
-    "listLabelTeam": "Teamet",
-    "shareTextTeam": "Den som loggar in via länken blir medlem."
+    "undoSelfLinkLabel": "Det stämmer inte, koppla bort kontot från {name}"
   },
   "folder": {
     "fallbackName": "Mötesmappen",
@@ -268,7 +234,7 @@
     "account": {
       "other": "Använd ett annat Google-konto",
       "connect": "Koppla Google-konto",
-      "otherHint": "Ligger mappen i föreningens eget Google-konto?",
+      "otherHint": "Ligger mappen i organisationens eget Google-konto?",
       "line": "Dokumenten ligger i {email}",
       "switch": "Byt konto",
       "disconnect": "Koppla från",
@@ -290,16 +256,13 @@
       "replaced": "{name} bytte kontot från {email} ({date}).",
       "replacedNoName": "Kontot byttes från {email} ({date}).",
       "stuckTitle": "{count, plural, one {# delning kunde inte tas bort} other {# delningar kunde inte tas bort}}",
-      "stuckText": "Konton som raderats kan fortfarande öppna dokument i föreningens Drive. Förnya eller koppla in kontot som äger dokumenten igen, så tas delningarna bort. Du kan också ta bort dem själv under Dela i Google Drive."
+      "stuckText": "Konton som raderats kan fortfarande öppna dokument i organisationens Drive. Förnya eller koppla in kontot som äger dokumenten igen, så tas delningarna bort. Du kan också ta bort dem själv under Dela i Google Drive."
     },
     "pickShort": "Välj mapp",
     "autoTitle": "Automatiskt i Google Drive",
-    "autoText": "Ett dokument per möte i mappen ”Simon Says – {org}”, i Drive hos den som startar mötet. Det delas med föreningens medlemmar som får se mötet.",
-    "autoTextTeam": "Ett dokument per möte i mappen ”Simon Says – {org}”, i Drive hos den som startar mötet. Det delas med dem som får se mötet.",
-    "sharedTitle": "Har styrelsen redan en delad mapp?",
-    "sharedTitleTeam": "Har ni redan en delad mapp?",
+    "autoText": "Ett dokument per möte i mappen ”Simon Says – {org}”, i Drive hos den som startar mötet. Det delas med dem som får se mötet.",
+    "sharedTitle": "Har ni redan en delad mapp?",
     "sharedText": "Välj den, så hamnar dokumenten där.",
-    "sharedTextTeam": "Välj den, så hamnar dokumenten där.",
     "stuckOwner": "{count, plural, one {# dokumentdelning} other {# dokumentdelningar}} i dokument som {email} äger kunde inte tas bort än. Vi försöker igen av oss själva. Du kan också ta bort dem under Dela i Google Drive."
   },
   "format": {
@@ -358,7 +321,7 @@
     "doNow": "Gör nu",
     "open": "Öppna",
     "prepare": "Förbered första mötet →",
-    "toOrg": "Till föreningen",
+    "toOrg": "Till organisationen",
     "change": "Ändra"
   },
   "actions": {
@@ -387,7 +350,7 @@
   "people": {
     "mapLink": "Öppna kartan",
     "mapHint": "Samma personer som en karta.",
-    "groupsLead": "Organisera er i ett träd, så ser var och en sitt teams möten."
+    "groupsLead": "Organisera er i ett träd, så ser var och en sin grupps möten."
   },
   "calendar": {
     "connectButton": "Koppla Google-kalendern",
@@ -397,7 +360,7 @@
     "calmWeek": "Kalendern är kopplad. Vi ser {count, plural, one {# möte} other {# möten}} den närmaste veckan.",
     "calmEmpty": "Kalendern är kopplad. Veckan är tom än så länge.",
     "calmConnected": "Kalendern är kopplad.",
-    "orgCalendar": "Välj föreningens kalender under <link>Inställningar → Möten</link>."
+    "orgCalendar": "Välj organisationens kalender under <link>Inställningar → Möten</link>."
   },
   "place": {
     "label": "Var mötesdokumenten ligger",

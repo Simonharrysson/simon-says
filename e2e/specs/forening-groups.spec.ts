@@ -82,7 +82,7 @@ test("Förening: turn the tree on, draw who reports to whom, a meeting for Hedda
   await dev.goto(`/meetings/ny/${org.id}`);
   await expect(dev.getByLabel("Möte för")).toHaveValue(await teamOf("Hedda Head"));
   await expect(dev.getByText("Ser mötet: Heddas team, cheferna ovanför och admins.")).toBeVisible();
-  await expect(dev.getByRole("option", { name: "Hela föreningen" })).toHaveCount(1);
+  await expect(dev.getByRole("option", { name: "Hela organisationen" })).toHaveCount(1);
   // PR D: no Doc and no "Skriv inte i protokollet"; the notes are written in Simon Says.
   await expect(dev.getByRole("switch", { name: "Skriv inte i protokollet" })).toHaveCount(0);
   await expect(dev.getByRole("heading", { name: "Anteckningarna skrivs i Simon Says" })).toBeVisible();

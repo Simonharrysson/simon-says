@@ -84,7 +84,7 @@ test("on: an admin signed in with identity only turns it on → Google's consent
   await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
   await expect(page.getByText("Google frågar om åtkomst till Drive när du slår på det.")).toBeVisible();
   await exportSwitch.click();
-  await expect(page.getByText("Välj det Google-konto som föreningens dokument ska sparas i (helst ett gemensamt, inte ditt privata).")).toBeVisible();
+  await expect(page.getByText("Välj det Google-konto som organisationens dokument ska sparas i (helst ett gemensamt, inte ditt privata).")).toBeVisible();
   expect((await db.from("orgs").select("google_export").eq("id", org.id).single()).data?.google_export).toBe(false);
   await expectAccessible(page);
   await page.getByRole("button", { name: "Välj konto hos Google" }).click();
@@ -146,7 +146,7 @@ test("turning it on, cancelled at Google (or before): the setting stays off with
   await exportSwitch.click();
   await page.getByRole("button", { name: "Avbryt" }).click();
   await expect(exportSwitch).toHaveAttribute("aria-checked", "false");
-  await expect(page.getByText("Välj det Google-konto som föreningens dokument ska sparas i", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("Välj det Google-konto som organisationens dokument ska sparas i", { exact: false })).toHaveCount(0);
 
   // Avbryt at Google: the consent screen answers access_denied.
   await page.route("**/o/oauth2/v2/auth**", (route) => {

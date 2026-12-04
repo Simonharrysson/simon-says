@@ -59,7 +59,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `test-results/org-switcher/${name}.png` });
 }
 
-test("the rail's switcher lists every org with its type and keeps Inställningar › Möten", async ({ db, signedIn, newEmail }) => {
+test("the rail's switcher lists every org by name and keeps Inställningar › Möten", async ({ db, signedIn, newEmail }) => {
   const o = await threeOrgs(db, newEmail("switcher"));
   const { page } = await signedIn(o.email, `/orgs/${o.a.id}?flik=installningar&del=moten`);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -73,9 +73,11 @@ test("the rail's switcher lists every org with its type and keeps Inställningar
   await expect(m).toBeVisible();
   const items = m.getByRole("menuitemradio");
   await expect(items).toHaveCount(3);
-  await expect(m.getByRole("menuitemradio", { name: new RegExp(o.a.name) })).toContainText("Förening");
-  await expect(m.getByRole("menuitemradio", { name: new RegExp(o.b.name) })).toContainText("Företag");
-  await expect(m.getByRole("menuitemradio", { name: new RegExp(o.c.name) })).toContainText("Annat");
+  // One kind of organisation in the UI (PR E): each org by its name, never a type label.
+  for (const org of [o.a, o.b, o.c]) {
+    await expect(m.getByRole("menuitemradio", { name: new RegExp(org.name) })).toBeVisible();
+    await expect(m.getByRole("menuitemradio", { name: new RegExp(org.name) })).not.toContainText(/Förening|Företag|Annat/);
+  }
   await expect(m.getByRole("menuitemradio", { name: new RegExp(o.a.name) })).toHaveAttribute("aria-checked", "true");
   await expect(m.getByRole("menuitemradio", { name: new RegExp(o.b.name) })).toHaveAttribute("aria-checked", "false");
   await expect(m.getByRole("menuitem", { name: "Alla organisationer" })).toHaveAttribute("href", "/orgs");
@@ -152,7 +154,8 @@ test("on a phone the switcher is a sheet with the same list @phone", async ({ db
   await expect(sheet).toBeVisible();
   await expect(menu(page)).toHaveCount(0);
   await expect(sheet.getByRole("option")).toHaveCount(5);
-  await expect(sheet.getByRole("option", { name: new RegExp(o.b.name) })).toContainText("Företag");
+  await expect(sheet.getByRole("option", { name: new RegExp(o.b.name) })).toBeVisible();
+  await expect(sheet.getByRole("option", { name: new RegExp(o.b.name) })).not.toContainText(/Förening|Företag|Annat/);
   await expect(sheet.getByRole("option", { name: new RegExp(o.a.name) })).toContainText("(nuvarande)");
   await noDoubleBorders(page, "switcher sheet");
   await expectAccessible(page);
@@ -219,5 +222,6 @@ test("no orgs: a plain link; the first org created brings the switcher without a
   await expect(page).toHaveURL(/\/orgs\/[0-9a-f-]{36}\/kom-igang$/, { timeout: 30_000 });
   // The layout's list was read again (revalidatePath in the action): the switcher, with the new org.
   await railTrigger(page).click();
-  await expect(menu(page).getByRole("menuitemradio", { name: new RegExp(name) })).toContainText("Förening");
+  await expect(menu(page).getByRole("menuitemradio", { name: new RegExp(name) })).toBeVisible();
+  await expect(menu(page).getByRole("menuitemradio", { name: new RegExp(name) })).not.toContainText(/Förening|Företag|Annat/);
 });

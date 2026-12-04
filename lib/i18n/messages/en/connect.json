@@ -7,7 +7,7 @@
   "canTasks": "see your tasks and tick them off, as when you tick them in the app",
   "canAgenda": "add points to the next agenda in a förening, and prepare it if needed",
   "cannotTitle": "{app} will not be able to",
-  "cannotEdit": "change or delete notes and minutes",
+  "cannotEdit": "change or delete meeting notes",
   "cannotMore": "see more than you see in Simon Says",
   "revokeHint": "You can disconnect at any time under Account → Connect your AI.",
   "approve": "Allow",

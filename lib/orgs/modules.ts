@@ -3,8 +3,8 @@
 // organisationer work (menu, routes, module switches) owns its meaning. `presetFor` is the single
 // entry point for defaults; `orgModules` is what an org actually has (its stored switches, 0072).
 //
-// Every org has the förening's features as its base; the kind only picks the wording (styrelsen /
-// teamet) and these defaults. Where each switch lives (supabase/migrations/0072_org_modules.sql):
+// Every org has the förening's features as its base; the kind only picks these defaults (the UI has
+// one set of words for every organisation, PR E). Where each switch lives (supabase/migrations/0072_org_modules.sql):
 // tree = orgs.groups_enabled, customers = orgs.customers_enabled, stadgar = orgs.stadgar_enabled
 // (a förening only), guestInvites = orgs.invite_attendees (a förening only: no guests in a Företag
 // until a DPA exists, enforced in SQL, 0067), statusPage = orgs.show_on_status (a förening only).
@@ -43,9 +43,12 @@ export function presetFor(preset: OrgPreset): OrgModules {
 /** The preset an org starts from before anyone chose one: its stored kind (orgs.kind, 0045/0072). */
 export const presetOfKind = (kind: string | null | undefined): OrgPreset => (kind === "foretag" ? "foretag" : kind === "annat" ? "annat" : "forening");
 
-/** The switches an admin may flip for an org of this kind (Inställningar › Funktioner). */
+/**
+ * The switches an admin may flip for an org of this kind (Inställningar › Funktioner). Kunder is
+ * not one: the org page is about meetings (PR E). Its column and data stay; nothing shows them.
+ */
 export function switchableModules(kind: string | null | undefined): OrgModuleId[] {
-  return presetOfKind(kind) === "forening" ? ["customers", "tree", "stadgar"] : ["customers", "tree"];
+  return presetOfKind(kind) === "forening" ? ["tree", "stadgar"] : ["tree"];
 }
 
 /** The columns `orgModules` reads (any may be absent on an older row: the kind's preset then). */
@@ -75,7 +78,3 @@ export function orgModules(org: OrgModuleColumns | null | undefined): OrgModules
     statusPage: forening && org?.show_on_status === true,
   };
 }
-
-/** The wording an org's pages use: a board (förening) or a team (företag, annat). */
-export type OrgWording = "forening" | "team";
-export const orgWording = (kind: string | null | undefined): OrgWording => (presetOfKind(kind) === "forening" ? "forening" : "team");

@@ -10,7 +10,7 @@ test("Om oss: the admin adds text and links, a member sees them @phone", async (
   const org = await seedOrg({ members: [member] });
   await page.goto(`${org.url}?flik=installningar`);
   const header = page.locator("header").filter({ has: page.getByRole("heading", { level: 1 }) });
-  await expect(header.getByRole("list", { name: "Föreningen på nätet" })).toHaveCount(0);
+  await expect(header.getByRole("list", { name: "Organisationen på nätet" })).toHaveCount(0);
 
   const form = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) }).locator("form");
   await form.getByLabel("Om oss").fill("Vi spelar golf varje tisdag.\nAlla är välkomna.");
@@ -43,7 +43,7 @@ test("Om oss: the admin adds text and links, a member sees them @phone", async (
   const otherHeader = other.page.locator("header").filter({ has: other.page.getByRole("heading", { level: 1 }) });
   await expect(other.page.getByText("Du är medlem")).toBeVisible();
   await expect(otherHeader.getByText("Vi spelar golf varje tisdag.")).toBeVisible();
-  const links = otherHeader.getByRole("list", { name: "Föreningen på nätet" });
+  const links = otherHeader.getByRole("list", { name: "Organisationen på nätet" });
   for (const [name, href] of [
     [/Webbplats: exempel\.se/, "https://exempel.se/"],
     [/Facebook/, "https://facebook.com/exempel"],

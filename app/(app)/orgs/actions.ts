@@ -58,11 +58,6 @@ function orgIdFrom(form: FormData): string {
   return id;
 }
 
-/** Is this org a company (0050)? Its notice after delete / leave says "företaget". Every org's list is /orgs (0072). */
-async function isCompany(db: Awaited<ReturnType<typeof createSupabaseServerClient>>, orgId: string): Promise<boolean> {
-  return (await getOrg(db, orgId))?.kind === "foretag";
-}
-
 /**
  * "Skapa en organisation" (0072): a förening (default), "annat", or a Företag (the allow-list only,
  * lib/foretag/gate.ts, until a DPA exists). Then the setup guide.
@@ -279,8 +274,7 @@ export async function endMeetingAction(form: FormData): Promise<void> {
 export async function deleteOrgAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const db = await createSupabaseServerClient();
-  // Back to Organisationer; a company's notice says so (read before it is gone).
-  const company = await isCompany(db, orgId);
+  // Back to Organisationer, with one notice for every kind (PR E).
   const result = await deleteOrg(db, orgId, field(form, "confirmName"));
   if (result === "deleted") {
     // The logo is not under the org's cascade (storage): remove it as the service role.
@@ -290,7 +284,7 @@ export async function deleteOrgAction(form: FormData): Promise<void> {
     // Its meetings' saved audio (0079) too; best effort, the daily cron sweeps what's left.
     await removeOrgAudio(orgId);
     revalidatePath("/", "layout");
-    redirect(company ? "/orgs?klart=foretag-raderat" : "/orgs?klart=raderad");
+    redirect("/orgs?klart=raderad");
   }
   redirect(`/orgs/${orgId}?fel=org-${result}`);
 }
@@ -310,13 +304,12 @@ export async function removeMemberAction(form: FormData): Promise<void> {
 export async function leaveOrgAction(form: FormData): Promise<void> {
   const orgId = orgIdFrom(form);
   const db = await createSupabaseServerClient();
-  const company = await isCompany(db, orgId);
   const result = await leaveOrg(db, orgId);
   if (result === "removed") {
     // They lose the Doc access Simon Says gave them (also queued by the trigger, 0077).
     reconcileAfter(orgId);
     revalidatePath("/", "layout");
-    redirect(company ? "/orgs?klart=foretag-lamnat" : "/orgs?klart=lamnat");
+    redirect("/orgs?klart=lamnat");
   }
   redirect(`/orgs/${orgId}?fel=medlem-${result}`);
 }

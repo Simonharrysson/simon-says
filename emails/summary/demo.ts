@@ -30,7 +30,7 @@ export const demoSummaryEmails: Record<"missed" | "admin" | "short", SummaryEmai
       more: { decisions: 0, tasks: 0, other: 0 },
     },
     buttonHref: `${APP}/orgs/${ORG}#mote-demo`,
-    accessNote: "Knappen öppnar mötet på föreningens sida i Simon Says. Där får du tillgång till dokumentet.",
+    accessNote: "Knappen öppnar mötet på organisationens sida i Simon Says. Där får du tillgång till dokumentet.",
     settingsHref: null,
     unsubscribeHref,
   },

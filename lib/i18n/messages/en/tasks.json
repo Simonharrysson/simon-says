@@ -38,8 +38,8 @@
     "answersLostTitle": "The meeting had already ended — your answers were not saved",
     "answersLostText": "Someone else ended the meeting before your answers arrived. Write who, when and done when straight into the document.",
     "endAnyway": "End anyway",
-    "turnOff": "Don't ask again in this association",
-    "turnedOff": "We won't ask again in this association. You can turn it back on in Settings.",
+    "turnOff": "Don't ask again in this organisation",
+    "turnedOff": "We won't ask again in this organisation. You can turn it back on in Settings.",
     "turnOn": "Undo",
     "turnOffFailed": "That didn't work just now. You can also change it in Settings.",
     "whenSuggestions": [

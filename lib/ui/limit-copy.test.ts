@@ -13,7 +13,7 @@ describe("limit copy (C9)", () => {
 
   it("warns per reason", () => {
     expect(limitWarningText("meeting_length")).toMatch(/högst 4 timmar/);
-    expect(limitWarningText("org_month")).toMatch(/Föreningens 20 timmar/);
+    expect(limitWarningText("org_month")).toMatch(/Organisationens 20 timmar/);
     expect(limitWarningText("global_day")).not.toMatch(/4 timmar/);
   });
 

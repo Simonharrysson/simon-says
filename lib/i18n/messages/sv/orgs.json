@@ -1,24 +1,24 @@
 {
   "metaTitle": "Organisationer",
   "title": "Organisationer",
-  "intro": "Föreningar, företag och andra grupper. Var och en har sin egen personlista, sina möten och sin inbjudningslänk.",
+  "intro": "Var och en har sin egen personlista, sina möten och sin inbjudningslänk.",
   "emptyTitle": "Du är inte med i någon organisation än",
   "emptyText": "Har någon skickat en inbjudningslänk? Öppna den så hamnar du rätt. Annars skapar du organisationen här nedanför — du blir admin och kan bjuda in resten.",
   "yours": "Dina organisationer",
   "admin": "Admin",
   "createTitle": "Skapa en organisation",
   "name": "Namn",
-  "namePlaceholder": "t.ex. LiU AI Society",
+  "namePlaceholder": "t.ex. Ekbackens IF",
   "creating": "Skapar…",
   "create": "Skapa",
-  "limit": "Du kan ha högst 10 föreningar och andra grupper du själv skapat. Att gå med i andras räknas inte, och inte heller företag.",
+  "limit": "Du kan ha högst 10 organisationer som du själv skapat. Att gå med i andras räknas inte.",
   "toYours": "Till dina organisationer",
-  "kindLabel": "Vad är ni?",
-  "kindHint": "Det styr bara orden och vad som är påslaget från början. Ni kan slå på och av funktioner sedan.",
+  "kindLabel": "Vem ser vilka möten?",
+  "kindHint": "Det styr vad som är påslaget från början. Grupper slår ni på och av under Inställningar › Funktioner.",
   "kinds": {
-    "forening": "Förening",
-    "foretag": "Företag",
-    "annat": "Annat"
+    "forening": "Alla ser alla möten",
+    "foretag": "Företag (testläge)",
+    "annat": "Var och en ser sin grupps möten"
   },
   "annatRootName": "Alla"
 }

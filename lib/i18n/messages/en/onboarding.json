@@ -5,8 +5,8 @@
       "short": "Name"
     },
     "styrelsen": {
-      "title": "The board",
-      "short": "Board"
+      "title": "Members",
+      "short": "Members"
     },
     "mapp": {
       "title": "Meeting documents",
@@ -28,10 +28,6 @@
       "title": "What are you?",
       "short": "Type"
     },
-    "teamet": {
-      "title": "The team",
-      "short": "Team"
-    },
     "personer": {
       "title": "Who reports to whom",
       "short": "People"
@@ -40,17 +36,9 @@
       "title": "Calendar",
       "short": "Calendar"
     },
-    "mappTeam": {
-      "title": "Meeting documents",
-      "short": "Documents"
-    },
     "ai": {
       "title": "Connect your AI",
       "short": "AI"
-    },
-    "namnTeam": {
-      "title": "Name, icon and website",
-      "short": "Name"
     }
   },
   "titles": {
@@ -59,7 +47,7 @@
       "lead": "Add an icon if you like."
     },
     "styrelsen": {
-      "title": "Who is on the board?",
+      "title": "Who is in it?",
       "lead": "Name and role. Email for whoever starts meetings."
     },
     "mapp": {
@@ -86,37 +74,21 @@
       "title": "What are you?",
       "lead": "Sets the words and steps. You can change it."
     },
-    "teamet": {
-      "title": "Who is on the team?",
-      "lead": "Name and role. Email for whoever starts meetings."
-    },
     "personer": {
       "title": "Who works here?",
-      "lead": "Everyone sees their team's meetings."
+      "lead": "Everyone sees their group's meetings."
     },
     "kalender": {
       "title": "Shall we keep track of your meetings?",
       "lead": "Read-only, so the next meeting is ready."
     },
-    "mappTeam": {
-      "title": "Where should the notes live?",
-      "lead": "You can change it under Settings."
-    },
     "ai": {
       "title": "Connect your AI (optional)",
       "lead": "Ask your AI about your meetings."
     },
-    "klartForetag": {
-      "title": "You're ready",
-      "lead": "Anything you skipped is under Settings."
-    },
-    "namnTeam": {
-      "title": "Welcome! What do you look like?",
-      "lead": "Add an icon and website if you like."
-    },
     "kalenderForetag": {
       "title": "Shall we keep track of your meetings?",
-      "lead": "Read-only. Guests become customers by themselves."
+      "lead": "Read-only, so the next meeting is ready."
     }
   },
   "card": {
@@ -128,7 +100,6 @@
     "continue": "Continue",
     "hide": "Hide",
     "continueTitle": "Continue setting up ({n} of {total})",
-    "textTeam": "A few minutes, all optional.",
     "voiceHint": "Teach Simon Says your voice, 20 seconds.",
     "voiceHintGo": "Do it now",
     "voiceHintHide": "Not now"
@@ -159,7 +130,7 @@
     "wrongType": "Choose a PNG, JPEG or WebP image.",
     "tooBigInput": "The image is too large (max 15 MB).",
     "cantOpen": "The image couldn't be opened. Try another one.",
-    "orgName": "The association's name",
+    "orgName": "Name",
     "label": "Icon (optional)",
     "drop": "Drop an image here",
     "change": "Change icon",
@@ -167,7 +138,6 @@
     "changeImage": "Change icon",
     "remove": "Remove",
     "hint": "A square image works best.",
-    "orgNameTeam": "Name",
     "edit": "Edit icon",
     "editor": {
       "title": "Edit icon",
@@ -201,8 +171,7 @@
       "cancel": "Cancel",
       "cantRender": "The icon couldn't be created in this browser.",
       "originalTooBig": "The image is too large to save. Try a smaller one."
-    },
-    "orgNameCompany": "The company’s name"
+    }
   },
   "pickerFailed": "The Google picker couldn't be opened. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",
@@ -219,14 +188,14 @@
       "Deputy member",
       "PR officer"
     ],
-    "emptyTitle": "Who is on the board?",
+    "emptyTitle": "Who is in it?",
     "emptyText": "Start with yourself. Names are recognised in the meeting, roles go into the notes.",
-    "listLabel": "The board",
+    "listLabel": "Members",
     "save": "Save",
     "add": "Add",
     "addSomeone": "Add someone",
     "inviteByEmail": "Invite by e-mail",
-    "inviteText": "We email the association's link to the addresses.",
+    "inviteText": "We email the organisation's link to the addresses.",
     "orShare": "Or share the link yourself",
     "shareText": "Whoever signs in through the link becomes a member.",
     "inviteLink": "Invite link",
@@ -253,10 +222,7 @@
     "shareLink": "Share link",
     "selfLinked": "Just linked: linked themselves to this name {when}.",
     "undoSelfLink": "That's not right",
-    "undoSelfLinkLabel": "That's not right, unlink the account from {name}",
-    "emptyTitleTeam": "Who is on the team?",
-    "listLabelTeam": "The team",
-    "shareTextTeam": "Whoever signs in through the link becomes a member."
+    "undoSelfLinkLabel": "That's not right, unlink the account from {name}"
   },
   "folder": {
     "fallbackName": "The meeting folder",
@@ -268,7 +234,7 @@
     "account": {
       "other": "Use another Google account",
       "connect": "Connect a Google account",
-      "otherHint": "Is the folder in the association's own Google account?",
+      "otherHint": "Is the folder in the organisation's own Google account?",
       "line": "Documents live in {email}",
       "switch": "Switch account",
       "disconnect": "Disconnect",
@@ -290,16 +256,13 @@
       "replaced": "{name} switched the account from {email} ({date}).",
       "replacedNoName": "The account was switched from {email} ({date}).",
       "stuckTitle": "{count, plural, one {# share couldn't be removed} other {# shares couldn't be removed}}",
-      "stuckText": "Deleted accounts can still open documents in the association's Drive. Renew or reconnect the account that owns the documents, and the shares are removed. You can also remove them yourself under Share in Google Drive."
+      "stuckText": "Deleted accounts can still open documents in the organisation's Drive. Renew or reconnect the account that owns the documents, and the shares are removed. You can also remove them yourself under Share in Google Drive."
     },
     "pickShort": "Choose folder",
     "autoTitle": "Automatically in Google Drive",
-    "autoText": "One document per meeting in the folder “Simon Says – {org}”, in the Drive of whoever starts it. It is shared with the association's members who may see the meeting.",
-    "autoTextTeam": "One document per meeting in the folder “Simon Says – {org}”, in the Drive of whoever starts it. It is shared with those who may see the meeting.",
-    "sharedTitle": "Does the board already have a shared folder?",
-    "sharedTitleTeam": "Do you already have a shared folder?",
+    "autoText": "One document per meeting in the folder “Simon Says – {org}”, in the Drive of whoever starts it. It is shared with those who may see the meeting.",
+    "sharedTitle": "Do you already have a shared folder?",
     "sharedText": "Choose it, and the documents go there.",
-    "sharedTextTeam": "Choose it, and the documents go there.",
     "stuckOwner": "{count, plural, one {# document share} other {# document shares}} in documents {email} owns couldn't be removed yet. We keep trying by ourselves. You can also remove them under Share in Google Drive."
   },
   "format": {
@@ -358,7 +321,7 @@
     "doNow": "Do it now",
     "open": "Open",
     "prepare": "Prepare the first meeting →",
-    "toOrg": "Go to the association",
+    "toOrg": "Go to the organisation",
     "change": "Change"
   },
   "actions": {
@@ -387,7 +350,7 @@
   "people": {
     "mapLink": "Open the map",
     "mapHint": "The same people as a map.",
-    "groupsLead": "Organise yourselves in a tree, and everyone sees their team's meetings."
+    "groupsLead": "Organise yourselves in a tree, and everyone sees their group's meetings."
   },
   "calendar": {
     "connectButton": "Connect Google Calendar",
@@ -397,7 +360,7 @@
     "calmWeek": "Your calendar is connected. We can see {count, plural, one {# meeting} other {# meetings}} in the coming week.",
     "calmEmpty": "Your calendar is connected. The week is empty for now.",
     "calmConnected": "Your calendar is connected.",
-    "orgCalendar": "Choose the association's calendar under <link>Settings → Meetings</link>."
+    "orgCalendar": "Choose the organisation's calendar under <link>Settings → Meetings</link>."
   },
   "place": {
     "label": "Where the meeting documents live",

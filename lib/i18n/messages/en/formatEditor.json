@@ -2,7 +2,7 @@
   "previewLabel": "Preview of the document",
   "saveFailed": "The format couldn't be saved. Try again.",
   "offline": "We couldn't reach the server. Check the network and try again.",
-  "qualityTitle": "About your old minutes",
+  "qualityTitle": "About your old meeting notes",
   "title": "Title",
   "formatName": "Name of the format",
   "formatNameHint": "Shown in the format card and when you start a meeting. Not written in the document.",
@@ -49,7 +49,7 @@
     "learn": {
       "start": "Teach Simon Says your format",
       "busy": "Simon Says is reading the structure …",
-      "hint": "A template or 1–5 old minutes. Only the structure is read, never the content."
+      "hint": "A template or 1–5 old meeting notes. Only the structure is read, never the content."
     },
     "customize": {
       "start": "Customise format",
@@ -59,7 +59,7 @@
   },
   "tryAgain": "Try again",
   "pickerFailed": "The Google picker couldn't be opened. Try again.",
-  "pickLearnTitle": "Choose a template or 1–5 old minutes",
+  "pickLearnTitle": "Choose a template or 1–5 old meeting notes",
   "tooManyDocs": "Choose at most {max} documents.",
   "proposeFailed": "Simon Says couldn't propose a format. Try again.",
   "errors": {
@@ -91,7 +91,7 @@
     "change": "Change",
     "switchHint": "A standard format or one you've saved",
     "switch": "Switch format",
-    "folderHint": "New meeting documents go there and get the folder's sharing, including the transcript. Share the folder only with the board.",
+    "folderHint": "New meeting documents go there and get the folder's sharing, including the transcript. Share the folder only with those who may read the transcript.",
     "changeFolder": "Change meeting folder",
     "pickFolder": "Choose meeting folder",
     "title": "Meeting format",

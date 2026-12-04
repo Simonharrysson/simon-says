@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Activity, createContext, useContext, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { HASH_SECTIONS, isSettingsSection, SETTINGS_SECTIONS, settingsSection, type SettingsSectionId } from "@/lib/orgs/tabs";
-import type { OrgWording } from "@/lib/orgs/modules";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,20 +28,13 @@ export const useSettingsSection = () => useContext(SectionNav);
 export function SettingsSections({
   notice = null,
   sections,
-  wording,
-  company = false,
 }: {
   notice?: SettingsSectionId | null;
   sections: Record<SettingsSectionId, ReactNode>;
-  wording?: OrgWording;
-  /** A Företag: its own words where it has them ("Företaget"). */
-  company?: boolean;
 }) {
   const t = useTranslations("org.settings");
-  const team = useTranslations("org.team.sections") as unknown as { (key: string): string; has: (key: string) => boolean };
-  const own = useTranslations("org.company.sections") as unknown as { (key: string): string; has: (key: string) => boolean };
-  // The org's words (0072): Företaget for a Företag, Organisationen, Teamet och medlemmar for a team.
-  const label = (id: SettingsSectionId) => (company && own.has(id) ? own(id) : wording === "team" && team.has(id) ? team(id) : t(`sections.${id}`));
+  // One set of words for every organisation (PR E): Organisationen, Medlemmar.
+  const label = (id: SettingsSectionId) => t(`sections.${id}`);
   // A section without content (Funktioner for a page that passes none) is not offered.
   const offered = SETTINGS_SECTIONS.filter((id) => id !== "funktioner" || sections[id] != null);
   const params = useSearchParams();

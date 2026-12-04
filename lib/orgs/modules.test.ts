@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ORG_PRESETS, isOrgPreset, orgModules, orgWording, presetFor, presetOfKind, switchableModules } from "./modules";
+import { ORG_PRESETS, isOrgPreset, orgModules, presetFor, presetOfKind, switchableModules } from "./modules";
 
 describe("presetFor", () => {
   it("förening: stadgar, guests and the status page; no tree, no customers", () => {
@@ -59,14 +59,8 @@ describe("orgModules (what an org has)", () => {
 
 describe("switches and words", () => {
   it("Funktioner: Kunder and the tree for everyone, stadgar for a förening", () => {
-    expect(switchableModules("forening")).toEqual(["customers", "tree", "stadgar"]);
-    expect(switchableModules("foretag")).toEqual(["customers", "tree"]);
-    expect(switchableModules("annat")).toEqual(["customers", "tree"]);
-  });
-
-  it("a förening's board, everyone else's team", () => {
-    expect(orgWording("forening")).toBe("forening");
-    expect(orgWording("foretag")).toBe("team");
-    expect(orgWording("annat")).toBe("team");
+    expect(switchableModules("forening")).toEqual(["tree", "stadgar"]);
+    expect(switchableModules("foretag")).toEqual(["tree"]);
+    expect(switchableModules("annat")).toEqual(["tree"]);
   });
 });

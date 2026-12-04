@@ -30,7 +30,6 @@ export function MeetingFolderSetting({
   stuckShares = 0,
   uploadEnabled = true,
   uploadPanel,
-  team = false,
   docMode = "drive",
   docPlace,
   orgName,
@@ -48,8 +47,6 @@ export function MeetingFolderSetting({
   /** The Ladda upp tile works (the upload PR); `uploadPanel` is what it shows when chosen. */
   uploadEnabled?: boolean;
   uploadPanel?: ReactNode;
-  /** "Teamet" wording instead of "styrelsen" (Kom igång's preset, 0073). */
-  team?: boolean;
   /** The org's saved mode (0074): Ladda upp is chosen when it is `simon_says`; a tile saves on change. */
   docMode?: DocMode;
   /** The tiles' state, when the caller owns it (Kom igång: its heading and Fortsätt follow the tile). */
@@ -73,7 +70,7 @@ export function MeetingFolderSetting({
       {place === "drive" && (
         <div key="drive" className={enter}>
           <MeetingFolderDetails
-            {...{ orgId, folderName, folderSet, pickerEnabled, driveAccount, driveResult, from, stuckShares, team, orgName, stuckOwners }}
+            {...{ orgId, folderName, folderSet, pickerEnabled, driveAccount, driveResult, from, stuckShares, orgName, stuckOwners }}
           />
         </div>
       )}
@@ -100,7 +97,6 @@ export function MeetingFolderDetails({
   driveResult = null,
   from = "installningar",
   stuckShares = 0,
-  team = false,
   orgName,
   stuckOwners = [],
 }: {
@@ -112,14 +108,12 @@ export function MeetingFolderDetails({
   driveResult?: DriveAccountResult | null;
   from?: "kom-igang" | "installningar";
   stuckShares?: number;
-  team?: boolean;
   orgName?: string;
   stuckOwners?: { email: string; count: number }[];
 }) {
   const folder = useMeetingFolderPicker(orgId);
   return (
     <FolderStep
-      team={team}
       orgName={orgName}
       folderName={folderName}
       folderSet={folderSet}

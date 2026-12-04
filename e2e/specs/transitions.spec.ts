@@ -85,7 +85,7 @@ test.describe("transitions", () => {
     const org = await seedOrg();
     await page.goto(org.url);
     await noReducedMotion(page);
-    const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+    const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
     await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
     // Measured and in charge of the look; the page load itself animated nothing.
     await expect(tabs).toHaveAttribute("data-slider", "true");
@@ -93,7 +93,7 @@ test.describe("transitions", () => {
 
     const from = (await tabs.getByRole("link", { name: "Möten" }).boundingBox())!.x;
     const to = (await tabs.getByRole("link", { name: "Inställningar" }).boundingBox())!.x;
-    const frames = sample(page, "indicator", "Föreningens vyer", 1200);
+    const frames = sample(page, "indicator", "Organisationens vyer", 1200);
     await tabs.getByRole("link", { name: "Inställningar" }).click();
     const xs = (await frames).map(([x]) => x);
     const seen = xs.map(Math.round).join(",");
@@ -227,7 +227,7 @@ test.describe("reduced motion", () => {
   test("a tab switch changes at once", async ({ page, seedOrg }) => {
     const org = await seedOrg();
     await page.goto(org.url);
-    const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+    const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
     await expect(tabs).toHaveAttribute("data-slider", "true");
     await tabs.getByRole("link", { name: "Översikt" }).click();
     await expect(tabs.getByRole("link", { name: "Översikt" })).toHaveAttribute("aria-current", "page");

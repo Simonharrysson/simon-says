@@ -1,7 +1,7 @@
 {
   "names": {
     "veckomote": "Weekly meeting",
-    "styrelseprotokoll": "Board minutes",
+    "styrelseprotokoll": "Board meeting notes",
     "enkel": "Simple",
     "learned": "Your format",
     "arsmote": "Annual meeting",
@@ -21,7 +21,7 @@
     },
     "arsmote": {
       "name": "Annual meeting",
-      "hint": "The association's annual meeting, with the agenda from your statutes or the standard one."
+      "hint": "The annual meeting, with the agenda from your statutes or the standard one."
     }
   },
   "templates": {

@@ -47,7 +47,6 @@ export function OrgsView({ orgs, notice, createOrg, kinds = ["forening", "annat"
 <OrgIcon name={org.name} src={org.logoUrl} size="sm" />
                 }
                 title={org.name}
-                meta={<span data-org-kind={org.kind}>{t(`kinds.${org.kind}`)}</span>}
                 actions={
                   <>
                     {org.role === "admin" && <Badge tone="info">{t("admin")}</Badge>}

@@ -119,7 +119,7 @@ test("capture: surfaces, vitals, switch timings", async ({ browser, db, seedOrg,
 
   // Switch timings at 1440: förening tabs (first visit and revisit) and the top rail.
   await page.setViewportSize({ width: 1440, height: 900 });
-  const tabs = page.getByRole("navigation", { name: "Föreningens vyer" });
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
   const timeTab = async (name: string, flik: string) => {
     await tabs.getByRole("link", { name }).hover();
     await page.waitForTimeout(300);

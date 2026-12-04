@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 
 // Organisationer (0072): Föreningar and Företag are one concept. The top rail is Hem · Privat ·
@@ -11,14 +11,6 @@ const must = <T>(what: string, r: { data: T; error: { message: string } | null }
 };
 
 /** A full-page screenshot in the report (checked by eye at desktop and 390 px). */
-/** Turn a switch to `on`. A click that lands before the page has hydrated does nothing: again until it shows. */
-async function flip(toggle: Locator, on: boolean) {
-  await expect(async () => {
-    if ((await toggle.getAttribute("aria-checked", { timeout: 2000 })) !== String(on)) await toggle.click({ timeout: 2000 });
-    await expect(toggle).toHaveAttribute("aria-checked", String(on), { timeout: 3000 });
-  }).toPass({ timeout: 30_000 });
-}
-
 async function snap(page: Page, name: string) {
   await test.info().attach(name, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 }
@@ -42,8 +34,11 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(page.getByRole("heading", { name: "Organisationer", level: 1 })).toBeVisible();
 
   const list = page.getByRole("region", { name: "Dina organisationer" });
-  await expect(list.getByRole("link", { name: forening.name })).toContainText("Förening");
-  await expect(list.getByRole("link", { name: company })).toContainText("Företag");
+  // One kind of organisation in the UI (PR E): both listed by name, never a type label.
+  for (const name of [forening.name, company]) {
+    await expect(list.getByRole("link", { name })).toBeVisible();
+    await expect(list.getByRole("link", { name })).not.toContainText(/Förening|Företag|Annat/);
+  }
   await expectAccessible(page);
   await snap(page, "organisationer-lista");
 
@@ -59,45 +54,44 @@ test("the rail says Organisationer, one list holds both kinds, /foretag redirect
   await expect(rail.getByRole("button", { name: "Organisationer" })).toHaveAttribute("aria-current", "page");
 });
 
-test("Funktioner: the Kunder switch saves (no Kunder tab either way); the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
+test("Funktioner: no Kunder switch and no Kunder tab, even with the old module on; the tree asks first; a company has no stadgar @phone", async ({ db, signedIn, newEmail }) => {
   const email = newEmail("funktioner");
   const userId = await ensureUser(db, email);
   const name = `Funktionsbolaget ${Date.now().toString(36)} AB`;
   const id = must("company", await db.rpc("create_foretag", { p_user: userId, p_name: name, p_root_name: "Ledning", p_person_name: "Vera Dahl" })) as string;
   const { page } = await signedIn(email, `/orgs/${id}?flik=installningar&del=funktioner`);
-  const tabs = page.getByRole("navigation", { name: "Företagets vyer" });
-
-  // A company's words: Teamet och medlemmar, not Styrelsen.
+  // One set of words for every organisation (PR E), a company too.
+  const tabs = page.getByRole("navigation", { name: "Organisationens vyer" });
+  await expect(page.getByRole("navigation", { name: "Organisationens vyer" })).toHaveCount(0);
   const sections = page.getByRole("navigation", { name: "Inställningarnas delar" });
-  await expect(sections.getByRole("link", { name: "Teamet och medlemmar" })).toBeVisible();
+  await expect(sections.getByRole("link", { name: "Medlemmar", exact: true })).toBeVisible();
+  await expect(sections.getByRole("link", { name: "Organisationen", exact: true })).toBeVisible();
+  await expect(sections.getByRole("link", { name: "Teamet och medlemmar" })).toHaveCount(0);
   await expect(sections.getByRole("link", { name: "Styrelsen och medlemmar" })).toHaveCount(0);
+  await expect(sections.getByRole("link", { name: "Företaget", exact: true })).toHaveCount(0);
 
   const panel = page.getByRole("region", { name: "Funktioner" });
-  await expect(panel.getByRole("switch", { name: "Kunder" })).not.toBeChecked();
+  // Kunder is gone from the UI (PR E): no switch.
+  await expect(panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).toBeVisible();
+  await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   // Stadgar is a förening's: no switch here.
   await expect(panel.getByText("Stadgar och ert anteckningsformat")).toHaveCount(0);
-  await expect(panel.getByText("Förinställt för företag: av")).toBeVisible();
+  // The preset hint names no kind.
+  await expect(panel.getByText("Förinställt: på")).toBeVisible();
+  await expect(panel.getByText(/Förinställt för/)).toHaveCount(0);
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await expectAccessible(page);
   await snap(page, "funktioner-foretag");
 
-  await flip(panel.getByRole("switch", { name: "Kunder" }), true);
-  await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(true);
+  // An org that had the old module on (its data stays): still no Kunder tab; an old link lands on Möten.
+  must("modules", await db.from("orgs").update({ customers_enabled: true }).eq("id", id));
   await page.reload();
-  // The page is about meetings: no Kunder tab even with the module on; an old link lands on Möten.
+  await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
   await page.goto(`/orgs/${id}?flik=kunder`);
   await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
-
-  await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
-  await flip(panel.getByRole("switch", { name: "Kunder" }), false);
-  await expect.poll(async () => (await db.from("orgs").select("customers_enabled").eq("id", id).single()).data?.customers_enabled, { timeout: 15_000 }).toBe(false);
-  await page.reload();
-  await expect(tabs.getByRole("link", { name: "Kunder" })).toHaveCount(0);
-  await page.goto(`/orgs/${id}?flik=kunder`);
-  await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
-  await expect(tabs.getByRole("link", { name: "Möten" })).toHaveAttribute("aria-current", "page");
+  expect((must("org", await db.from("orgs").select("customers_enabled").eq("id", id).single()) as { customers_enabled: boolean }).customers_enabled).toBe(true);
 
   // The tree (on for a company): the same switch; turning it off asks first and says what opens.
   await page.goto(`/orgs/${id}?flik=installningar&del=funktioner`);
@@ -125,9 +119,12 @@ test("a förening: Funktioner offers stadgar, and the tree from the same switch 
   await page.goto(`${org.url}?flik=installningar&del=funktioner`);
   const panel = page.getByRole("region", { name: "Funktioner" });
   await expect(panel.getByRole("switch", { name: "Stadgar och ert anteckningsformat" })).toBeChecked();
-  await expect(panel.getByRole("switch", { name: "Kunder" })).not.toBeChecked();
+  await expect(panel.getByRole("switch", { name: "Kunder" })).toHaveCount(0);
   await expect(panel.getByRole("switch", { name: "Vem ser vad (organisationsträd)" })).not.toBeChecked();
-  await expect(panel.getByText("Förinställt för förening: på")).toBeVisible();
+  // Stadgar's preset is on, the tree's off; the hint names no kind (PR E).
+  await expect(panel.getByText("Förinställt: på")).toBeVisible();
+  await expect(panel.getByText("Förinställt: av")).toBeVisible();
+  await expect(panel.getByText(/Förinställt för/)).toHaveCount(0);
   // Stadgar off: the format card leaves Möten.
   await page.goto(`${org.url}?flik=installningar&del=moten`);
   await expect(page.getByRole("heading", { name: "Mötesformat", exact: true })).toBeVisible();

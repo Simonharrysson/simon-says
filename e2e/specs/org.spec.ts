@@ -38,12 +38,12 @@ test("a deep link ?flik=installningar&del=… opens that section on a fresh load
   const sections = [
     ["moten", "Möten"],
     ["efter-motet", "Efter mötet"],
-    ["styrelsen", "Styrelsen och medlemmar"],
+    ["styrelsen", "Medlemmar"],
     ["radera", "Radera"],
   ] as const;
   for (const [id, name] of sections) {
     const url = `${org.url}?flik=installningar&del=${id}`;
-    // The server's HTML already holds that section and no other (no flash of Föreningen, no CLS).
+    // The server's HTML already holds that section and no other (no flash of Organisationen, no CLS).
     const html = await (await page.request.get(url)).text();
     expect(html.match(/data-settings-section="[a-z-]+"/g), id).toEqual([`data-settings-section="${id}"`]);
     // A fresh load (a new document, not a client navigation) shows it, and the nav marks it.
@@ -117,7 +117,7 @@ test("settings: rename the förening (Spara) and stop sharing the transcript (sa
   await page.goto(`${org.url}?flik=installningar`);
   const details = page.locator("section", { has: page.getByRole("heading", { name: "Namn, ikon och om oss" }) });
   const newName = `${org.name} (ny)`;
-  await details.getByRole("textbox", { name: "Föreningens namn" }).fill(newName);
+  await details.getByRole("textbox", { name: "Namn", exact: true }).fill(newName);
   await details.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(details.getByText("Sparat")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(newName);
@@ -176,18 +176,18 @@ test("delete a meeting, then the förening (confirm dialogs)", async ({ page, se
   const doc = await fake.doc(meeting.docId);
   expect(doc?.trashed).toBe(true);
 
-  // Radera föreningen (Inställningar) needs the name typed.
-  await page.getByRole("navigation", { name: "Föreningens vyer" }).getByRole("link", { name: "Inställningar" }).click();
+  // Radera organisationen (Inställningar) needs the name typed.
+  await page.getByRole("navigation", { name: "Organisationens vyer" }).getByRole("link", { name: "Inställningar" }).click();
   await expect(page).toHaveURL(/flik=installningar/);
   await page.getByRole("navigation", { name: "Inställningarnas delar" }).getByRole("link", { name: "Radera" }).click();
-  await page.getByRole("button", { name: "Radera föreningen" }).click();
+  await page.getByRole("button", { name: "Radera organisationen" }).click();
   const confirm = page.getByRole("dialog", { name: `Radera ${org.name}?` });
   const go = confirm.getByRole("button", { name: "Radera för alltid" });
   await expect(go).toBeDisabled();
   await confirm.getByRole("textbox").fill(org.name);
   await go.click();
   await expect(page).toHaveURL(/\/orgs\?klart=raderad/);
-  await expect(page.getByText("Föreningen är raderad.")).toBeVisible();
+  await expect(page.getByText("Organisationen är raderad.")).toBeVisible();
 });
 
 test("delete a meeting whose Doc cannot be trashed: the meeting still goes, the user is told", async ({ page, seedOrg, db }) => {

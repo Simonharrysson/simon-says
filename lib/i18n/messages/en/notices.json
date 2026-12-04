@@ -15,10 +15,10 @@
   },
   "orgs": {
     "limit": {
-      "text": "You can have at most ten associations that you've created (companies don't count). Delete one you don't use, or ask someone else to create it."
+      "text": "You can have at most ten organisations that you've created. Delete one you don't use, or ask someone else to create it."
     },
     "cap": {
-      "text": "You have created many associations in a short time. E-mail simon@harrysson.co if you need more."
+      "text": "You have created many organisations in a short time. E-mail simon@harrysson.co if you need more."
     },
     "invalid": {
       "text": "Enter a name (at most 100 characters)."
@@ -28,19 +28,19 @@
       "text": "Ask the person who invited you for a new link."
     },
     "raderad": {
-      "text": "The association has been deleted. The Google Docs stay in Drive."
+      "text": "The organisation has been deleted. The Google Docs stay in Drive."
     },
     "lamnat": {
-      "text": "You have left the association. Documents already shared with you stay in your Drive."
+      "text": "You have left the organisation. Documents already shared with you stay in your Drive."
     },
     "foretag": {
       "text": "Your account can't create companies yet. During the trial it's invite only. E-mail simon@harrysson.co."
     },
     "foretag-raderat": {
-      "text": "The company has been deleted. The Google Docs stay in Drive."
+      "text": "The organisation has been deleted. The Google Docs stay in Drive."
     },
     "foretag-lamnat": {
-      "text": "You have left the company. Documents already shared with you stay in your Drive."
+      "text": "You have left the organisation. Documents already shared with you stay in your Drive."
     }
   },
   "org": {
@@ -69,16 +69,16 @@
       "text": "End the meeting before you delete it."
     },
     "org-active": {
-      "text": "A meeting is in progress. End it before you delete the association."
+      "text": "A meeting is in progress. End it before you delete the organisation."
     },
     "org-name_mismatch": {
-      "text": "The name didn't match. Type the association's name exactly to delete it."
+      "text": "The name didn't match. Type the organisation's name exactly to delete it."
     },
     "org-forbidden": {
-      "text": "Only admins can delete the association."
+      "text": "Only admins can delete the organisation."
     },
     "org-not_found": {
-      "text": "The association no longer exists."
+      "text": "The organisation no longer exists."
     },
     "avslutat": {
       "text": "The meeting is ending. The notes will be finished in the document in a little while."
@@ -96,7 +96,7 @@
       "text": "The meeting is deleted."
     },
     "mote-dok-kvar": {
-      "text": "The meeting is deleted. The Google Doc stays in Drive: it is the association's own or used by other meetings."
+      "text": "The meeting is deleted. The Google Doc stays in Drive: it is the organisation's own or used by other meetings."
     },
     "mote-dokfel": {
       "text": "The meeting is deleted. The Doc could not be moved to the trash – remove it in Drive."
@@ -105,7 +105,7 @@
       "text": "The member is removed. The access to the meeting documents Simon Says shared with them is removed."
     },
     "medlem-last_admin": {
-      "text": "The association must have at least one admin. Make someone else an admin first – or delete the association if it won't be used any more."
+      "text": "The organisation must have at least one admin. Make someone else an admin first – or delete the organisation if it won't be used any more."
     },
     "medlem-not_member": {
       "text": "The person is no longer a member."
@@ -114,7 +114,7 @@
       "text": "Only admins can remove members."
     },
     "medlem-not_found": {
-      "text": "The association no longer exists."
+      "text": "The organisation no longer exists."
     },
     "admin-ny": {
       "text": "The member is now an admin."
@@ -123,7 +123,7 @@
       "text": "The admin role is removed. The person stays on as a member."
     },
     "admin-last_admin": {
-      "text": "The association must have at least one admin. Make someone else an admin first."
+      "text": "The organisation must have at least one admin. Make someone else an admin first."
     },
     "admin-forbidden": {
       "text": "Only admins can change who is an admin."
@@ -132,7 +132,7 @@
       "text": "The person is no longer a member."
     },
     "admin-not_found": {
-      "text": "The association no longer exists."
+      "text": "The organisation no longer exists."
     },
     "admin-invalid": {
       "text": "The role couldn't be changed. Reload the page and try again."

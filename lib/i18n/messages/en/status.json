@@ -2,7 +2,7 @@
   "metaTitle": "Status",
   "metaDescription": "How Simon Says is doing right now: uptime, meetings and usage.",
   "title": "Status",
-  "intro": "Simon Says writes meeting notes live in Google Docs for associations in Linköping. This shows what is happening right now. Associations are shown by name only if they have chosen to be.",
+  "intro": "Simon Says writes meeting notes live for organisations. This shows what is happening right now. Organisations are shown by name only if they have chosen to be.",
   "unavailableTitle": "The numbers can't be loaded right now",
   "unavailableText": "Try again in a while. It doesn't affect meetings in progress.",
   "health": {
@@ -15,7 +15,7 @@
   "minutesThisWeek": "Minutes this week",
   "inProgress": "In progress right now",
   "noneLive": "No meetings in progress right now.",
-  "liveHidden": "{count, plural, one {One meeting is in progress} other {# meetings are in progress}}. The associations haven't chosen to be shown.",
+  "liveHidden": "{count, plural, one {One meeting is in progress} other {# meetings are in progress}}. The organisations haven't chosen to be shown.",
   "started": "Started {time}",
   "live": "Live",
   "moreHidden": "And {count} more not shown by name.",

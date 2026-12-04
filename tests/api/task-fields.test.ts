@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, createTestUser, hasLocalSupabase, seedMeeting, type TestUser } from "@/test/local-supabase";
 import { createOrg, joinOrg } from "@/lib/db/orgs";
 
-// POST /api/orgs/[id]/task-fields: the Avsluta dialog's "Fråga inte igen i den här föreningen"
+// POST /api/orgs/[id]/task-fields: the Avsluta dialog's "Fråga inte igen i den här organisationen"
 // and its Ångra, against the local stack as real signed-in users. Fictional data only.
 const m = vi.hoisted(() => ({ db: null as SupabaseClient | null }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => m.db }));

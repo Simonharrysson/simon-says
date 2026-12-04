@@ -38,8 +38,8 @@
     "answersLostTitle": "Mötet avslutades redan — svaren sparades inte",
     "answersLostText": "Någon annan avslutade mötet innan dina svar kom fram. Skriv in vem, när och klart när direkt i dokumentet.",
     "endAnyway": "Avsluta ändå",
-    "turnOff": "Fråga inte igen i den här föreningen",
-    "turnedOff": "Vi frågar inte igen i den här föreningen. Det går att slå på igen under Inställningar.",
+    "turnOff": "Fråga inte igen i den här organisationen",
+    "turnedOff": "Vi frågar inte igen i den här organisationen. Det går att slå på igen under Inställningar.",
     "turnOn": "Ångra",
     "turnOffFailed": "Det gick inte att ändra just nu. Det går också under Inställningar.",
     "whenSuggestions": [
