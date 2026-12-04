@@ -25,8 +25,8 @@ const google = vi.hoisted(() => ({
   storeCalendarToken: vi.fn(),
 }));
 vi.mock("@/lib/google/client", () => google);
-const admin = vi.hoisted(() => ({ deleteUser: vi.fn() }));
-vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ auth: { admin: { deleteUser: admin.deleteUser } } }) }));
+const stray = vi.hoisted(() => ({ remove: vi.fn() }));
+vi.mock("@/lib/auth/stray-user", () => ({ removeStrayUser: stray.remove }));
 
 const b64url = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const jwt = (sub: string) =>
@@ -70,7 +70,7 @@ beforeEach(() => {
   sets.length = 0;
   grantedScope = DRIVE;
   exchanged = { id: "u1", email: "simon@example.com" };
-  admin.deleteUser.mockReset().mockResolvedValue({ error: null });
+  stray.remove.mockReset().mockResolvedValue(false);
   google.storeImportToken.mockReset().mockResolvedValue(undefined);
   google.storeCalendarToken.mockReset().mockResolvedValue(undefined);
   providerRefresh = "1//google-refresh";
@@ -245,21 +245,23 @@ describe("auth callback", () => {
       expect(session).not.toContain('"id":"u2"');
     });
 
-    it("another Google account that had no user here: the user the exchange just created is deleted again", async () => {
+    it("another Google account: the stray-user check runs for that user (lib/auth/stray-user decides), never for the signed-in one", async () => {
       await signedIn();
       grantedScope = DRIVE;
       exchanged = { id: "u-stray", email: "privat@example.com", created_at: new Date().toISOString() };
       expect((await call(BACK)).headers.get("location")).toBe(`${PAGE}&drivefil=konto`);
-      expect(admin.deleteUser).toHaveBeenCalledWith("u-stray");
-      expect(google.storeGoogleToken).not.toHaveBeenCalled();
+      expect(stray.remove).toHaveBeenCalledTimes(1);
+      expect(stray.remove.mock.calls[0][0]).toMatchObject({ id: "u-stray" });
+      expect(typeof stray.remove.mock.calls[0][1]).toBe("number");
+      const session = sessionCookies().map(([, c]) => decode(c.value)).join("");
+      expect(session).toContain('"id":"u1"');
     });
 
-    it("another Google account that already had a user here: never deleted", async () => {
+    it("the same user: no stray check at all", async () => {
       await signedIn();
       grantedScope = DRIVE;
-      exchanged = { id: "u2", email: "other@example.com", created_at: "2026-01-01T00:00:00Z" };
-      expect((await call(BACK)).headers.get("location")).toBe(`${PAGE}&drivefil=konto`);
-      expect(admin.deleteUser).not.toHaveBeenCalled();
+      await call(BACK);
+      expect(stray.remove).not.toHaveBeenCalled();
     });
 
     it("cancelled by a signed-in user: back with drivefil=nej", async () => {

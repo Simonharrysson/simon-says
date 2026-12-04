@@ -5,7 +5,7 @@ import { defaultLocale, isLocale, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE } from "@
 import { loadMyLocale, saveMyLocale } from "@/lib/i18n/user-locale";
 import { loginErrorPath, safeNextPath, withParam } from "@/lib/next-path";
 import { appOrigin } from "@/lib/origin";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { removeStrayUser } from "@/lib/auth/stray-user";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest) {
   // Anything created at or after this moment was created by this request's code exchange.
-  const startedAt = Date.now() - 2_000;
+  const startedAt = Date.now();
   const origin = appOrigin();
   const to = (path: string) => NextResponse.redirect(`${origin}${path}`);
   const code = request.nextUrl.searchParams.get("code");
@@ -157,21 +157,5 @@ export async function GET(request: NextRequest) {
       return fail("kod");
     }
     return backToImport(result);
-  }
-}
-
-/**
- * A user the consent's code exchange created for another Google account (never one that existed
- * before this request): deleted with the service role. Best effort; logs the id only.
- */
-async function removeStrayUser(user: { id: string; created_at?: string }, startedAt: number): Promise<void> {
-  const created = Date.parse(user.created_at ?? "");
-  if (!Number.isFinite(created) || created < startedAt) return;
-  try {
-    const { error } = await supabaseAdmin().auth.admin.deleteUser(user.id);
-    if (error) throw error;
-    console.info(`auth callback: removed the user ${user.id} the consent created`);
-  } catch (err) {
-    console.error(`auth callback: removing the stray user ${user.id} failed`, (err as Error)?.message);
   }
 }
