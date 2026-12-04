@@ -5,7 +5,7 @@ import { ensureUser, expect, expectAccessible, test } from "../fixtures";
 // Kunder (0086, PR E): the org page is about meetings, so there is no Kunder tab, no grid on
 // Översikt and no customer page (an old link lands on Möten); imported meetings show as Möten
 // cards. The customer data stays; the edit API answers 410.
-// Fictional data only (the fake Claude answers the briefs, e2e/fakes/claude.ts).
+// Fictional data only.
 
 const must = <T>(what: string, r: { data: T; error: { message: string } | null }): T => {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);

@@ -14,6 +14,7 @@ const fail = (error: string, status: number, message: string) => NextResponse.js
  * The briefs (0083/0086) are no longer built (PR E: nothing shows them, and each build was a Claude
  * call). Members get `{ ok: true, fresh: false }`, so an old page that still asks never refreshes;
  * nothing is read beyond the member check and nothing is sent to Claude. The stored rows stay.
+ * Kept only so an old open page gets an answer; the build code itself is gone.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const t = apiT(request);

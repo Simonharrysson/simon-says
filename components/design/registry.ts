@@ -15,7 +15,6 @@ import { privatLiveViews, privatViews } from "./privat-views";
 import { homeViews } from "./home-demo";
 import { documentViews } from "./document-demo";
 import { treeCanvasViews } from "./tree-canvas-demo";
-import { briefViews } from "./brief-demo";
 import { adminViews } from "./admin-demo";
 
 export const designViews: DesignView[] = [
@@ -125,7 +124,6 @@ export const designViews: DesignView[] = [
   ...documentViews.map((v) => ({ ...v, group: "Mötet live" as const })),
   ...privatViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...treeCanvasViews.map((v) => ({ ...v, group: "Sidor" as const })),
-  ...briefViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...adminViews.map((v) => ({ ...v, group: "Sidor" as const })),
   ...privatLiveViews.map((v) => ({ ...v, group: "Mötet live" as const })),
   { id: "live-voice", title: "Live · talare med känd röst (Röster)", group: "Mötet live" },

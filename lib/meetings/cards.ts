@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemRole } from "@/lib/db/types";
 import { hasTree } from "@/lib/foretag/tree";
-import { readerImports } from "@/lib/history/briefs-store";
+import { readerImports } from "@/lib/history/reader-imports";
 import { visible, type HomeNoteRow } from "@/lib/home/tasks";
 import { isDecision, isTask } from "@/lib/meetings/summary";
 import { parseStoredSummary, type StoredSummary } from "@/lib/summaries/ai";

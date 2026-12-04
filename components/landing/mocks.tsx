@@ -29,47 +29,7 @@ function Check({ done = false, size = "md" }: { done?: boolean; size?: "sm" | "m
   );
 }
 
-/* ---------- Före, under och efter ---------- */
-
-/** Inför möten: the short mail ten minutes before (lib/brief/email.ts). */
-export function BriefMock() {
-  const t = useTranslations("landing.phases");
-  return (
-    <div className={cn(sheetClass, "w-full max-w-[21rem] text-sm")}>
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-        <span className="grid size-8 flex-none place-items-center rounded-full bg-ink font-logo text-lg leading-none text-on-ink">S</span>
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className="font-semibold">{t("briefFrom")}</span>
-          <span className="truncate text-ink-2">{t("briefSubject")}</span>
-        </span>
-      </div>
-      <div className="flex flex-col gap-3 px-4 py-4">
-        <div className="flex flex-col gap-0.5">
-          <span className={label}>{t("briefLast")}</span>
-          <span>{t("briefLastLine")}</span>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className={label}>{t("briefDecisions")}</span>
-          <span className="flex items-baseline gap-2">
-            <IconCheck size={14} className="flex-none translate-y-0.5 text-green" />
-            {t("briefDecision")}
-          </span>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className={label}>{t("briefOpen")}</span>
-          <span className="flex items-center justify-between gap-3">
-            {t("briefOpen1")}
-            <span className="text-xs text-ink-3">{t("briefOpen1Meta")}</span>
-          </span>
-          <span className="flex items-center justify-between gap-3">
-            {t("briefOpen2")}
-            <span className="rounded-full bg-red-wash px-2 py-0.5 text-2xs font-medium text-red">{t("briefOpen2Meta")}</span>
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
+/* ---------- Under och efter ---------- */
 
 /** A task as the live page shows it: Vem, När, Klart när. */
 export function TaskMock() {

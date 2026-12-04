@@ -4,7 +4,6 @@ import { CONTACT_EMAIL, REPO_URL, TESTIMONIALS } from "@/components/landing/conf
 import { HeroDemo } from "@/components/landing/HeroDemo";
 import {
   AssistantTiles,
-  BriefMock,
   CallMock,
   ChatMock,
   MyTasksMock,
@@ -83,13 +82,12 @@ export function LandingView({ user, signIn }: LandingViewProps) {
         </div>
       </section>
 
-      {/* ---------- Före, under och efter ---------- */}
+      {/* ---------- Under och efter ---------- */}
       <Section id="funktioner" title={t("phases.title")} lead={t("phases.text")}>
         <PhaseStage />
-        <ol className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-x-[clamp(1.5rem,3vw,2.5rem)] gap-y-12 min-[56rem]:mt-12 min-[56rem]:grid-cols-3">
+        <ol className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-x-[clamp(1.5rem,3vw,2.5rem)] gap-y-12 min-[56rem]:mt-12 min-[56rem]:grid-cols-2">
           {(
             [
-              ["before", <BriefMock key="b" />],
               ["during", <TaskMock key="d" />],
               ["after", <MyTasksMock key="a" />],
             ] as const
@@ -360,15 +358,12 @@ function Fact({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Before, during, after on one wide stage (wide screens; phones show each with its phase). */
+/** During and after on one wide stage (wide screens; phones show each with its phase). */
 function PhaseStage() {
   return (
-    <Stage className="hidden grid-cols-3 items-start gap-[clamp(1rem,2.5vw,2rem)] min-[56rem]:grid">
-      <BriefMock />
+    <Stage className="hidden grid-cols-2 items-start gap-[clamp(1rem,2.5vw,2rem)] min-[56rem]:grid">
+      <TaskMock />
       <div className="w-full pt-10">
-        <TaskMock />
-      </div>
-      <div className="w-full pt-20">
         <MyTasksMock />
       </div>
     </Stage>

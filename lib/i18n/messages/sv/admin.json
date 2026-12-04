@@ -20,7 +20,6 @@
   "healthOk": "Inga misslyckade sammanfattningar eller mejl",
   "healthSummaries": "{count, plural, one {# sammanfattning misslyckades} other {# sammanfattningar misslyckades}}",
   "healthSummaryMails": "{count, plural, one {# sammanfattningsmejl gick inte fram} other {# sammanfattningsmejl gick inte fram}}",
-  "healthBriefs": "{count, plural, one {# mötesbrief misslyckades} other {# mötesbriefer misslyckades}}",
   "healthInvites": "{count, plural, one {# inbjudan gick inte fram} other {# inbjudningar gick inte fram}}",
   "weeksTitle": "Senaste 12 veckorna",
   "weeksIntro": "Veckor från måndag. Den här veckan är inte slut än.",

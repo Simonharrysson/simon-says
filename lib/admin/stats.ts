@@ -19,7 +19,7 @@ export interface AdminOverview {
   meetings7: number;
   minutes30: number;
   weeks: AdminWeek[];
-  health: { summaries: number; summaryMails: number; briefs: number; invites: number };
+  health: { summaries: number; summaryMails: number; invites: number };
 }
 
 export interface AdminOrgRow {
@@ -54,7 +54,7 @@ export function parseOverview(raw: unknown): AdminOverview {
     meetings7: n(r.meetings7),
     minutes30: n(r.minutes30),
     weeks: weeks.map((w) => ({ week: String(w.week ?? ""), meetings: n(w.meetings), users: n(w.users) })),
-    health: { summaries: n(health.summaries), summaryMails: n(health.summaryMails), briefs: n(health.briefs), invites: n(health.invites) },
+    health: { summaries: n(health.summaries), summaryMails: n(health.summaryMails), invites: n(health.invites) },
   };
 }
 

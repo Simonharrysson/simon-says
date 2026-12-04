@@ -40,9 +40,5 @@
   "invalidBannerTitle": "We don't recognise the link",
   "invalidBannerText": "It may have been cut off in the e-mail. Open the link at the bottom of the e-mail again, or sign in and choose under Account.",
   "errorBannerTitle": "Your choices couldn't be loaded right now",
-  "errorBannerText": "Reload the page in a while. The choices you made earlier still apply.",
-  "briefForeningar": {
-    "label": "Also before meetings in shared calendars",
-    "description": "Also for meetings in an organisation's shared calendar. Off by default."
-  }
+  "errorBannerText": "Reload the page in a while. The choices you made earlier still apply."
 }
