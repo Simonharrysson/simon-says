@@ -63,6 +63,7 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     allMeeting = await meeting(bolag, anna.id, "Hela bolaget", { agenda_roles: { "ag-1": "checkin" } });
     must(
       "notes",
+      // One bulk insert sends every key on every row (null where missing): give each row all of them.
       await admin.from("note_items").insert([
         { meeting_id: devMeeting, id: "d1", section: "decision", text: "Vi lanserar rymdraketen i mars", said_at_ms: 61_000 },
         { meeting_id: privateMeeting, id: "d1", section: "decision", text: "Rymdraketen får mer budget" },
@@ -70,7 +71,7 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
         { meeting_id: allMeeting, id: "n1", section: "decision", text: "Raderad julfest", deleted_by_human: true },
         { meeting_id: allMeeting, id: "n2", section: "decision", text: "Mående julfest", anchor: "ag-1" },
         { meeting_id: allMeeting, id: "n3", section: "decision", text: "Infocell julfest", anchor: "info.x" },
-      ]),
+      ].map((r) => ({ deleted_by_human: false, anchor: null, said_at_ms: null, ...r }))),
     );
 
     // A förening that shares its transcript, with a Må-runda window at 02:00–03:00.
