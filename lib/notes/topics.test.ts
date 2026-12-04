@@ -17,6 +17,7 @@ import {
   cleanTopicLabel,
   findTopic,
   groupByTopic,
+  isAppTopicMeeting,
   isTopicDoc,
   nextTopicKey,
   topicOutline,
@@ -98,6 +99,21 @@ describe("isTopicDoc", () => {
     expect(isTopicDoc({ layout: "format", section_ranges: { tasks: "x", "ag-1": "y" } })).toBe(false);
     expect(isTopicDoc({ layout: "v1", section_ranges: {} })).toBe(false);
     expect(isTopicDoc({ layout: null, section_ranges: null })).toBe(false);
+  });
+});
+
+describe("isAppTopicMeeting (Standard and Privat without a Doc)", () => {
+  it("a new Doc-less recording with the flag (Standard since PR D, Privat since privat-topics)", () => {
+    expect(isAppTopicMeeting({ doc_id: null, layout: "v1", section_ranges: { app_topics: true } })).toBe(true);
+    expect(isAppTopicMeeting({ doc_id: null, layout: null, section_ranges: { app_topics: true, topic_labels: { "ag-1": "Grafer" } } })).toBe(true);
+  });
+  it("never an older Privat recording (no flag): it keeps its flat layout", () => {
+    expect(isAppTopicMeeting({ doc_id: null, layout: "v1", section_ranges: {} })).toBe(false);
+    expect(isAppTopicMeeting({ doc_id: null, layout: "v1", section_ranges: null })).toBe(false);
+  });
+  it("never a meeting with a Doc or in a template's format", () => {
+    expect(isAppTopicMeeting({ doc_id: "doc1", layout: "v1", section_ranges: { app_topics: true } })).toBe(false);
+    expect(isAppTopicMeeting({ doc_id: null, layout: "format", section_ranges: { app_topics: true } })).toBe(false);
   });
 });
 
@@ -272,15 +288,17 @@ describe("the topics prompt (topic Docs)", () => {
   // Pinned on purpose (the topic-led Standard, 2026-12-03): any change to the prompt or schema is deliberate.
   // Schema re-pinned 2026-12-03: `topic` moved right after `section` (the topic loop, notes-topics.test.ts).
   // Re-pinned for the topic deadlock fix (no topic-creating op, never wait for a key; eval 2026-12-03).
-  it("hashes as pinned; v1 and agenda prompts and schemas stay byte-identical", () => {
-    expect(sha(TOPICS_SYSTEM_PROMPT)).toBe("fd9576b3fdb0193c9b86c5f5e945036f7611e8fc33df5c17f916ffa18a8d3323");
-    expect(sha(TOPICS_SYSTEM_PROMPT_AGENT_TASKS)).toBe("9d71dc83e1933574d9c6b1e7daddee2ee0cc74e073c60768ed9b1a74b7c814ae");
+  // All six prompts re-pinned for tasks done in the meeting (2026-12-04); the schemas are unchanged.
+  // All six re-pinned again for lean notes (2026-12-04: tasks and plan-changing decisions); schemas unchanged.
+  it("hashes as pinned (prompts and schemas)", () => {
+    expect(sha(TOPICS_SYSTEM_PROMPT)).toBe("5945077a0c66ddb6131c1caeca2c4863590ff03b29caeafad49046521ac8dda1");
+    expect(sha(TOPICS_SYSTEM_PROMPT_AGENT_TASKS)).toBe("e8ff47553c25ac1c3e2f2bbdd11619d9cac91ed1dd5ecd1fe7986c43fc62a6e0");
     expect(sha(JSON.stringify(TOPIC_OPS_JSON_SCHEMA))).toBe("2c83134c29e119c4b202e9254144ca4c65f2666ff4a69df22e8cf32cc902bc69");
-    expect(sha(SYSTEM_PROMPT)).toBe("54b7d1f702d51708d14ba64cc9eb9073f52b921dce4aca93f3b7a8f3a2c924a4");
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("a87b0c93550187d75065bddb908ed9fdc77874fc86ee30b97e79167f996e79e7");
+    expect(sha(SYSTEM_PROMPT)).toBe("72f5e7979f81fe539812c4a29df5c09fbe2b35a8bd80938afa30121b571dfa18");
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("6ed85f81a290f2986e3358b284684a2f756b8a22457a2469be0ebe2c75159813");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("bbd267fdded1ad6262e008bad0b9239123398908d25b4b28795d097df69c8a8a");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("f5a895148781f10771afdf4b1ea2c9bf5bf0acf03d44254f9214d37263917511");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("44fc65d89b17e5064ce6e70208ca23fcaf6ae7214b88537b635bf0e4457a032a");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("c1be0fde421a8cdb8ec671fc714ee4c78c57f9dc5d9b60c9da139b15561dd75a");
     expect(TOPIC_OPS_JSON_SCHEMA.properties.ops.items.properties.topic).toEqual({ type: "string" });
     expect(AGENDA_OPS_JSON_SCHEMA.properties.ops.items.properties).not.toHaveProperty("topic");
   });

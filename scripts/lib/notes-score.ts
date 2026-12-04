@@ -86,7 +86,7 @@ export interface Expected {
   /**
    * Topic mode (Standard, a topic Doc: lib/notes/topics.ts): the replay sends topics. The final
    * notes have `min`–`max` talking points (topics holding a fact, decision or task); each
-   * non-optional `expect` entry is found (a topic whose heading or facts satisfy its `match`);
+   * non-optional `expect` entry is found (a topic whose heading or lines satisfy its `match`);
    * every fact, decision and task sits under a topic; at most MAX_NOTES_PER_ITEM facts per topic,
    * final and live; and a decision or task with `topic` sits under a topic matching that entry.
    */
@@ -371,8 +371,11 @@ export function scoreTopics(
   if (loose.length) problems.push(`${loose.length} line(s) without a topic, e.g. ${loose[0].id} ${itemLine(loose[0])}`);
   const used = [...new Set(lines.map((i) => i.anchor).filter((a): a is string => Boolean(a && /^ag-\d+$/.test(a))))];
   const labelOf = new Map(topics.map((t) => [t.key, t.label]));
-  /** A topic's heading and facts: what an expected entry is matched against. */
-  const textOf = (key: string) => [labelOf.get(key) ?? "", ...lines.filter((i) => i.anchor === key && i.section === "note").map((i) => i.text)].join(" · ");
+  /** A topic's heading and lines (facts, decisions, tasks): what an expected entry is matched against. Lean notes
+   * (2026-12-04) keep few facts, so a talking point is often only its decisions and tasks. `except`: the
+   * item being placed never vouches for its own topic. */
+  const textOf = (key: string, except?: string) =>
+    [labelOf.get(key) ?? "", ...lines.filter((i) => i.anchor === key && i.id !== except).map((i) => i.text)].join(" · ");
   if (used.length < want.min || used.length > want.max) problems.push(`${used.length} talking points in the final notes, want ${want.min}–${want.max}`);
   const unlabeled = used.filter((k) => !(labelOf.get(k) ?? "").trim());
   if (unlabeled.length) problems.push(`no heading for ${unlabeled.join(", ")}`);
@@ -386,7 +389,7 @@ export function scoreTopics(
     const e = want.expect.find((x) => x.key === topic);
     if (!e) return;
     placement.total++;
-    if (hit?.anchor && matches(textOf(hit.anchor), e.match)) placement.ok++;
+    if (hit?.anchor && matches(textOf(hit.anchor, hit.id), e.match)) placement.ok++;
     else if (hit) problems.push(`${key} under "${labelOf.get(hit.anchor ?? "") ?? hit.anchor ?? "–"}", want ${topic} (${e.text})`);
   };
   for (const d of expected.decisions ?? []) place(d.key, d.topic, items.find((i) => i.section === "decision" && matches(i.text, d.match)));

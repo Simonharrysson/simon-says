@@ -124,5 +124,11 @@
     "dropped": "The task won't be sent.",
     "failed": "Couldn't save. Try again.",
     "empty": "Write the task before sending it."
+  },
+  "voiceNudge": {
+    "title": "Add your voice so Simon Says recognises you",
+    "text": "You have been in several meetings. 20 seconds, and only you decide.",
+    "go": "Add my voice",
+    "hide": "Not now"
   }
 }

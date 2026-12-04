@@ -14,10 +14,12 @@ import { lineFamily } from "@/lib/document/counts";
 import { cn } from "@/lib/utils";
 
 // The meeting's protocol as one calm page (spec 2026-12-02, PR A): the live page, the meeting page
-// and (later) the start card's preview render this. Props only: give it `onEdit` and a person can
-// change it line by line (click a line, add a line under an item, tick a task, set who and when,
-// delete); without it the document is read-only. No frame of its own: the caller's card is the
-// frame, and inside it only tints and dividers (never a box in a box).
+// and the start card's preview (components/views/StartPreview.tsx, from previewDocument) render
+// this. Props only: give it `onEdit` and a person can change it line by line (click a line, add a
+// line under an item, tick a task, set who and when, delete); without it the document is
+// read-only. A preview's lines still to come (`skeleton`) are quiet bars where the words will be.
+// No frame of its own: the caller's card is the frame, and inside it only tints and dividers
+// (never a box in a box).
 
 export interface DocumentPerson {
   id: string;
@@ -63,6 +65,8 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
   const [editing, setEditing] = useState<string | null>(initialEditing?.startsWith("add:") ? null : initialEditing);
   const [adding, setAdding] = useState<string | null>(initialEditing?.startsWith("add:") ? initialEditing.slice(4) : null);
   const seq = useRef(0);
+  // Heading ids unique on the page (a card's preview and a meeting's document can share one).
+  const uid = useId();
   // Changes confirmed by the server up to this sequence number are in the next read.
   const settled = useRef(0);
   // A fresh read replaces what we showed in the meantime (the server has it, or someone else won).
@@ -75,6 +79,10 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
   }, [doc]);
 
   const Title = level === 2 ? "h2" : "h3";
+  // The day and time from the meeting; a preview's planned time, or "when you start".
+  const day = doc ? longDay(doc.startedAt, locale) : "";
+  const planned = doc?.preview ? (doc.preview.time ? (locale === "sv" ? doc.preview.time.replace(":", ".") : doc.preview.time) : t("atStart")) : null;
+  const time = !doc ? "" : (planned ?? `${clockTime(doc.startedAt, locale)}${doc.endedAt ? `–${clockTime(doc.endedAt, locale)}` : ""}`);
   const Item = level === 2 ? "h3" : "h4";
 
   if (!doc) {
@@ -147,12 +155,40 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
     <div className={cn("flex flex-col", className)} data-document>
       {header && (
         <div className="flex flex-col gap-1 px-6 pt-5 pb-4">
-          {showTitle && doc.title && <Title className="text-lg tracking-[-0.02em] wrap-anywhere">{doc.title}</Title>}
-          <p className="text-sm text-ink-2">
-            {longDay(doc.startedAt, locale)} · {clockTime(doc.startedAt, locale)}
-            {doc.endedAt ? `–${clockTime(doc.endedAt, locale)}` : ""}
-          </p>
-          {doc.attendees.length > 0 && <p className="text-sm text-ink-2 wrap-anywhere">{t("attendees", { names: doc.attendees.join(", ") })}</p>}
+          {showTitle && doc.title && (
+            <Title data-line className="text-lg tracking-[-0.02em] wrap-anywhere">
+              {doc.title}
+            </Title>
+          )}
+          {doc.info ? (
+            // The format's info table, filled from the meeting; a row with nothing yet is left out (a preview: a bar).
+            doc.info.map((row) => {
+              const value = row.field === "date" ? day : row.field === "time" ? time : row.field === "attendees" ? doc.attendees.join(", ") : row.value;
+              if (!value && !doc.preview) return null;
+              return (
+                <p key={row.label} className="flex min-h-5 items-center gap-3 text-sm text-ink-2">
+                  <span className="w-24 flex-none text-ink-3 wrap-anywhere">{row.label}</span>
+                  {value ? <span className="min-w-0 tabular-nums wrap-anywhere">{value}</span> : <Bar width={28} />}
+                </p>
+              );
+            })
+          ) : (
+            <>
+              <p className="text-sm text-ink-2">
+                {day} · {time}
+              </p>
+              {doc.attendees.length > 0 ? (
+                <p className="text-sm text-ink-2 wrap-anywhere">{t("attendees", { names: doc.attendees.join(", ") })}</p>
+              ) : (
+                doc.preview && (
+                  <p className="flex min-h-5 items-center gap-1.5 text-sm text-ink-2">
+                    {t("attendees", { names: "" }).trim()}
+                    <Bar width={28} />
+                  </p>
+                )
+              )}
+            </>
+          )}
           {doc.fixed?.before.map((text, i) => (
             <p key={i} className="text-sm text-ink-3 wrap-anywhere">
               {text}
@@ -161,24 +197,36 @@ export function MeetingDocument({ doc, people = [], onEdit, untickable, moments,
         </div>
       )}
       {empty && <p className="px-6 pb-4 text-sm text-ink-3">{live ? t("emptyLive") : t("empty")}</p>}
+      {doc.agendaHeading && (
+        <p data-line className="px-6 pb-2 text-sm font-medium text-ink-3 wrap-anywhere">
+          {doc.agendaHeading}
+        </p>
+      )}
       {shownGroups.map((g, i) => {
         const lines = g.lines.map(apply).filter((l): l is DocLine => l !== null);
         const extra = added.filter((a) => a.anchor === g.key).map((a) => a.line);
         const name = label(g, i);
-        const headingId = `doc-${g.key}`;
+        const headingId = `${uid}-${g.key}`;
         return (
           // A plain block, not a region: the page's own card is the landmark (and a group named like it,
           // "Anteckningar", must never be a second one). The list is named by the heading.
           <div key={g.key} className={cn("group/section border-t border-line px-6 py-4", g.key === "tasks" && "bg-[color-mix(in_srgb,var(--sunk)_55%,transparent)]")}>
-            <Item id={headingId} className="text-sm font-semibold wrap-anywhere">
-              {name}
-            </Item>
+            {g.skeleton ? (
+              // A heading still to come (a preview's talking point): a stronger bar where its words will be.
+              <p id={headingId} aria-hidden="true" className="flex h-5 items-center">
+                <span className="inline-block h-2 rounded-full bg-ink/25" style={{ width: `${g.skeleton}%` }} />
+              </p>
+            ) : (
+              <Item id={headingId} data-line className="text-sm font-semibold wrap-anywhere">
+                {name}
+              </Item>
+            )}
             {/* Prepared with the agenda (Förbered möte, 0096): the preparer's words, quiet, never a line. */}
             {g.note && <p className="mt-1 text-sm whitespace-pre-line text-ink-3 wrap-anywhere">{g.note}</p>}
-            <ul aria-labelledby={headingId} className="mt-2 flex flex-col">
+            <ul aria-labelledby={g.skeleton ? undefined : headingId} aria-hidden={g.skeleton ? true : undefined} className="mt-2 flex flex-col">
               <Presence>
                 {[...lines, ...extra].map((line) => (
-                  <PresenceLi key={line.id} className="group/line">
+                  <PresenceLi key={line.id} className="group/line" aria-hidden={line.skeleton != null || undefined}>
                     <Line
                       line={line}
                       people={people}
@@ -303,6 +351,17 @@ function Line({
 
   if (editing) {
     return <LineEditor line={line} people={people} onDone={onEditEnd} onPatch={onPatch} />;
+  }
+  if (line.skeleton != null) {
+    // A preview's line still to come: its mark, and a quiet bar where its words will be.
+    return (
+      <div aria-hidden="true" className="flex items-start gap-x-1 py-1 text-[0.9375rem] leading-6">
+        {line.kind === "task" ? <TaskBox line={line} editable={false} onToggle={() => {}} /> : mark}
+        <span className="flex h-6 min-w-0 flex-1 items-center">
+          <Bar width={line.skeleton} />
+        </span>
+      </div>
+    );
   }
   return (
     <div className="flex flex-col">
@@ -596,3 +655,8 @@ function AutoArea({ id, value, onChange, bold, ref }: { id: string; value: strin
   );
 }
 
+
+/** A quiet line of words still to come (a preview). */
+function Bar({ width }: { width: number }) {
+  return <span aria-hidden="true" className="inline-block h-1.5 rounded-full bg-ink/10" style={{ width: `${width}%` }} />;
+}

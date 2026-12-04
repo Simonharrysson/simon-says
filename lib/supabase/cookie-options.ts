@@ -1,6 +1,7 @@
 /**
  * Session cookie options for every Supabase server client (route handlers, server components,
- * proxy). httpOnly: no browser Supabase client exists, so JS never reads the session cookie.
+ * proxy). httpOnly: JS never reads the session cookie, and no login token is ever handed to JS
+ * (live updates listen anonymously on secret topics: lib/realtime/browser.ts).
  * Secure in production, so the session never travels over plain http; dev (http://localhost)
  * keeps working.
  */

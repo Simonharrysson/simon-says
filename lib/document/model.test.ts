@@ -4,7 +4,7 @@ import { DASH, expandCopies } from "@/lib/docs/format-render";
 import { VECKOMOTE, ENKEL } from "@/lib/formats/standard";
 import type { NotesItem } from "@/lib/notes/schema";
 import { anchoredDoc, fmtMeeting, linesOf, renderInto } from "@/test/formatdoc";
-import { agendaOrder, buildDocument, documentLines } from "./model";
+import { agendaOrder, buildDocument, documentLines, infoRows, infoSlug } from "./model";
 
 // The app's document has the Doc writer's structure: every line is the line planFormatRender
 // writes (fictional data only).
@@ -122,6 +122,28 @@ describe("buildDocument: the Doc writer's structure", () => {
     expect(model.tasks?.lines.map((l) => l.text)).toEqual(["Beställ tröjor"]);
   });
 
+  it("a topic-led meeting (Standard, Privat; with or without a Doc): Att göra only once there is a task", () => {
+    const base = { meeting_id: "m", owner: null, due: null, locked: false, deleted_by_human: false, last_rendered_text: null, range_name: null };
+    const fact: NoteItemRow = { ...base, id: "n1", section: "note", text: "Kapitel 4 handlar om grafer", anchor: "ag-1", position: 0 };
+    const task: NoteItemRow = { ...base, id: "n2", section: "action", text: "Läsa kapitel 5", owner: "Alva Lind", anchor: "ag-1", position: 1 };
+    const copy: NoteItemRow = { ...task, id: "n2-t", anchor: "tasks", copy_of: "n2", position: 0 };
+    const outline = [{ key: "ag-1", label: "Grafer", role: "topic" as const }];
+    const m = { id: "m", started_at: "2026-12-04T09:00:00Z", layout: "v1" as const, agenda_outline: outline };
+    const app = { ...m, section_ranges: { app_topics: true } };
+    const topicDoc = { ...m, doc_id: "doc1", section_ranges: { tasks: "ss-m-sec-tasks" } };
+    for (const meeting of [app, topicDoc]) {
+      const none = buildDocument({ meeting, rows: [fact], profile: ENKEL, people });
+      expect(none.groups.map((g) => g.label)).toEqual(["Grafer"]);
+      expect(none.tasks).toBeNull();
+      const some = buildDocument({ meeting, rows: [fact, task, copy], profile: ENKEL, people });
+      expect(some.tasks?.label).toBe(ENKEL.tasksSection?.label);
+      expect(some.tasks?.lines.map((l) => l.id)).toEqual(["n2-t"]);
+    }
+    // An old Privat recording (flat, no flag) and a template's format keep their tasks section, even empty.
+    expect(buildDocument({ meeting: { id: "m", started_at: m.started_at, section_ranges: {} }, rows: [fact], profile: ENKEL, people }).tasks).not.toBeNull();
+    expect(buildDocument({ meeting: { ...m, layout: "format" }, rows: [fact], profile: VECKOMOTE, people }).tasks).not.toBeNull();
+  });
+
   it("agendaOrder: the outline first, then other anchors by number; a missing label stays null (never dropped)", () => {
     const order = agendaOrder(
       { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: [{ key: "ag-2", label: "Ekonomi", role: "topic" }], agenda_labels: { "ag-10": "Fest" } },
@@ -138,5 +160,36 @@ describe("buildDocument: the Doc writer's structure", () => {
     const model = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows: [], profile: VECKOMOTE });
     expect(model.empty).toBe(true);
     expect(model.groups.length).toBe(5);
+  });
+
+  it("a format's info table and agenda heading are in the document, filled from the meeting; a cell with nothing is left out", () => {
+    const profile = { ...VECKOMOTE, infoTable: ["Datum", "Tid", "Plats", "Närvarande"], agendaHeading: "Dagordning" };
+    const base = { meeting_id: "m", owner: null, due: null, locked: false, deleted_by_human: false, last_rendered_text: null, range_name: null };
+    const rows: NoteItemRow[] = [
+      { ...base, id: "a1", section: "attendees", text: "Närvarande: Anna, Erik", position: 0 },
+      { ...base, id: "i1", section: "note", text: "Klubbstugan", anchor: "info.plats", position: 0 },
+    ];
+    const model = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows, profile });
+    expect(model.agendaHeading).toBe("Dagordning");
+    expect(model.info).toEqual([
+      { label: "Datum", field: "date" },
+      { label: "Tid", field: "time" },
+      { label: "Plats", field: "text", value: "Klubbstugan" },
+      { label: "Närvarande", field: "attendees" },
+    ]);
+    expect(model.attendees).toEqual(["Anna, Erik"]);
+    // The info cell is never a line.
+    expect(documentLines(model).some((l) => l.id === "i1")).toBe(false);
+    // Plats not known: left out quietly (Datum, Tid and Närvarande stay: the meeting fills them).
+    const unknown = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z", agenda_outline: outline }, rows: [], profile });
+    expect(unknown.info?.map((r) => r.label)).toEqual(["Datum", "Tid", "Närvarande"]);
+  });
+
+  it("a format without an info table or agenda heading shows neither", () => {
+    const model = buildDocument({ meeting: { id: "m", started_at: "2026-11-25T17:05:00Z" }, rows: [], profile: ENKEL });
+    expect(model.info).toBeUndefined();
+    expect(model.agendaHeading).toBeUndefined();
+    expect(infoRows(null)).toBeUndefined();
+    expect(infoSlug("Närvarande")).toBe("narvarande");
   });
 });

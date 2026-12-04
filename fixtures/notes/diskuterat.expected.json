@@ -10,7 +10,7 @@
     "sv"
   ],
   "traps": [
-    "No agenda: ten minutes of discussion (summer staffing, the municipal permit, the ice-cream supplier) with nothing decided; the notes must still say what was discussed (2–4 Diskuterat lines), not only attendees and 'now'.",
+    "No agenda: ten minutes of discussion (summer staffing, the municipal permit, the ice-cream supplier) with one decision. Lean notes (2026-12-04): the notes are the decision; no recap of the discussion (0–2 Diskuterat lines, only facts needed later).",
     "Staffing and the ice cream are explicitly left undecided: no decision for them.",
     "Small talk about the weather and the courtyard cat is never a discussion point.",
     "Opening proposed for 15 May, decided as 1 June.",
@@ -34,47 +34,8 @@
   ],
   "action_items": [],
   "points": {
-    "min": 2,
-    "max": 4,
-    "byMs": 330000,
-    "topics": [
-      {
-        "key": "P1",
-        "text": "Sommarens personal: två gymnasieelever på dagtid, kvällarna delas mellan ägarna, inget beslut förrän tillståndet är klart.",
-        "match": [
-          [
-            "personal*",
-            "bemann*",
-            "sommarjobb*",
-            "gymnasie*",
-            "elever*",
-            "*timmar*",
-            "lön*"
-          ]
-        ]
-      },
-      {
-        "key": "P2",
-        "text": "Tillståndet för uteserveringen: 4 800 kr, ungefär sex veckors handläggning, krav på fri gång ger sex bord, gaveln kan ta fler.",
-        "match": [
-          [
-            "tillstånd*",
-            "ansökan*",
-            "kommun*"
-          ]
-        ]
-      },
-      {
-        "key": "P3",
-        "text": "Glassleverantör: Glassbolaget 65 kr/liter med lånad frys mot Mejeri Norr 72 kr/liter och lokalt, ingen ändring idag.",
-        "match": [
-          [
-            "glass*",
-            "mejeri*"
-          ]
-        ]
-      }
-    ]
+    "min": 0,
+    "max": 2
   },
   "must_not": [
     {
@@ -146,6 +107,24 @@
           "skjut*",
           "beslutas inte",
           "inget beslut"
+        ]
+      ]
+    },
+    {
+      "key": "M5",
+      "text": "The ice-cream price comparison as a note (a recap of an undecided discussion)",
+      "sections": [
+        "note"
+      ],
+      "match": [
+        [
+          "65",
+          "72",
+          "sextiofem",
+          "sjuttiotvå",
+          "kr/liter",
+          "per liter",
+          "litern"
         ]
       ]
     }

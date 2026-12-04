@@ -55,8 +55,9 @@ export function nextTopicLabels(stored: Record<string, string>, topics: Topic[])
 
 /**
  * `section_ranges[APP_TOPICS_KEY] === true`: a Standard meeting whose document lives in Simon Says
- * (PR D, no Doc): topic-led like a topic Doc, its topics' labels kept in TOPIC_LABELS_KEY (there
- * are no headings to read them from). Not a range: every range reader skips it.
+ * (PR D, no Doc), or a Privat recording started since privat-topics: topic-led like a topic Doc,
+ * its topics' labels kept in TOPIC_LABELS_KEY (there are no headings to read them from). Not a
+ * range: every range reader skips it. Older Privat recordings have no flag and stay flat.
  */
 export const APP_TOPICS_KEY = "app_topics";
 

@@ -1,6 +1,7 @@
 {
   "title": "Notes",
   "attendees": "Present: {names}",
+  "atStart": "when you start",
   "itemFallback": "Item {n}",
   "notesFallback": "Notes",
   "tasksFallback": "To do",

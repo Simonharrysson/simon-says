@@ -1,7 +1,7 @@
 import { anchoredStarts, itemAt, normLabel, scanAgenda, type AgendaScan } from "@/lib/agenda/scan";
 import type { MeetingRow, NoteItemRow } from "@/lib/db/types";
 import type { FormatProfile } from "@/lib/formats/schema";
-import { replaceRange, type DocsRequest } from "@/lib/google/docs";
+import { replaceRange, type DocsRequest } from "@/lib/google/docs-requests";
 import type { NotesItem } from "@/lib/notes/schema";
 import { DONE_WHEN_LABEL, stockholmDay } from "@/lib/notes/tasks";
 import {
@@ -21,7 +21,7 @@ import {
   type FormatPlanOpts,
   type Group,
   type RenderPlan,
-} from "./notes";
+} from "./notes-pure";
 import { paraBullet, paraInTable, paraLine, paraStyle, type NotesTab, type Paragraph } from "./tab";
 
 // Rendering notes into a human's agenda Doc (meeting formats, spec "Rendering into a human Doc").

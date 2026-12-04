@@ -124,5 +124,11 @@
     "dropped": "Uppgiften skickas inte.",
     "failed": "Det gick inte att spara. Försök igen.",
     "empty": "Skriv uppgiften innan du skickar den."
+  },
+  "voiceNudge": {
+    "title": "Lägg in din röst så känner Simon Says igen dig",
+    "text": "Du har varit med i flera möten. 20 sekunder, och bara du bestämmer.",
+    "go": "Lägg in rösten",
+    "hide": "Inte nu"
   }
 }

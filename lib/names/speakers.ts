@@ -9,6 +9,7 @@ import { pickName } from "@/lib/voice/precedence";
 import { loadVoiceData } from "@/lib/voice/read";
 import { loadCallPeople } from "./channels";
 import { isNamed } from "./round";
+import { loadSuggestions, withSuggestions } from "./smart";
 
 // The live page's speaker list (Task 11): every label heard so far, per ElevenLabs session,
 // resolved through merge aliases, with its name (or none: "Vem är detta?").
@@ -20,7 +21,16 @@ export interface HeardLabel {
   talk_ms: number;
 }
 
-export type SpeakerRow = SpeakerMapRow & { el_session_id: string; needs_confirm?: boolean; named_by?: "human" | "round" | null; split?: boolean; voice_off?: boolean };
+export type SpeakerRow = SpeakerMapRow & {
+  el_session_id: string;
+  needs_confirm?: boolean;
+  named_by?: "human" | "round" | "intro" | null;
+  split?: boolean;
+  voice_off?: boolean;
+  /** Being addressed (0098): a suggestion, shown as "Magnus?" to confirm. */
+  suggested_name?: string | null;
+  suggested_person_id?: string | null;
+};
 
 // The label text lives with the client's turns (lib/live/turns.ts); re-exported for the server.
 export { speakerLabelText };
@@ -66,8 +76,9 @@ function speakerEntries(heard: HeardLabel[], sessions: { id: string; started_at:
       elSessionId: h.el_session_id,
       speakerLabel: target,
       label: speakerLabelText(target, no),
-      displayName: isNamed(row) ? row!.display_name : null,
-      needsConfirm: isNamed(row) ? Boolean(row!.needs_confirm) : false,
+      // Unnamed but addressed (0098): "Magnus?" to confirm; a suggestion never merges or counts.
+      displayName: isNamed(row) ? row!.display_name : row?.suggested_name && !row.split ? row.suggested_name : null,
+      needsConfirm: isNamed(row) ? Boolean(row!.needs_confirm) : Boolean(row?.suggested_name && !row.split),
       ...(row?.voice_off ? { voiceOff: true } : {}),
       talkSeconds: Number(h.talk_ms) / 1000,
       firstMs: Number(h.first_ms),
@@ -219,7 +230,8 @@ export async function loadSpeakerView(
     if (res.error) throw new Error(`speakers: ${what}: ${res.error.message}`);
   }
   const sessionRows = (sessions.data ?? []) as { id: string; started_at: string; name_round_at: string | null }[];
-  const mapRows = (rows.data ?? []) as SpeakerRow[];
+  // Suggestions from being addressed (0098), read on their own: none before the migration.
+  const mapRows = withSuggestions((rows.data ?? []) as SpeakerRow[], await loadSuggestions(meeting.id));
   const used = new Set(mapRows.filter((r) => isNamed(r)).map((r) => r.person_id));
   const peopleList = ((people.data ?? []) as PersonOption[]).sort(
     (a, b) => Number(used.has(b.id)) - Number(used.has(a.id)) || a.name.localeCompare(b.name, "sv"),
@@ -293,15 +305,20 @@ async function withVoices<S extends Speaker & { personId: string | null }>(
   const sides = call ? labelChannels(segments, labelKey) : new Map<string, Channel>();
   const sideOf = (sp: S) => channelName(call, sp.elSessionId, sides.get(`${sp.elSessionId}::${sp.speakerLabel}`));
   const rowOf = (sessionId: string, label: string) => rows.find((r) => r.el_session_id === sessionId && r.speaker_label === label);
-  const labelOf = (sp: S, row: SpeakerRow | undefined) => ({
-    name: sp.displayName,
-    namedBy: row?.named_by ?? null,
-    needsConfirm: sp.needsConfirm,
-    personId: row?.person_id ?? null,
-    split: row?.split === true,
-    voiceOff: row?.voice_off === true,
-    enrolled: Boolean(sp.displayName && row?.person_id && data.enrolled.has(row.person_id)),
-  });
+  const labelOf = (sp: S, row: SpeakerRow | undefined) => {
+    // The label's own name; a suggestion (0098) is passed as one, never as the name.
+    const named = isNamed(row);
+    return {
+      name: named ? row!.display_name : null,
+      namedBy: row?.named_by ?? null,
+      needsConfirm: named ? Boolean(row!.needs_confirm) : false,
+      personId: row?.person_id ?? null,
+      split: row?.split === true,
+      voiceOff: row?.voice_off === true,
+      enrolled: Boolean(named && row?.person_id && data.enrolled.has(row.person_id)),
+      suggestion: !named && row?.suggested_name ? { name: row.suggested_name, personId: row.suggested_person_id ?? null } : null,
+    };
+  };
   // The names the label's own lines carry by voice (precedence per line), for "även Simon (röst)".
   const lineNames = new Map<string, Set<string>>();
   for (const s of segments) {
