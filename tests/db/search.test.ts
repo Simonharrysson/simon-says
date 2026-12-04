@@ -136,14 +136,22 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     expect(r.hits[0].text).toContain("");
     expect(await ids(jonas, "rymdraketen kanelbulle", true)).toEqual([]);
     expect(await ids(jonas, "rymdraketen kanelbulle", false)).toContain(devMeeting);
+    // Every word somewhere in the meeting, not on one line: the title and a decision.
+    expect(await ids(jonas, "sprintmöte rymdraketen")).toEqual([devMeeting]);
+    // A stopword alone is still searched; next to other words it is left out.
+    expect(await ids(maja, "den julfesten")).toEqual([allMeeting]);
   });
 
   it("transcript lines only where the org shares its transcript, never in the Må-runda window", async () => {
     const [r] = await searchAsUser(fmember.db, "kanotuthyrningen", { all: true });
     expect(r.id).toBe(fMeeting);
     expect(r.hits.map((h) => [h.source, snippetText(h.text), h.who])).toEqual([["transcript", "Vi pratar om kanotuthyrningen nu", "Karin Sjö"]]);
+    expect(await ids(fmember, "styrelsemöte kanotuthyrningen")).toEqual([fMeeting]);
     must("off", await admin.from("orgs").update({ share_transcript: false }).eq("id", forening));
     expect(await ids(fmember, "kanotuthyrningen")).toEqual([]);
+    // A hidden line never completes a Sök either (the title alone matches one word).
+    expect(await ids(fmember, "styrelsemöte kanotuthyrningen")).toEqual([]);
+    expect(await ids(fmember, "styrelsemöte")).toEqual([fMeeting]);
     must("on", await admin.from("orgs").update({ share_transcript: true }).eq("id", forening));
   });
 
@@ -169,10 +177,10 @@ describe.skipIf(!hasLocalSupabase)("search_meetings (0101)", () => {
     expect((await signedOut.rpc("search_meetings", { p_terms: ["julfesten"], p_all: true, p_limit: 20 })).error).not.toBeNull();
     // Syntax is never syntax.
     expect((await maja.db.rpc("search_meetings", { p_terms: ["julf:* | rymd:*", "!&()<->"], p_all: true, p_limit: 20 })).error).toBeNull();
-    for (const fn of ["search_terms_query", "search_in_checkin", "search_checkin_label", "mcp_search_meetings"]) {
+    for (const fn of ["search_term_queries", "search_in_checkin", "search_checkin_label", "mcp_search_meetings"]) {
       const args =
-        fn === "search_terms_query"
-          ? { p_terms: ["x"], p_all: true }
+        fn === "search_term_queries"
+          ? { p_terms: ["x"] }
           : fn === "search_in_checkin"
             ? { p_window: {}, p_ms: 0 }
             : fn === "search_checkin_label"

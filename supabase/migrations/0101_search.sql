@@ -11,8 +11,9 @@
 --   "budgeterad"; "möten" finds "möte", "mötet". No extension: unaccent is not immutable and would
 --   fold å/ä/ö (a different letter in Swedish); pg_trgm is not needed at this size.
 --
--- * search_terms_query(): the tsquery for some words (sanitised again here: never raw tsquery
---   text from a caller). p_all: every word must match (Sök) or any word may (Fråga ranks them).
+-- * search_term_queries(): one tsquery per word (sanitised again here: never raw tsquery text
+--   from a caller). Rows match any word; Sök (p_all) keeps only meetings whose readable rows
+--   together hold every word, Fråga ranks any.
 --
 -- * search_meetings(): as the signed-in user (auth.uid(), nothing when null), the hits in what the
 --   user may read, grouped per meeting, newest and best first. It restates no rule; it asks the
@@ -39,14 +40,17 @@ create index segments_text_fts_idx on public.segments using gin (to_tsvector('si
 create index history_items_text_fts_idx on public.history_items using gin (to_tsvector('simple', text));
 
 -- ---------------------------------------------------------------------------------------------
--- The query. At most 8 words of 2–40 characters; a word that is a Swedish or English stopword
--- ("vad", "om", "the") carries no meaning and is left out. Null when nothing is left.
-create function public.search_terms_query(p_terms text[], p_all boolean)
-returns tsquery
+-- The query: one tsquery per word. At most 8 words of 2–40 characters. A word that is a Swedish
+-- or English stopword ("vad", "om", "the") is left out while other words remain (a search for
+-- only "under" still searches for it). Each word matches as written and by its Swedish stem, as
+-- a prefix from 3 characters on. Empty when nothing is left.
+create function public.search_term_queries(p_terms text[])
+returns tsquery[]
 language plpgsql stable set search_path = ''
 as $$
 declare
-  v_q tsquery;
+  v_words tsquery[] := '{}';
+  v_stops tsquery[] := '{}';
   v_t text;
   v_s text;
   v_part tsquery;
@@ -58,8 +62,6 @@ begin
     continue when char_length(v_t) < 2 or char_length(v_t) > 40;
     v_n := v_n + 1;
     exit when v_n > 8;
-    continue when coalesce(cardinality(ts_lexize('swedish_stem', v_t)), 0) = 0
-      or coalesce(cardinality(ts_lexize('english_stem', v_t)), 0) = 0;
     if char_length(v_t) >= 3 then
       v_part := to_tsquery('simple', quote_literal(v_t) || ':*');
       v_s := (ts_lexize('swedish_stem', v_t))[1];
@@ -69,13 +71,18 @@ begin
     else
       v_part := to_tsquery('simple', quote_literal(v_t));
     end if;
-    v_q := case when v_q is null then v_part when p_all then v_q && v_part else v_q || v_part end;
+    if coalesce(cardinality(ts_lexize('swedish_stem', v_t)), 0) = 0
+      or coalesce(cardinality(ts_lexize('english_stem', v_t)), 0) = 0 then
+      v_stops := array_append(v_stops, v_part);
+    else
+      v_words := array_append(v_words, v_part);
+    end if;
   end loop;
-  return v_q;
+  return case when cardinality(v_words) > 0 then v_words else v_stops end;
 end;
 $$;
-revoke all on function public.search_terms_query(text[], boolean) from public, anon, authenticated;
-grant execute on function public.search_terms_query(text[], boolean) to service_role;
+revoke all on function public.search_term_queries(text[]) from public, anon, authenticated;
+grant execute on function public.search_term_queries(text[]) to service_role;
 
 -- An old meeting's stored Må-runda window hides a line starting at p_ms (lib/meetings/legacy-
 -- checkin.ts legacyCheckinSpan, and 0069's startMs/endMs rule: the wider of the two).
@@ -131,21 +138,27 @@ as $$
 #variable_conflict use_column
 declare
   v_uid uuid := auth.uid();
+  v_parts tsquery[];
+  v_part tsquery;
   v_q tsquery;
-  v_hl tsquery;
+  v_all boolean := coalesce(p_all, true);
   v_limit int := least(greatest(coalesce(p_limit, 20), 1), 50);
-  v_opts text := 'StartSel=' || chr(57344) || ', StopSel=' || chr(57345)
-    || ', MaxWords=22, MinWords=8, ShortWord=2, MaxFragments=1, HighlightAll=false';
+  v_marks text := 'StartSel=' || chr(57344) || ', StopSel=' || chr(57345);
+  -- A short line whole (never an amount or a name cut off its ends); a long one as a fragment.
+  v_whole text := v_marks || ', HighlightAll=true';
+  v_frag text := v_marks || ', MaxWords=30, MinWords=12, ShortWord=0, MaxFragments=1';
 begin
   if v_uid is null then
     return;
   end if;
-  v_q := public.search_terms_query(p_terms, coalesce(p_all, true));
-  if v_q is null then
+  v_parts := public.search_term_queries(p_terms);
+  if coalesce(cardinality(v_parts), 0) = 0 then
     return;
   end if;
-  -- Every word marked in a snippet, also in Sök (where all must match somewhere in the meeting).
-  v_hl := public.search_terms_query(p_terms, false);
+  -- Rows match any word; Sök then keeps the meetings whose visible rows hold every word.
+  foreach v_part in array v_parts loop
+    v_q := case when v_q is null then v_part else v_q || v_part end;
+  end loop;
 
   return query
   with
@@ -220,9 +233,18 @@ begin
     select r.*, p.id, 'import'
     from raw r join protocols p on p.id = r.pid
   ),
+  -- Sök: every word somewhere in what this user may read of the meeting (never a hidden line).
+  covered as (
+    select a.* from allowed a
+    where not v_all
+      or not exists (
+        select 1 from unnest(v_parts) as w(q)
+        where not exists (select 1 from allowed b where b.gid = a.gid and to_tsvector('simple', b.body) @@ w.q)
+      )
+  ),
   ranked as (
-    select a.*, row_number() over (partition by a.gid order by a.rank desc, a.at_ms nulls last) as rn
-    from allowed a
+    select c.*, row_number() over (partition by c.gid order by c.rank desc, c.at_ms nulls last) as rn
+    from covered c
   ),
   groups as (
     select r.gid, r.gkind, max(r.rank) + 0.05::float8 * least(count(*), 10) as best
@@ -246,7 +268,7 @@ begin
     (
       select coalesce(jsonb_agg(jsonb_build_object(
           'source', r.source,
-          'text', ts_headline('simple', left(r.body, 4000), v_hl, v_opts),
+          'text', ts_headline('simple', left(r.body, 4000), v_q, case when char_length(r.body) <= 300 then v_whole else v_frag end),
           'item_id', r.item_id,
           'at_ms', r.at_ms,
           'who', r.who,

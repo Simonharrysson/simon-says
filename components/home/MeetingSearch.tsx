@@ -137,7 +137,8 @@ export function MeetingSearch() {
         onSubmit={(e) => {
           e.preventDefault();
           if (mode === "search") runSearch(q);
-          else if (q.trim()) runAsk(q);
+          // One paid call at a time: Enter while it answers does nothing.
+          else if (q.trim() && ask.state !== "loading") runAsk(q);
         }}
       >
         <div className="relative min-w-0 flex-1 basis-64">
