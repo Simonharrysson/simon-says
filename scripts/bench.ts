@@ -28,7 +28,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { CATEGORIES, checkGold, isDraft, parseGold, type Category, type Gold } from "./lib/bench-gold";
-import { cacheKey, JUDGE_EFFORT, JUDGE_SYSTEM, JudgeOutput, judgeSchema, judgeUser, readCache, toMatches, writeCache } from "./lib/bench-judge";
+import { cacheKey, JUDGE_EFFORT, JUDGE_MODEL, JUDGE_SYSTEM, JUDGE_VERSION, JudgeOutput, judgeSchema, judgeUser, readCache, toMatches, writeCache } from "./lib/bench-judge";
 import { cheapCall } from "./lib/bench-llm";
 import { metrics, predictedFrom, PRODUCED, scoreMeeting, spread, sumCounts, type Counts, type Errors, type Pred } from "./lib/bench-score";
 import { ledgerAdd, ledgerTotal, loadExpected, loadLines, mmss, runReplay, type Expected, type ReplayResult } from "./lib/notes-run";
@@ -238,6 +238,25 @@ function details(runs: Run[], ms: Map<string, Meeting>): string {
   return out.join("\n");
 }
 
+/** table.txt and summary.json (numbers only: no item text) in `dir`. */
+function saveOutputs(dir: string, runs: Run[], meta: Record<string, unknown>) {
+  const repeat = Math.max(...runs.map((r) => r.run));
+  writeFileSync(join(dir, "table.txt"), `${table(runs)}\n`);
+  const summary = {
+    ...meta,
+    repeat,
+    engineUsd: runs.reduce((s, r) => s + r.engineUsd, 0),
+    judgeUsd: runs.reduce((s, r) => s + r.judgeUsd, 0),
+    judge: { version: JUDGE_VERSION, model: JUDGE_MODEL, effort: JUDGE_EFFORT },
+    runs: runs.map(({ preds: _p, errors: _e, ...rest }) => ({ ...rest, metrics: metrics(rest.counts) })),
+    all: Array.from({ length: repeat }, (_, k) => {
+      const c = sumCounts(runs.filter((r) => r.run === k + 1).map((r) => r.counts));
+      return { run: k + 1, counts: c, metrics: metrics(c) };
+    }),
+  };
+  writeFileSync(join(dir, "summary.json"), JSON.stringify(summary, null, 2));
+}
+
 async function pool<T>(tasks: (() => Promise<T>)[], n: number): Promise<T[]> {
   const out: T[] = new Array(tasks.length);
   let next = 0;
@@ -302,8 +321,9 @@ async function main() {
       const { out, usd } = await judge(m, preds, { offline, budget });
       runs.push(scoreRun(m, s.run, s, out, usd));
     }
-    const t = table(runs);
-    console.log(t + details(runs, byName));
+    console.log(table(runs) + details(runs, byName));
+    saveOutputs(rescore, runs, { rescored: new Date().toISOString(), source: runs.length ? byName.get(runs[0].name)?.source : null });
+    console.log(`\nsaved: ${join(rescore, "table.txt")}, summary.json`);
     return;
   }
 
@@ -367,29 +387,7 @@ async function main() {
   console.log(`\n${t}\n${d}`);
   const engineUsd = runs.reduce((s, r) => s + r.engineUsd, 0);
   const judgeUsd = runs.reduce((s, r) => s + r.judgeUsd, 0);
-  writeFileSync(join(outDir, "table.txt"), `${t}\n`);
-  writeFileSync(
-    join(outDir, "summary.json"),
-    JSON.stringify(
-      {
-        label,
-        source,
-        mode,
-        tickSec: tickMs / 1000,
-        repeat,
-        stopped,
-        engineUsd,
-        judgeUsd,
-        runs: runs.map(({ preds: _p, errors: _e, ...rest }) => ({ ...rest, metrics: metrics(rest.counts) })),
-        all: Array.from({ length: repeat }, (_, k) => {
-          const c = sumCounts(runs.filter((r) => r.run === k + 1).map((r) => r.counts));
-          return { run: k + 1, counts: c, metrics: metrics(c) };
-        }),
-      },
-      null,
-      2,
-    ),
-  );
+  saveOutputs(outDir, runs, { label, source, mode, tickSec: tickMs / 1000, stopped });
   console.log(`\nthis run: engine $${engineUsd.toFixed(4)} + judge $${judgeUsd.toFixed(4)}; ledger total $${ledgerTotal(LEDGER).toFixed(4)} of $${budget}`);
   if (stopped) console.log(`STOPPED EARLY: ${stopped} (only finished meetings are in the table)`);
   console.log(`saved: ${outDir}`);

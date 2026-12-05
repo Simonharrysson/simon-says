@@ -36,6 +36,7 @@ export function reviewSheet(golds: (Gold & { title?: string; minutes?: number })
   :root { color-scheme: light dark; --bg: #fafaf9; --card: #ffffff; --tint: #f4f4f2; --text: #1c1917; --muted: #78716c; --line: #e7e5e4; --accent: #2563eb; --off: #a8a29e; }
   @media (prefers-color-scheme: dark) { :root { --bg: #0c0a09; --card: #1c1917; --tint: #292524; --text: #f5f5f4; --muted: #a8a29e; --line: #292524; --accent: #60a5fa; --off: #57534e; } }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
   main { max-width: 980px; margin: 0 auto; padding: 24px 16px 96px; }
   h1 { font-size: 20px; margin: 0 0 4px; }
@@ -58,7 +59,7 @@ export function reviewSheet(golds: (Gold & { title?: string; minutes?: number })
   .foot { display: flex; gap: 12px; align-items: center; padding-top: 12px; border-top: 1px solid var(--line); }
   .bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); box-shadow: 0 -1px 3px rgb(0 0 0 / .08); padding: 10px 16px; display: flex; gap: 12px; justify-content: center; align-items: center; }
   .done-badge { font-size: 12px; color: var(--accent); }
-  @media (max-width: 600px) { .row { grid-template-columns: 28px 1fr; } .row .quote, .row .extra, .row .text { grid-column: 1 / -1; } }
+  @media (max-width: 600px) { .head h2 { flex-basis: 100%; } .row { grid-template-columns: 28px 1fr; } .row .quote, .row .extra, .row .text { grid-column: 1 / -1; } }
   @media (prefers-reduced-motion: reduce) { button:active { transform: none; } }
 </style>
 </head>
