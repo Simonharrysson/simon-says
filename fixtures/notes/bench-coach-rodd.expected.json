@@ -1,0 +1,78 @@
+{
+  "source": "Fictional bench fixture (scripts/bench.ts): traps the suggestion-vs-commitment error. Invented people and places; no real meeting. A rowing coach makes two suggestions to the recorder: one accepted (a commitment), one declined; a 'vi borde' nobody takes.",
+  "orgName": "Roddklubben Strömmen",
+  "speakerNames": {
+    "S1-speaker_0": "Noah Lindgren",
+    "S1-speaker_1": "Kate Miller",
+    "S1-speaker_2": "Ida Persson"
+  },
+  "languages": [
+    "sv",
+    "en"
+  ],
+  "traps": [
+    "The trailer suggestion is accepted ('Ja, det gör jag, jag bokar släpet till lördag'): a real commitment.",
+    "The junior training plan is declined ('nej, det tar jag inte nu'): never a task.",
+    "'Vi borde kanske köpa nya åror' is a suggestion nobody takes: never a task.",
+    "Who drives the minibus is left open; Ida's e-mail to the club is a commitment.",
+    "Training at six on Thursdays was decided last week and only confirmed."
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Noah Lindgren",
+      "text": "Boka båtsläpet",
+      "due": "lördag",
+      "match": [
+        [
+          "*släp*",
+          "trailer*"
+        ]
+      ]
+    },
+    {
+      "key": "A2",
+      "owner": "Ida Persson",
+      "text": "Mejla klubben om en extra förare",
+      "due": "i kväll",
+      "match": [
+        [
+          "förare*",
+          "driver*",
+          "minibuss*"
+        ]
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "A junior training plan task (declined)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "träningsplan*",
+          "training plan*",
+          "junior*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "A task to buy new oars (a 'vi borde' nobody took)",
+      "sections": [
+        "action",
+        "decision"
+      ],
+      "match": [
+        [
+          "åror*",
+          "åra",
+          "oar*"
+        ]
+      ]
+    }
+  ]
+}

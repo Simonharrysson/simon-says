@@ -1,0 +1,109 @@
+{
+  "source": "Fictional bench fixture (scripts/bench.ts): traps the suggestion-vs-commitment error. Invented people and places; no real meeting. A three-person startup standup in English and Swedish; a co-founder suggests a competitor benchmark the recorder does not take on.",
+  "orgName": "Rullbolaget",
+  "speakerNames": {
+    "S1-speaker_0": "Sam Okoye",
+    "S1-speaker_1": "Lea Berg",
+    "S1-speaker_2": "Tomas Nyberg"
+  },
+  "languages": [
+    "en",
+    "sv"
+  ],
+  "traps": [
+    "Tomas' 'maybe you could benchmark three competitors' pricing' is answered 'let's see if there's time': never a task.",
+    "Per-minute vs per-ride pricing is parked: no decision.",
+    "The Christmas lunch talk is off-topic drift.",
+    "Demo day on 3 March is a date said in passing."
+  ],
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Beta to twenty test users on Monday 12 January",
+      "match": [
+        [
+          "beta*"
+        ],
+        [
+          "12",
+          "twelfth",
+          "tolfte"
+        ]
+      ]
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Lea Berg",
+      "text": "Fix the login bug",
+      "due": "Wednesday",
+      "match": [
+        [
+          "login*",
+          "inlogg*"
+        ]
+      ]
+    },
+    {
+      "key": "A2",
+      "owner": "Sam Okoye",
+      "text": "Summarise the user interviews",
+      "due": "Friday",
+      "match": [
+        [
+          "interview*",
+          "intervju*"
+        ]
+      ]
+    },
+    {
+      "key": "A3",
+      "owner": "Tomas Nyberg",
+      "text": "Book a rehearsal room for the pitch",
+      "due": "today",
+      "match": [
+        [
+          "rehearsal*",
+          "room*",
+          "rum*",
+          "lokal*",
+          "repetition*",
+          "övning*"
+        ]
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "A competitor-pricing benchmark task (a suggestion not taken)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "competitor*",
+          "konkurrent*",
+          "benchmark*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "A pricing-model decision (parked)",
+      "sections": [
+        "decision"
+      ],
+      "match": [
+        [
+          "per minute",
+          "per ride",
+          "per minut",
+          "per resa",
+          "per tur"
+        ]
+      ]
+    }
+  ]
+}

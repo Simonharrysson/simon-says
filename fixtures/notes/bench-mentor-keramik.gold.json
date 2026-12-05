@@ -1,0 +1,53 @@
+{
+  "meeting": "bench-mentor-keramik",
+  "source": "fixture",
+  "status": "reviewed",
+  "me": "Elin Ström",
+  "items": [
+    {
+      "id": "G1",
+      "category": "my_commitment",
+      "text": "Elin skickar beställningen av lera till leverantören",
+      "owner": "Elin Ström",
+      "due": "torsdag",
+      "claude_can_start": false
+    },
+    {
+      "id": "G2",
+      "category": "other_commitment",
+      "text": "Gunnar kollar ugnens termostat",
+      "owner": "Gunnar Wik",
+      "due": "innan helgen",
+      "claude_can_start": false
+    },
+    {
+      "id": "G3",
+      "category": "my_commitment",
+      "text": "Elin gör ett första utkast till ansökan om kulturstöd",
+      "owner": "Elin Ström",
+      "due": "nästa vecka",
+      "claude_can_start": true
+    },
+    {
+      "id": "G4",
+      "category": "suggestion",
+      "text": "Gunnar föreslår att Elin skriver en prislista för kurserna till hemsidan (Elin tackar nej för nu)"
+    },
+    {
+      "id": "G5",
+      "category": "open_question",
+      "text": "Ska kursavgiften höjas till hösten? Tas nästa gång."
+    },
+    {
+      "id": "G6",
+      "category": "date",
+      "text": "Ansökan till kommunens kulturstöd stänger 15 januari",
+      "due": "15 januari"
+    },
+    {
+      "id": "G7",
+      "category": "decision",
+      "text": "Öppet hus lördag 14 februari"
+    }
+  ]
+}

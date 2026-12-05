@@ -1,0 +1,45 @@
+{
+  "meeting": "bench-festival-volunteers",
+  "source": "fixture",
+  "status": "reviewed",
+  "me": "Maja Holm",
+  "items": [
+    {
+      "id": "G1",
+      "category": "decision",
+      "text": "The festival is one day, Saturday 6 June; the Sunday is dropped"
+    },
+    {
+      "id": "G2",
+      "category": "suggestion",
+      "text": "Karin suggests Maja asks the municipality about the permit; Maja deflects, Jonas makes no promise"
+    },
+    {
+      "id": "G3",
+      "category": "my_commitment",
+      "text": "Maja drafts the volunteer schedule and shares it",
+      "owner": "Maja Holm",
+      "due": "this weekend",
+      "claude_can_start": true
+    },
+    {
+      "id": "G4",
+      "category": "other_commitment",
+      "text": "Priya calls the sound company about the quote",
+      "owner": "Priya Shah",
+      "due": "tomorrow",
+      "claude_can_start": false
+    },
+    {
+      "id": "G5",
+      "category": "open_question",
+      "text": "Do we need insurance for the bouncy castle? Nobody knows yet."
+    },
+    {
+      "id": "G6",
+      "category": "date",
+      "text": "Ticket sales open 1 April",
+      "due": "1 April"
+    }
+  ]
+}
