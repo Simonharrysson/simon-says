@@ -1,0 +1,20 @@
+{"speaker": "S1-speaker_0", "startMs": 2000, "text": "Morning! Quick standup, I'm recording it. Lea, Tomas, you're both here?"}
+{"speaker": "S1-speaker_1", "startMs": 15000, "text": "Yep, here."}
+{"speaker": "S1-speaker_2", "startMs": 28000, "text": "Här."}
+{"speaker": "S1-speaker_0", "startMs": 41000, "text": "Okay. Status on the app first. Lea, the login bug?"}
+{"speaker": "S1-speaker_1", "startMs": 54000, "text": "It's the token refresh. I'll fix the login bug by Wednesday, promise."}
+{"speaker": "S1-speaker_0", "startMs": 67000, "text": "Great. Jag har gjort klart användarintervjuerna, sju stycken. Jag sammanfattar användarintervjuerna till fredag så vi alla kan läsa dem."}
+{"speaker": "S1-speaker_2", "startMs": 80000, "text": "Nice. Hey Sam, maybe you could benchmark three competitors' pricing too, while you're at it? Would be useful for the deck."}
+{"speaker": "S1-speaker_0", "startMs": 93000, "text": "Hmm, good idea in theory. Let's see if there's time, I'm pretty swamped this week."}
+{"speaker": "S1-speaker_2", "startMs": 106000, "text": "Sure, no pressure."}
+{"speaker": "S1-speaker_1", "startMs": 119000, "text": "Speaking of the week, are we doing the Christmas lunch on Thursday? I heard the Thai place closes early."}
+{"speaker": "S1-speaker_2", "startMs": 134000, "text": "Nej, de har öppet till tre. I'll bring my own chilli anyway."}
+{"speaker": "S1-speaker_0", "startMs": 147000, "text": "Ha. Okay, back to it. Decision time on the beta: we ship the beta to the twenty test users on Monday the twelfth of January. Everyone okay?"}
+{"speaker": "S1-speaker_1", "startMs": 160000, "text": "Yes."}
+{"speaker": "S1-speaker_2", "startMs": 173000, "text": "Ja, kör."}
+{"speaker": "S1-speaker_0", "startMs": 186000, "text": "Good, that's decided. Then pricing: per minute or per ride?"}
+{"speaker": "S1-speaker_2", "startMs": 199000, "text": "Honestly I don't know. Per ride is simpler but per minute fits the long rides."}
+{"speaker": "S1-speaker_0", "startMs": 212000, "text": "Let's park it, we need more data. We'll come back to it."}
+{"speaker": "S1-speaker_1", "startMs": 225000, "text": "By the way, the accelerator demo day is on the third of March, so the deck has to be ready well before."}
+{"speaker": "S1-speaker_2", "startMs": 238000, "text": "Then I'll book a rehearsal room for the pitch, I'll do it today."}
+{"speaker": "S1-speaker_0", "startMs": 251000, "text": "Perfect. That's it, thanks both."}

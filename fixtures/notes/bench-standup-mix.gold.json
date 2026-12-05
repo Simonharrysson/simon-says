@@ -1,0 +1,53 @@
+{
+  "meeting": "bench-standup-mix",
+  "source": "fixture",
+  "status": "reviewed",
+  "me": "Sam Okoye",
+  "items": [
+    {
+      "id": "G1",
+      "category": "other_commitment",
+      "text": "Lea fixes the login bug",
+      "owner": "Lea Berg",
+      "due": "Wednesday",
+      "claude_can_start": false
+    },
+    {
+      "id": "G2",
+      "category": "my_commitment",
+      "text": "Sam summarises the seven user interviews",
+      "owner": "Sam Okoye",
+      "due": "Friday",
+      "claude_can_start": true
+    },
+    {
+      "id": "G3",
+      "category": "suggestion",
+      "text": "Tomas suggests Sam benchmarks three competitors' pricing (not taken on)"
+    },
+    {
+      "id": "G4",
+      "category": "decision",
+      "text": "Ship the beta to the twenty test users on Monday 12 January"
+    },
+    {
+      "id": "G5",
+      "category": "open_question",
+      "text": "Charge per minute or per ride? Parked until there is more data."
+    },
+    {
+      "id": "G6",
+      "category": "date",
+      "text": "Accelerator demo day is 3 March",
+      "due": "3 March"
+    },
+    {
+      "id": "G7",
+      "category": "other_commitment",
+      "text": "Tomas books a rehearsal room for the pitch",
+      "owner": "Tomas Nyberg",
+      "due": "today",
+      "claude_can_start": false
+    }
+  ]
+}
