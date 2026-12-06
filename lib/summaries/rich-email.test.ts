@@ -92,6 +92,21 @@ describe("structured summary e-mail (0085)", () => {
     expect(erik[0]).toMatchObject({ mine: true, tasks: [{ text: "Måla bryggan" }, { text: "Köpa rep" }] });
   });
 
+  it("security L1: a member titled after a shared owner text gets no 'Du' group for it; a real role with 'och' still does", () => {
+    const people = [
+      ...fixturePeople,
+      { id: "p-mallory", name: "Mallory Lind", role: "Erik Lund och Anna" },
+      { id: "p-vera", name: "Vera Nord", role: "Kultur och fritid" },
+    ];
+    const summary = { ...fixtureSummary, tasks: [
+      { text: "Måla bryggan", owner: "Erik Lund och Anna", due: null },
+      { text: "Boka scen", owner: "Kultur och fritid", due: null },
+    ] };
+    expect(groupTasks(summary, "p-mallory", people).filter((g) => g.mine)).toEqual([]);
+    expect(groupTasks(summary, "p-anna", people).find((g) => g.mine)?.tasks.map((t) => t.text)).toEqual(["Måla bryggan"]);
+    expect(groupTasks(summary, "p-vera", people).find((g) => g.mine)?.tasks.map((t) => t.text)).toEqual(["Boka scen"]);
+  });
+
   it("Taltid only when the speakers are known; links only where the recipient may go", () => {
     const none = renderRichSummaryEmail({ ...base, summary: { ...fixtureSummary, talk: [] }, meetingHref: null });
     expect(none.html).not.toContain("Taltid");

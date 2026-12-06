@@ -86,18 +86,48 @@ function ownersOfPart(part: string, people: RolePerson[]): RolePerson[] {
   return named;
 }
 
+/** The one person whose full name or role is exactly `text` (case and spaces aside), else null. */
+function exactlyNamed(text: string, people: RolePerson[]): RolePerson | null {
+  const t = norm(text);
+  const hit = people.filter((p) => norm(p.name) === t || (p.role ? norm(p.role) === t : false));
+  return hit.length === 1 ? hit[0] : null;
+}
+
+/** Does the owner text join names ("och", "and", ",", "&", "+")? */
+export const joinsOwners = (text: string) => OWNER_JOIN.test(text.normalize("NFC")) || PART_JOIN.test(text);
+
 /**
  * Every person an owner text names: "Anna Berg och Olle" → Anna and Olle. Text without "och"/"and"/
- * "," is one owner as before (resolveOwner), except that "&"/"+" may join names; text with them is
- * never matched whole, so a person whose name or role is the joined text never takes the task
- * (security review L1). Each part is resolved exactly as resolveOwner does (full name, unique first
- * name, unique role); a part that names nobody, several people, or reads two ways adds nobody. No
- * partial or fuzzy names. Each person once.
+ * "," is one owner as before (resolveOwner), except that "&"/"+" may join names. Text with them is
+ * matched whole only when it is exactly one person's role or full name and no part names anyone
+ * ("Kultur och fritid"), so a person titled after the joined text ("Nils Ek och Karin") never takes
+ * the task (security review L1). Each part is resolved exactly as resolveOwner does (full name,
+ * unique first name, unique role); a part that names nobody, several people, or reads two ways adds
+ * nobody. No partial or fuzzy names. Each person once.
  */
 export function resolveOwners(ownerText: string, people: RolePerson[]): RolePerson[] {
+  const parts = ownerText.normalize("NFC").split(OWNER_JOIN);
   const out = new Map<string, RolePerson>();
-  for (const part of ownerText.normalize("NFC").split(OWNER_JOIN)) {
+  for (const part of parts) {
     for (const p of ownersOfPart(part, people)) if (!out.has(p.id)) out.set(p.id, p);
   }
+  if (parts.length > 1 && !out.size) {
+    const whole = exactlyNamed(ownerText, people);
+    if (whole) return [whole];
+  }
   return [...out.values()];
+}
+
+/**
+ * The ONE person an owner text names, for what holds a single owner (owner_person_id, a Företag
+ * handoff, the AI summary mail's groups); null for a shared text ("Nils Ek och Karin", "Nils &
+ * Karin"), whoever is named or titled like it. A role with "och" that is the whole text ("Kultur och
+ * fritid") is still its holder, as in resolveOwners.
+ */
+export function soleOwner(ownerText: string, people: RolePerson[]): RolePerson | null {
+  const parts = ownerText.normalize("NFC").split(OWNER_JOIN);
+  if (parts.length > 1) return parts.some((p) => ownersOfPart(p, people).length) ? null : exactlyNamed(ownerText, people);
+  const pieces = ownerText.split(PART_JOIN);
+  if (pieces.length > 1 && pieces.some((p) => p.trim() && resolveOwner(p, people))) return null;
+  return resolveOwner(ownerText, people);
 }

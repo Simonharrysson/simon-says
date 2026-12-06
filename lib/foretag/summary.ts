@@ -2,7 +2,7 @@ import "server-only";
 import { createTaskHandoffs, viewerIds } from "@/lib/db/foretag";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { hasPlaceholder, stripPlaceholders } from "@/lib/notes/tasks";
-import { resolveOwner, type RolePerson } from "@/lib/people/roles";
+import { soleOwner, type RolePerson } from "@/lib/people/roles";
 import { audiencePeople } from "./audience";
 
 // A Företag meeting's summary (0050; a förening with groups, 0054, for the held tasks): who it is for (the meeting's group + attendees, only viewers)
@@ -45,7 +45,7 @@ export function foretagSummaryPeople<T extends { id: string; member_user_id?: st
 
 /**
  * Each open task's one owner: the person link, else the owner text resolved as ONE person by name
- * or role (resolveOwner). Unlike Mina uppgifter, a shared owner text ("Maja och Leo") holds nothing:
+ * or role (soleOwner). Unlike Mina uppgifter, a shared owner text ("Maja och Leo") holds nothing:
  * a task has at most one handoff (task_handoffs unique (meeting_id, item_id), 0050), and handing it
  * to one co-owner alone would drop the others; it stays on the meeting for them. Pure.
  */
@@ -56,7 +56,7 @@ export function taskOwners(
   const out: { item_id: string; person_id: string; text?: string }[] = [];
   for (const r of rows) {
     if (r.section !== "action" || r.deleted_by_human || r.done) continue;
-    const id = r.owner_person_id ?? (r.owner ? resolveOwner(r.owner, people)?.id : null);
+    const id = r.owner_person_id ?? (r.owner ? soleOwner(r.owner, people)?.id : null);
     if (!id) continue;
     // A line a person edited (a förening that requires Vem/När/Klart när) may still show our
     // placeholders: the approver and the owner get it without them.

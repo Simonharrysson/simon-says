@@ -1,7 +1,7 @@
 import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { PLACEHOLDER, TASK_FIELDS, isOverdue, missingFields, stripPlaceholders, type TaskField } from "@/lib/notes/tasks";
-import { resolveOwners } from "@/lib/people/roles";
+import { joinsOwners, resolveOwner, resolveOwners } from "@/lib/people/roles";
 import { ownerFromSpeech } from "@/lib/notes/owner-speech";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
@@ -87,6 +87,10 @@ function guestName(name: string | null | undefined, people: { name: string }[]):
   return people.some((p) => sameName(p.name) === n) ? null : n;
 }
 
+/** An owner text a guest may hold: it names nobody in the list (no name, first name or role) and joins no names (security review L3). */
+const guestMayOwn = (owner: string, people: { id: string; name: string; role?: string | null }[]) =>
+  !joinsOwners(owner) && !resolveOwner(owner, people) && !resolveOwners(owner, people).length;
+
 /** The content for one meeting; `forPerson` marks that person's tasks and puts them first. */
 export function summaryContent(
   items: SummaryItem[],
@@ -118,7 +122,7 @@ export function summaryContent(
   const people = opts.people ?? [];
   const guest = guestName(opts.forGuest?.name, people);
   const mine = (r: SummaryItem) =>
-    (guest !== null && !r.owner_person_id && !!r.owner && sameName(r.owner) === guest) ||
+    (guest !== null && !r.owner_person_id && !!r.owner && sameName(r.owner) === guest && guestMayOwn(r.owner, people)) ||
     // A shared owner text ("Erik och Anna") is each named person's (resolveOwners, as Mina uppgifter).
     (me !== null && (r.owner_person_id === me || (r.owner ? resolveOwners(r.owner, people).some((p) => p.id === me) : false)));
   const allTasks = rows

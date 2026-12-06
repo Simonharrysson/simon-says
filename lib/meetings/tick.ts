@@ -26,7 +26,7 @@ import type { FormatProfile } from "@/lib/formats/schema";
 import { FORMAT_NAMES } from "@/lib/formats/standard";
 import { profileFor } from "@/lib/formats/store";
 import type { AgendaContext } from "@/lib/notes/agenda-prompt";
-import { ownerLabel, resolveOwner } from "@/lib/people/roles";
+import { ownerLabel, resolveOwner, soleOwner } from "@/lib/people/roles";
 import { testPeople, usesTestPeople } from "@/lib/testmeeting/fixture";
 import { appendTranscript, formatTimestamp, type TranscriptLine } from "@/lib/docs/transcript";
 import { getEnv } from "@/lib/env";
@@ -962,7 +962,8 @@ async function loadFormat(meeting: MeetingRow): Promise<{ profile: FormatProfile
 export function withOwnerIds(rows: NoteItemRow[], people: PersonRow[]): NoteItemRow[] {
   return rows.map((r) => {
     if (r.carried_from_id != null) return r;
-    const id = r.owner ? (resolveOwner(r.owner, people)?.id ?? null) : null;
+    // One owner link only: a shared owner text links nobody (soleOwner, security review L1).
+    const id = r.owner ? (soleOwner(r.owner, people)?.id ?? null) : null;
     return (r.owner_person_id ?? null) === id ? r : { ...r, owner_person_id: id };
   });
 }

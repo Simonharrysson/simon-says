@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownerLabel, resolveOwner, resolveOwners, validRole } from "./roles";
+import { ownerLabel, resolveOwner, resolveOwners, soleOwner, validRole } from "./roles";
 
 describe("validRole", () => {
   it("cleans and accepts", () => {
@@ -132,6 +132,30 @@ describe("resolveOwners: every person a shared owner text names", () => {
     // Without a second reading the role stays one owner.
     expect(resolveOwners("PR & Event och Karin", people).map((p) => p.id)).toEqual(["p-nils", "p-karin"]);
     expect(resolveOwners("PR & Event", people).map((p) => p.id)).toEqual(["p-nils"]);
+  });
+});
+
+describe("a real role with 'och' (regression) and soleOwner", () => {
+  const people = [
+    { id: "p-nils", name: "Nils Ek" },
+    { id: "p-karin", name: "Karin Holm" },
+    { id: "p-vera", name: "Vera Nord", role: "Kultur och fritid" },
+    { id: "p-mallory", name: "Mallory Lind", role: "Nils Ek och Karin" },
+    { id: "p-pr", name: "Per Ros", role: "PR & Event" },
+  ];
+  it("resolveOwners: a role that is the whole text counts when no part names anyone; the takeover stays blocked", () => {
+    expect(resolveOwners("Kultur och fritid", people).map((p) => p.id)).toEqual(["p-vera"]);
+    expect(resolveOwners("kultur  och FRITID", people).map((p) => p.id)).toEqual(["p-vera"]);
+    expect(resolveOwners("Nils Ek och Karin", people).map((p) => p.id)).toEqual(["p-nils", "p-karin"]);
+  });
+  it("soleOwner: one person only when the text names one; a shared text is nobody's alone", () => {
+    expect(soleOwner("Nils Ek", people)?.id).toBe("p-nils");
+    expect(soleOwner("Kultur och fritid", people)?.id).toBe("p-vera");
+    expect(soleOwner("PR & Event", people)?.id).toBe("p-pr");
+    expect(soleOwner("Nils Ek och Karin", people)).toBeNull();
+    expect(soleOwner("Gösta och Karin", people)).toBeNull();
+    expect(soleOwner("Nils & Karin", people)).toBeNull();
+    expect(soleOwner("Ingen alls", people)).toBeNull();
   });
 });
 

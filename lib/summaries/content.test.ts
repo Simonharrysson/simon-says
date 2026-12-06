@@ -82,6 +82,19 @@ describe("summaryContent", () => {
     expect(mine("Erik Lund")).toEqual([]);
   });
 
+  it("security L3: a guest named after a member's role or a joined text gets nothing", () => {
+    const listed = [...people, { id: "p-vice", name: "Olle Ek", role: "Vice Ordförande" }];
+    const tasks = [
+      item({ id: "h1", section: "action", kind: "task", text: "Öppna mötet", owner: "Vice Ordförande" }),
+      item({ id: "h2", section: "action", kind: "task", text: "Hämta stolar", owner: "Karin och Nils" }),
+      item({ id: "h3", section: "action", kind: "task", text: "Köpa kaffe", owner: "kassören" }),
+    ];
+    const mine = (name: string) => summaryContent(tasks, { people: listed, forGuest: { name } }).tasks.filter((t) => t.mine).map((t) => t.text);
+    expect(mine("Vice Ordförande")).toEqual([]);
+    expect(mine("Karin och Nils")).toEqual([]);
+    expect(mine("Kassören Holm")).toEqual([]);
+  });
+
   it("a task done through its tasks copy is left out", () => {
     const c = summaryContent([item({ id: "a", section: "action", kind: "task", text: "X" }), item({ id: "a-t", section: "action", kind: "task", text: "X", copy_of: "a", done: true })]);
     expect(c.tasks).toEqual([]);

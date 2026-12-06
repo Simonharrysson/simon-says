@@ -545,6 +545,21 @@ describe("format layout: attendees, items, server rows", () => {
     expect(tick.serverItems({ ...base, final: true, tidRow: false })).toEqual([]);
   });
 
+  it("withOwnerIds (security L1): a person titled after a shared owner text never gets its owner link; a real role with 'och' still does", () => {
+    const people = [
+      { id: "p-nils", org_id: "o", name: "Nils Ek", member_user_id: null, role: null },
+      { id: "p-karin", org_id: "o", name: "Karin Holm", member_user_id: null, role: null },
+      { id: "p-mallory", org_id: "o", name: "Mallory Lind", member_user_id: null, role: "Nils Ek och Karin" },
+      { id: "p-vera", org_id: "o", name: "Vera Nord", member_user_id: null, role: "Kultur och fritid" },
+    ];
+    const rows = [
+      row({ id: "n1", section: "action", owner: "Nils Ek och Karin" }),
+      row({ id: "n2", section: "action", owner: "Kultur och fritid" }),
+      row({ id: "n3", section: "action", owner: "Nils Ek" }),
+    ];
+    expect(tick.withOwnerIds(rows, people).map((r) => r.owner_person_id ?? null)).toEqual([null, "p-vera", "p-nils"]);
+  });
+
   it("withOwnerIds: resolves owners, keeps a carried row's id, clears an owner-less row", () => {
     const people = [
       { id: "p-anna", org_id: "o", name: "Anna Berg", member_user_id: null, role: "Kassör" },
