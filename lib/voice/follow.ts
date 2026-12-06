@@ -22,6 +22,11 @@ export const DONE_SHARE_WITH_LAST = 0.6;
 /** The pause that ends a sentence: shorter once its last word was heard. */
 export const PAUSE_MS = 900;
 export const PAUSE_AFTER_LAST_MS = 500;
+/**
+ * Heard too poorly to be sure (an accent, a noisy room), but the reader has read it (enough voice
+ * for the sentence) and is waiting: after this long a pause, on to the next anyway. Never a dead end.
+ */
+export const STALL_PAUSE_MS = 1800;
 
 // Numbers said as words: both "17" and "sjutton" become "17". One ("en", "ett", "one") is left
 // out: in Swedish they are mostly articles.
@@ -209,11 +214,14 @@ export function followHeard(state: FollowState, script: Script, text: string): F
   }
 }
 
-/** The reader has been quiet for `quietMs`: a sentence heard enough is done. */
-export function followPause(state: FollowState, script: Script, quietMs: number): FollowState {
-  if (state.sentence >= script.sentences.length || !state.ready) return state;
-  if (quietMs < (state.last ? PAUSE_AFTER_LAST_MS : PAUSE_MS)) return state;
-  return { ...initialFollow(), sentence: state.sentence + 1, offset: state.heard, heard: state.heard };
+/**
+ * The reader has been quiet for `quietMs`: a sentence heard enough is done; one heard poorly is done
+ * too after a longer pause, if there was `enoughVoice` for it (the page measures that).
+ */
+export function followPause(state: FollowState, script: Script, quietMs: number, enoughVoice = false): FollowState {
+  if (state.sentence >= script.sentences.length) return state;
+  const done = state.ready ? quietMs >= (state.last ? PAUSE_AFTER_LAST_MS : PAUSE_MS) : enoughVoice && quietMs >= STALL_PAUSE_MS;
+  return done ? followNext(state, script) : state;
 }
 
 /** Skip to the next sentence (the "Nästa" button, or reading without the transcript). */

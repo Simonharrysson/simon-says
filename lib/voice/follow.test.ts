@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followHeard, followPause, initialFollow, makeScript, tokens, type FollowState, type Script } from "./follow";
+import { followHeard, followPause, initialFollow, makeScript, STALL_PAUSE_MS, tokens, type FollowState, type Script } from "./follow";
 
 // The real sentences of Konto → "Din röst" (lib/i18n/messages/sv/account.json) and transcripts
 // shaped like ElevenLabs' realtime partials (measured 2026-12-06: cumulative within a segment,
@@ -174,5 +174,19 @@ describe("follow the reader (Konto → Din röst)", () => {
     const st = feed(script, ["Simon Says lyssnar på mötet"]);
     expect(st.matched).toBe(5);
     expect(script.sentences[0].count).toBe(10);
+  });
+
+  it("heard poorly but read to the end: a long pause after enough voice moves on, never a dead end", () => {
+    // Real ElevenLabs on a synthetic voice (2026-12-06): the English sentence came back as
+    // "Vet her it's a call at night heard the or workshop. It shapes", so it was never "ready"; the
+    // reader then waited, and the old cursor stayed there.
+    const s = makeScript([S3, S4]);
+    const st = feed(s, ["Vet her it's a call at night heard the or workshop. It shapes"]);
+    expect(st).toMatchObject({ sentence: 0, ready: false });
+    // A short pause, or a long one without enough voice for the sentence: wait.
+    expect(followPause(st, s, 900, true).sentence).toBe(0);
+    expect(followPause(st, s, 5000, false).sentence).toBe(0);
+    // Enough voice for the sentence, then a long pause: on to the next.
+    expect(followPause(st, s, STALL_PAUSE_MS, true)).toMatchObject({ sentence: 1, word: -1 });
   });
 });

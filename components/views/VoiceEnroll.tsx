@@ -710,7 +710,7 @@ function Recorder({
         }
         if (s < n) {
           if (modeRef.current === "words") {
-            apply(followPause(follow.current, script, act.sinceVoice));
+            apply(followPause(follow.current, script, act.sinceVoice, act.voicedMs - sentenceFrom.current >= SENTENCE_SHARE * reading[s]));
             // Voice, but no word of it recognised for a while: follow sentence by sentence instead.
             if (follow.current.sentence === s && act.voicedMs - progressAt.current > STUCK_VOICED_MS) {
               closeFollow.current();
