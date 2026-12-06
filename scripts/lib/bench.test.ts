@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { actionOwnerRole, agentLines, amiExpected, amiGold, joinWords, meetingRoles, parseSegments, parseWords, summarySentences } from "./bench-ami";
 import { draftGold } from "./bench-draft";
@@ -5,6 +7,7 @@ import { applyReview, checkGold, parseGold, type Gold } from "./bench-gold";
 import { cacheKey, judgeSchema, judgeUser, toMatches } from "./bench-judge";
 import { metrics, predictedFrom, sameOwner, scoreMeeting, spread, sumCounts, validMatches, type Pred } from "./bench-score";
 import { reviewSheet } from "./bench-sheet";
+import { loadExpected, loadLines } from "./notes-run";
 
 // Invented NXT-style snippets (same shape as the AMI manual annotations; no corpus text).
 const WORDS = `<?xml version="1.0"?>
@@ -368,5 +371,47 @@ describe("judge", () => {
     expect(cacheKey(golds, preds)).toBe(cacheKey(golds, preds));
     expect(cacheKey(golds, preds)).not.toBe(cacheKey(golds, [preds[0]]));
     expect(cacheKey(golds, preds)).not.toBe(cacheKey([{ ...golds[0], text: "Other" }, golds[1]], preds));
+  });
+});
+
+describe("the invented bench fixtures (fixtures/notes/bench-*)", () => {
+  // `npm run bench -- --source fixtures --check` as a test: every gold is valid, every speaker named,
+  // and each rule the bench measures has a fixture whose gold says what the engine must (not) write.
+  const dir = join("fixtures", "notes");
+  const names = readdirSync(dir)
+    .filter((f) => f.startsWith("bench-") && f.endsWith(".gold.json"))
+    .map((f) => f.slice(0, -".gold.json".length));
+  const gold = (n: string) => parseGold(readFileSync(join(dir, `${n}.gold.json`), "utf8"));
+
+  it("every gold is valid, names its file, and every speaker in the transcript has a name", () => {
+    expect(names.length).toBeGreaterThanOrEqual(6);
+    for (const n of names) {
+      const g = gold(n);
+      expect(g.meeting, n).toBe(n);
+      expect(g.status, n).toBe("reviewed");
+      const lines = loadLines(join(dir, `${n}.jsonl`));
+      const speakers = loadExpected(join(dir, `${n}.expected.json`)).speakerNames ?? {};
+      expect(lines.length, n).toBeGreaterThan(0);
+      for (const l of lines) expect(speakers[l.speaker], `${n}: ${l.speaker}`).toBeTruthy();
+    }
+  });
+
+  it("lean decisions: routine details are not in the gold, only the plan-changing decisions", () => {
+    const g = gold("bench-lean-decisions");
+    expect(g.items.filter((i) => i.category === "decision").map((i) => i.id)).toEqual(["G1", "G2"]);
+    const text = g.items.map((i) => i.text.toLowerCase()).join(" ");
+    for (const routine of ["mejllista", "engelska", "formulär", "kanelbull", "rum"]) expect(text).not.toContain(routine);
+  });
+
+  it("outside the group's work: someone's own admin, feedback on another group and small talk are nothing; a supervisor's suggestion is a task only when taken on", () => {
+    const g = gold("bench-outside-work");
+    const text = g.items.map((i) => i.text.toLowerCase()).join(" ");
+    for (const outside of ["library", "statistics", "reflection", "group four", "concert", "folder", "room b"]) expect(text).not.toContain(outside);
+    // The supervisor's suggestion to the recorder, accepted: the recorder's task.
+    expect(g.items.find((i) => i.id === "G2")).toMatchObject({ category: "my_commitment", owner: g.me });
+    // The supervisor's suggestion to the whole group, not taken on: a suggestion.
+    expect(g.items.find((i) => i.id === "G3")?.category).toBe("suggestion");
+    // An absent person's task, owner as the line says it.
+    expect(g.items.find((i) => i.id === "G4")).toMatchObject({ category: "other_commitment", owner: "Oskar" });
   });
 });

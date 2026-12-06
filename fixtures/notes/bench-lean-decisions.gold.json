@@ -1,0 +1,14 @@
+{
+  "meeting": "bench-lean-decisions",
+  "source": "fixture",
+  "status": "reviewed",
+  "me": "Ines Holm",
+  "notes": "Invented. Lean notes: only decisions that change plans.",
+  "items": [
+    { "id": "G1", "category": "decision", "text": "Reparationsdagen flyttas till lördag 11 april", "atMs": 27000, "quote": "Då flyttar vi reparationsdagen till lördag elfte april." },
+    { "id": "G2", "category": "decision", "text": "Ingen begagnatförsäljning av cyklar i år", "atMs": 111000, "quote": "Då är det beslutat, ingen begagnatförsäljning i år." },
+    { "id": "G3", "category": "other_commitment", "text": "Kalle skickar inbjudan", "owner": "Kalle Dahl", "due": "måndag", "claude_can_start": false, "atMs": 51000, "quote": "Jag skickar inbjudan på måndag." },
+    { "id": "G4", "category": "my_commitment", "text": "Ines ringer församlingsexpeditionen om salen", "owner": "Ines Holm", "due": "i morgon", "claude_can_start": false, "atMs": 120000, "quote": "Jag ringer församlingsexpeditionen i morgon och frågar om salen." },
+    { "id": "G5", "category": "suggestion", "text": "Rut föreslår en verktygsutlåning (skjuts upp)", "atMs": 128000, "quote": "Man kunde ju ha en verktygsutlåning också" }
+  ]
+}
