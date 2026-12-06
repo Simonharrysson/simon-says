@@ -13,8 +13,12 @@ export function siteOrigin(env: NodeJS.ProcessEnv = process.env): string {
   return url.origin;
 }
 
-/** Update files (dmg, zip, latest-mac.yml): the public `desktop` bucket (migration 0103). */
-export const UPDATE_FEED_URL = "https://orvdeynkpfcujocrjgud.supabase.co/storage/v1/object/public/desktop/";
+/**
+ * Update files (dmg, zip, latest-mac.yml): the public Vercel Blob store `simonsays-desktop`, under
+ * desktop/mac/. Must match FEED_URL in scripts/publish.mjs and `publish.url` in electron-builder.yml
+ * (test/update-feed.test.ts checks all three).
+ */
+export const UPDATE_FEED_URL = "https://ubwygyhhzx7ekxo8.public.blob.vercel-storage.com/desktop/mac/";
 
 /** The deep link scheme (Info.plist: electron-builder `protocols`). */
 export const SCHEME = "simonsays";
