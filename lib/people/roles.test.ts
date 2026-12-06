@@ -159,3 +159,24 @@ describe("a real role with 'och' (regression) and soleOwner", () => {
   });
 });
 
+describe("the whole-text exception needs parts that name nobody at all, even ambiguously (security leftover 1)", () => {
+  const people = [
+    { id: "p-ida1", name: "Ida Lund" },
+    { id: "p-ida2", name: "Ida Sjö" },
+    { id: "p-mallory", name: "Mallory Lind", role: "Ida och Ida" },
+    { id: "p-trudy", name: "Trudy Berg", role: "Ida och Gösta" },
+    { id: "p-vera", name: "Vera Nord", role: "Kultur och fritid" },
+  ];
+  it("a member titled after a text whose parts are an ambiguous first name never takes it", () => {
+    expect(resolveOwners("Ida och Ida", people)).toEqual([]);
+    expect(resolveOwners("Ida och Gösta", people)).toEqual([]);
+    expect(soleOwner("Ida och Ida", people)).toBeNull();
+    expect(soleOwner("Ida och Gösta", people)).toBeNull();
+    expect(soleOwner("Ida & Gösta", [...people, { id: "p-amp", name: "Amp Ek", role: "Ida & Gösta" }])).toBeNull();
+  });
+  it("a role with 'och' whose parts name nobody still counts", () => {
+    expect(resolveOwners("Kultur och fritid", people).map((p) => p.id)).toEqual(["p-vera"]);
+    expect(soleOwner("Kultur och fritid", people)?.id).toBe("p-vera");
+  });
+});
+
