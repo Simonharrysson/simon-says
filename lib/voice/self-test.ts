@@ -34,14 +34,17 @@ export async function testMyVoice(userId: string, bytes: Uint8Array, opts: { sle
   const { data: profile, error: pe } = await db.from("voice_profiles").select("voiceprint_enc").eq("user_id", userId).maybeSingle();
   if (pe) throw new Error(`self-test: profile: ${pe.message}`);
   if (!profile?.voiceprint_enc) return { ok: false, reason: "no_voice" };
-  const { data: allowed, error: claimError } = await db.rpc("claim_voice_test", { p_user_id: userId, p_max: TEST_PER_DAY });
-  if (claimError) throw new Error(`self-test: claim: ${claimError.message}`);
-  if (!allowed) return { ok: false, reason: "rate" };
+  // Busy first: a refusal that sends nothing never uses up one of the day's tests.
   if (await voiceBlockedToday()) return { ok: false, reason: "busy" };
   // Booked by what pyannote could bill: the longest audio these bytes can hold at the lowest
   // bitrate (never the browser's word), and at least pyannote's 20 s minimum.
   const seconds = Math.max(MIN_BILLED_SECONDS, Math.ceil((bytes.byteLength * 8) / BITRATE_FLOOR_BPS));
   if (!(await reserveVoiceSpend(null, identifyUsd(seconds, env.PYANNOTE_USD_PER_HOUR)))) return { ok: false, reason: "busy" };
+  // Claimed only now, just before the paid call (once sent, a failure at pyannote still counts).
+  // Over the limit, the reservation above stays booked: a few hundredths of a cent, on the safe side.
+  const { data: allowed, error: claimError } = await db.rpc("claim_voice_test", { p_user_id: userId, p_max: TEST_PER_DAY });
+  if (claimError) throw new Error(`self-test: claim: ${claimError.message}`);
+  if (!allowed) return { ok: false, reason: "rate" };
 
   const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   const now = opts.now ?? Date.now;
@@ -79,4 +82,18 @@ export async function testMyVoice(userId: string, bytes: Uint8Array, opts: { sle
   }
   console.error(`self-test ${userId}: identification took too long`);
   return { ok: false, reason: "failed" };
+}
+
+/**
+ * Delete the notes of tests older than two days (the limit looks at the last 24 h). The claim also
+ * removes them, but only when that user tests again; the 5-minute cron (/api/cron/finalize) makes
+ * "two days" hold for everyone. Returns how many were deleted.
+ */
+export async function pruneVoiceTests(): Promise<number> {
+  const { count, error } = await supabaseAdmin()
+    .from("voice_tests")
+    .delete({ count: "exact" })
+    .lt("at", new Date(Date.now() - 2 * 86_400_000).toISOString());
+  if (error) throw new Error(`voice tests: prune: ${error.message}`);
+  return count ?? 0;
 }

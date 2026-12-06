@@ -2,7 +2,7 @@
 // in lib/i18n/messages/{sv,en}/account.json (voice.consent*, voice.sentences); this version is
 // stored with each voice profile. Change the text → bump the version.
 
-export const VOICE_CONSENT_VERSION = "2026-12-01";
+export const VOICE_CONSENT_VERSION = "2026-12-06";
 
 /** pyannote takes at most 30 s for a voiceprint; the recording stops a little before. */
 export const ENROL_MAX_MS = 28_000;

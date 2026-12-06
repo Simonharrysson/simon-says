@@ -35,7 +35,7 @@ vi.mock("@/lib/voice/pyannote", async (importOriginal) => ({ ...(await importOri
 const { POST: uploadRoute } = await import("@/app/api/meetings/[id]/audio/route");
 const { POST: enrolRoute } = await import("@/app/api/voice/enrol/route");
 const { POST: testRoute } = await import("@/app/api/voice/test/route");
-const { testMyVoice } = await import("@/lib/voice/self-test");
+const { pruneVoiceTests, testMyVoice } = await import("@/lib/voice/self-test");
 const { POST: webhookRoute } = await import("@/app/api/webhooks/pyannote/route");
 const { webhookToken, drainVoiceJobs } = await import("@/lib/voice/jobs");
 const { enrolVoice } = await import("@/lib/voice/enrol");
@@ -339,6 +339,44 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       envState.voiceOn = false;
       expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "off" });
       expect(py.uploadMedia).not.toHaveBeenCalled();
+    });
+
+    it("a busy refusal (pyannote locked out today, or over the voice cap) does not use up a test", async () => {
+      const u = await createTestUser("vo-test-busy");
+      await enrolDirect(u.id, 37);
+      const claims = () => countRows("voice_tests", "user_id", u.id);
+      await adminClient().from("voice_alerts").insert({ day: new Date().toISOString().slice(0, 10), kind: "access" });
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "busy" });
+      expect(await claims()).toBe(0);
+      await adminClient().from("voice_alerts").delete().gte("day", "2000-01-01");
+
+      const NO_ORG = "00000000-0000-0000-0000-000000000000";
+      const day = new Date().toISOString().slice(0, 10);
+      const { data: was } = await adminClient().from("usage_daily").select("voice_usd").eq("org_id", NO_ORG).eq("day", day).maybeSingle();
+      await adminClient().from("usage_daily").upsert({ org_id: NO_ORG, day, voice_usd: 1000, usd: 0 }, { onConflict: "org_id,day" });
+      try {
+        expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "busy" });
+        expect(await claims()).toBe(0);
+      } finally {
+        await adminClient().from("usage_daily").update({ voice_usd: Number(was?.voice_usd ?? 0) }).eq("org_id", NO_ORG).eq("day", day);
+      }
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+
+      // Once sent, a failure at pyannote still counts (a paid call was made).
+      answer(u.id, 90);
+      py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
+      expect(await claims()).toBe(1);
+    });
+
+    it("the cron's sweep deletes test notes older than two days, and keeps newer ones", async () => {
+      const u = await createTestUser("vo-test-prune");
+      const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+      const recent = new Date(Date.now() - 86_400_000).toISOString();
+      await adminClient().from("voice_tests").insert([{ user_id: u.id, at: old }, { user_id: u.id, at: recent }]);
+      expect(await pruneVoiceTests()).toBeGreaterThanOrEqual(1);
+      const { data } = await adminClient().from("voice_tests").select("at").eq("user_id", u.id);
+      expect(data!.map((r) => Date.parse(r.at as string))).toEqual([Date.parse(recent)]);
     });
 
     it("five tests a day; no price configured: nothing is sent (fail-safe)", async () => {
