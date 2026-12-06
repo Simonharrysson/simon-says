@@ -2,7 +2,7 @@ import { app, Notification } from "electron";
 import { autoUpdater } from "electron-updater";
 import { UPDATE_FEED_URL } from "./config";
 
-// Updates from our own storage (the public `desktop` bucket, migration 0103), via
+// Updates from our own storage (the public Vercel Blob store, UPDATE_FEED_URL), via
 // electron-updater's generic provider. Checks at launch and every 6 h, downloads in the
 // background, installs on quit. One quiet notice when a version is ready. Off in development.
 
