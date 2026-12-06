@@ -35,6 +35,8 @@ mac:
   # sets them when the `simonsays-notary` profile exists in the keychain).
 dmg:
   title: Simon Says
+  # Sign the dmg too, so it can be notarised and stapled (scripts/dist.mjs; npm run upload checks it).
+  sign: true
 # The update feed: the public Vercel Blob store (same URL as UPDATE_FEED_URL in src/config.ts).
 publish:
   provider: generic

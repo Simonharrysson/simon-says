@@ -49,7 +49,7 @@ Then this one command builds the signed, notarised DMG and zip (arm64 and x64) i
 cd desktop && CSC_NAME="<name of the Developer ID Application certificate>" npm run dist
 ```
 
-`scripts/dist.mjs` notarises when the `simonsays-notary` profile exists. Without it, the build is signed but not notarised (Gatekeeper then says "Unnotarized"). `npm run dist:local` builds arm64 only. To build unsigned, set `CSC_IDENTITY_AUTO_DISCOVERY=false`.
+`scripts/dist.mjs` notarises when the `simonsays-notary` profile exists: electron-builder notarises and staples the app, then the script notarises and staples each dmg too (stapling changes the file, so it also rewrites that dmg's sha512/size in `latest-mac.yml` and its blockmap). Without it, the build is signed but not notarised (Gatekeeper then says "Unnotarized"). `npm run dist:local` builds arm64 only. To build unsigned, set `CSC_IDENTITY_AUTO_DISCOVERY=false`.
 
 ## Publish an update
 
