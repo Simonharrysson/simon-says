@@ -1,0 +1,14 @@
+{
+  "meeting": "bench-outside-work",
+  "source": "fixture",
+  "status": "reviewed",
+  "me": "Noor Haddad",
+  "notes": "Invented. Only what the group's work needs; a supervisor's suggestion is a task only when taken on.",
+  "items": [
+    { "id": "G1", "category": "decision", "text": "The riverside is the case study; the rail yard is dropped", "atMs": 28000, "quote": "Then we go with the riverside as our case and drop the rail yard." },
+    { "id": "G2", "category": "my_commitment", "text": "Noor redoes the traffic counts with the new city data", "owner": "Noor Haddad", "due": "Wednesday", "claude_can_start": false, "atMs": 43000, "quote": "Yes, I'll redo the traffic counts by Wednesday." },
+    { "id": "G3", "category": "suggestion", "text": "The supervisor suggests the group add a comparison with another city (not taken on)", "atMs": 50000, "quote": "And all of you could add a comparison with another city at some point." },
+    { "id": "G4", "category": "other_commitment", "text": "Oskar prints the posters", "owner": "Oskar", "due": "Friday", "claude_can_start": false, "atMs": 64000, "quote": "he's printing the posters on Friday, he confirmed in our chat." },
+    { "id": "G5", "category": "other_commitment", "text": "Maja writes the methods section and shares it", "owner": "Maja Sund", "due": "Thursday", "claude_can_start": true, "atMs": 127000, "quote": "I'll write the methods section and share it Thursday." }
+  ]
+}

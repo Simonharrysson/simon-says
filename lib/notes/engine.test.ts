@@ -302,6 +302,27 @@ describe("discussion points (Diskuterat) without an agenda", () => {
     }
   });
 
+  it("owners & relevance (bench 2026-12-06): every prompt keeps only plan-changing decisions, only the group's work, a suggestion is no task until taken on, and an owner may be the doer the line names", () => {
+    const all = [SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, TOPICS_SYSTEM_PROMPT, TOPICS_SYSTEM_PROMPT_AGENT_TASKS, AGENDA_SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT_AGENT_TASKS];
+    for (const p of all) {
+      expect(p).toContain("Only decisions that change plans:");
+      expect(p).toContain("how a routine step is carried out (which tool, channel, list, place or wording to use");
+      expect(p).toContain("Only what the group's work needs.");
+      expect(p).toContain("feedback on other people's or other groups' work");
+      expect(p).toContain("also when it comes from the chair, a boss, a teacher or a supervisor");
+      expect(p).toContain("is nobody's task until one person takes it on");
+      expect(p).toContain('or, for an owner only, from a name the same line gives as the one who will do the task ("Nils bokar bussen till fredag")');
+      // The identity rule stays: never work out which label is which person.
+      expect(p).toContain("Never work out yourself which speaker label is which person");
+      expect(p).toContain("Remove every decision that does not change plans and every item about matters outside the group's work.");
+      // Inside rule 3, before rule 4.
+      for (const s of ["Only decisions that change plans:", "Only what the group's work needs.", "also when it comes from the chair"]) {
+        expect(p.indexOf(s)).toBeGreaterThan(p.indexOf("3. Only record what was really said."));
+        expect(p.indexOf(s)).toBeLessThan(p.indexOf("4. New ids"));
+      }
+    }
+  });
+
   it("terse notes: both prompts cap a line at ~12 words, ban narration, and merge instead of append; decisions and tasks are never capped", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT, SYSTEM_PROMPT_AGENT_TASKS, AGENDA_SYSTEM_PROMPT_AGENT_TASKS]) {
       expect(p).toContain("at most ~12 words");
@@ -603,14 +624,15 @@ describe("agent tasks (0065), parked behind AGENT_TASKS_ENABLED", () => {
     // the agenda ones again on purpose for the Må-runda removal (no masked-lines rule, no "checkin" role).
     // All re-pinned for tasks done in the meeting (only commitments for after the meeting are actions).
     // All re-pinned for lean notes (2026-12-04): tasks and plan-changing decisions are the notes.
-    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("6ed85f81a290f2986e3358b284684a2f756b8a22457a2469be0ebe2c75159813");
-    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("c1be0fde421a8cdb8ec671fc714ee4c78c57f9dc5d9b60c9da139b15561dd75a");
+    // All re-pinned for owners & relevance (bench 2026-12-06): LEAN_RULES, OWNER_SOURCES, LEAN_FINAL.
+    expect(sha(SYSTEM_PROMPT_AGENT_TASKS)).toBe("60746e08c526374476f7cc2dba0571d40af6aea35828a2d06ac93e520550cf8d");
+    expect(sha(AGENDA_SYSTEM_PROMPT_AGENT_TASKS)).toBe("6ef88d9ad0ec861571411bf0682d3143690c8dbe41e12f8bf419373f92de9a14");
   });
 
   it("off by default: the request uses the prompts without the rule (byte-identical to before 0065)", () => {
     for (const p of [SYSTEM_PROMPT, AGENDA_SYSTEM_PROMPT]) expect(p).not.toContain('owner "Claude"');
-    expect(sha(SYSTEM_PROMPT)).toBe("72f5e7979f81fe539812c4a29df5c09fbe2b35a8bd80938afa30121b571dfa18");
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("44fc65d89b17e5064ce6e70208ca23fcaf6ae7214b88537b635bf0e4457a032a");
+    expect(sha(SYSTEM_PROMPT)).toBe("41061105b45d6b7b84190c8c3d3db50659d9d949d1c71b667fe4ed3214efe289");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("6ee7f4407641d8a9bd382cb9473a2f5e2b65a927de4339ded816405c7eab766d");
     expect(buildRequest(input()).system).toBe(SYSTEM_PROMPT);
     expect(buildRequest(agendaInput()).system).toBe(AGENDA_SYSTEM_PROMPT);
     expect(buildRequest(input({ agentTasks: true })).system).toBe(SYSTEM_PROMPT_AGENT_TASKS);
@@ -701,9 +723,9 @@ describe("v1 prompt and schema stay byte-identical", () => {
   // agent tasks (0065) are parked, so the default prompt is the one from before 0065; re-pinned
   // for source moments (0069: the "src" field and its paragraph); re-pinned for the Diskuterat
   // discussion points (the "note" section, meetings without an agenda); re-pinned for tasks done
-  // in the meeting (an action is for after the meeting); re-pinned for lean notes (2026-12-04). The schema is unchanged.
+  // in the meeting (an action is for after the meeting); re-pinned for lean notes (2026-12-04); re-pinned for owners & relevance (bench 2026-12-06). The schema is unchanged.
   it("SYSTEM_PROMPT and OPS_JSON_SCHEMA hash as pinned", () => {
-    expect(sha(SYSTEM_PROMPT)).toBe("72f5e7979f81fe539812c4a29df5c09fbe2b35a8bd80938afa30121b571dfa18");
+    expect(sha(SYSTEM_PROMPT)).toBe("41061105b45d6b7b84190c8c3d3db50659d9d949d1c71b667fe4ed3214efe289");
     expect(sha(JSON.stringify(OPS_JSON_SCHEMA))).toBe("376c6976e6f1030b2212ba54f54bb1354f3e21ba9f57fc025ac883187c69bc1d");
   });
 
@@ -791,7 +813,7 @@ describe("agenda mode: §-numbered board minutes (C2)", () => {
 
   it("the system prompt is untouched: the board-minutes rule lives in the tail only", () => {
     // Agent tasks (0065) are parked: the default agenda prompt is the one from before 0065.
-    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("44fc65d89b17e5064ce6e70208ca23fcaf6ae7214b88537b635bf0e4457a032a");
+    expect(sha(AGENDA_SYSTEM_PROMPT)).toBe("6ee7f4407641d8a9bd382cb9473a2f5e2b65a927de4339ded816405c7eab766d");
     expect(AGENDA_SYSTEM_PROMPT).not.toContain("§-numbered");
   });
 

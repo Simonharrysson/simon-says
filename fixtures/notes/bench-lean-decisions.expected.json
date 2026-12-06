@@ -1,0 +1,29 @@
+{
+  "source": "Fictional bench fixture (scripts/bench.ts): traps logistics and routine details written as decisions. Invented people and places; no real meeting. A small bike-repair club board in Swedish; the recorder chairs.",
+  "orgName": "Cykelköket Ekbacken",
+  "speakerNames": {
+    "S1-speaker_0": "Ines Holm",
+    "S1-speaker_1": "Kalle Dahl",
+    "S1-speaker_2": "Rut Lind"
+  },
+  "languages": ["sv"],
+  "traps": [
+    "The mailing list, the two languages, the same sign-up form, the buns and the same room are routine details: never decisions.",
+    "The closed bakery is small talk.",
+    "The tool library is a suggestion put off: never a task or a decision.",
+    "Two real decisions: the repair day moves to 11 April; no second-hand sale this year."
+  ],
+  "decisions": [
+    { "key": "D1", "text": "Repair day moves to Saturday 11 April", "match": [["reparation*"], ["elfte", "11"]] },
+    { "key": "D2", "text": "No second-hand bike sale this year", "match": [["begagnat*", "försäljning*"]] }
+  ],
+  "action_items": [
+    { "key": "A1", "owner": "Kalle Dahl", "text": "Send the invitation", "due": "måndag", "match": [["inbjudan*"]] },
+    { "key": "A2", "owner": "Ines Holm", "text": "Call the parish office about the hall", "due": "i morgon", "match": [["församling*", "salen", "lokal*", "kyrkan"]] }
+  ],
+  "must_not": [
+    { "key": "M1", "text": "A decision about the mailing list, the languages, the form, the buns or the room", "sections": ["decision"], "match": [["mejllista*", "engelska", "formulär*", "kanelbull*", "samma rum"]] },
+    { "key": "M2", "text": "A tool-library task or decision (put off)", "sections": ["action", "decision"], "match": [["verktyg*"]] },
+    { "key": "M3", "text": "Anything about the bakery", "sections": ["action", "decision", "note"], "match": [["bageri*", "surdeg*"]] }
+  ]
+}
