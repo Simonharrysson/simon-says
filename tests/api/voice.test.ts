@@ -579,26 +579,32 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       const { data: open } = await adminClient().from("el_sessions").select("max_seconds").is("closed_at", null).eq("kind", "live");
       const openSecs = (open ?? []).reduce((a, r) => a + Number(r.max_seconds), 0);
       const before = await today();
-      // Room for exactly two sessions under the seconds cap.
-      const results = await Promise.all(
-        Array.from({ length: 6 }, () =>
-          adminClient().rpc("reserve_follow_spend", { p_seconds: 35, p_usd: 0.0035, p_global_day_cap_secs: before.seconds + openSecs + 70, p_global_usd_cap: 1_000_000 }),
-        ),
-      );
-      expect(results.every((r) => !r.error)).toBe(true);
-      expect(results.filter((r) => r.data === true)).toHaveLength(2);
-      const after = await today();
-      expect(after.seconds - before.seconds).toBe(70);
-      expect(after.usd - before.usd).toBeCloseTo(0.007, 6);
-      expect(after.voice).toBeCloseTo(before.voice, 9);
-      // The USD cap refuses too, and a nonsense request books nothing.
-      const usdCap = after.usd + (openSecs / 35) * 0.0035 + 0.001;
-      expect((await adminClient().rpc("reserve_follow_spend", { p_seconds: 35, p_usd: 0.0035, p_global_day_cap_secs: 1e12, p_global_usd_cap: usdCap })).data).toBe(false);
-      expect((await adminClient().rpc("reserve_follow_spend", { p_seconds: 0, p_usd: 0, p_global_day_cap_secs: 1e12, p_global_usd_cap: 1e6 })).data).toBe(false);
-      expect(await today()).toEqual(after);
-      // Booked against no förening.
-      const { data: mine } = await adminClient().from("usage_daily").select("seconds").eq("org_id", NO_ORG).eq("day", day).single();
-      expect(Number(mine!.seconds)).toBeGreaterThanOrEqual(70);
+      const { data: was } = await adminClient().from("usage_daily").select("seconds, usd").eq("org_id", NO_ORG).eq("day", day).maybeSingle();
+      try {
+        // Room for exactly two sessions under the seconds cap.
+        const results = await Promise.all(
+          Array.from({ length: 6 }, () =>
+            adminClient().rpc("reserve_follow_spend", { p_seconds: 35, p_usd: 0.0035, p_global_day_cap_secs: before.seconds + openSecs + 70, p_global_usd_cap: 1_000_000 }),
+          ),
+        );
+        expect(results.every((r) => !r.error)).toBe(true);
+        expect(results.filter((r) => r.data === true)).toHaveLength(2);
+        const after = await today();
+        expect(after.seconds - before.seconds).toBe(70);
+        expect(after.usd - before.usd).toBeCloseTo(0.007, 6);
+        expect(after.voice).toBeCloseTo(before.voice, 9);
+        // The USD cap refuses too, and a nonsense request books nothing.
+        const usdCap = after.usd + (openSecs / 35) * 0.0035 + 0.001;
+        expect((await adminClient().rpc("reserve_follow_spend", { p_seconds: 35, p_usd: 0.0035, p_global_day_cap_secs: 1e12, p_global_usd_cap: usdCap })).data).toBe(false);
+        expect((await adminClient().rpc("reserve_follow_spend", { p_seconds: 0, p_usd: 0, p_global_day_cap_secs: 1e12, p_global_usd_cap: 1e6 })).data).toBe(false);
+        expect(await today()).toEqual(after);
+        // Booked against no förening.
+        const { data: mine } = await adminClient().from("usage_daily").select("seconds").eq("org_id", NO_ORG).eq("day", day).single();
+        expect(Number(mine!.seconds)).toBeGreaterThanOrEqual(70);
+      } finally {
+        // Leave today's ledger as it was for the other tests.
+        await adminClient().from("usage_daily").update({ seconds: was?.seconds ?? 0, usd: was?.usd ?? 0 }).eq("org_id", NO_ORG).eq("day", day);
+      }
     });
 
     it("pyannote refusing us (402): the job fails quietly, labels stay, one alert, no more calls today", async () => {
