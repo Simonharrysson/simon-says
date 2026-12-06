@@ -1,7 +1,7 @@
 import { agentState, isAgentTask, statusKey, type AgentInfo, type AgentStatusRow } from "@/lib/agent/tasks";
 import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
-import { resolveOwner, type RolePerson } from "@/lib/people/roles";
+import { resolveOwners, type RolePerson } from "@/lib/people/roles";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
 // "Mina uppgifter" (the home page, /hem): the signed-in user's open tasks across every förening
@@ -144,14 +144,14 @@ export function myPersonIds(people: HomePerson[], orgId: string, userId: string)
 /**
  * Is this förening task the user's. An owner link decides alone (a role that moved from Bo to Anna
  * leaves Bo's linked task with Bo); only a row without one is matched by its owner text (name,
- * first name or role).
+ * first name or role). A shared owner text ("Bo och Anna Berg") is each named person's: every
+ * name resolved exactly on its own (resolveOwners), a name that fits several people counts for none.
  */
 export function isMine(row: Pick<NoteItemRow, "owner" | "owner_person_id">, orgPeople: RolePerson[], mine: Set<string>): boolean {
   if (!mine.size) return false;
   if (row.owner_person_id) return mine.has(row.owner_person_id);
   if (!row.owner) return false;
-  const person = resolveOwner(row.owner, orgPeople);
-  return person ? mine.has(person.id) : false;
+  return resolveOwners(row.owner, orgPeople).some((p) => mine.has(p.id));
 }
 
 /** Who may mark a förening task done: its owner, or an admin of the förening. */

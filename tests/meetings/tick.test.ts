@@ -104,6 +104,28 @@ const row = (over: Partial<NoteItemRow> & { id: string }): NoteItemRow => ({
   ...over,
 });
 
+describe("Privat: the source lines serve the owner check only (2026-12-06)", () => {
+  it("transcriptUse: moments shown only where the org shares its transcript; sources resolved there and in Privat", () => {
+    expect(tick.transcriptUse({ share_transcript: true, kind: "forening" })).toEqual({ shareTranscript: true, ownerSources: true });
+    expect(tick.transcriptUse({ share_transcript: false, kind: "forening" })).toEqual({ shareTranscript: false, ownerSources: false });
+    expect(tick.transcriptUse({ share_transcript: true, kind: "foretag" })).toEqual({ shareTranscript: true, ownerSources: true });
+    expect(tick.transcriptUse({ share_transcript: true, kind: "privat" })).toEqual({ shareTranscript: false, ownerSources: true });
+    expect(tick.transcriptUse({ share_transcript: false, kind: "privat" })).toEqual({ shareTranscript: false, ownerSources: true });
+    expect(tick.transcriptUse(null)).toEqual({ shareTranscript: false, ownerSources: false });
+  });
+
+  it("withoutMoments: the time is dropped (no ' (mm:ss)', no ▶), the segment keys stay for the owner check", () => {
+    const items: NotesItem[] = [
+      { id: "n1", section: "action", text: "Boka lokalen", sources: ["s:1:0"], saidAtMs: 1000 },
+      { id: "n2", section: "decision", text: "Budget antas" },
+    ];
+    expect(tick.withoutMoments(items)).toEqual([
+      { id: "n1", section: "action", text: "Boka lokalen", sources: ["s:1:0"] },
+      { id: "n2", section: "decision", text: "Budget antas" },
+    ]);
+  });
+});
+
 describe("headers and time", () => {
   it("formats Europe/Stockholm HH:mm in winter and summer", () => {
     expect(tick.stockholmTime(new Date("2026-11-24T13:05:00Z"))).toBe("14:05");
@@ -521,6 +543,21 @@ describe("format layout: attendees, items, server rows", () => {
     ]);
     expect(tick.serverItems({ ...base, final: true })).toEqual([{ id: "info-tid", section: "note", text: "18:05–19:10", anchor: "info.tid" }]);
     expect(tick.serverItems({ ...base, final: true, tidRow: false })).toEqual([]);
+  });
+
+  it("withOwnerIds (security L1): a person titled after a shared owner text never gets its owner link; a real role with 'och' still does", () => {
+    const people = [
+      { id: "p-nils", org_id: "o", name: "Nils Ek", member_user_id: null, role: null },
+      { id: "p-karin", org_id: "o", name: "Karin Holm", member_user_id: null, role: null },
+      { id: "p-mallory", org_id: "o", name: "Mallory Lind", member_user_id: null, role: "Nils Ek och Karin" },
+      { id: "p-vera", org_id: "o", name: "Vera Nord", member_user_id: null, role: "Kultur och fritid" },
+    ];
+    const rows = [
+      row({ id: "n1", section: "action", owner: "Nils Ek och Karin" }),
+      row({ id: "n2", section: "action", owner: "Kultur och fritid" }),
+      row({ id: "n3", section: "action", owner: "Nils Ek" }),
+    ];
+    expect(tick.withOwnerIds(rows, people).map((r) => r.owner_person_id ?? null)).toEqual([null, "p-vera", "p-nils"]);
   });
 
   it("withOwnerIds: resolves owners, keeps a carried row's id, clears an owner-less row", () => {

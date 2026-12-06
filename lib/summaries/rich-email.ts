@@ -1,7 +1,7 @@
 import { defaultLocale, type Locale } from "@/lib/i18n/config";
 import { translator, type Translator } from "@/lib/i18n/translator";
 import { formatDuration } from "@/lib/format";
-import { resolveOwner, type RolePerson } from "@/lib/people/roles";
+import { resolveOwners, soleOwner, type RolePerson } from "@/lib/people/roles";
 import type { StoredSummary } from "./ai";
 import { SANS, emailShell, escapeHtml, genitive, meetingHeading, sectionTitle, summarySubject, weekdayDayMonth, type RenderedEmail } from "./email";
 
@@ -45,8 +45,9 @@ export function groupTasks(summary: Pick<StoredSummary, "tasks">, recipientId: s
   const groups = new Map<string, TaskGroup>();
   for (const t of summary.tasks) {
     const owner = t.owner?.trim() || null;
-    const person = owner ? resolveOwner(owner, people) : null;
-    const mine = person?.id === recipientId;
+    const person = owner ? soleOwner(owner, people) : null;
+    // A shared owner text ("Erik och Anna") is the recipient's when it names them (as Mina uppgifter).
+    const mine = person ? person.id === recipientId : owner ? resolveOwners(owner, people).some((p) => p.id === recipientId) : false;
     const key = mine ? "\u0000me" : person ? `p:${person.id}` : owner ? `o:${owner.toLocaleLowerCase()}` : "\u0001none";
     const name = mine ? null : (person?.name ?? owner);
     const g = groups.get(key) ?? { mine, name, tasks: [] };

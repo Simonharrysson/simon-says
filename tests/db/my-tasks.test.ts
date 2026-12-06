@@ -285,3 +285,69 @@ describe.skipIf(!hasLocalSupabase)("Mina uppgifter (home)", () => {
     expect(await loadHome(fresh.db, fresh.id)).toMatchObject({ brandNew: true, tasks: [] });
   });
 });
+
+describe.skipIf(!hasLocalSupabase)("shared owners (2026-12-06): each named person's task, the tick rule unchanged", () => {
+  // Invented people. Two Idas, so "Ida" alone names nobody.
+  let karin: TestUser; // named co-owner
+  let nils: TestUser; // named co-owner
+  let tor: TestUser; // member, not named
+  let ida: TestUser; // member, only ever named ambiguously
+  let outsider: TestUser; // another förening only
+  let club: string;
+  let mt: string;
+
+  beforeAll(async () => {
+    Object.assign(process.env, testEnv, {
+      SUPABASE_URL: process.env.LOCAL_SUPABASE_API_URL,
+      SUPABASE_SERVICE_ROLE_KEY: process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY,
+    });
+    [karin, nils, tor, ida, outsider] = await Promise.all(
+      ["so-karin", "so-nils", "so-tor", "so-ida", "so-out"].map((n) => createTestUser(n)),
+    );
+    club = await seedOrg("Seglarklubben", [karin, nils, tor, ida].map((user) => ({ user, role: "member" as const })));
+    await seedOrg("Annan klubb", [{ user: outsider, role: "admin" }]);
+    await seedPerson(club, "Karin Holm", "Kassör", karin);
+    await seedPerson(club, "Nils Ek", null, nils);
+    await seedPerson(club, "Tor Vik", null, tor);
+    await seedPerson(club, "Ida Lund", null, ida);
+    await seedPerson(club, "Ida Sjö", null, null);
+    mt = await seedMeeting(club, tor.id, { daysAgo: 1 });
+    must(
+      "rows",
+      await adminClient()
+        .from("note_items")
+        .insert([
+          task(mt, "s1", { owner: "Nils Ek och Karin Holm", text: "Måla bryggan", position: 0 }),
+          task(mt, "s2", { owner: "Ida och Nils", text: "Köpa rep", position: 1 }),
+          task(mt, "s3", { owner: "Karin eller Tor", text: "Ringa varvet", position: 2 }),
+        ]),
+    );
+  });
+
+  const mineIn = async (u: TestUser) =>
+    (await loadHome(u.db, u.id)).tasks.filter((t) => t.meetingId === mt).map((t) => t.itemId).sort();
+
+  it("Mina uppgifter: each exactly named co-owner; never an unnamed member, an ambiguous name, or an 'or'", async () => {
+    expect(await mineIn(karin)).toEqual(["s1"]);
+    expect(await mineIn(nils)).toEqual(["s1", "s2"]);
+    expect(await mineIn(tor)).toEqual([]);
+    expect(await mineIn(ida)).toEqual([]);
+    expect(await mineIn(outsider)).toEqual([]);
+  });
+
+  it("the meeting page marks it mine for the co-owner only; ticking stays any member's (2026-12-03), never an outsider's", async () => {
+    const pick = async (u: TestUser) =>
+      (await loadOrgMeeting(u.db, u.id, club, mt))?.tasks.filter((t) => t.itemId === "s1").map((t) => ({ mine: t.mine, canTick: t.canTick }));
+    expect(await pick(karin)).toEqual([{ mine: true, canTick: true }]);
+    expect(await pick(tor)).toEqual([{ mine: false, canTick: true }]);
+    expect(await loadOrgMeeting(outsider.db, outsider.id, club, mt)).toBeNull();
+    const { deps } = fakeDocs([]);
+    // The server enforces the same rule the page shows: an outsider can't, a co-owner can.
+    expect(await completeNoteTask(outsider.db, outsider.id, mt, "s1", deps)).toEqual({ ok: false, error: "not_found" });
+    expect((await adminClient().from("note_items").select("done").eq("meeting_id", mt).eq("id", "s1").single()).data?.done).toBe(false);
+    expect(await completeNoteTask(karin.db, karin.id, mt, "s1", deps)).toEqual({ ok: true, doc: "locked" });
+    expect((await adminClient().from("note_items").select("done, done_by").eq("meeting_id", mt).eq("id", "s1").single()).data).toEqual({ done: true, done_by: karin.id });
+    // Done for the other co-owner too.
+    expect((await loadHome(nils.db, nils.id)).tasks.find((t) => t.itemId === "s1")?.done).toBe(true);
+  });
+});
