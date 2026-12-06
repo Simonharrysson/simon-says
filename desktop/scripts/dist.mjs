@@ -4,10 +4,10 @@
 // No credentials live in the repo. Usage: CSC_NAME="…" node scripts/dist.mjs [--arm64|--x64]
 //
 // electron-builder notarises and staples only the .app. When notarising, this script then submits
-// each dmg to Apple, staples it, and rewrites that dmg's sha512/size in latest-mac.yml and its
+// each dmg named in latest-mac.yml to Apple, staples it, and rewrites that dmg's sha512/size in latest-mac.yml and its
 // blockmap (stapling changes the file), so `npm run upload` can check the dmg is stapled.
 import { execFileSync, spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -29,27 +29,38 @@ export function updateFeedEntry(text, url, { sha512, size }) {
   return yaml.dump(feed, { lineWidth: -1 });
 }
 
-async function notarizeAndStapleDmgs(dist, profile, keychain) {
-  const dmgs = readdirSync(dist).filter((f) => f.endsWith(".dmg"));
+/** The dmgs latest-mac.yml names: only these are notarised (never a stale or other-arch dmg left in dist/). */
+export function dmgsInFeed(text) {
+  const feed = yaml.load(text);
+  return (Array.isArray(feed?.files) ? feed.files : []).map((f) => f.url).filter((u) => typeof u === "string" && u.endsWith(".dmg"));
+}
+
+const defaultExec = (cmd, args) => execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+
+function defaultBuildBlockMap(...args) {
   const require = createRequire(import.meta.url);
-  const { buildBlockMap } = require("app-builder-lib/out/targets/blockmap/blockmap.js");
-  for (const dmg of dmgs) {
+  return require("app-builder-lib/out/targets/blockmap/blockmap.js").buildBlockMap(...args);
+}
+
+/**
+ * For each dmg in latest-mac.yml: submit it to Apple (must come back Accepted), staple and validate
+ * it, then (stapling changed the file) rebuild its blockmap and its sha512/size in latest-mac.yml.
+ * The shell and blockmap builder are passed in, so tests can fake them.
+ */
+export async function notarizeAndStapleDmgs({ dist, profile, keychain, exec = defaultExec, buildBlockMap = defaultBuildBlockMap, log = console.log }) {
+  const feedPath = join(dist, FEED_FILE);
+  for (const dmg of dmgsInFeed(readFileSync(feedPath, "utf8"))) {
     const file = join(dist, dmg);
-    console.log(`dist: notarising ${dmg} (this can take minutes)…`);
-    const out = execFileSync(
-      "xcrun",
-      ["notarytool", "submit", file, "--keychain-profile", profile, "--keychain", keychain, "--wait", "--output-format", "json"],
-      { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-    );
-    const result = JSON.parse(out);
-    if (result.status !== "Accepted") throw new Error(`notarisation of ${dmg} ended with status ${result.status} (id ${result.id})`);
-    execFileSync("xcrun", ["stapler", "staple", file], { stdio: "inherit" });
-    execFileSync("xcrun", ["stapler", "validate", file], { stdio: "inherit" });
-    // Stapling changed the dmg: rebuild its blockmap and its entry in latest-mac.yml.
+    log(`dist: notarising ${dmg} (this can take minutes)…`);
+    const result = JSON.parse(exec("xcrun", ["notarytool", "submit", file, "--keychain-profile", profile, "--keychain", keychain, "--wait", "--output-format", "json"]));
+    if (result.status !== "Accepted") {
+      throw new Error(`notarisation of ${dmg} ended with status ${result.status} (id ${result.id}); see: xcrun notarytool log ${result.id} --keychain-profile ${profile}`);
+    }
+    exec("xcrun", ["stapler", "staple", file]);
+    exec("xcrun", ["stapler", "validate", file]);
     const info = await buildBlockMap(file, "gzip", `${file}.blockmap`);
-    const feedPath = join(dist, FEED_FILE);
     writeFileSync(feedPath, updateFeedEntry(readFileSync(feedPath, "utf8"), dmg, info));
-    console.log(`dist: ${dmg} notarised and stapled (${info.size} bytes).`);
+    log(`dist: ${dmg} notarised and stapled (${info.size} bytes).`);
   }
 }
 
@@ -81,7 +92,7 @@ async function main() {
   const args = ["electron-builder", "--mac", ...process.argv.slice(2), "--publish", "never"];
   const run = spawnSync("npx", args, { stdio: "inherit", env });
   if (run.status !== 0) process.exit(run.status ?? 1);
-  if (notarise) await notarizeAndStapleDmgs(join(fileURLToPath(new URL("..", import.meta.url)), "dist"), PROFILE, KEYCHAIN);
+  if (notarise) await notarizeAndStapleDmgs({ dist: join(fileURLToPath(new URL("..", import.meta.url)), "dist"), profile: PROFILE, keychain: KEYCHAIN });
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
