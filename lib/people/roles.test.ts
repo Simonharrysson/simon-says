@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownerLabel, resolveOwner, validRole } from "./roles";
+import { ownerLabel, resolveOwner, resolveOwners, validRole } from "./roles";
 
 describe("validRole", () => {
   it("cleans and accepts", () => {
@@ -59,5 +59,54 @@ describe("resolveOwner", () => {
     expect(resolveOwner("Anna", [...people, { id: "p4", name: "Anna Ek" }])).toBeNull();
     expect(resolveOwner("Pelle", people)).toBeNull();
     expect(resolveOwner("", people)).toBeNull();
+  });
+});
+
+describe("resolveOwners: every person a shared owner text names", () => {
+  // Invented people. Two Idas: "Ida" alone names nobody.
+  const people = [
+    { id: "p-karin", name: "Karin Holm", role: "Kassör" },
+    { id: "p-nils", name: "Nils Ek", role: "PR & Event" },
+    { id: "p-ida1", name: "Ida Lund" },
+    { id: "p-ida2", name: "Ida Sjö" },
+    { id: "p-tor", name: "Tor Vik", role: "Ordförande" },
+  ];
+  const ids = (text: string) => resolveOwners(text, people).map((p) => p.id);
+
+  it("one owner: the same person resolveOwner finds", () => {
+    expect(ids("Karin Holm")).toEqual(["p-karin"]);
+    expect(ids("kassören")).toEqual(["p-karin"]);
+    // A role with "&" in it is one owner, not two.
+    expect(ids("PR & Event")).toEqual(["p-nils"]);
+  });
+
+  it("several owners joined by och / and / & / , / + / ' / '", () => {
+    expect(ids("Karin Holm och Nils Ek")).toEqual(["p-karin", "p-nils"]);
+    expect(ids("Karin and Tor")).toEqual(["p-karin", "p-tor"]);
+    expect(ids("Karin, Nils och Tor Vik")).toEqual(["p-karin", "p-nils", "p-tor"]);
+    expect(ids("Karin & Tor")).toEqual(["p-karin", "p-tor"]);
+    expect(ids("Karin/Tor")).toEqual(["p-karin", "p-tor"]);
+    expect(ids("Karin + Tor")).toEqual(["p-karin", "p-tor"]);
+    expect(ids("Ordföranden och kassören")).toEqual(["p-tor", "p-karin"]);
+    // Someone who is not in the people list doesn't stop the others counting.
+    expect(ids("Gösta och Karin Holm")).toEqual(["p-karin"]);
+    // The same person twice counts once.
+    expect(ids("Karin och Karin Holm")).toEqual(["p-karin"]);
+  });
+
+  it("a name that matches several people counts for nobody", () => {
+    expect(ids("Ida")).toEqual([]);
+    expect(ids("Ida och Karin")).toEqual(["p-karin"]);
+    expect(ids("Ida Lund och Ida")).toEqual(["p-ida1"]);
+  });
+
+  it("no partial or fuzzy names, and 'or' is not a shared owner", () => {
+    expect(ids("Karin Holmberg och Nils")).toEqual(["p-nils"]);
+    expect(ids("Kar och Ni")).toEqual([]);
+    expect(ids("Karin eller Tor")).toEqual([]);
+    expect(ids("Karin or Tor")).toEqual([]);
+    expect(ids("Karinoch Tor")).toEqual([]);
+    expect(ids("")).toEqual([]);
+    expect(ids(" och ")).toEqual([]);
   });
 });

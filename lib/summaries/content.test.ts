@@ -51,6 +51,22 @@ describe("summaryContent", () => {
     ]);
   });
 
+  it("a shared owner text is mine for each person it names exactly (the same rule as Mina uppgifter)", () => {
+    const shared = [
+      item({ id: "s1", section: "action", kind: "task", text: "Fixa affischen", owner: "Erik Lund och Anna" }),
+      item({ id: "s2", section: "action", kind: "task", text: "Ringa hyresvärden", owner: "Gösta och Erik" }),
+      item({ id: "s3", section: "action", kind: "task", text: "Köpa fika", owner: "Anna eller Erik" }),
+    ];
+    const anna = summaryContent(shared, { people, forPerson: { id: "p-anna" } });
+    expect(anna.tasks.map((t) => [t.text, t.mine])).toEqual([
+      ["Fixa affischen", true],
+      ["Ringa hyresvärden", false],
+      ["Köpa fika", false],
+    ]);
+    const erik = summaryContent(shared, { people, forPerson: { id: "p-erik" } });
+    expect(erik.tasks.filter((t) => t.mine).map((t) => t.text)).toEqual(["Fixa affischen", "Ringa hyresvärden"]);
+  });
+
   it("a task done through its tasks copy is left out", () => {
     const c = summaryContent([item({ id: "a", section: "action", kind: "task", text: "X" }), item({ id: "a-t", section: "action", kind: "task", text: "X", copy_of: "a", done: true })]);
     expect(c.tasks).toEqual([]);

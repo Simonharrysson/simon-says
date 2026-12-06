@@ -65,3 +65,25 @@ export function resolveOwner(ownerText: string, people: RolePerson[]): RolePerso
   });
   return byRole.length === 1 ? byRole[0] : null;
 }
+
+/** What joins the owners of a shared task: "och", "and", "&", "+", "/", ",". Never "eller"/"or". */
+const OWNER_JOIN = /\s*(?:,|&|\+|\/)\s*|\s+(?:och|and)\s+/i;
+
+/**
+ * Every person an owner text names: "Anna Berg och Olle" → Anna and Olle. The whole text first (one
+ * owner, or a role like "PR & Event"); only when it names nobody is it split on what joins names,
+ * each part resolved exactly as resolveOwner does (full name, unique first name, unique role). A
+ * part that names nobody or several people adds nobody; no partial or fuzzy names. Each person once.
+ */
+export function resolveOwners(ownerText: string, people: RolePerson[]): RolePerson[] {
+  const whole = resolveOwner(ownerText, people);
+  if (whole) return [whole];
+  const parts = ownerText.normalize("NFC").split(OWNER_JOIN);
+  if (parts.length < 2) return [];
+  const out = new Map<string, RolePerson>();
+  for (const part of parts) {
+    const p = part.trim() ? resolveOwner(part, people) : null;
+    if (p && !out.has(p.id)) out.set(p.id, p);
+  }
+  return [...out.values()];
+}

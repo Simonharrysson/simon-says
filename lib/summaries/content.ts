@@ -1,7 +1,7 @@
 import type { ItemRole, NoteItemRow } from "@/lib/db/types";
 import { isCopy, isDecision, isTask } from "@/lib/meetings/summary";
 import { PLACEHOLDER, TASK_FIELDS, isOverdue, missingFields, stripPlaceholders, type TaskField } from "@/lib/notes/tasks";
-import { resolveOwner } from "@/lib/people/roles";
+import { resolveOwners } from "@/lib/people/roles";
 import { ownerFromSpeech } from "@/lib/notes/owner-speech";
 import { isLegacyCheckin } from "@/lib/meetings/legacy-checkin";
 
@@ -102,7 +102,8 @@ export function summaryContent(
   const me = opts.forPerson?.id ?? null;
   const people = opts.people ?? [];
   const mine = (r: SummaryItem) =>
-    me !== null && (r.owner_person_id === me || (r.owner ? resolveOwner(r.owner, people)?.id === me : false));
+    // A shared owner text ("Erik och Anna") is each named person's (resolveOwners, as Mina uppgifter).
+    me !== null && (r.owner_person_id === me || (r.owner ? resolveOwners(r.owner, people).some((p) => p.id === me) : false));
   const allTasks = rows
     .filter((r) => isTask(asChain(r)) && !r.done && !doneCopies.has(r.id))
     .map((r) => ({
