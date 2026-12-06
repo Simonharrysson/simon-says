@@ -49,6 +49,7 @@ const WARM = [
   "/api/google/picker-token",
   "/api/voice/enrol",
   "/api/voice/test",
+  "/api/voice/follow",
   "/api/meetings",
   "/api/meetings/test",
   ...["", "/audio", "/corrections", "/doc-access", "/end", "/google-export", "/heartbeat", "/pause", "/resume", "/segments", "/share-link", "/speakers", "/tasks", "/tips", "/token"].map(

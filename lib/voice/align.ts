@@ -301,6 +301,42 @@ export function dominantVoice(
 export type SelfTestOutcome = "match" | "near" | "miss";
 
 /**
+ * Below this much speech in the test clip, pyannote's confidence says nothing about the voice. Found
+ * 2026-12-06 (prod scored 16 on ~4 s of the user's own voice; synthetic voices against a full
+ * four-sentence voiceprint: 4.7 s → 16, the same as another speaker; 6.2 s → 26; 8.7 s → 90).
+ * Set at the lowest length known to work, rounded up.
+ */
+export const MIN_TEST_SPEECH_S = 9;
+
+/** Seconds of speech in pyannote's answer: the union of its diarized turns (overlap counted once). */
+export function speechSeconds(output: IdentifyOutput | null | undefined): number {
+  if (!output || typeof output !== "object" || !Array.isArray(output.diarization)) return 0;
+  const turns = output.diarization
+    .map((d) => [num(d?.start), num(d?.end)] as const)
+    .filter((t): t is readonly [number, number] => t[0] !== null && t[1] !== null && t[1] > t[0] && t[0] >= 0)
+    .sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let to = -Infinity;
+  for (const [a, b] of turns) {
+    if (b <= to) continue;
+    total += b - Math.max(a, to);
+    to = b;
+  }
+  return Math.round(total * 100) / 100;
+}
+
+/**
+ * The answer the user sees: too little speech is "short" (read the whole text, try again), never a
+ * score; otherwise the meeting bars on the exact score, and the score itself only in steps of 10.
+ */
+export type SelfTestVerdict = { outcome: "short" } | { outcome: SelfTestOutcome; confidence: number };
+export function selfTestVerdict(output: IdentifyOutput | null | undefined, label: string): SelfTestVerdict {
+  if (speechSeconds(output) < MIN_TEST_SPEECH_S) return { outcome: "short" };
+  const confidence = selfConfidence(output, label);
+  return { outcome: selfTestOutcome(confidence), confidence: shownConfidence(confidence) };
+}
+
+/**
  * How sure pyannote is that the test clip is the voice with this label: the best confidence any of
  * its diarized speakers got for it (0–100, rounded); 0 when the answer has none.
  */

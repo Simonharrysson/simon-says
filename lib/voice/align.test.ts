@@ -7,6 +7,9 @@ import {
   priorShift,
   selfConfidence,
   selfTestOutcome,
+  selfTestVerdict,
+  speechSeconds,
+  MIN_TEST_SPEECH_S,
   shownConfidence,
   turnsFromOutput,
   voiceLevel,
@@ -248,5 +251,48 @@ describe("Testa: selfConfidence / selfTestOutcome", () => {
     expect(shownConfidence(50)).toBe(50);
     expect(shownConfidence(49)).toBe(40);
     expect(shownConfidence(3)).toBe(0);
+  });
+
+  // Prod, 2026-12-06: the test clip held ~4.3 s of speech and pyannote answered 16 for the user's
+  // own fresh voiceprint, shown as "10 % säker". Reproduced with synthetic voices: against a full
+  // four-sentence voiceprint, 4.7 s of speech scored 16 (the same as a different speaker), 6.2 s
+  // scored 26, 8.7 s scored 90. Too little speech says nothing about the voice: never a verdict.
+  const prodShape = {
+    diarization: [
+      { start: 0.725, end: 1.785, speaker: "SPEAKER_00" },
+      { start: 2.405, end: 3.485, speaker: "SPEAKER_00" },
+      { start: 3.565, end: 4.945, speaker: "SPEAKER_00" },
+      { start: 5.565, end: 6.165, speaker: "SPEAKER_00" },
+    ],
+    identification: [{ start: 0.725, end: 6.165, speaker: SIMON, diarizationSpeaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 16 } }],
+    voiceprints: [{ speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 16 } }],
+  };
+
+  it("a clip with too little speech is no verdict: not 'not recognised, 10 %'", () => {
+    expect(speechSeconds(prodShape)).toBeCloseTo(4.12, 2);
+    const v = selfTestVerdict(prodShape, SIMON);
+    expect(v.outcome).toBe("short");
+    expect(v).not.toHaveProperty("confidence");
+  });
+
+  it("enough speech gets the meeting bars and the stepped score", () => {
+    const long = { diarization: [{ start: 0.5, end: 0.5 + MIN_TEST_SPEECH_S, speaker: "SPEAKER_00" }], voiceprints: [{ speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 92 } }] };
+    expect(selfTestVerdict(long, SIMON)).toEqual({ outcome: "match", confidence: 90 });
+    const other = { ...long, voiceprints: [{ speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 16 } }] };
+    expect(selfTestVerdict(other, SIMON)).toEqual({ outcome: "miss", confidence: 10 });
+  });
+
+  it("counts overlapping speech once and ignores bad turns", () => {
+    expect(
+      speechSeconds({
+        diarization: [
+          { start: 0, end: 4, speaker: "SPEAKER_00" },
+          { start: 3, end: 5, speaker: "SPEAKER_01" },
+          { start: 7, end: 6, speaker: "SPEAKER_00" },
+          { start: "x", end: 9, speaker: "SPEAKER_00" } as never,
+        ],
+      }),
+    ).toBe(5);
+    expect(speechSeconds(null)).toBe(0);
   });
 });

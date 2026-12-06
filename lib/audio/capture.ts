@@ -22,8 +22,11 @@ export async function resumeWithin(ctx: Pick<AudioContext, "resume" | "state">, 
   }
 }
 
-/** Settings from the spike: raw room sound, but let the browser level the gain. */
-const CONSTRAINTS: MediaStreamConstraints = {
+/**
+ * Settings from the spike: raw room sound, but let the browser level the gain. Konto → "Din röst"
+ * records with the same, so a voiceprint is made from the kind of audio it is matched against.
+ */
+export const MIC_CONSTRAINTS: MediaStreamConstraints = {
   audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
 };
 
@@ -68,7 +71,7 @@ export class MicCapture implements AudioSource {
     const resumed = ctx.resume().catch(() => {});
     this.ctx = ctx;
     this.opening = (async () => {
-      const media = await navigator.mediaDevices.getUserMedia(CONSTRAINTS);
+      const media = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
       this.media = media;
       // A dead mic (unplugged, taken by another app, OS mute) would otherwise only show as silence.
       for (const track of media.getAudioTracks()) {

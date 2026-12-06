@@ -1,11 +1,20 @@
 import type { Page } from "@playwright/test";
 import { auditBorders, formatOffenders } from "../border-audit";
 import { APP_URL, FAKE_URL } from "../env";
+import { fakeVoiceWav } from "../fake-voice";
 import { expect, expectAccessible, test } from "../fixtures";
 
 // Röster (0081): Konto → "Din röst" (consent, reading the sentences, done, delete) and a live meeting
 // naming a speaker by their recognised voice. pyannote is the fake (e2e/fakes/pyannote.ts): no paid
-// call, no real voice. The browser's microphone is Chrome's fake tone.
+// call, no real voice. The browser's microphone reads a synthetic voice with a pause every 5 s
+// (e2e/fake-voice.ts), and the fake ElevenLabs "hears" the sentences as they are read, so the words
+// light up as in real life.
+
+test.use({
+  launchOptions: {
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", `--use-file-for-fake-audio-capture=${fakeVoiceWav()}`],
+  },
+});
 
 const section = (page: Page) => page.getByRole("region", { name: "Din röst", exact: true });
 
@@ -21,17 +30,21 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   await s.getByRole("checkbox", { name: /Jag godkänner att mitt röstavtryck sparas/ }).check();
   await start.click();
   await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
-  await expect(s.locator('li[aria-current="step"]')).toContainText("Simon Says lyssnar på mötet");
+  const step = s.locator('li[aria-current="step"]');
+  await expect(step).toContainText("Simon Says lyssnar på mötet");
   const done = s.getByRole("button", { name: "Klar", exact: true });
   await expect(done).toBeDisabled();
+  // The words light up as they are heard (the live transcript), never ahead of it.
+  await expect(step.locator('[data-word="now"]')).toBeVisible({ timeout: 10_000 });
   expect(formatOffenders("Din röst (recording)", await auditBorders(page)), "double borders").toEqual([]);
-  await expect(done).toBeEnabled({ timeout: 15_000 });
-  await done.click();
-  await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
+  // Read on: the next sentences take over, and the last one ends the recording by itself.
+  await expect(step).toContainText("Beslut hamnar hos rätt person", { timeout: 15_000 });
+  await expect(step).toContainText("My voice is mine", { timeout: 20_000 });
+  await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 40_000 });
   expect(formatOffenders("Din röst (done)", await auditBorders(page)), "double borders").toEqual([]);
 
-  // "Testa": offered right after, optional. Skipped, it is gone; taken, one short sentence is checked
-  // against this voice only (the fake pyannote answers 92, shown as 90).
+  // "Testa": offered right after, optional. Skipped, it is gone; taken, three short sentences are
+  // checked against this voice only (the fake pyannote answers 92, shown as 90).
   await expect(s.getByText("Testa om Simon Says känner igen dig")).toBeVisible();
   if (!opts.test) {
     await s.getByRole("button", { name: "Hoppa över" }).click();
@@ -40,12 +53,10 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   }
   await s.getByRole("button", { name: "Testa", exact: true }).click();
   await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
-  await expect(s.locator('li[aria-current="step"]')).toContainText("Hej Simon Says, det är jag");
+  await expect(step).toContainText("Hej Simon Says, det är jag");
   expect(formatOffenders("Din röst (test recording)", await auditBorders(page)), "double borders").toEqual([]);
-  const testDone = s.getByRole("button", { name: "Klar", exact: true });
-  await expect(testDone).toBeEnabled({ timeout: 10_000 });
-  await testDone.click();
-  await expect(s.getByText("Det var du! ✓")).toBeVisible({ timeout: 30_000 });
+  // Read to the end (the words followed, or sentence by sentence on the pauses), it stops by itself.
+  await expect(s.getByText("Det var du! ✓")).toBeVisible({ timeout: 45_000 });
   // The exact score is never shown: 92 is "90 % säker".
   await expect(s.getByText("90 % säker")).toBeVisible();
   expect(formatOffenders("Din röst (tested)", await auditBorders(page)), "double borders").toEqual([]);

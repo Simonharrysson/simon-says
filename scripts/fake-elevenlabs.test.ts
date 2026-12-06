@@ -2,7 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SegmentIn } from "@/lib/segments/types";
 import { LiveStream, type AudioSource, type SocketLike } from "@/lib/audio/stream";
-import { startFakeElevenLabs, type FakeServer } from "./fake-elevenlabs";
+import sv from "@/lib/i18n/messages/sv/account.json";
+import { pcm16ToBase64 } from "@/lib/audio/resample";
+import { followHeard, initialFollow, makeScript } from "@/lib/voice/follow";
+import { FOLLOW_WORD_S, startFakeElevenLabs, type FakeServer } from "./fake-elevenlabs";
 
 class PushAudio implements AudioSource {
   onChunk: ((pcm: Int16Array) => void) | null = null;
@@ -90,7 +93,7 @@ describe("LiveStream ↔ fake ElevenLabs", () => {
     fake = await startFakeElevenLabs({ port: 0, log: () => {} });
     const fetchFn = vi.fn(async (url: string) => {
       const path = url.split("/").at(-1);
-      if (path === "token") return Response.json({ token: "fake-1", wsUrl: `${fake!.url}?model_id=scribe_v3_live&audio_format=pcm_16000`, sessionId: "s1" });
+      if (path === "token") return Response.json({ token: "fake-1", wsUrl: `${fake!.url}?model_id=scribe_v3_live&diarize=true&audio_format=pcm_16000`, sessionId: "s1" });
       return Response.json({ warn: false, stop: false });
     });
     const stream = new LiveStream({
@@ -114,5 +117,42 @@ describe("LiveStream ↔ fake ElevenLabs", () => {
     ws.onmessage = (e) => msgs.push(String(e.data));
     await new Promise((r) => (ws.onclose = r));
     expect(JSON.parse(msgs[0])).toMatchObject({ message_type: "input_error" });
+  });
+
+  it("a follow session (Din röst, no diarize) hears the sentences word by word, and they can be followed", { timeout: 10_000 }, async () => {
+    fake = await startFakeElevenLabs({ port: 0, log: () => {} });
+    const ws = new WebSocket(`${fake.url}?model_id=scribe_v3_live&multilang_mode=true&audio_format=pcm_16000&commit_strategy=vad&token=fake-1`);
+    const partials: string[] = [];
+    ws.onmessage = (e) => {
+      const m = JSON.parse(String(e.data)) as { message_type: string; text?: string };
+      if (m.message_type === "committed_transcript" || m.message_type === "diarized_transcript") throw new Error("a follow session never commits");
+      if (m.message_type === "partial_transcript") partials.push(m.text ?? "");
+    };
+    await new Promise((r) => (ws.onopen = r));
+    const block = JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: pcm16ToBase64(new Int16Array(1600)), commit: false, sample_rate: 16_000 });
+    const s = sv.voice;
+    const words = [s.s1, s.s2, s.s3, s.s4].join(" ").split(" ").length;
+    // Enough audio for the four enrolment sentences.
+    for (let i = 0; i < Math.ceil((words * FOLLOW_WORD_S) / 0.1) + 1; i++) ws.send(block);
+    await waitFor(() => partials.at(-1)?.endsWith(s.s4) ?? false);
+    ws.close();
+    expect(partials[0]).toBe("Simon");
+    let st = initialFollow();
+    const script = makeScript([s.s1, s.s2, s.s3, s.s4]);
+    for (const p of partials) st = followHeard(st, script, p);
+    // Read straight through: each sentence takes over from the one before; the last waits for a pause.
+    expect(st).toMatchObject({ sentence: 3, ready: true, last: true });
+  });
+
+  it("a follow session with a pinned language (or no multilang) is refused, so following can't regress silently", async () => {
+    fake = await startFakeElevenLabs({ port: 0, log: () => {} });
+    for (const q of ["language_code=sv", "language_code=en&multilang_mode=true", ""]) {
+      const ws = new WebSocket(`${fake.url}?model_id=scribe_v3_live&${q}&audio_format=pcm_16000&commit_strategy=vad&token=fake-1`);
+      const msgs: { message_type: string }[] = [];
+      ws.onmessage = (e) => msgs.push(JSON.parse(String(e.data)));
+      const code = await new Promise<number>((r) => (ws.onclose = (e) => r(e.code)));
+      expect(code, q).toBe(1008);
+      expect(msgs.map((x) => x.message_type), q).toEqual(["input_error"]);
+    }
   });
 });

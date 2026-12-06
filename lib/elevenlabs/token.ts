@@ -57,6 +57,22 @@ export function realtimeWsUrl(language: MeetingLanguage = "auto"): string {
   return url.toString();
 }
 
+/**
+ * The realtime URL for following a reader in Konto → "Din röst" (lib/voice/follow.ts), WITHOUT the
+ * token: only the words matter, so no diarization or timestamps. multilang_mode, never a pinned
+ * language_code: the sentences mix Swedish and English words ("Simon Says", "Hej"), and a pinned
+ * language turns the other language's words into lookalikes the matcher can't follow.
+ */
+export function followWsUrl(): string {
+  const url = new URL(devWsOverride() ?? WS_URL);
+  const p = url.searchParams;
+  p.set("model_id", "scribe_v3_live");
+  p.set("multilang_mode", "true");
+  p.set("audio_format", "pcm_16000");
+  p.set("commit_strategy", "vad");
+  return url.toString();
+}
+
 let warned = false;
 
 /**
