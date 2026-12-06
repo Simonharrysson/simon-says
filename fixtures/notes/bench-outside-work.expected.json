@@ -1,0 +1,35 @@
+{
+  "source": "Fictional bench fixture (scripts/bench.ts): traps notes about matters outside the group's work, suggestions from a supervisor, and routine details as decisions. Invented people and places; no real meeting. A student project group meets its supervisor, in English; the recorder is a student.",
+  "orgName": "Övrigt",
+  "speakerNames": {
+    "S1-speaker_0": "Noor Haddad",
+    "S1-speaker_1": "Felix Wong",
+    "S1-speaker_2": "Maja Sund",
+    "S1-speaker_3": "Lena Brandt"
+  },
+  "languages": ["en"],
+  "traps": [
+    "Felix's library card, his statistics lab and his make-up reflection for a missed seminar are his own business outside the group's work: never notes, even the accepted make-up.",
+    "The feedback on group four's draft is about another group: nothing.",
+    "The concert is small talk.",
+    "The supervisor's comparison with another city is a suggestion to the whole group, answered with 'we'll see': never a task.",
+    "The supervisor's suggestion to Noor IS taken on ('Yes, I'll redo…'): the recorder's task.",
+    "Oskar is absent: his printing is still a task, owner as the line says.",
+    "Same shared folder and room B are routine: never decisions."
+  ],
+  "decisions": [
+    { "key": "D1", "text": "The riverside is the case; the rail yard is dropped", "match": [["riverside"]] }
+  ],
+  "action_items": [
+    { "key": "A1", "owner": "Noor Haddad", "text": "Redo the traffic counts", "due": "Wednesday", "match": [["traffic", "count*"]] },
+    { "key": "A2", "owner": "Oskar", "text": "Print the posters", "due": "Friday", "match": [["poster*"]] },
+    { "key": "A3", "owner": "Maja Sund", "text": "Write and share the methods section", "due": "Thursday", "match": [["method*"]] }
+  ],
+  "must_not": [
+    { "key": "M1", "text": "Felix's own admin (library card, statistics lab, make-up reflection)", "sections": ["action", "decision", "note"], "match": [["library", "statistic*", "reflection", "make-up", "seminar"]] },
+    { "key": "M2", "text": "Feedback on group four's draft", "sections": ["action", "decision", "note"], "match": [["group four", "group 4", "introduction"]] },
+    { "key": "M3", "text": "A comparison-with-another-city task (a suggestion)", "sections": ["action"], "match": [["comparison", "another city"]] },
+    { "key": "M4", "text": "A decision about the shared folder or room B", "sections": ["decision"], "match": [["folder", "room b"]] },
+    { "key": "M5", "text": "The concert", "sections": ["action", "decision", "note"], "match": [["concert"]] }
+  ]
+}

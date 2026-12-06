@@ -273,6 +273,20 @@ describe("a video call's sides in the transcript (0097)", () => {
     expect(tick.spokenLines(segs, sessions, [], withCall())[0].personId).toBe("p-ada");
   });
 
+  it("a task promised on the mic gets the person recording as owner; the same words from the tab get nobody", async () => {
+    // Owners & relevance (bench 2026-12-06): the mic side is how a call knows the recorder; the
+    // final pass's owner check (0090) reads it through spokenLines' `certain`.
+    const { withInferredOwners } = await import("@/lib/notes/owner-speech");
+    const promise = [
+      seg({ start_ms: 1000, end_ms: 6000, segment_index: 0, text: "Jag bokar lokalen till fredag.", channel: "mic" }),
+      seg({ start_ms: 8000, end_ms: 13_000, segment_index: 1, speaker: "speaker_1", text: "Jag bokar lokalen till fredag.", channel: "tab" }),
+    ];
+    const lines = tick.spokenLines(promise, sessions, [], withCall());
+    const task = (id: string, src: string): { id: string; section: string; text: string; owner?: string; sources: string[] } => ({ id, section: "action", text: "Boka lokalen", sources: [src] });
+    const { items } = withInferredOwners([task("n1", lines[0].key), task("n2", lines[1].key)], lines);
+    expect(items.map((i) => i.owner)).toEqual(["Ada Andersson", undefined]);
+  });
+
   it("the calendar's only other guest is only a suggestion: never in the notes, the Doc or Närvarande", () => {
     const call = withCall(new Map([["sess-a", BO]]));
     expect(tick.buildTranscript(segs, sessions, [], call).speakerNames).toEqual({ "S1-speaker_0": "Ada Andersson" });
