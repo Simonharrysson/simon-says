@@ -314,6 +314,14 @@ export function selfConfidence(output: IdentifyOutput | null | undefined, label:
   return Math.round(Math.min(100, Math.max(0, best)));
 }
 
+/**
+ * The score as the user sees it: down to a step of 10 (92 → 90), never the exact number. Down, so
+ * it never crosses a band's bar (69 stays "nearly" at 60, not 70).
+ */
+export function shownConfidence(confidence: number): number {
+  return Math.max(0, Math.min(100, Math.floor(confidence / 10) * 10));
+}
+
 /** The same bars as a meeting: 70 and up is you, 50–69 nearly, below that not recognised. */
 export function selfTestOutcome(confidence: number): SelfTestOutcome {
   const level = voiceLevel(confidence);

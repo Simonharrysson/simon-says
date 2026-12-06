@@ -7,6 +7,7 @@ import {
   priorShift,
   selfConfidence,
   selfTestOutcome,
+  shownConfidence,
   turnsFromOutput,
   voiceLevel,
   voicesForLines,
@@ -237,5 +238,15 @@ describe("Testa: selfConfidence / selfTestOutcome", () => {
     expect(selfTestOutcome(69)).toBe("near");
     expect(selfTestOutcome(50)).toBe("near");
     expect(selfTestOutcome(49)).toBe("miss");
+  });
+
+  it("shows the score only in steps of 10, never across a band's bar", () => {
+    expect(shownConfidence(92)).toBe(90);
+    expect(shownConfidence(100)).toBe(100);
+    expect(shownConfidence(70)).toBe(70);
+    expect(shownConfidence(69)).toBe(60);
+    expect(shownConfidence(50)).toBe(50);
+    expect(shownConfidence(49)).toBe(40);
+    expect(shownConfidence(3)).toBe(0);
   });
 });

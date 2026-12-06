@@ -41,7 +41,8 @@ const { webhookToken, drainVoiceJobs } = await import("@/lib/voice/jobs");
 const { enrolVoice } = await import("@/lib/voice/enrol");
 const { loadSpeakerView } = await import("@/lib/names/speakers");
 const { decrypt, encrypt } = await import("@/lib/crypto");
-const { VOICE_CONSENT_VERSION } = await import("@/lib/voice/consent");
+const { VOICE_CONSENT_VERSION, TEST_MAX_BYTES } = await import("@/lib/voice/consent");
+const { BITRATE_FLOOR_BPS, identifyUsd, MIN_BILLED_SECONDS } = await import("@/lib/voice/spend");
 
 /** A fictional voiceprint: base64 of filler bytes. */
 const fakePrint = (seed: number) => Buffer.from(Array.from({ length: 1000 }, (_, i) => (i * seed) % 251)).toString("base64");
@@ -250,7 +251,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }))).status).toBe(409);
       await enrolDirect(fresh.id, 5);
       expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: new Uint8Array(500) as BodyInit }))).status).toBe(415);
-      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm(300_000) as BodyInit }))).status).toBe(413);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm(TEST_MAX_BYTES + 1) as BodyInit }))).status).toBe(413);
       expect(py.uploadMedia).not.toHaveBeenCalled();
       expect(py.startIdentify).not.toHaveBeenCalled();
     });
@@ -264,7 +265,8 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       as(me);
       const res = await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }));
       expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ outcome: "match", confidence: 92 });
+      // Only the band and the score in steps of 10: never the exact number.
+      expect(await res.json()).toEqual({ outcome: "match", confidence: 90 });
       expect(py.uploadMedia).toHaveBeenCalledTimes(1);
       expect(py.uploadMedia.mock.calls[0][0]).toMatch(/^test-[0-9a-f-]{36}$/);
       const sent = py.startIdentify.mock.calls[0][0];
@@ -277,7 +279,10 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect(Object.keys(claims![0]).sort()).toEqual(["at", "id", "user_id"]);
 
       answer(me.id, 61);
-      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "near", confidence: 61 });
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "near", confidence: 60 });
+      answer(me.id, 30);
+      answer(me.id, 69);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "near", confidence: 60 });
       answer(me.id, 30);
       expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 30 });
       // An answer about someone else's label counts for nothing.
@@ -285,6 +290,51 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 0 });
       py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
       expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
+    });
+
+    it("books what pyannote could bill for the bytes sent: a full-size clip at the lowest bitrate", async () => {
+      const u = await createTestUser("vo-test-cost");
+      await enrolDirect(u.id, 19);
+      answer(u.id, 90);
+      const day = async () => Number((await adminClient().rpc("voice_day_usd")).data ?? 0);
+      const before = await day();
+      expect((await testMyVoice(u.id, webm(TEST_MAX_BYTES), instant)).ok).toBe(true);
+      const worst = Math.ceil((TEST_MAX_BYTES * 8) / BITRATE_FLOOR_BPS);
+      expect(worst).toBeGreaterThan(MIN_BILLED_SECONDS);
+      expect((await day()) - before).toBeCloseTo(identifyUsd(worst, 0.16), 9);
+      // A short clip is booked as pyannote's minimum.
+      const mid = await day();
+      expect((await testMyVoice(u.id, webm(), instant)).ok).toBe(true);
+      expect((await day()) - mid).toBeCloseTo(identifyUsd(MIN_BILLED_SECONDS, 0.16), 9);
+    });
+
+    it("accepts the test and the enrolment from this site only (Sec-Fetch-Site / Origin)", async () => {
+      const u = await createTestUser("vo-test-origin");
+      await enrolDirect(u.id, 23);
+      as(u);
+      for (const [route, url] of [
+        [testRoute, "https://x.test/api/voice/test"],
+        [enrolRoute, "https://x.test/api/voice/enrol"],
+      ] as const) {
+        for (const headers of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://evil.test" }] as Record<string, string>[]) {
+          const res = await route(new NextRequest(url, { method: "POST", body: webm() as BodyInit, headers: { ...headers, "x-voice-consent": VOICE_CONSENT_VERSION } }));
+          expect(res.status, `${url} ${JSON.stringify(headers)}`).toBe(403);
+        }
+      }
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+      answer(u.id, 90);
+      const ok = await testRoute(
+        new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit, headers: { "sec-fetch-site": "same-origin", origin: "https://simonsays.test" } }),
+      );
+      expect(ok.status).toBe(200);
+    });
+
+    it("off when voice recognition is switched off (VOICE_ID_ENABLED), like without a key", async () => {
+      const u = await createTestUser("vo-test-flag");
+      await enrolDirect(u.id, 29);
+      envState.voiceOn = false;
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "off" });
+      expect(py.uploadMedia).not.toHaveBeenCalled();
     });
 
     it("five tests a day; no price configured: nothing is sent (fail-safe)", async () => {

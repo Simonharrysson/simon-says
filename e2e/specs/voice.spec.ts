@@ -31,7 +31,7 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   expect(formatOffenders("Din röst (done)", await auditBorders(page)), "double borders").toEqual([]);
 
   // "Testa": offered right after, optional. Skipped, it is gone; taken, one short sentence is checked
-  // against this voice only (the fake pyannote answers 92).
+  // against this voice only (the fake pyannote answers 92, shown as 90).
   await expect(s.getByText("Testa om Simon Says känner igen dig")).toBeVisible();
   if (!opts.test) {
     await s.getByRole("button", { name: "Hoppa över" }).click();
@@ -46,7 +46,8 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   await expect(testDone).toBeEnabled({ timeout: 10_000 });
   await testDone.click();
   await expect(s.getByText("Det var du! ✓")).toBeVisible({ timeout: 30_000 });
-  await expect(s.getByText("92 % säker")).toBeVisible();
+  // The exact score is never shown: 92 is "90 % säker".
+  await expect(s.getByText("90 % säker")).toBeVisible();
   expect(formatOffenders("Din röst (tested)", await auditBorders(page)), "double borders").toEqual([]);
 }
 

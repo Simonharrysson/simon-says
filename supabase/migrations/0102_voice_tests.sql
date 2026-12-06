@@ -1,8 +1,8 @@
 -- Röster: "Testa" after an enrolment (Konto → "Din röst"). The user reads one more short sentence
 -- and pyannote checks it against their own new voiceprint only. Strictly additive: one table that
 -- counts tests (who and when, never audio or a result) and one service-role function that claims
--- a test, at most p_max per user in the last 24 h. Like voice_enrolments (0081), rows are kept a
--- day, then removed by the claim itself.
+-- a test, at most p_max per user in the last 24 h. Rows are kept two days (the limit looks at the last
+-- 24 h), then removed by the claim itself.
 
 create table public.voice_tests (
   id bigint generated always as identity primary key,
