@@ -34,6 +34,8 @@ describe("navigation allow-list", () => {
     expect(isGoogleSignInStart("https://orvdeynkpfcujocrjgud.supabase.co/storage/v1/object/public/desktop/x")).toBe(false);
     expect(isGoogleSignInStart("https://docs.google.com/document/d/1")).toBe(false);
     expect(isGoogleSignInStart("https://evil.test/auth/v1/authorize")).toBe(false);
+    const consent = `https://orvdeynkpfcujocrjgud.supabase.co/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent("https://simonsays.harrysson.co/auth/callback?next=/hem&atkomst=kalender")}`;
+    expect(isGoogleSignInStart(consent)).toBe(false);
   });
 });
 

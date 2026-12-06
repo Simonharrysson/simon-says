@@ -67,6 +67,21 @@ describe.skipIf(!hasLocalSupabase)("desktop_auth_codes (0103)", () => {
     expect(error).not.toBeNull();
   });
 
+  it("the redeem's session step: an admin magic link verified by its token hash signs in that user", async () => {
+    const { data, error } = await adminClient().auth.admin.generateLink({ type: "magiclink", email: user.email });
+    expect(error).toBeNull();
+    const tokenHash = data.properties?.hashed_token;
+    expect(tokenHash).toBeTruthy();
+    const db = anonClient();
+    const { data: verified, error: verifyError } = await db.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash! });
+    expect(verifyError).toBeNull();
+    expect(verified.session?.access_token).toBeTruthy();
+    expect(verified.user?.id).toBe(user.id);
+    // Single use like the code itself.
+    const { error: again } = await anonClient().auth.verifyOtp({ type: "magiclink", token_hash: tokenHash! });
+    expect(again).not.toBeNull();
+  });
+
   it("the `desktop` bucket is public to read and closed to signed-in writes", async () => {
     const { data } = await adminClient().storage.getBucket("desktop");
     expect(data?.public).toBe(true);

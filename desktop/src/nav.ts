@@ -28,6 +28,8 @@ export function isExternalSafe(url: string): boolean {
 export function isGoogleSignInStart(url: string): boolean {
   const u = parse(url);
   if (!u || u.protocol !== "https:") return false;
+  // A signed-in person's extra Google access (Drive, calendar: /auth/callback?…&atkomst=…) is no sign-in.
+  if ((u.searchParams.get("redirect_to") ?? u.searchParams.get("redirect_uri") ?? "").includes("atkomst=")) return false;
   if (u.hostname === "accounts.google.com") return true;
   return u.hostname.endsWith(".supabase.co") && u.pathname.startsWith("/auth/v1/authorize");
 }

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type WebContents } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type WebContents } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeFromDeepLink, deepLinkInArgv, PendingSignIn, redeemRequest, signInPageUrl } from "./auth";
@@ -192,18 +192,10 @@ function permissions(): void {
   ses.setPermissionRequestHandler((contents, permission, callback, details) => {
     callback(isOurs(details.requestingUrl || contents.getURL(), ORIGIN) && allowed.has(permission));
   });
-  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => requestingOrigin === ORIGIN && allowed.has(permission));
-  // Sharing a call's sound (the web's tab path) until phase 2's native capture: the macOS picker.
-  ses.setDisplayMediaRequestHandler(
-    (request, callback) => {
-      if (!isOurs(request.securityOrigin ?? request.frame?.url ?? "", ORIGIN)) return callback(null);
-      desktopCapturer
-        .getSources({ types: ["screen"] })
-        .then((sources) => callback(sources[0] ? { video: sources[0] } : null))
-        .catch(() => callback(null));
-    },
-    { useSystemPicker: true },
-  );
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => isOurs(requestingOrigin, ORIGIN) && allowed.has(permission));
+  // Sharing a call's sound (the web's tab path) until phase 2's native capture: only through the
+  // macOS picker, where the person chooses. Without it (older macOS) nothing is shared.
+  ses.setDisplayMediaRequestHandler((_request, callback) => callback(null), { useSystemPicker: true });
 }
 
 // ---------------------------------------------------------------------------------------------

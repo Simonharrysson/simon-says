@@ -34,18 +34,18 @@ npx electron scripts/smoke.cjs /tmp/shot.png    # window screenshot + menus/brid
 
 Signing and notarisation come only from the keychain and the environment. Nothing secret is in the repo.
 
-Done: the **Developer ID Application** certificate (team T2VE2RE968) is in the login keychain.
+Done: the **Developer ID Application** certificate is in the login keychain (`security find-identity -v -p codesigning` shows its name; pass it as `CSC_NAME`, without the "Developer ID Application: " prefix).
 
 Left for Simon, once: store the notarisation credentials in the keychain under the profile name `simonsays-notary` (use an app-specific password from appleid.apple.com):
 
 ```sh
-xcrun notarytool store-credentials simonsays-notary --apple-id <your Apple ID> --team-id T2VE2RE968
+xcrun notarytool store-credentials simonsays-notary --apple-id <your Apple ID> --team-id <team id>
 ```
 
 Then this one command builds the signed, notarised DMG and zip (arm64 and x64) into `desktop/dist/`:
 
 ```sh
-cd desktop && CSC_NAME="Simon Harrysson (T2VE2RE968)" npm run dist
+cd desktop && CSC_NAME="<name of the Developer ID Application certificate>" npm run dist
 ```
 
 `scripts/dist.mjs` notarises when the `simonsays-notary` profile exists. Without it, the build is signed but not notarised (Gatekeeper then says "Unnotarized"). `npm run dist:local` builds arm64 only. To build unsigned, set `CSC_IDENTITY_AUTO_DISCOVERY=false`.
