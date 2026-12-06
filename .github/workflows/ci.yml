@@ -76,6 +76,31 @@ jobs:
             echo "::endgroup::"
           done
 
+  # The Mac app's package (desktop/): its own dependencies, typecheck and unit tests. No macOS
+  # runner and no Electron binary: packaging is done on a Mac (desktop/README.md).
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - run: npm test
+
   # End-to-end (docs/testing.md "E2E"): the real app under `next dev` against its own local
   # Supabase (jobs can't share a stack), every external service faked (e2e/fakes).
   # Seven shards (2 workers each), each with its own runner, Supabase stack and app, balanced by duration

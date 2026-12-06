@@ -11,6 +11,10 @@
     "kod": {
       "title": "Sign-in didn't finish",
       "text": "Google and we didn't agree this time. Try again."
+    },
+    "app": {
+      "title": "The app wasn't signed in",
+      "text": "The link expired or was already used. Start signing in from the app again."
     }
   },
   "orgs": {

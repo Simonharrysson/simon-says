@@ -22,6 +22,7 @@ export const PRIVATE_PREFIXES = [
   "/sprak",
   "/koppla",
   "/oauth",
+  "/appen",
 ] as const;
 
 /**

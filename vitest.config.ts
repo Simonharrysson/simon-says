@@ -26,7 +26,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["**/*.test.ts"],
-          exclude: ["node_modules/**", "spike/**", ".next/**", "supabase/**", DB],
+          exclude: ["node_modules/**", "spike/**", ".next/**", "supabase/**", "desktop/**", DB],
         },
       },
       {

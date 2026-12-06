@@ -13,5 +13,16 @@
   "signedInAgainTitle": "Du är inloggad igen",
   "signedInAgainText": "Stäng den här fliken. Mötet fortsätter i den andra fliken, och det som väntade skickas nu.",
   "sendingToGoogle": "Skickar dig till Google…",
-  "metaDescription": "Logga in på Simon Says med ditt Google-konto. Vi får bara namn, e-postadress och profilbild."
+  "metaDescription": "Logga in på Simon Says med ditt Google-konto. Vi får bara namn, e-postadress och profilbild.",
+  "appMetaTitle": "Logga in i appen",
+  "appTitle": "Logga in i Simon Says-appen som {email}?",
+  "appIntro": "Appen på din Mac blir inloggad med det här kontot.",
+  "appConfirm": "Logga in i appen",
+  "appWorking": "Öppnar appen…",
+  "appDone": "Klart. Gå tillbaka till appen.",
+  "appOpenAgain": "Öppna appen igen",
+  "appBadLink": "Länken gäller inte. Starta inloggningen från appen igen.",
+  "appFailed": "Det gick inte. Försök igen om en stund.",
+  "appSwitch": "Byt konto",
+  "appOnlyIfYou": "Tryck bara om du just valde Logga in i appen."
 }

@@ -6,9 +6,10 @@
 // - /meetings/…: the start screen and the live page own the microphone. Entering and leaving
 //   them with a real page load guarantees the recorder is torn down (LiveMeeting itself leaves
 //   with window.location.assign for the same reason);
-// - /join and /mejl: reached from invite and email links, with their own sign-in flows.
+// - /join and /mejl: reached from invite and email links, with their own sign-in flows;
+// - /appen: the Mac app's sign-in and its "open in the browser" handoff (a route handler).
 
-const FULL_LOAD = /^\/(api|auth|sprak|login|meetings|join|mejl)(\/|\?|#|$)/;
+const FULL_LOAD = /^\/(api|auth|sprak|login|meetings|join|mejl|appen)(\/|\?|#|$)/;
 
 /** Same-origin app route that may use client-side navigation. */
 export function isClientRoute(href: string | undefined | null): href is string {

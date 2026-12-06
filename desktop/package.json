@@ -1,0 +1,29 @@
+{
+  "name": "simon-says-desktop",
+  "productName": "Simon Says",
+  "version": "0.1.0",
+  "description": "Simon Says för Mac",
+  "private": true,
+  "author": "Harrysson & Company AB",
+  "main": "out/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "dist": "npm run build && node scripts/dist.mjs",
+    "dist:local": "npm run build && node scripts/dist.mjs dmg zip --arm64",
+    "upload": "node scripts/publish.mjs"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0",
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}
