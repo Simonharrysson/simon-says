@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { VoiceTurn } from "./align";
 import { nameLines, NO_VOICES, type MeetingVoices, type VoiceSegment, type VoiceUser } from "./lines";
@@ -13,8 +14,11 @@ const MAX_TURNS = 5000;
  * enrolled voice (whose own voiceprint was sent: a label named for one of them is never overruled
  * by another voice, lib/voice/precedence.ts); null when nobody was recognised.
  */
-export async function loadVoiceData(meetingId: string): Promise<{ turns: VoiceTurn[]; users: Map<string, VoiceUser>; enrolled: Set<string> } | null> {
-  const db = supabaseAdmin();
+export async function loadVoiceData(
+  meetingId: string,
+  /** The service-role client (the bench's export passes its own; never a user's client). */
+  db: SupabaseClient = supabaseAdmin(),
+): Promise<{ turns: VoiceTurn[]; users: Map<string, VoiceUser>; enrolled: Set<string> } | null> {
   const { data, error } = await db
     .from("voice_turns")
     .select("user_id, start_at, end_at, confidence")
@@ -51,8 +55,8 @@ export async function loadVoiceData(meetingId: string): Promise<{ turns: VoiceTu
   return { turns, users, enrolled };
 }
 
-export async function loadMeetingVoices(meetingId: string, meetingStartedAt: string, segments: VoiceSegment[]): Promise<MeetingVoices> {
-  const data = await loadVoiceData(meetingId);
+export async function loadMeetingVoices(meetingId: string, meetingStartedAt: string, segments: VoiceSegment[], db?: SupabaseClient): Promise<MeetingVoices> {
+  const data = await loadVoiceData(meetingId, db);
   if (!data) return NO_VOICES;
   return nameLines(segments, Date.parse(meetingStartedAt), data.turns, data.users, data.enrolled);
 }
