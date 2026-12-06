@@ -11,10 +11,12 @@ export const dynamic = "force-dynamic";
  * Mac app (which hands `/appen/drive?tillbaka=<path>` over: Google's pages can't run inside the
  * app). Signed out: the sign-in first, back here after. Back to `tillbaka` when done, as
  * startDriveConsent does for the web. Opening it only asks Google; nothing is granted without the
- * person's own consent there.
+ * person's own consent there. Another site can't send people into it (Sec-Fetch-Site cross-site:
+ * to Inställningar instead); the app's handoff opens it as a fresh browser visit ("none").
  */
 export async function GET(request: NextRequest) {
   const origin = appOrigin();
+  if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.redirect(`${origin}/installningar`);
   const back = safeNextPath(request.nextUrl.searchParams.get("tillbaka"));
   const db = await createSupabaseServerClient();
   const {

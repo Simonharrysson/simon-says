@@ -37,6 +37,16 @@ describe("browser handoff", () => {
     expect(m.startDriveConsent).toHaveBeenCalledWith("/orgs/x/protokoll");
   });
 
+  it("/appen/drive from another site (Sec-Fetch-Site cross-site) → Inställningar, no consent started", async () => {
+    const res = await drive(new NextRequest(`${O}/appen/drive?tillbaka=%2Fhem`, { headers: { "sec-fetch-site": "cross-site" } }));
+    expect(res.headers.get("location")).toBe(`${O}/installningar`);
+    expect(m.startDriveConsent).not.toHaveBeenCalled();
+    for (const site of ["none", "same-origin"]) {
+      const ok = await drive(new NextRequest(`${O}/appen/drive?tillbaka=%2Fhem`, { headers: { "sec-fetch-site": site } }));
+      expect(ok.headers.get("location"), site).toBe("https://accounts.google.test/consent");
+    }
+  });
+
   it("/appen/drive signed out → the sign-in first, back to the same consent", async () => {
     m.user = null;
     const res = await drive(new NextRequest(`${O}/appen/drive?tillbaka=${encodeURIComponent("/inloggad")}`));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { siteOrigin } from "../src/config";
-import { browserHandoff, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayGrant, newMeetingPath } from "../src/nav";
+import { browserHandoff, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayCheck, mayGrant, newMeetingPath } from "../src/nav";
 
 const O = "https://simonsays.harrysson.co";
 const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -93,6 +93,24 @@ describe("permissions", () => {
   it("only our origin, only the listed permissions", () => {
     expect(mayGrant("media", O, "https://evil.test/", ["audio"])).toBe(false);
     expect(mayGrant("clipboard-sanitized-write", O, `${O}/hem`)).toBe(true);
-    for (const p of ["geolocation", "midi", "openExternal", "display-capture", "hid"]) expect(mayGrant(p, O, `${O}/hem`), p).toBe(false);
+    for (const p of ["geolocation", "midi", "openExternal", "hid"]) expect(mayGrant(p, O, `${O}/hem`), p).toBe(false);
+  });
+
+  // Deliberate (2026-12-06): the web recorder shares the call's tab sound with getDisplayMedia until
+  // phase 2's native capture, so the app allows the screen share for our origin (the person still
+  // picks in the macOS picker).
+  it("the screen/tab share, for our origin only", () => {
+    expect(mayGrant("display-capture", O, `${O}/meetings/ny/x`)).toBe(true);
+    expect(mayGrant("display-capture", O, "https://evil.test/")).toBe(false);
+  });
+
+  it("permission checks: media with no or unknown type (device labels) and audio yes; the camera no", () => {
+    expect(mayCheck("media", O, O)).toBe(true);
+    expect(mayCheck("media", O, O, "unknown")).toBe(true);
+    expect(mayCheck("media", O, O, "audio")).toBe(true);
+    expect(mayCheck("media", O, O, "video")).toBe(false);
+    expect(mayCheck("media", O, "https://evil.test", "audio")).toBe(false);
+    expect(mayCheck("display-capture", O, O)).toBe(true);
+    expect(mayCheck("geolocation", O, O)).toBe(false);
   });
 });

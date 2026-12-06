@@ -78,9 +78,26 @@ export function browserHandoff(url: string, origin: string): string | null {
   return target && target.origin === origin ? target.href : `${origin}/`;
 }
 
-/** Permissions the page may have: the microphone (never the camera), and a few harmless ones. */
+const OTHER_PERMISSIONS = ["clipboard-sanitized-write", "fullscreen", "notifications", "display-capture"];
+
+/**
+ * Permission requests the page may have, our origin only: the microphone (never the camera), the
+ * screen/tab share (the web recorder's call sound until phase 2; the person picks in the macOS
+ * picker), and a few harmless ones.
+ */
 export function mayGrant(permission: string, origin: string, requestingUrl: string, mediaTypes?: readonly string[]): boolean {
   if (!isOurs(requestingUrl, origin)) return false;
   if (permission === "media") return Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every((t) => t === "audio");
-  return ["clipboard-sanitized-write", "fullscreen", "notifications"].includes(permission);
+  return OTHER_PERMISSIONS.includes(permission);
+}
+
+/**
+ * Permission checks (navigator.permissions, device labels), our origin only. A check for "media"
+ * often names no type ("unknown" or none); it is allowed then, so the microphone list shows names.
+ * A check for the camera is refused, and a real camera request is refused in mayGrant anyway.
+ */
+export function mayCheck(permission: string, origin: string, requestingUrl: string, mediaType?: string): boolean {
+  if (!isOurs(requestingUrl, origin)) return false;
+  if (permission === "media") return mediaType === undefined || mediaType === "unknown" || mediaType === "audio";
+  return OTHER_PERMISSIONS.includes(permission);
 }

@@ -1,10 +1,10 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type WebContents } from "electron";
+import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type WebContents } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeFromDeepLink, deepLinkInArgv, PendingSignIn, redeemRequest, redeemSucceeded, signInPageUrl } from "./auth";
 import { SCHEME, siteOrigin } from "./config";
 import { menuTemplate, trayTemplate } from "./menu";
-import { browserHandoff, FOCUS_SEARCH_JS, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayGrant, newMeetingPath } from "./nav";
+import { browserHandoff, FOCUS_SEARCH_JS, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayCheck, mayGrant, newMeetingPath } from "./nav";
 import { installNow, startUpdates } from "./updater";
 import { DEFAULT_SIZE, MIN_SIZE, restorable, type WindowState } from "./window-state";
 
@@ -208,12 +208,23 @@ function permissions(): void {
     const mediaTypes = "mediaTypes" in details ? details.mediaTypes : undefined;
     callback(mayGrant(permission, ORIGIN, details.requestingUrl || contents.getURL(), mediaTypes));
   });
-  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
-    mayGrant(permission, ORIGIN, requestingOrigin, details.mediaType ? [details.mediaType] : undefined),
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) => mayCheck(permission, ORIGIN, requestingOrigin, details.mediaType));
+  // getDisplayMedia (the web recorder shares the call's sound until phase 2's native capture), our
+  // origin only. macOS 15+: the system picker, where the person chooses (this handler then never
+  // runs). Older macOS: the main screen (system sound is only capturable on Windows there).
+  ses.setDisplayMediaRequestHandler(
+    (request, callback) => {
+      if (!isOurs(request.securityOrigin, ORIGIN)) return callback(null);
+      desktopCapturer
+        .getSources({ types: ["screen"] })
+        .then((sources) => {
+          if (!sources[0]) return callback(null);
+          callback(process.platform === "win32" && request.audioRequested ? { video: sources[0], audio: "loopback" } : { video: sources[0] });
+        })
+        .catch(() => callback(null));
+    },
+    { useSystemPicker: true },
   );
-  // Sharing a call's sound (the web's tab path) until phase 2's native capture: only through the
-  // macOS picker, where the person chooses. Without it (older macOS) nothing is shared.
-  ses.setDisplayMediaRequestHandler((_request, callback) => callback(null), { useSystemPicker: true });
 }
 
 // ---------------------------------------------------------------------------------------------
