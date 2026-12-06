@@ -66,12 +66,15 @@ export function resolveOwner(ownerText: string, people: RolePerson[]): RolePerso
   return byRole.length === 1 ? byRole[0] : null;
 }
 
-/** What joins the owners of a shared task: "och", "and", "&", "+", "/", ",". Never "eller"/"or". */
-const OWNER_JOIN = /\s*(?:,|&|\+|\/)\s*|\s+(?:och|and)\s+/i;
+/**
+ * What joins the owners of a shared task: "och", "and", "&", "+", ",". Never "eller"/"or", nor "/"
+ * (as often "either" as "both"). A comma is always a list: "Nils, kassören" is Nils and the Kassör.
+ */
+const OWNER_JOIN = /\s*(?:,|&|\+)\s*|\s+(?:och|and)\s+/i;
 
 /**
  * Every person an owner text names: "Anna Berg och Olle" → Anna and Olle. The whole text first (one
- * owner, or a role like "PR & Event"); only when it names nobody is it split on what joins names,
+ * owner, or a role like "PR & Event"); only when it names nobody is it split on what joins names (OWNER_JOIN),
  * each part resolved exactly as resolveOwner does (full name, unique first name, unique role). A
  * part that names nobody or several people adds nobody; no partial or fuzzy names. Each person once.
  */

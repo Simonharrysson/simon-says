@@ -80,12 +80,11 @@ describe("resolveOwners: every person a shared owner text names", () => {
     expect(ids("PR & Event")).toEqual(["p-nils"]);
   });
 
-  it("several owners joined by och / and / & / , / + / ' / '", () => {
+  it("several owners joined by och / and / & / , / +", () => {
     expect(ids("Karin Holm och Nils Ek")).toEqual(["p-karin", "p-nils"]);
     expect(ids("Karin and Tor")).toEqual(["p-karin", "p-tor"]);
     expect(ids("Karin, Nils och Tor Vik")).toEqual(["p-karin", "p-nils", "p-tor"]);
     expect(ids("Karin & Tor")).toEqual(["p-karin", "p-tor"]);
-    expect(ids("Karin/Tor")).toEqual(["p-karin", "p-tor"]);
     expect(ids("Karin + Tor")).toEqual(["p-karin", "p-tor"]);
     expect(ids("Ordföranden och kassören")).toEqual(["p-tor", "p-karin"]);
     // Someone who is not in the people list doesn't stop the others counting.
@@ -105,6 +104,10 @@ describe("resolveOwners: every person a shared owner text names", () => {
     expect(ids("Kar och Ni")).toEqual([]);
     expect(ids("Karin eller Tor")).toEqual([]);
     expect(ids("Karin or Tor")).toEqual([]);
+    // A slash is as often "either" as "both": not a shared owner.
+    expect(ids("Karin/Tor")).toEqual([]);
+    // A comma is always a list (pinned): "Nils, kassören" is Nils and the Kassör.
+    expect(ids("Nils, kassören")).toEqual(["p-nils", "p-karin"]);
     expect(ids("Karinoch Tor")).toEqual([]);
     expect(ids("")).toEqual([]);
     expect(ids(" och ")).toEqual([]);

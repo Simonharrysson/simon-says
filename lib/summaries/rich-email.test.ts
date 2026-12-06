@@ -75,6 +75,23 @@ describe("structured summary e-mail (0085)", () => {
     expect(forErik).toContain("ATT GÖRA\nDu\n- Skicka den antagna budgeten till medlemmarna (fredag)\nAnna Berg\n");
   });
 
+  it("a shared owner text is the recipient's when it names them exactly; otherwise grouped under the text as said", () => {
+    // Invented people; the summary's own fixture people (Anna Berg, Erik Lund).
+    const summary = { ...fixtureSummary, tasks: [
+      { text: "Måla bryggan", owner: "Erik Lund och Anna", due: null },
+      { text: "Köpa rep", owner: "Gösta och Erik", due: null },
+      { text: "Ringa varvet", owner: "Anna eller Erik", due: null },
+    ] };
+    const anna = groupTasks(summary, "p-anna", fixturePeople);
+    expect(anna.map((g) => [g.mine ? "Du" : g.name, g.tasks.map((t) => t.text)])).toEqual([
+      ["Du", ["Måla bryggan"]],
+      ["Gösta och Erik", ["Köpa rep"]],
+      ["Anna eller Erik", ["Ringa varvet"]],
+    ]);
+    const erik = groupTasks(summary, "p-erik", fixturePeople);
+    expect(erik[0]).toMatchObject({ mine: true, tasks: [{ text: "Måla bryggan" }, { text: "Köpa rep" }] });
+  });
+
   it("Taltid only when the speakers are known; links only where the recipient may go", () => {
     const none = renderRichSummaryEmail({ ...base, summary: { ...fixtureSummary, talk: [] }, meetingHref: null });
     expect(none.html).not.toContain("Taltid");
