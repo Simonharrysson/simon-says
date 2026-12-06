@@ -52,7 +52,7 @@
     "region": "Where",
     "elevenlabs": {
       "purpose": "Turns speech into text during the meeting.",
-      "data": "The audio, straight from the browser.",
+      "data": "The audio, straight from the browser (also while you add your voice, then only to follow the words).",
       "region": "USA, according to ElevenLabs' privacy policy."
     },
     "anthropic": {

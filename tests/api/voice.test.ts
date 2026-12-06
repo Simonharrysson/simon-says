@@ -239,7 +239,11 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       py.getJob.mockImplementation(async (id: string) => ({
         id,
         status: "succeeded",
-        output: { voiceprints: [{ speaker: "SPEAKER_00", match: label, confidence: { [label]: confidence } }] },
+        output: {
+          // A clip read in full: enough speech for a verdict (align.ts MIN_TEST_SPEECH_S).
+          diarization: [{ speaker: "SPEAKER_00", start: 0.5, end: 12 }],
+          voiceprints: [{ speaker: "SPEAKER_00", match: label, confidence: { [label]: confidence } }],
+        },
       }));
     const instant = { sleep: async () => {} };
 
@@ -291,6 +295,13 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       // A failed job (another user: five tests a day each).
       const again = await createTestUser("vo-test-failed");
       await enrolDirect(again.id, 31);
+      // Too little speech to judge (prod 2026-12-06: ~4 s scored 16 for the user's own voice): no score.
+      py.getJob.mockImplementation(async (id: string) => ({
+        id,
+        status: "succeeded",
+        output: { diarization: [{ speaker: "SPEAKER_00", start: 0.7, end: 4.9 }], voiceprints: [{ speaker: "SPEAKER_00", match: again.id, confidence: { [again.id]: 16 } }] },
+      }));
+      expect(await testMyVoice(again.id, webm(), instant)).toEqual({ ok: true, outcome: "short" });
       py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
       expect(await testMyVoice(again.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
     });

@@ -1395,8 +1395,8 @@ const render: Record<string, () => ReactNode> = {
     </AppChrome>
   ),
   ...Object.fromEntries(
-    (["none", "recording", "processing", "done", "failed", "deleted", "test", "tested", "test-near"] as const).map((view) => {
-      const state = view === "test" || view === "tested" || view === "test-near" ? "done" : view;
+    (["none", "recording", "recording-sentences", "processing", "done", "failed", "deleted", "test", "tested", "test-near", "test-short"] as const).map((view) => {
+      const state = view === "test" || view === "tested" || view === "test-near" || view === "test-short" ? "done" : view === "recording-sentences" ? "recording" : view;
       return [
       `account-voice-${view}`,
       () => (
@@ -1416,7 +1416,18 @@ const render: Record<string, () => ReactNode> = {
                   deleteVoice={noopAction}
                   initialState={state === "deleted" ? "none" : state}
                   initialFailure={state === "failed" ? "failed" : undefined}
-                  initialTest={view === "test" ? "offer" : view === "tested" ? { outcome: "match", confidence: 90 } : view === "test-near" ? { outcome: "near", confidence: 60 } : undefined}
+                  initialTest={
+                    view === "test"
+                      ? "offer"
+                      : view === "tested"
+                        ? { outcome: "match", confidence: 90 }
+                        : view === "test-near"
+                          ? { outcome: "near", confidence: 60 }
+                          : view === "test-short"
+                            ? { outcome: "short" }
+                            : undefined
+                  }
+                  previewBySentence={view === "recording-sentences"}
                   deleted={state === "deleted"}
                 />
               ),

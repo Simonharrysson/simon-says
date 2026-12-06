@@ -14,7 +14,8 @@ const noStore = { "cache-control": "no-store" };
 /**
  * Konto → "Din röst" → "Testa": the signed-in user's own reading of one short sentence (≤ 10 s,
  * WebM/Opus or MP4), checked against their own voiceprint only. The clip is passed to pyannote and
- * dropped. Answers { outcome, confidence } or { error }.
+ * dropped. Answers { outcome, confidence }, { outcome: "short" } (too little speech to judge) or
+ * { error }.
  */
 export async function POST(request: NextRequest) {
   // A voice sample only from this site's own page, never posted by another site with the cookies.
@@ -29,7 +30,10 @@ export async function POST(request: NextRequest) {
   const bytes = await readLimited(request.body, TEST_MAX_BYTES);
   if (!bytes) return NextResponse.json({ error: "bad_audio" }, { status: 413, headers: noStore });
   const result = await testMyVoice(user.id, bytes);
-  if (result.ok) return NextResponse.json({ outcome: result.outcome, confidence: result.confidence }, { headers: noStore });
+  if (result.ok) {
+    const { ok: _ok, ...verdict } = result;
+    return NextResponse.json(verdict, { headers: noStore });
+  }
   const status = { off: 503, no_voice: 409, bad_audio: 415, rate: 429, busy: 503, failed: 502 }[result.reason];
   return NextResponse.json({ error: result.reason }, { status, headers: noStore });
 }

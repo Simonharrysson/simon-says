@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { decrypt } from "@/lib/crypto";
 import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { selfConfidence, selfTestOutcome, shownConfidence, type IdentifyOutput, type SelfTestOutcome } from "./align";
+import { selfTestVerdict, type IdentifyOutput, type SelfTestVerdict } from "./align";
 import { TEST_MAX_BYTES, TEST_PER_DAY } from "./consent";
 import { sniffAudio } from "./enrol";
 import { getJob, PyannoteError, startIdentify, uploadMedia } from "./pyannote";
@@ -11,12 +11,13 @@ import { BITRATE_FLOOR_BPS, identifyUsd, MIN_BILLED_SECONDS, reserveVoiceSpend, 
 
 // "Testa" (Konto → "Din röst"): right after an enrolment the user may read one more short sentence,
 // and pyannote's /identify checks that clip against their own voiceprint and no one else's. The
-// answer is a confidence, shown on the same bars as a meeting (70 / 50). Like the enrolment sample,
+// answer is a confidence, shown on the same bars as a meeting (70 / 50), or "short" when the clip
+// holds too little speech for pyannote to say anything (align.ts MIN_TEST_SPEECH_S). Like the enrolment sample,
 // the clip is never stored by us: it goes to pyannote's temporary media store (deleted there within
 // 48 h) and is dropped from memory after the request. Nothing about the result is kept either.
 
 export type SelfTestResult =
-  | { ok: true; outcome: SelfTestOutcome; confidence: number }
+  | ({ ok: true } & SelfTestVerdict)
   | { ok: false; reason: "off" | "no_voice" | "bad_audio" | "rate" | "busy" | "failed" };
 
 const POLL_BUDGET_MS = 40_000;
@@ -76,9 +77,8 @@ export async function testMyVoice(userId: string, bytes: Uint8Array, opts: { sle
       return { ok: false, reason: "failed" };
     }
     if (job.status !== "succeeded") continue;
-    const confidence = selfConfidence(job.output, userId);
-    // The band from the exact score; the user sees it only in steps of 10.
-    return { ok: true, outcome: selfTestOutcome(confidence), confidence: shownConfidence(confidence) };
+    // Too little speech: "short", never a score. Else the band from the exact score, shown in steps of 10.
+    return { ok: true, ...selfTestVerdict(job.output, userId) };
   }
   console.error(`self-test ${userId}: identification took too long`);
   return { ok: false, reason: "failed" };

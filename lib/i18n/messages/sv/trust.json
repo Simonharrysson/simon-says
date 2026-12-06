@@ -52,7 +52,7 @@
     "region": "Var",
     "elevenlabs": {
       "purpose": "Gör om tal till text under mötet.",
-      "data": "Ljudet, direkt från webbläsaren.",
+      "data": "Ljudet, direkt från webbläsaren (även när du läser in din röst, då bara för att följa orden).",
       "region": "USA, enligt ElevenLabs integritetspolicy."
     },
     "anthropic": {

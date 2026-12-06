@@ -15,6 +15,10 @@
  *   npm run fake-el -- [--port 8787] [--segment 4] [--session-limit 0]
  *   ELEVENLABS_WS_URL=ws://localhost:8787/v1/speech-to-text/realtime npm run dev
  *
+ * A session without `diarize=true` is Konto → "Din röst" following a reader (/api/voice/follow):
+ * it "hears" the enrolment's four sentences and then the test's three, in the session's language,
+ * one word per FOLLOW_WORD_S of audio, as one growing partial transcript (no commits).
+ *
  * Simulate a network drop: `curl localhost:8787/drop` (closes every socket without a close frame).
  * Simulate a fatal service error: `curl 'localhost:8787/fatal?type=quota_exceeded'` (also
  * auth_error, unaccepted_terms): every open session gets that error message, then closes.
@@ -22,6 +26,8 @@
 import { createServer, type Server } from "node:http";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
+import enAccount from "../lib/i18n/messages/en/account.json";
+import svAccount from "../lib/i18n/messages/sv/account.json";
 
 export interface FakeOptions {
   port?: number;
@@ -49,6 +55,10 @@ export interface FakeServer {
 
 const PATH = "/v1/speech-to-text/realtime";
 const RATE = 16_000;
+/** A follow session hears one word per this much audio (a steady reader, ~3 words a second). */
+export const FOLLOW_WORD_S = 0.3;
+const followText = (v: Record<string, unknown>) => ["s1", "s2", "s3", "s4", "test1", "test2", "test3"].map((k) => String(v[k])).join(" ");
+const FOLLOW_TEXT = { sv: followText(svAccount.voice), en: followText(enAccount.voice) };
 
 /** A fictional board meeting. One entry = one segment; several speakers = several runs. */
 const SCRIPT: [speaker: string, text: string][][] = [
@@ -142,6 +152,8 @@ export async function startFakeElevenLabs(opts: FakeOptions = {}): Promise<FakeS
       config: Object.fromEntries([...p].filter(([k]) => k !== "token")),
     });
 
+    const follow = p.get("diarize") === "true" ? null : FOLLOW_TEXT[p.get("language_code") === "en" ? "en" : "sv"].split(" ");
+    let heardWords = 0;
     let samples = 0; // session-relative audio clock
     let segStart = 0;
     let segIndex = 0;
@@ -215,6 +227,14 @@ export async function startFakeElevenLabs(opts: FakeOptions = {}): Promise<FakeS
       }
       chunks++;
       samples += bytes.length / 2;
+      if (follow) {
+        const n = Math.min(follow.length, Math.floor(samples / (RATE * FOLLOW_WORD_S)));
+        if (n > heardWords) {
+          heardWords = n;
+          send({ message_type: "partial_transcript", text: follow.slice(0, n).join(" ") });
+        }
+        return;
+      }
       const inSegment = samples - segStart;
       if (msg.commit === true) {
         if (inSegment < RATE * 0.3) send({ message_type: "commit_throttled", error: "not enough audio since the last commit" });
