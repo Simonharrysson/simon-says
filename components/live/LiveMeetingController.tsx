@@ -15,6 +15,7 @@ import { runEndFlow } from "@/lib/live/end-flow";
 import { addRuns, applyCorrections, applyMerge, type HeardRun, type RecentRun } from "@/lib/live/turns";
 import { SIGNED_IN_CHANNEL, SIGNED_IN_PATH } from "@/lib/live/signed-in";
 import { startDriveConsent } from "@/app/(app)/drive-consent-actions";
+import { driveConsentHandoffHref, inDesktopApp } from "@/lib/desktop/app-bridge";
 import { stopParam } from "@/lib/ui/limit-copy";
 import { ContextPicker, type CreateContext, type PrivatChoice } from "@/components/privat/ContextPicker";
 import { GroupPicker, type ForetagChoice, type ForetagEventOffer } from "@/components/foretag/GroupPicker";
@@ -1267,6 +1268,11 @@ export function LiveMeetingController(props: LiveMeetingControllerProps) {
   // A paused Doc (an older meeting's Google Doc): signing in no longer brings Drive back (identity
   // only), so ask Google for the starter's own Drive again, in a new tab that lands on /inloggad.
   const reconnectDrive = () => {
+    // The Mac app: the Drive consent runs in the default browser (the app opens the handoff there).
+    if (inDesktopApp()) {
+      window.open(driveConsentHandoffHref(SIGNED_IN_PATH), "_blank", "noopener");
+      return;
+    }
     const tab = window.open("", "_blank");
     if (!tab) return;
     tab.opener = null;

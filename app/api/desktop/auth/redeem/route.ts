@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
  * POST of `code` (from simonsays://auth?code=…) and `verifier` (the PKCE secret only it holds), so
  * the session cookies land in the app's cookie jar. The code is spent whatever happens. On success
  * the person gets a normal Supabase session (a server-side magic link, verified at once: no token
- * ever reaches a URL or a log) and goes to /hem; otherwise to /login?fel=app.
+ * ever reaches a URL or a log) and goes to /hem. A refusal says so: on Hem (/hem?fel=app) when the
+ * app is still signed in from before, else on the sign-in page (/login?fel=app).
  *
  * Only the app: it sends DESKTOP_APP_HEADER, which a cross-site form can't (that would sign a
  * browser in as someone else), and a browser's cross-site or same-site request is refused outright.
@@ -22,9 +23,13 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const origin = appOrigin();
   const to = (path: string) => NextResponse.redirect(`${origin}${path}`, { status: 303, headers: { "cache-control": "no-store" } });
-  const failed = (reason: string) => {
+  const failed = async (reason: string) => {
     console.warn("desktop: sign-in refused", JSON.stringify({ reason }));
-    return to("/login?fel=app");
+    const signedIn = await createSupabaseServerClient()
+      .then((db) => db.auth.getUser())
+      .then(({ data }) => Boolean(data.user))
+      .catch(() => false);
+    return to(signedIn ? "/hem?fel=app" : "/login?fel=app");
   };
 
   const site = request.headers.get("sec-fetch-site");
@@ -55,7 +60,8 @@ export async function POST(request: NextRequest) {
     const { data: verified, error: verifyError } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: tokenHash });
     if (verifyError || !verified.session || verified.user?.id !== res.userId) {
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
-      return failed("verify");
+      console.warn("desktop: sign-in refused", JSON.stringify({ reason: "verify" }));
+      return to("/login?fel=app");
     }
     console.info("desktop: signed in", JSON.stringify({ user: res.userId }));
     return to("/hem");

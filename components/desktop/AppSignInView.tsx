@@ -41,6 +41,7 @@ export function AppSignInView({ challenge, email, next, switchAccount }: { chall
             <div className="flex flex-col gap-2">
               <h1 className="text-2xl wrap-anywhere">{t("appTitle", { email })}</h1>
               <p className="text-ink-2">{s.state === "done" ? t("appDone") : t("appIntro")}</p>
+              {s.state !== "done" && <p className="text-sm text-ink-3">{t("appOnlyIfYou")}</p>}
             </div>
             {s.state === "error" && <Banner tone="danger" title={t("appFailed")} />}
             {s.state === "done" ? (

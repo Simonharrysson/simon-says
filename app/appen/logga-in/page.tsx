@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { redirect } from "next/navigation";
-import { switchAccount } from "@/app/login/actions";
+import { switchAccountHere } from "./actions";
 import { AppSignInView } from "@/components/desktop/AppSignInView";
 import { PublicShell } from "@/components/views/PublicShell";
 import { validChallenge } from "@/lib/mcp/oauth";
@@ -29,7 +29,7 @@ export default async function AppSignInPage({ searchParams }: { searchParams: Pr
   if (!user) redirect(`/login?next=${encodeURIComponent(here)}`);
   return (
     <PublicShell signedIn>
-      <AppSignInView challenge={challenge} email={user.email ?? ""} next={here} switchAccount={switchAccount} />
+      <AppSignInView challenge={challenge} email={user.email ?? ""} next={here} switchAccount={switchAccountHere} />
     </PublicShell>
   );
 }

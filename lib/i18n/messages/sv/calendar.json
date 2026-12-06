@@ -36,5 +36,6 @@
   "start": "Starta",
   "prepareLabel": "Förbered {title}",
   "startLabel": "Starta {title}",
-  "laterLabel": "Senare i kalendern"
+  "laterLabel": "Senare i kalendern",
+  "inBrowser": "Öppnas i webbläsaren."
 }

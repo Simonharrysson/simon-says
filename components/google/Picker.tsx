@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { startDriveConsent } from "@/app/(app)/drive-consent-actions";
 import { pickerViews, type DocsView, type PickerMode } from "@/lib/google/picker-views";
+import { driveConsentHandoffHref, inDesktopApp } from "@/lib/desktop/app-bridge";
 
 // The Google Picker (drive.file): the user picks a Doc or a folder in Google's own dialog, which
 // grants our app access to exactly that file. The access token comes from
@@ -111,6 +112,11 @@ function loadPicker(): Promise<PickerNs> {
  * consent for drive.file and come back to this page. False when it could not start.
  */
 export async function askDriveConsent(): Promise<boolean> {
+  // The Mac app: Google's consent can't run in its window; this page opens in the browser instead.
+  if (inDesktopApp()) {
+    window.location.assign(driveConsentHandoffHref(`${window.location.pathname}${window.location.search}`));
+    return true;
+  }
   const consent = await startDriveConsent(`${window.location.pathname}${window.location.search}`).catch(() => ({ url: null }));
   if (!consent.url) return false;
   window.location.assign(consent.url);

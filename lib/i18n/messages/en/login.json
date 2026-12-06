@@ -23,5 +23,6 @@
   "appOpenAgain": "Open the app again",
   "appBadLink": "This link isn't valid. Start signing in from the app again.",
   "appFailed": "That didn't work. Try again in a moment.",
-  "appSwitch": "Switch account"
+  "appSwitch": "Switch account",
+  "appOnlyIfYou": "Only press this if you just chose to sign in to the app."
 }

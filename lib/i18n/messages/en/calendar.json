@@ -36,5 +36,6 @@
   "start": "Start",
   "prepareLabel": "Prepare {title}",
   "startLabel": "Start {title}",
-  "laterLabel": "Later in the calendar"
+  "laterLabel": "Later in the calendar",
+  "inBrowser": "Opens in your browser."
 }

@@ -1,10 +1,10 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, session, shell, Tray, type WebContents } from "electron";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { codeFromDeepLink, deepLinkInArgv, PendingSignIn, redeemRequest, signInPageUrl } from "./auth";
+import { codeFromDeepLink, deepLinkInArgv, PendingSignIn, redeemRequest, redeemSucceeded, signInPageUrl } from "./auth";
 import { SCHEME, siteOrigin } from "./config";
 import { menuTemplate, trayTemplate } from "./menu";
-import { FOCUS_SEARCH_JS, isExternalSafe, isGoogleSignInStart, isHome, isOurs, newMeetingPath } from "./nav";
+import { browserHandoff, FOCUS_SEARCH_JS, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayGrant, newMeetingPath } from "./nav";
 import { installNow, startUpdates } from "./updater";
 import { DEFAULT_SIZE, MIN_SIZE, restorable, type WindowState } from "./window-state";
 
@@ -150,14 +150,20 @@ function handleDeepLink(link: string): void {
   const code = codeFromDeepLink(link);
   const win = showMain();
   if (!code) return;
-  const verifier = pending.take();
+  const verifier = pending.forCode();
   if (!verifier) {
     // No sign-in waiting here (app restarted, or a link from somewhere else): start over.
     void win.loadURL(`${ORIGIN}/login?fel=app`);
     return;
   }
+  // A stray or failed code keeps the verifier (until 120 s after the first code); success spends it.
   const req = redeemRequest(ORIGIN, code, verifier);
-  void win.loadURL(req.url, { postData: [{ type: "rawData", bytes: Buffer.from(req.body) }], extraHeaders: req.extraHeaders });
+  win.loadURL(req.url, { postData: [{ type: "rawData", bytes: Buffer.from(req.body) }], extraHeaders: req.extraHeaders }).then(
+    () => {
+      if (redeemSucceeded(win.webContents.getURL(), ORIGIN)) pending.done();
+    },
+    () => undefined,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -165,6 +171,13 @@ function handleDeepLink(link: string): void {
 
 function guard(contents: WebContents): void {
   const offOrigin = (event: { preventDefault(): void }, url: string) => {
+    // Google's Drive/calendar consent can't finish in the app: that page opens in the browser.
+    const handoff = browserHandoff(url, ORIGIN);
+    if (handoff) {
+      event.preventDefault();
+      void shell.openExternal(handoff);
+      return;
+    }
     if (isOurs(url, ORIGIN)) return;
     event.preventDefault();
     if (isGoogleSignInStart(url)) {
@@ -177,7 +190,9 @@ function guard(contents: WebContents): void {
   contents.on("will-redirect", (event, url) => offOrigin(event, url));
   contents.on("will-attach-webview", (event) => event.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
-    if (isOurs(url, ORIGIN)) {
+    const handoff = browserHandoff(url, ORIGIN);
+    if (handoff) void shell.openExternal(handoff);
+    else if (isOurs(url, ORIGIN)) {
       const u = new URL(url);
       createWindow(`${u.pathname}${u.search}${u.hash}`, false);
     } else if (isGoogleSignInStart(url)) startSignIn();
@@ -188,11 +203,14 @@ function guard(contents: WebContents): void {
 
 function permissions(): void {
   const ses = session.defaultSession;
-  const allowed = new Set(["media", "clipboard-sanitized-write", "fullscreen", "notifications", "display-capture"]);
+  // The microphone (audio only, never the camera) and a few harmless ones, for our origin only.
   ses.setPermissionRequestHandler((contents, permission, callback, details) => {
-    callback(isOurs(details.requestingUrl || contents.getURL(), ORIGIN) && allowed.has(permission));
+    const mediaTypes = "mediaTypes" in details ? details.mediaTypes : undefined;
+    callback(mayGrant(permission, ORIGIN, details.requestingUrl || contents.getURL(), mediaTypes));
   });
-  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => isOurs(requestingOrigin, ORIGIN) && allowed.has(permission));
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
+    mayGrant(permission, ORIGIN, requestingOrigin, details.mediaType ? [details.mediaType] : undefined),
+  );
   // Sharing a call's sound (the web's tab path) until phase 2's native capture: only through the
   // macOS picker, where the person chooses. Without it (older macOS) nothing is shared.
   ses.setDisplayMediaRequestHandler((_request, callback) => callback(null), { useSystemPicker: true });

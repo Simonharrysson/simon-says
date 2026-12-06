@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { siteOrigin } from "../src/config";
-import { isExternalSafe, isGoogleSignInStart, isHome, isOurs, newMeetingPath } from "../src/nav";
+import { browserHandoff, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayGrant, newMeetingPath } from "../src/nav";
 
 const O = "https://simonsays.harrysson.co";
 const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
@@ -54,5 +54,45 @@ describe("⌘N and ⌘K", () => {
     expect(isHome(`${O}/hem?x=1`, O)).toBe(true);
     expect(isHome(`${O}/hemma`, O)).toBe(false);
     expect(isHome(`https://evil.test/hem`, O)).toBe(false);
+  });
+});
+
+describe("Google consent goes to the browser (the app branch of Koppla kalender / Drive)", () => {
+  it("our handoff link opens the page in the browser", () => {
+    expect(browserHandoff(`${O}/appen/webblasare?till=${encodeURIComponent("/installningar")}`, O)).toBe(`${O}/installningar`);
+    expect(browserHandoff(`${O}/appen/webblasare?till=${encodeURIComponent("/appen/drive?tillbaka=%2Forgs%2Fx")}`, O)).toBe(`${O}/appen/drive?tillbaka=%2Forgs%2Fx`);
+  });
+
+  it("never leaves our origin", () => {
+    for (const till of ["//evil.test/x", "https://evil.test", "/\\evil.test", "javascript:alert(1)"]) {
+      expect(browserHandoff(`${O}/appen/webblasare?till=${encodeURIComponent(till)}`, O), till).toBe(`${O}/`);
+    }
+    expect(browserHandoff(`https://evil.test/appen/webblasare?till=%2Fhem`, O)).toBeNull();
+    expect(browserHandoff(`${O}/hem`, O)).toBeNull();
+  });
+
+  it("a consent that slipped through opens its return page in the browser, never Google in the app", () => {
+    const consent = `https://orvdeynkpfcujocrjgud.supabase.co/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(`${O}/auth/callback?next=/installningar&atkomst=kalender`)}`;
+    expect(browserHandoff(consent, O)).toBe(`${O}/installningar`);
+    const signIn = `https://orvdeynkpfcujocrjgud.supabase.co/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(`${O}/auth/callback`)}`;
+    expect(browserHandoff(signIn, O)).toBeNull();
+    const foreign = `https://orvdeynkpfcujocrjgud.supabase.co/auth/v1/authorize?redirect_to=${encodeURIComponent("https://evil.test/auth/callback?atkomst=x&next=/hem")}`;
+    expect(browserHandoff(foreign, O)).toBeNull();
+  });
+});
+
+describe("permissions", () => {
+  it("the microphone only: audio yes, video or both no", () => {
+    expect(mayGrant("media", O, `${O}/meetings/ny/x`, ["audio"])).toBe(true);
+    expect(mayGrant("media", O, `${O}/meetings/ny/x`, ["video"])).toBe(false);
+    expect(mayGrant("media", O, `${O}/meetings/ny/x`, ["audio", "video"])).toBe(false);
+    expect(mayGrant("media", O, `${O}/meetings/ny/x`, [])).toBe(false);
+    expect(mayGrant("media", O, `${O}/meetings/ny/x`)).toBe(false);
+  });
+
+  it("only our origin, only the listed permissions", () => {
+    expect(mayGrant("media", O, "https://evil.test/", ["audio"])).toBe(false);
+    expect(mayGrant("clipboard-sanitized-write", O, `${O}/hem`)).toBe(true);
+    for (const p of ["geolocation", "midi", "openExternal", "display-capture", "hid"]) expect(mayGrant(p, O, `${O}/hem`), p).toBe(false);
   });
 });

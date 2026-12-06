@@ -10,9 +10,12 @@ const ORIGIN = "https://simonsays.test";
 
 const m = vi.hoisted(() => ({
   user: { id: "u1", email: "anna@forening.test" } as { id: string; email: string } | null,
+  /** Who the redeem's getUser sees (the app's own cookie jar); null: signed out. */
+  redeemUser: null as { id: string; email: string } | null,
   codes: new Map<string, { user_id: string; code_challenge: string; expires_at: string }>(),
   rate: new Map<string, number>(),
   rateLimit: Infinity,
+  mode: "mint" as "mint" | "redeem",
   generateLink: vi.fn(),
   verifyOtp: vi.fn(),
   signOut: vi.fn(),
@@ -26,7 +29,7 @@ vi.mock("@/lib/env", async (importOriginal) => ({
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: async () => ({
     auth: {
-      getUser: async () => ({ data: { user: m.user } }),
+      getUser: async () => ({ data: { user: m.mode === "redeem" ? m.redeemUser : m.user } }),
       verifyOtp: m.verifyOtp,
       signOut: m.signOut,
     },
@@ -76,17 +79,21 @@ const pkce = () => {
   return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
 };
 
-const mintReq = (challenge: string, headers: Record<string, string> = { origin: ORIGIN, "sec-fetch-site": "same-origin" }) =>
-  mint(new NextRequest(`${ORIGIN}/api/desktop/auth/code`, { method: "POST", body: JSON.stringify({ challenge }), headers: { "content-type": "application/json", ...headers } }));
+const mintReq = (challenge: string, headers: Record<string, string> = { origin: ORIGIN, "sec-fetch-site": "same-origin" }) => {
+  m.mode = "mint";
+  return mint(new NextRequest(`${ORIGIN}/api/desktop/auth/code`, { method: "POST", body: JSON.stringify({ challenge }), headers: { "content-type": "application/json", ...headers } }));
+};
 
-const redeemReq = (code: string, verifier: string, headers: Record<string, string> = { "x-simon-says-app": "1", "sec-fetch-site": "none" }) =>
-  redeem(
+const redeemReq = (code: string, verifier: string, headers: Record<string, string> = { "x-simon-says-app": "1", "sec-fetch-site": "none" }) => {
+  m.mode = "redeem";
+  return redeem(
     new NextRequest(`${ORIGIN}/api/desktop/auth/redeem`, {
       method: "POST",
       body: new URLSearchParams({ code, verifier }).toString(),
       headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
     }),
   );
+};
 
 async function mintCode(challenge: string): Promise<string> {
   const res = await mintReq(challenge);
@@ -153,6 +160,17 @@ describe("desktop sign-in", () => {
   });
 
   describe("redeem", () => {
+    beforeEach(() => {
+      m.redeemUser = null; // the app's jar: not signed in yet
+    });
+
+    it("a refusal while the app is still signed in from before → Hem says so (/hem?fel=app)", async () => {
+      m.redeemUser = { id: "u1", email: "anna@forening.test" };
+      const { challenge } = pkce();
+      const code = await mintCode(challenge);
+      expect((await redeemReq(code, pkce().verifier)).headers.get("location")).toBe(`${ORIGIN}/hem?fel=app`);
+    });
+
     it("the right verifier → a session via a server-side magic link, 303 to /hem; no token in the URL", async () => {
       const { verifier, challenge } = pkce();
       const code = await mintCode(challenge);

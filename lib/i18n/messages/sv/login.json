@@ -23,5 +23,6 @@
   "appOpenAgain": "Öppna appen igen",
   "appBadLink": "Länken gäller inte. Starta inloggningen från appen igen.",
   "appFailed": "Det gick inte. Försök igen om en stund.",
-  "appSwitch": "Byt konto"
+  "appSwitch": "Byt konto",
+  "appOnlyIfYou": "Tryck bara om du just valde Logga in i appen."
 }

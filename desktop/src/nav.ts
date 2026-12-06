@@ -52,3 +52,35 @@ export function isHome(currentUrl: string | null, origin: string): boolean {
 
 /** The JS that focuses Hem's search field (components/home/MeetingSearch.tsx). */
 export const FOCUS_SEARCH_JS = `(() => { const el = document.querySelector('input[type="search"][name="q"]'); if (el) { el.focus(); el.select(); return true; } return false; })()`;
+
+/** The web's "open in the browser" route (lib/desktop/app-bridge.ts HANDOFF_PATH). */
+export const HANDOFF_PATH = "/appen/webblasare";
+
+/**
+ * The page to open in the default browser instead of the app, or null. Two cases:
+ * - our handoff link `/appen/webblasare?till=<path>` (calendar and Drive buttons in the app);
+ * - Google's consent for Drive or calendar (`/auth/callback?…&atkomst=…`), which can't finish
+ *   inside the app: the page it would return to opens in the browser instead.
+ * Only paths on our origin come out of it.
+ */
+export function browserHandoff(url: string, origin: string): string | null {
+  const u = parse(url);
+  if (!u) return null;
+  let path: string | null = null;
+  if (u.origin === origin && u.pathname === HANDOFF_PATH) path = u.searchParams.get("till");
+  else if (u.protocol === "https:" && (u.hostname.endsWith(".supabase.co") || u.hostname === "accounts.google.com")) {
+    const back = parse(u.searchParams.get("redirect_to") ?? u.searchParams.get("redirect_uri") ?? "");
+    if (back && back.origin === origin && back.searchParams.has("atkomst")) path = back.searchParams.get("next") ?? "/";
+  }
+  if (path === null) return null;
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return `${origin}/`;
+  const target = parse(`${origin}${path}`);
+  return target && target.origin === origin ? target.href : `${origin}/`;
+}
+
+/** Permissions the page may have: the microphone (never the camera), and a few harmless ones. */
+export function mayGrant(permission: string, origin: string, requestingUrl: string, mediaTypes?: readonly string[]): boolean {
+  if (!isOurs(requestingUrl, origin)) return false;
+  if (permission === "media") return Array.isArray(mediaTypes) && mediaTypes.length > 0 && mediaTypes.every((t) => t === "audio");
+  return ["clipboard-sanitized-write", "fullscreen", "notifications"].includes(permission);
+}

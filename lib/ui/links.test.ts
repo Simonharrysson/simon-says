@@ -8,7 +8,7 @@ describe("isClientRoute", () => {
     }
   });
   it("route handlers, sign-in, the live page and outside links load in full", () => {
-    for (const href of ["/api/health", "/auth/callback", "/sprak?till=en", "/login", "/login?next=/hem", "/meetings/ny/abc", "/meetings/abc", "/join/xyz", "/mejl?t=1", "https://docs.google.com/x", "//evil.test", "#bjud-in", "", null, undefined]) {
+    for (const href of ["/api/health", "/auth/callback", "/sprak?till=en", "/login", "/login?next=/hem", "/meetings/ny/abc", "/appen/webblasare?till=%2Fhem", "/meetings/abc", "/join/xyz", "/mejl?t=1", "https://docs.google.com/x", "//evil.test", "#bjud-in", "", null, undefined]) {
       expect(isClientRoute(href), String(href)).toBe(false);
     }
   });

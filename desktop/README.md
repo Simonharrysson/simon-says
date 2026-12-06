@@ -22,7 +22,8 @@ npx electron scripts/smoke.cjs /tmp/shot.png    # window screenshot + menus/brid
   - ⌘N opens `/meetings/ny/<förening>` for the förening on screen, else `/meetings/ny` (the Privat space).
   - ⌘K goes to Hem and focuses its search field.
 - **Menu-bar icon:** Öppna Simon Says, Starta inspelning (the new-meeting page for now), Avsluta.
-- **Hardening:** `contextIsolation`, `sandbox`, no Node in the page, `webSecurity` on, no `<webview>`. The window may show our origin only (`will-navigate`, `will-redirect`, `setWindowOpenHandler`). Other http(s) links open in the default browser; any other scheme is dropped. The page gets `window.simonSays = { isApp: true, version }` and nothing else. Microphone and screen permissions are granted to our origin only.
+- **Hardening:** `contextIsolation`, `sandbox`, no Node in the page, `webSecurity` on, no `<webview>`. The window may show our origin only (`will-navigate`, `will-redirect`, `setWindowOpenHandler`). Other http(s) links open in the default browser; any other scheme is dropped. The page gets `window.simonSays = { isApp: true, version }` and nothing else. Only the microphone (audio, never the camera) is granted, to our origin only; a screen is shared only through the macOS picker.
+- **Google consent (Drive, calendar):** can't run inside the app. In the app, "Koppla kalender" and the Drive consent open the same page in the default browser (`/appen/webblasare?till=…`, `/appen/drive`), with the line "Öppnas i webbläsaren".
 - **Sign-in:** Google refuses embedded web views, so pressing "Logga in med Google" in the app (or Arkiv → Logga in i webbläsaren) opens the system browser instead:
   1. The app makes a random PKCE verifier and opens `/appen/logga-in?c=<SHA-256 challenge>`.
   2. The person signs in there as usual and confirms "Logga in i Simon Says-appen som …?".
@@ -55,6 +56,8 @@ cd desktop && CSC_NAME="<name of the Developer ID Application certificate>" npm 
 1. Bump `version` in `desktop/package.json`, then run `npm run dist` as above.
 2. Upload: `npm run upload -- --dry-run` lists the files; `npm run upload` uploads the dmg, zip and blockmaps, then `latest-mac.yml` last. The script reads `SUPABASE_SECRET_KEY` from `~/simon-says-private/.env` and never prints it.
 
-The bucket must accept files of the DMG's size. Check Storage → Settings → "Upload file size limit" in the Supabase dashboard.
+`npm run upload` refuses unless every built app passes `codesign --verify --deep --strict`, `spctl -a -t exec` and `xcrun stapler validate` (and each dmg is stapled), so only a notarised build goes out. A version's files are never overwritten: bump the version for every release; only `latest-mac.yml` is replaced.
+
+**Size limit:** the project's global Storage upload limit is 50 MiB (checked 2026-12-06), and the dmg and zip are about 120 MB. Uploads fail until the limit is raised (Pro plan: Storage → Settings) or the files are hosted elsewhere.
 
 Apps that are already installed pick the update up within 6 h, or at their next launch.

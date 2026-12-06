@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { HomeColumn, HomeView } from "@/components/home/HomeView";
 import { MeetingSearch } from "@/components/home/MeetingSearch";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { Banner } from "@/components/ui/Banner";
+import { toLocale } from "@/lib/i18n/config";
+import { loginError } from "@/lib/ui/messages";
 import { SkeletonPanel } from "@/components/ui/PageSkeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadHome } from "@/lib/home/load";
@@ -25,13 +28,20 @@ export async function generateMetadata(): Promise<Metadata> {
  * Föreningar instead, where they create or join one. The title is in the first HTML; the
  * tasks and meetings stream in under it.
  */
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ fel?: string }> }) {
   const t = await getTranslations("home");
+  // The Mac app's sign-in was refused while it was still signed in (app/api/desktop/auth/redeem).
+  const appError = (await searchParams).fel === "app" ? loginError("app", toLocale(await getLocale())) : null;
   return (
     <>
       <Fresh />
       <HomeColumn>
         <PageHeader title={t("title")} />
+        {appError && (
+          <Banner tone="warning" title={appError.title} className="mb-4">
+            {appError.text}
+          </Banner>
+        )}
         {/* Sök och Fråga (0101): in the first HTML, above the tasks that stream in. */}
         <div className="mb-4">
           <MeetingSearch />
