@@ -44,8 +44,10 @@ export function foretagSummaryPeople<T extends { id: string; member_user_id?: st
 }
 
 /**
- * Each open task's owner: the person link, else the owner text resolved by name or role (the same
- * rule as Mina uppgifter). Pure.
+ * Each open task's one owner: the person link, else the owner text resolved as ONE person by name
+ * or role (resolveOwner). Unlike Mina uppgifter, a shared owner text ("Maja och Leo") holds nothing:
+ * a task has at most one handoff (task_handoffs unique (meeting_id, item_id), 0050), and handing it
+ * to one co-owner alone would drop the others; it stays on the meeting for them. Pure.
  */
 export function taskOwners(
   rows: { id: string; section: string; text?: string | null; locked?: boolean | null; owner: string | null; owner_person_id: string | null; deleted_by_human?: boolean | null; done?: boolean | null }[],

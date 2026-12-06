@@ -265,10 +265,11 @@ function compose(row: InviteRow, ctx: MeetingContext, now: Date, locale: Paramet
   const origin = appOrigin();
   const email = row.email!;
   const token = inviteToken(row.id, email);
-  // A calendar guest outside the list may still own a task by name: a stand-in person for the match.
-  const me = row.person_id ? { id: row.person_id } : { id: `guest:${row.id}` };
-  const people = row.person_id || !row.name ? ctx.people : [...ctx.people, { id: me.id, name: row.name }];
-  const content = summaryContent(ctx.items, { agendaRoles: ctx.agendaRoles, people, forPerson: me, today: stockholmDay(now), requireFields: ctx.requireFields });
+  // A calendar guest outside the list may still own a task, by their exact full name only: the name
+  // is the calendar's, set by someone outside (security review L3; summaryContent `forGuest`).
+  const who = row.person_id ? { forPerson: { id: row.person_id } } : { forGuest: row.name ? { name: row.name } : null };
+  const people = ctx.people;
+  const content = summaryContent(ctx.items, { agendaRoles: ctx.agendaRoles, people, ...who, today: stockholmDay(now), requireFields: ctx.requireFields });
   const all = summaryContent(ctx.items, { agendaRoles: ctx.agendaRoles, people, today: stockholmDay(now) });
   return renderInviteEmail({
     locale,

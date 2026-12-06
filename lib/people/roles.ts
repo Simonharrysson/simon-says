@@ -67,26 +67,37 @@ export function resolveOwner(ownerText: string, people: RolePerson[]): RolePerso
 }
 
 /**
- * What joins the owners of a shared task: "och", "and", "&", "+", ",". Never "eller"/"or", nor "/"
- * (as often "either" as "both"). A comma is always a list: "Nils, kassören" is Nils and the Kassör.
+ * What joins the owners of a shared task: "och", "and", ",". Never "eller"/"or", nor "/" (as often
+ * "either" as "both"). A comma is always a list: "Nils, kassören" is Nils and the Kassör.
  */
-const OWNER_JOIN = /\s*(?:,|&|\+)\s*|\s+(?:och|and)\s+/i;
+const OWNER_JOIN = /\s*,\s*|\s+(?:och|and)\s+/i;
+/** Inside one owner: "&" and "+" join names too, but a role may hold them ("PR & Event"). */
+const PART_JOIN = /\s*[&+]\s*/;
+
+/** One owner of a shared text: a name or role whole, else its "&"/"+" pieces; two readings: nobody. */
+function ownersOfPart(part: string, people: RolePerson[]): RolePerson[] {
+  const whole = part.trim() ? resolveOwner(part, people) : null;
+  const pieces = part.split(PART_JOIN);
+  if (pieces.length < 2) return whole ? [whole] : [];
+  const named = pieces.map((p) => (p.trim() ? resolveOwner(p, people) : null)).filter((p): p is RolePerson => p !== null);
+  // "PR & Event" is a role and "Event" another's: which one is meant is not certain, so nobody
+  // (as a name that fits two people). Also stops a person titled "Nils & Karin" taking it alone.
+  if (whole) return named.length ? [] : [whole];
+  return named;
+}
 
 /**
- * Every person an owner text names: "Anna Berg och Olle" → Anna and Olle. The whole text first (one
- * owner, or a role like "PR & Event"); only when it names nobody is it split on what joins names (OWNER_JOIN),
- * each part resolved exactly as resolveOwner does (full name, unique first name, unique role). A
- * part that names nobody or several people adds nobody; no partial or fuzzy names. Each person once.
+ * Every person an owner text names: "Anna Berg och Olle" → Anna and Olle. Text without "och"/"and"/
+ * "," is one owner as before (resolveOwner), except that "&"/"+" may join names; text with them is
+ * never matched whole, so a person whose name or role is the joined text never takes the task
+ * (security review L1). Each part is resolved exactly as resolveOwner does (full name, unique first
+ * name, unique role); a part that names nobody, several people, or reads two ways adds nobody. No
+ * partial or fuzzy names. Each person once.
  */
 export function resolveOwners(ownerText: string, people: RolePerson[]): RolePerson[] {
-  const whole = resolveOwner(ownerText, people);
-  if (whole) return [whole];
-  const parts = ownerText.normalize("NFC").split(OWNER_JOIN);
-  if (parts.length < 2) return [];
   const out = new Map<string, RolePerson>();
-  for (const part of parts) {
-    const p = part.trim() ? resolveOwner(part, people) : null;
-    if (p && !out.has(p.id)) out.set(p.id, p);
+  for (const part of ownerText.normalize("NFC").split(OWNER_JOIN)) {
+    for (const p of ownersOfPart(part, people)) if (!out.has(p.id)) out.set(p.id, p);
   }
   return [...out.values()];
 }

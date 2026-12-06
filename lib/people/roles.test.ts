@@ -112,4 +112,26 @@ describe("resolveOwners: every person a shared owner text names", () => {
     expect(ids("")).toEqual([]);
     expect(ids(" och ")).toEqual([]);
   });
+
+  it("security L1: a person named or titled after the joined text never takes a shared task (alone or at all)", () => {
+    // Any member may edit names and roles (0050): someone sets theirs to the very owner text.
+    const withRole = [...people, { id: "p-mallory", name: "Mallory Lind", role: "Nils Ek och Karin" }];
+    expect(resolveOwners("Nils Ek och Karin", withRole).map((p) => p.id)).toEqual(["p-nils", "p-karin"]);
+    const withName = [...people, { id: "p-mallory", name: "Nils Ek och Karin Holm" }];
+    expect(resolveOwners("Nils Ek och Karin Holm", withName).map((p) => p.id)).toEqual(["p-nils", "p-karin"]);
+    // The same with "&" (a role may hold one): two readings of one part, so nobody, never Mallory alone.
+    const withAmp = [...people, { id: "p-mallory", name: "Mallory Lind", role: "Nils & Karin" }];
+    expect(resolveOwners("Nils & Karin", withAmp).map((p) => p.id)).toEqual([]);
+    expect(resolveOwners("Nils & Karin och Tor", withAmp).map((p) => p.id)).toEqual(["p-tor"]);
+  });
+
+  it("security L2: '&'/'+' split only a part that names nobody whole; a part with two readings names nobody", () => {
+    const withEvent = [...people, { id: "p-eva", name: "Eva Berg", role: "Event" }];
+    // "PR & Event" is Nils's role; "Event" is Eva's: never Eva's task.
+    expect(resolveOwners("PR & Event och Karin", withEvent).map((p) => p.id)).toEqual(["p-karin"]);
+    // Without a second reading the role stays one owner.
+    expect(resolveOwners("PR & Event och Karin", people).map((p) => p.id)).toEqual(["p-nils", "p-karin"]);
+    expect(resolveOwners("PR & Event", people).map((p) => p.id)).toEqual(["p-nils"]);
+  });
 });
+

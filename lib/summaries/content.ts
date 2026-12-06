@@ -78,6 +78,15 @@ const asChain = (r: SummaryItem) => ({
   carried_from_id: r.carried_from_id ?? null,
 });
 
+const sameName = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("sv");
+
+/** A guest's name to match exactly (see `forGuest`), or null: one word, or a name a listed person has. */
+function guestName(name: string | null | undefined, people: { name: string }[]): string | null {
+  const n = sameName(name ?? "");
+  if (n.split(" ").length < 2) return null;
+  return people.some((p) => sameName(p.name) === n) ? null : n;
+}
+
 /** The content for one meeting; `forPerson` marks that person's tasks and puts them first. */
 export function summaryContent(
   items: SummaryItem[],
@@ -85,6 +94,12 @@ export function summaryContent(
     agendaRoles?: Record<string, ItemRole> | null;
     people?: { id: string; name: string; role?: string | null }[];
     forPerson?: { id: string } | null;
+    /**
+     * A calendar guest outside the people list (the invite mail, lib/growth/send.ts): their name is
+     * theirs to set, so a task is theirs only when its owner is exactly their full name (two words
+     * or more), never a shared text, a first name or a role, nor a name a person in the list has.
+     */
+    forGuest?: { name: string } | null;
     /** The day (YYYY-MM-DD) the e-mail is made: tasks due before it are overdue. */
     today?: string;
     /** The förening requires Vem, När and Klart när: list what each task lacks. */
@@ -101,9 +116,11 @@ export function summaryContent(
   const decisions = rows.filter((r) => isDecision(asChain(r))).map((r) => clean(r.text));
   const me = opts.forPerson?.id ?? null;
   const people = opts.people ?? [];
+  const guest = guestName(opts.forGuest?.name, people);
   const mine = (r: SummaryItem) =>
+    (guest !== null && !r.owner_person_id && !!r.owner && sameName(r.owner) === guest) ||
     // A shared owner text ("Erik och Anna") is each named person's (resolveOwners, as Mina uppgifter).
-    me !== null && (r.owner_person_id === me || (r.owner ? resolveOwners(r.owner, people).some((p) => p.id === me) : false));
+    (me !== null && (r.owner_person_id === me || (r.owner ? resolveOwners(r.owner, people).some((p) => p.id === me) : false)));
   const allTasks = rows
     .filter((r) => isTask(asChain(r)) && !r.done && !doneCopies.has(r.id))
     .map((r) => ({

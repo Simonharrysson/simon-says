@@ -49,4 +49,19 @@ describe("taskOwners", () => {
       { item_id: "t2", person_id: "p-maja" },
     ]);
   });
+  it("security L4: a shared owner text holds no task (one handoff per task, 0050 unique (meeting_id, item_id)): never one co-owner's alone", () => {
+    const two = [
+      { id: "p-maja", name: "Maja Ek", role: null },
+      { id: "p-leo", name: "Leo Ström", role: null },
+    ];
+    const out = taskOwners(
+      [
+        { id: "t1", section: "action", text: "Boka lokal", owner: "Maja och Leo Ström", owner_person_id: null },
+        { id: "t2", section: "action", text: "Skicka kallelse", owner: "Leo", owner_person_id: null },
+      ],
+      two as never,
+    );
+    expect(out).toEqual([{ item_id: "t2", person_id: "p-leo" }]);
+  });
 });
+

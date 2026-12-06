@@ -67,6 +67,21 @@ describe("summaryContent", () => {
     expect(erik.tasks.filter((t) => t.mine).map((t) => t.text)).toEqual(["Fixa affischen", "Ringa hyresvärden"]);
   });
 
+  it("security L3: a calendar guest outside the list is matched by exact full name only, never a shared text, a first name or a member's name", () => {
+    const tasks = [
+      item({ id: "g1", section: "action", kind: "task", text: "Hämta nycklarna", owner: "Kassören och Nils" }),
+      item({ id: "g2", section: "action", kind: "task", text: "Ringa varvet", owner: "Nils" }),
+      item({ id: "g3", section: "action", kind: "task", text: "Måla bryggan", owner: "nils  holm" }),
+      item({ id: "g4", section: "action", kind: "task", text: "Boka lokal", owner: "Erik Lund" }),
+    ];
+    const mine = (name: string) => summaryContent(tasks, { people, forGuest: { name } }).tasks.filter((t) => t.mine).map((t) => t.text);
+    expect(mine("Nils Holm")).toEqual(["Måla bryggan"]);
+    // One word is no full name: a calendar display name "Nils" gets nothing.
+    expect(mine("Nils")).toEqual([]);
+    // A guest whose display name is a member's never gets the member's task.
+    expect(mine("Erik Lund")).toEqual([]);
+  });
+
   it("a task done through its tasks copy is left out", () => {
     const c = summaryContent([item({ id: "a", section: "action", kind: "task", text: "X" }), item({ id: "a-t", section: "action", kind: "task", text: "X", copy_of: "a", done: true })]);
     expect(c.tasks).toEqual([]);

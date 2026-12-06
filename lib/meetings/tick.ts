@@ -793,9 +793,11 @@ async function loadSegments(meetingId: string, call = false): Promise<SegmentRea
  *   link's rule, transcript_visible()): otherwise no " (41:52)" is rendered and no time stored.
  * - `ownerSources`: Claude's cited lines are resolved into segment keys, the input of the final
  *   pass's owner check (0090). Where moments are shown, and in Privat (decided 2026-12-06): there
- *   the keys are used server-side only, for the owner decision; no time is kept (withoutMoments)
- *   and transcript_visible() never lets anyone, the space's owner included, read the lines behind
- *   them. A förening that keeps its transcript to itself resolves nothing, as before.
+ *   the keys are used server-side only, for the owner decision; no time is kept (withoutMoments),
+ *   so no ▶ moment is shown and transcript_visible() still refuses every Privat meeting. The
+ *   space's owner (its only member) reads their own transcript as before (Sök, 0101_search.sql),
+ *   never through these keys; nobody else does. A förening that keeps its transcript to itself
+ *   resolves nothing, as before.
  */
 export function transcriptUse(org: { share_transcript?: boolean | null; kind?: string | null } | null): { shareTranscript: boolean; ownerSources: boolean } {
   const shareTranscript = Boolean(org) && org!.share_transcript !== false && org!.kind !== "privat";
