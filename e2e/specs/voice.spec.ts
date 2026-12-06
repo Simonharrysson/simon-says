@@ -9,7 +9,7 @@ import { expect, expectAccessible, test } from "../fixtures";
 
 const section = (page: Page) => page.getByRole("region", { name: "Din röst", exact: true });
 
-async function enrol(page: Page) {
+async function enrol(page: Page, opts: { test?: boolean } = {}) {
   // A fresh load (a hash-only goto from Konto itself would not reload): the link opens the section.
   await page.goto("/orgs");
   await page.goto("/installningar#rost");
@@ -29,6 +29,26 @@ async function enrol(page: Page) {
   await done.click();
   await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
   expect(formatOffenders("Din röst (done)", await auditBorders(page)), "double borders").toEqual([]);
+
+  // "Testa": offered right after, optional. Skipped, it is gone; taken, one short sentence is checked
+  // against this voice only (the fake pyannote answers 92, shown as 90).
+  await expect(s.getByText("Testa om Simon Says känner igen dig")).toBeVisible();
+  if (!opts.test) {
+    await s.getByRole("button", { name: "Hoppa över" }).click();
+    await expect(s.getByText("Testa om Simon Says känner igen dig")).toBeHidden();
+    return;
+  }
+  await s.getByRole("button", { name: "Testa", exact: true }).click();
+  await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
+  await expect(s.locator('li[aria-current="step"]')).toContainText("Hej Simon Says, det är jag");
+  expect(formatOffenders("Din röst (test recording)", await auditBorders(page)), "double borders").toEqual([]);
+  const testDone = s.getByRole("button", { name: "Klar", exact: true });
+  await expect(testDone).toBeEnabled({ timeout: 10_000 });
+  await testDone.click();
+  await expect(s.getByText("Det var du! ✓")).toBeVisible({ timeout: 30_000 });
+  // The exact score is never shown: 92 is "90 % säker".
+  await expect(s.getByText("90 % säker")).toBeVisible();
+  expect(formatOffenders("Din röst (tested)", await auditBorders(page)), "double borders").toEqual([]);
 }
 
 test("Konto: Din röst — consent first, read the sentences, recognised, then Ta bort min röst @phone", async ({ signedIn, newEmail, db }, info) => {
@@ -38,14 +58,22 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
   if (info.project.name === "phone") await page.setViewportSize({ width: 390, height: 844 });
   await expect(section(page).getByText("Inte inlagd")).toBeVisible();
 
-  await enrol(page);
+  await enrol(page, { test: true });
   await expectAccessible(page);
-  const calls = (await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string }[];
+  const calls = (await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string; labels?: string[]; webhook?: string }[];
   expect(calls.some((c) => c.kind === "voiceprint" && c.url?.startsWith("media://enrol-"))).toBe(true);
 
   // Stored (encrypted, never readable by the user), and the header says so after a reload.
   const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
   const me = users.users.find((u) => u.email === email)!;
+  // The test clip went as a temporary upload, against exactly this user's voiceprint (one label,
+  // theirs), with no webhook. The fake's call list is shared by the whole run: only ours counted.
+  const mine = calls.filter((c) => c.kind === "identify" && c.url?.startsWith("media://test-") && c.labels?.includes(me.id));
+  expect(mine.length).toBeGreaterThan(0);
+  for (const c of mine) {
+    expect(c.labels).toEqual([me.id]);
+    expect(c.webhook).toBeUndefined();
+  }
   const { data: row } = await db.from("voice_profiles").select("voiceprint_enc, consent_version").eq("user_id", me.id).single();
   expect(row!.voiceprint_enc).toMatch(/^v1:/);
   // The URL still has #rost: the reload opens the section again.
@@ -87,7 +115,7 @@ test("a live meeting names a speaker by their recognised voice", async ({ seedOr
   await page.waitForTimeout(8000);
   await page.getByRole("button", { name: "Paus", exact: true }).click();
   await expect
-    .poll(async () => ((await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string }[]).filter((c) => c.kind === "identify").length, {
+    .poll(async () => ((await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string }[]).filter((c) => c.kind === "identify" && !c.url?.startsWith("media://")).length, {
       timeout: 30_000,
       message: "the chunk is sent for identification",
     })

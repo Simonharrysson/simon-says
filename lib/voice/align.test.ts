@@ -5,6 +5,9 @@ import {
   lineTime,
   placeTurns,
   priorShift,
+  selfConfidence,
+  selfTestOutcome,
+  shownConfidence,
   turnsFromOutput,
   voiceLevel,
   voicesForLines,
@@ -215,5 +218,35 @@ describe("pickName (precedence)", () => {
     expect(pickName({ name: "Anna", namedBy: "round" }, suggestion)).toMatchObject({ name: "Anna", source: "round" });
     expect(pickName({ name: null }, suggestion)).toMatchObject({ name: "Simon", source: "suggest", needsConfirm: true });
     expect(pickName({ name: null }, null)).toMatchObject({ name: null, source: "label" });
+  });
+});
+
+describe("Testa: selfConfidence / selfTestOutcome", () => {
+  it("takes the best confidence for the user's own label only, and the meeting bars", () => {
+    const out = {
+      voiceprints: [
+        { speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 71.6 } },
+        { speaker: "SPEAKER_01", match: SIMON, confidence: { [SIMON]: 40 } },
+        { speaker: "SPEAKER_02", match: ANNA, confidence: { [ANNA]: 99 } },
+      ],
+    };
+    expect(selfConfidence(out, SIMON)).toBe(72);
+    expect(selfConfidence({ voiceprints: [{ speaker: "SPEAKER_00", match: ANNA, confidence: { [ANNA]: 99 } }] }, SIMON)).toBe(0);
+    expect(selfConfidence(null, SIMON)).toBe(0);
+    expect(selfConfidence({ voiceprints: [{ speaker: "SPEAKER_00", confidence: { [SIMON]: "90" } }] } as never, SIMON)).toBe(0);
+    expect(selfTestOutcome(70)).toBe("match");
+    expect(selfTestOutcome(69)).toBe("near");
+    expect(selfTestOutcome(50)).toBe("near");
+    expect(selfTestOutcome(49)).toBe("miss");
+  });
+
+  it("shows the score only in steps of 10, never across a band's bar", () => {
+    expect(shownConfidence(92)).toBe(90);
+    expect(shownConfidence(100)).toBe(100);
+    expect(shownConfidence(70)).toBe(70);
+    expect(shownConfidence(69)).toBe(60);
+    expect(shownConfidence(50)).toBe(50);
+    expect(shownConfidence(49)).toBe(40);
+    expect(shownConfidence(3)).toBe(0);
   });
 });

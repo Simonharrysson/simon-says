@@ -56,7 +56,7 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
 
 /**
  * Upload bytes to pyannote's temporary media store (deleted by pyannote after 48 h) and return the
- * `media://` url to use in a job. Used for the enrolment sample only: meeting chunks go by a signed
+ * `media://` url to use in a job. Used for the enrolment sample and the "Testa" clip only: meeting chunks go by a signed
  * URL of our own private bucket, so they are never re-uploaded.
  */
 export async function uploadMedia(key: string, bytes: Uint8Array, _contentType?: string): Promise<string> {

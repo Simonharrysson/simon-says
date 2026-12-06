@@ -1395,8 +1395,10 @@ const render: Record<string, () => ReactNode> = {
     </AppChrome>
   ),
   ...Object.fromEntries(
-    (["none", "recording", "processing", "done", "failed", "deleted"] as const).map((state) => [
-      `account-voice-${state}`,
+    (["none", "recording", "processing", "done", "failed", "deleted", "test", "tested", "test-near"] as const).map((view) => {
+      const state = view === "test" || view === "tested" || view === "test-near" ? "done" : view;
+      return [
+      `account-voice-${view}`,
       () => (
         <AppChrome>
           <AccountView
@@ -1414,6 +1416,7 @@ const render: Record<string, () => ReactNode> = {
                   deleteVoice={noopAction}
                   initialState={state === "deleted" ? "none" : state}
                   initialFailure={state === "failed" ? "failed" : undefined}
+                  initialTest={view === "test" ? "offer" : view === "tested" ? { outcome: "match", confidence: 90 } : view === "test-near" ? { outcome: "near", confidence: 60 } : undefined}
                   deleted={state === "deleted"}
                 />
               ),
@@ -1421,7 +1424,8 @@ const render: Record<string, () => ReactNode> = {
           />
         </AppChrome>
       ),
-    ]),
+    ];
+    }),
   ),
   ...Object.fromEntries(
     (["all", "ai-connected"] as const).map((state) => [

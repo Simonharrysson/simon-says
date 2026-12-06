@@ -34,12 +34,15 @@ vi.mock("@/lib/voice/pyannote", async (importOriginal) => ({ ...(await importOri
 
 const { POST: uploadRoute } = await import("@/app/api/meetings/[id]/audio/route");
 const { POST: enrolRoute } = await import("@/app/api/voice/enrol/route");
+const { POST: testRoute } = await import("@/app/api/voice/test/route");
+const { pruneVoiceTests, testMyVoice } = await import("@/lib/voice/self-test");
 const { POST: webhookRoute } = await import("@/app/api/webhooks/pyannote/route");
 const { webhookToken, drainVoiceJobs } = await import("@/lib/voice/jobs");
 const { enrolVoice } = await import("@/lib/voice/enrol");
 const { loadSpeakerView } = await import("@/lib/names/speakers");
 const { decrypt, encrypt } = await import("@/lib/crypto");
-const { VOICE_CONSENT_VERSION } = await import("@/lib/voice/consent");
+const { VOICE_CONSENT_VERSION, TEST_MAX_BYTES } = await import("@/lib/voice/consent");
+const { BITRATE_FLOOR_BPS, identifyUsd, MIN_BILLED_SECONDS } = await import("@/lib/voice/spend");
 
 /** A fictional voiceprint: base64 of filler bytes. */
 const fakePrint = (seed: number) => Buffer.from(Array.from({ length: 1000 }, (_, i) => (i * seed) % 251)).toString("base64");
@@ -127,7 +130,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
   describe("data and access", () => {
     it("no signed-in user (not even the owner) and no visitor reads or writes the voice tables", async () => {
       await enrolDirect(simon.id, 3);
-      for (const table of ["voice_profiles", "voice_turns", "audio_voice_jobs", "voice_enrolments", "voice_alerts"]) {
+      for (const table of ["voice_profiles", "voice_turns", "audio_voice_jobs", "voice_enrolments", "voice_tests", "voice_alerts"]) {
         for (const db of [simon.db, anna.db, anonClient()]) {
           const { error } = await db.from(table).select("*").limit(1);
           expect(isPermissionDenied(error), `select ${table}: ${error?.message}`).toBe(true);
@@ -143,6 +146,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
         ["reserve_voice_spend", { p_org_id: orgId, p_usd: 1, p_voice_cap: 1000, p_global_cap: 1000 }],
         ["claim_voice_alert", { p_kind: "access" }],
         ["claim_voice_enrolment", { p_user_id: simon.id, p_max: 99 }],
+        ["claim_voice_test", { p_user_id: simon.id, p_max: 99 }],
       ] as const) {
         const { error } = await simon.db.rpc(fn, args);
         expect(error, fn).not.toBeNull();
@@ -227,6 +231,167 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
     it("signed out: 401", async () => {
       as(null);
       expect((await enrolRoute(new NextRequest("https://x.test/api/voice/enrol", { method: "POST", body: webm() as BodyInit }))).status).toBe(401);
+    });
+  });
+
+  describe("Testa: a short clip against one's own voiceprint only (pyannote mocked)", () => {
+    const answer = (label: string, confidence: number) =>
+      py.getJob.mockImplementation(async (id: string) => ({
+        id,
+        status: "succeeded",
+        output: { voiceprints: [{ speaker: "SPEAKER_00", match: label, confidence: { [label]: confidence } }] },
+      }));
+    const instant = { sleep: async () => {} };
+
+    it("signed out: 401; no voice yet: 409; not audio: 415 — all before any paid call", async () => {
+      as(null);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }))).status).toBe(401);
+      const fresh = await createTestUser("vo-test-none");
+      as(fresh);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }))).status).toBe(409);
+      await enrolDirect(fresh.id, 5);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: new Uint8Array(500) as BodyInit }))).status).toBe(415);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm(TEST_MAX_BYTES + 1) as BodyInit }))).status).toBe(413);
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+      expect(py.startIdentify).not.toHaveBeenCalled();
+    });
+
+    it("sends only the user's own voiceprint, keeps no clip and no result, and answers on the meeting bars", async () => {
+      const me = await createTestUser("vo-test-me");
+      const other = await createTestUser("vo-test-other");
+      await enrolDirect(me.id, 7);
+      await enrolDirect(other.id, 11);
+      answer(me.id, 92);
+      as(me);
+      const res = await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }));
+      expect(res.status).toBe(200);
+      // Only the band and the score in steps of 10: never the exact number.
+      expect(await res.json()).toEqual({ outcome: "match", confidence: 90 });
+      expect(py.uploadMedia).toHaveBeenCalledTimes(1);
+      expect(py.uploadMedia.mock.calls[0][0]).toMatch(/^test-[0-9a-f-]{36}$/);
+      const sent = py.startIdentify.mock.calls[0][0];
+      expect(sent.voiceprints).toEqual([{ label: me.id, voiceprint: fakePrint(7) }]);
+      expect(sent.webhook).toBeUndefined();
+      // Nothing of the clip or the answer is stored: only that a test was claimed (who, when).
+      expect(await countRows("voice_turns", "user_id", me.id)).toBe(0);
+      const { data: claims } = await adminClient().from("voice_tests").select("*").eq("user_id", me.id);
+      expect(claims).toHaveLength(1);
+      expect(Object.keys(claims![0]).sort()).toEqual(["at", "id", "user_id"]);
+
+      answer(me.id, 61);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "near", confidence: 60 });
+      answer(me.id, 30);
+      answer(me.id, 69);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "near", confidence: 60 });
+      answer(me.id, 30);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 30 });
+      // An answer about someone else's label counts for nothing.
+      answer(other.id, 99);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 0 });
+      // A failed job (another user: five tests a day each).
+      const again = await createTestUser("vo-test-failed");
+      await enrolDirect(again.id, 31);
+      py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
+      expect(await testMyVoice(again.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
+    });
+
+    it("books what pyannote could bill for the bytes sent: a full-size clip at the lowest bitrate", async () => {
+      const u = await createTestUser("vo-test-cost");
+      await enrolDirect(u.id, 19);
+      answer(u.id, 90);
+      const day = async () => Number((await adminClient().rpc("voice_day_usd")).data ?? 0);
+      const before = await day();
+      expect((await testMyVoice(u.id, webm(TEST_MAX_BYTES), instant)).ok).toBe(true);
+      const worst = Math.ceil((TEST_MAX_BYTES * 8) / BITRATE_FLOOR_BPS);
+      expect(worst).toBeGreaterThan(MIN_BILLED_SECONDS);
+      // The ledger keeps six decimals: 32 s is 0.001422, 20 s would be 0.000889.
+      expect((await day()) - before).toBeCloseTo(identifyUsd(worst, 0.16), 5);
+      // A short clip is booked as pyannote's minimum.
+      const mid = await day();
+      expect((await testMyVoice(u.id, webm(), instant)).ok).toBe(true);
+      expect((await day()) - mid).toBeCloseTo(identifyUsd(MIN_BILLED_SECONDS, 0.16), 5);
+    });
+
+    it("accepts the test and the enrolment from this site only (Sec-Fetch-Site / Origin)", async () => {
+      const u = await createTestUser("vo-test-origin");
+      await enrolDirect(u.id, 23);
+      as(u);
+      for (const [route, url] of [
+        [testRoute, "https://x.test/api/voice/test"],
+        [enrolRoute, "https://x.test/api/voice/enrol"],
+      ] as const) {
+        for (const headers of [{ "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "same-site" }, { origin: "https://evil.test" }] as Record<string, string>[]) {
+          const res = await route(new NextRequest(url, { method: "POST", body: webm() as BodyInit, headers: { ...headers, "x-voice-consent": VOICE_CONSENT_VERSION } }));
+          expect(res.status, `${url} ${JSON.stringify(headers)}`).toBe(403);
+        }
+      }
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+      answer(u.id, 90);
+      const ok = await testRoute(
+        new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit, headers: { "sec-fetch-site": "same-origin", origin: "https://simonsays.test" } }),
+      );
+      expect(ok.status).toBe(200);
+    });
+
+    it("off when voice recognition is switched off (VOICE_ID_ENABLED), like without a key", async () => {
+      const u = await createTestUser("vo-test-flag");
+      await enrolDirect(u.id, 29);
+      envState.voiceOn = false;
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "off" });
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+    });
+
+    it("a busy refusal (pyannote locked out today, or over the voice cap) does not use up a test", async () => {
+      const u = await createTestUser("vo-test-busy");
+      await enrolDirect(u.id, 37);
+      const claims = () => countRows("voice_tests", "user_id", u.id);
+      await adminClient().from("voice_alerts").insert({ day: new Date().toISOString().slice(0, 10), kind: "access" });
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "busy" });
+      expect(await claims()).toBe(0);
+      await adminClient().from("voice_alerts").delete().gte("day", "2000-01-01");
+
+      const NO_ORG = "00000000-0000-0000-0000-000000000000";
+      const day = new Date().toISOString().slice(0, 10);
+      const { data: was } = await adminClient().from("usage_daily").select("voice_usd").eq("org_id", NO_ORG).eq("day", day).maybeSingle();
+      await adminClient().from("usage_daily").upsert({ org_id: NO_ORG, day, voice_usd: 1000, usd: 0 }, { onConflict: "org_id,day" });
+      try {
+        expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "busy" });
+        expect(await claims()).toBe(0);
+      } finally {
+        await adminClient().from("usage_daily").update({ voice_usd: Number(was?.voice_usd ?? 0) }).eq("org_id", NO_ORG).eq("day", day);
+      }
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+
+      // Once sent, a failure at pyannote still counts (a paid call was made).
+      answer(u.id, 90);
+      py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
+      expect(await claims()).toBe(1);
+    });
+
+    it("the cron's sweep deletes test notes older than two days, and keeps newer ones", async () => {
+      const u = await createTestUser("vo-test-prune");
+      const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+      const recent = new Date(Date.now() - 86_400_000).toISOString();
+      await adminClient().from("voice_tests").insert([{ user_id: u.id, at: old }, { user_id: u.id, at: recent }]);
+      expect(await pruneVoiceTests()).toBeGreaterThanOrEqual(1);
+      const { data } = await adminClient().from("voice_tests").select("at").eq("user_id", u.id);
+      expect(data!.map((r) => Date.parse(r.at as string))).toEqual([Date.parse(recent)]);
+    });
+
+    it("five tests a day; no price configured: nothing is sent (fail-safe)", async () => {
+      const u = await createTestUser("vo-test-rate");
+      await enrolDirect(u.id, 13);
+      answer(u.id, 90);
+      for (let i = 0; i < 5; i++) expect((await testMyVoice(u.id, webm(), instant)).ok).toBe(true);
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "rate" });
+      expect(py.startIdentify).toHaveBeenCalledTimes(5);
+
+      const v = await createTestUser("vo-test-off");
+      await enrolDirect(v.id, 17);
+      envState.price = undefined;
+      expect(await testMyVoice(v.id, webm(), instant)).toEqual({ ok: false, reason: "off" });
+      expect(py.startIdentify).toHaveBeenCalledTimes(5);
     });
   });
 

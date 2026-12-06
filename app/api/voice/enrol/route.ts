@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { crossSite } from "@/lib/origin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ENROL_MAX_BYTES } from "@/lib/voice/consent";
 import { enrolVoice, readLimited } from "@/lib/voice/enrol";
@@ -16,6 +17,8 @@ const noStore = { "cache-control": "no-store" };
  * encrypted voiceprint is kept. Answers { ok } or { error }.
  */
 export async function POST(request: NextRequest) {
+  // A voice sample only from this site's own page, never posted by another site with the cookies.
+  if (crossSite(request.headers)) return NextResponse.json({ error: "forbidden" }, { status: 403, headers: noStore });
   const db = await createSupabaseServerClient();
   const {
     data: { user },

@@ -218,6 +218,13 @@
   --animate-tile-check: connect-pop 390ms var(--ease-press) both;
   --animate-tile-draw: check-draw 260ms var(--ease-out) 90ms both;
 
+  /* Konto → "Din röst" (components/views/VoiceEnroll.tsx): the word being read pops (a quick
+     spring up and back), the voice orb breathes while it waits, and a
+     voice learned sends one soft halo out. Reduced motion: the global rule shows the end at once. */
+  --animate-word-pop: word-pop 300ms var(--ease-out);
+  --animate-voice-breathe: voice-breathe 2.8s ease-in-out infinite alternate;
+  --animate-voice-halo: voice-halo 900ms var(--ease-out) 120ms both;
+
   @keyframes connect-morph {
     from {
       clip-path: inset(0 0 0 0 round 0.375rem);
@@ -243,6 +250,30 @@
     from {
       opacity: 0;
       transform: scale(0.6);
+    }
+  }
+  @keyframes word-pop {
+    40% {
+      scale: 1.12;
+      translate: 0 -2px;
+    }
+  }
+  @keyframes voice-breathe {
+    from {
+      scale: 0.94;
+    }
+    to {
+      scale: 1.06;
+    }
+  }
+  @keyframes voice-halo {
+    from {
+      opacity: 0.7;
+      scale: 0.6;
+    }
+    to {
+      opacity: 0;
+      scale: 2.1;
     }
   }
   @keyframes check-draw {
