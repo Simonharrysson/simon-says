@@ -2,7 +2,8 @@
 // in lib/i18n/messages/{sv,en}/account.json (voice.consent*, voice.sentences); this version is
 // stored with each voice profile. Change the text → bump the version.
 
-export const VOICE_CONSENT_VERSION = "2026-12-06";
+// 2026-12-07: ElevenLabs transcribes the reading live, to follow the words (never stored).
+export const VOICE_CONSENT_VERSION = "2026-12-07";
 
 /** pyannote takes at most 30 s for a voiceprint; the recording stops a little before. */
 export const ENROL_MAX_MS = 28_000;
@@ -25,9 +26,12 @@ export const ENROL_MIN_VOICED_MS = 10_000;
  * test with one sentence (~4 s) scored the user's own fresh voice 16 %.
  */
 export const TEST_MAX_MS = 22_000;
-export const TEST_MIN_MS = 9_000;
-/** Less voice than this in the test clip: "too short", without a paid call. */
-export const TEST_MIN_VOICED_MS = 9_000;
+export const TEST_MIN_MS = 7_000;
+/**
+ * Less voice than this in the test clip: "too short", without a paid call. Below pyannote's own
+ * bar (9 s of speech, checked by the server), so a brisk reader is never turned away here.
+ */
+export const TEST_MIN_VOICED_MS = 7_000;
 /**
  * A 22 s Opus clip at 32 kbit/s is about 90 KB. The cost is booked by what these bytes could hold
  * at the lowest bitrate (lib/voice/self-test.ts), so the ceiling also bounds the spend.
@@ -43,3 +47,5 @@ export const VOICE_HINT_COOKIE = "ss_rost_hint";
 export const FOLLOW_MAX_SECONDS = 35;
 /** Follow sessions per user an hour: five enrolments and five tests, with room for a few restarts. */
 export const FOLLOW_PER_HOUR = 15;
+/** And a day: a handful of tries on a bad day, never a running meter. */
+export const FOLLOW_PER_DAY = 30;

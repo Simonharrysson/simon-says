@@ -35,14 +35,14 @@ vi.mock("@/lib/voice/pyannote", async (importOriginal) => ({ ...(await importOri
 const { POST: uploadRoute } = await import("@/app/api/meetings/[id]/audio/route");
 const { POST: enrolRoute } = await import("@/app/api/voice/enrol/route");
 const { POST: testRoute } = await import("@/app/api/voice/test/route");
-const { pruneVoiceTests, testMyVoice } = await import("@/lib/voice/self-test");
+const { pruneVoiceTests, testMyVoice, TEST_BITRATE_FLOOR_BPS } = await import("@/lib/voice/self-test");
 const { POST: webhookRoute } = await import("@/app/api/webhooks/pyannote/route");
 const { webhookToken, drainVoiceJobs } = await import("@/lib/voice/jobs");
 const { enrolVoice } = await import("@/lib/voice/enrol");
 const { loadSpeakerView } = await import("@/lib/names/speakers");
 const { decrypt, encrypt } = await import("@/lib/crypto");
 const { VOICE_CONSENT_VERSION, TEST_MAX_BYTES } = await import("@/lib/voice/consent");
-const { BITRATE_FLOOR_BPS, identifyUsd, MIN_BILLED_SECONDS } = await import("@/lib/voice/spend");
+const { identifyUsd, MIN_BILLED_SECONDS } = await import("@/lib/voice/spend");
 
 /** A fictional voiceprint: base64 of filler bytes. */
 const fakePrint = (seed: number) => Buffer.from(Array.from({ length: 1000 }, (_, i) => (i * seed) % 251)).toString("base64");
@@ -147,6 +147,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
         ["claim_voice_alert", { p_kind: "access" }],
         ["claim_voice_enrolment", { p_user_id: simon.id, p_max: 99 }],
         ["claim_voice_test", { p_user_id: simon.id, p_max: 99 }],
+        ["reserve_follow_spend", { p_seconds: 35, p_usd: 0.01, p_global_day_cap_secs: 1_000_000, p_global_usd_cap: 1000 }],
       ] as const) {
         const { error } = await simon.db.rpc(fn, args);
         expect(error, fn).not.toBeNull();
@@ -313,9 +314,10 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       const day = async () => Number((await adminClient().rpc("voice_day_usd")).data ?? 0);
       const before = await day();
       expect((await testMyVoice(u.id, webm(TEST_MAX_BYTES), instant)).ok).toBe(true);
-      const worst = Math.ceil((TEST_MAX_BYTES * 8) / BITRATE_FLOOR_BPS);
-      expect(worst).toBeGreaterThan(MIN_BILLED_SECONDS);
-      // The ledger keeps six decimals: 32 s is 0.001422, 20 s would be 0.000889.
+      // At a 6 kbit/s floor (a crafted low-bitrate clip can't hold more): 128 KB is 171 s.
+      const worst = Math.ceil((TEST_MAX_BYTES * 8) / TEST_BITRATE_FLOOR_BPS);
+      expect(worst).toBe(171);
+      // The ledger keeps six decimals: 171 s is 0.0076, 20 s would be 0.000889.
       expect((await day()) - before).toBeCloseTo(identifyUsd(worst, 0.16), 5);
       // A short clip is booked as pyannote's minimum.
       const mid = await day();
@@ -563,6 +565,40 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect(results.every((r) => !r.error)).toBe(true);
       expect(results.filter((r) => r.data === true)).toHaveLength(10);
       expect(Number((await adminClient().rpc("voice_day_usd")).data)).toBeLessThanOrEqual(cap + 1e-9);
+    });
+
+    it("following the words books ElevenLabs' ledger (seconds, usd), never pyannote's voice cap, and never overshoots the daily caps", async () => {
+      const NO_ORG = "00000000-0000-0000-0000-000000000000";
+      const day = new Date().toISOString().slice(0, 10);
+      const today = async () => {
+        const { data } = await adminClient().from("usage_daily").select("org_id, seconds, usd, voice_usd").eq("day", day);
+        const rows = data ?? [];
+        const sum = (k: "seconds" | "usd" | "voice_usd") => rows.reduce((a, r) => a + Number(r[k]), 0);
+        return { seconds: sum("seconds"), usd: sum("usd"), voice: sum("voice_usd") };
+      };
+      const { data: open } = await adminClient().from("el_sessions").select("max_seconds").is("closed_at", null).eq("kind", "live");
+      const openSecs = (open ?? []).reduce((a, r) => a + Number(r.max_seconds), 0);
+      const before = await today();
+      // Room for exactly two sessions under the seconds cap.
+      const results = await Promise.all(
+        Array.from({ length: 6 }, () =>
+          adminClient().rpc("reserve_follow_spend", { p_seconds: 35, p_usd: 0.0035, p_global_day_cap_secs: before.seconds + openSecs + 70, p_global_usd_cap: 1_000_000 }),
+        ),
+      );
+      expect(results.every((r) => !r.error)).toBe(true);
+      expect(results.filter((r) => r.data === true)).toHaveLength(2);
+      const after = await today();
+      expect(after.seconds - before.seconds).toBe(70);
+      expect(after.usd - before.usd).toBeCloseTo(0.007, 6);
+      expect(after.voice).toBeCloseTo(before.voice, 9);
+      // The USD cap refuses too, and a nonsense request books nothing.
+      const usdCap = after.usd + (openSecs / 35) * 0.0035 + 0.001;
+      expect((await adminClient().rpc("reserve_follow_spend", { p_seconds: 35, p_usd: 0.0035, p_global_day_cap_secs: 1e12, p_global_usd_cap: usdCap })).data).toBe(false);
+      expect((await adminClient().rpc("reserve_follow_spend", { p_seconds: 0, p_usd: 0, p_global_day_cap_secs: 1e12, p_global_usd_cap: 1e6 })).data).toBe(false);
+      expect(await today()).toEqual(after);
+      // Booked against no förening.
+      const { data: mine } = await adminClient().from("usage_daily").select("seconds").eq("org_id", NO_ORG).eq("day", day).single();
+      expect(Number(mine!.seconds)).toBeGreaterThanOrEqual(70);
     });
 
     it("pyannote refusing us (402): the job fails quietly, labels stay, one alert, no more calls today", async () => {

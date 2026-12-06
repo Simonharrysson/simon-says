@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import sv from "@/lib/i18n/messages/sv/account.json";
-import { ENROL_MAX_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_VOICED_MS } from "./consent";
-import { initialActivity, readingMs, stepActivity, type Activity } from "./activity";
+import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS } from "./consent";
+import { MIN_TEST_SPEECH_S } from "./align";
+import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "./activity";
 
 const FRAME = 16;
 const VOICE = 0.12;
@@ -67,5 +68,26 @@ describe("voice activity (Konto → Din röst)", () => {
     expect(sum(enrol) * 0.8).toBeGreaterThan(ENROL_MIN_VOICED_MS);
     expect(sum(test) + 3 * 600).toBeLessThan(TEST_MAX_MS - 1000);
     expect(sum(test) * 0.8).toBeGreaterThan(TEST_MIN_VOICED_MS);
+  });
+
+  it("Klar and the stop by itself wait for enough voice: never a finished recording that is then refused", () => {
+    const enrol = { minMs: ENROL_MIN_MS, minVoicedMs: ENROL_MIN_VOICED_MS };
+    // Past the time, not enough voice yet (the gap Klar used to leave open).
+    expect(canFinish({ ...enrol, elapsedMs: 9000, voicedMs: 8000 })).toBe(false);
+    expect(canFinish({ ...enrol, elapsedMs: 12_000, voicedMs: ENROL_MIN_VOICED_MS })).toBe(true);
+    // The voice could not be measured (no Web Audio): the time alone.
+    expect(canFinish({ ...enrol, elapsedMs: ENROL_MIN_MS, voicedMs: null })).toBe(true);
+    // All read, but too little voice: keep listening, up to the end of the time.
+    const stop = { ...enrol, maxMs: ENROL_MAX_MS };
+    expect(shouldStop({ ...stop, elapsedMs: 15_000, voicedMs: 8000, allReadForMs: 2000 })).toBe(false);
+    expect(shouldStop({ ...stop, elapsedMs: 15_000, voicedMs: 11_000, allReadForMs: 2000 })).toBe(true);
+    expect(shouldStop({ ...stop, elapsedMs: 15_000, voicedMs: 11_000, allReadForMs: 300 })).toBe(false);
+    expect(shouldStop({ ...stop, elapsedMs: 15_000, voicedMs: 11_000, allReadForMs: null })).toBe(false);
+    expect(shouldStop({ ...stop, elapsedMs: ENROL_MAX_MS, voicedMs: 0, allReadForMs: null })).toBe(true);
+  });
+
+  it("the test asks the browser for less voice than pyannote needs: a brisk reader is not turned away, the server judges", () => {
+    expect(TEST_MIN_VOICED_MS).toBeLessThan(MIN_TEST_SPEECH_S * 1000);
+    expect(TEST_MIN_MS).toBeLessThanOrEqual(TEST_MIN_VOICED_MS);
   });
 });

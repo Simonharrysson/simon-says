@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
@@ -8,12 +8,12 @@ import { Button } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/ConfirmAction";
 import { Check } from "@/components/ui/Field";
 import { IconMic } from "@/components/ui/icons";
-import { resumeWithin } from "@/lib/audio/capture";
+import { MIC_CONSTRAINTS, resumeWithin } from "@/lib/audio/capture";
 import { rms } from "@/lib/audio/channels";
 import { AUDIO_MIME } from "@/lib/audio/recorder";
 import { pcm16ToBase64, resampleTo16kPcm16, TARGET_RATE } from "@/lib/audio/resample";
 import { parseEvent } from "@/lib/elevenlabs/events";
-import { initialActivity, readingMs, stepActivity, type Activity } from "@/lib/voice/activity";
+import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "@/lib/voice/activity";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followNext, followPause, initialFollow, makeScript, splitWords, type FollowState } from "@/lib/voice/follow";
 import { cn } from "@/lib/utils";
@@ -226,10 +226,7 @@ export function VoiceEnroll({
           {deleted && state === "none" && <Banner tone="success">{t("deleted")}</Banner>}
           <div className="flex items-center gap-4">
             <ReadAloudPicture />
-            <div className="flex flex-col gap-1">
-              <p className="max-w-[68ch] text-ink-2">{t("intro")}</p>
-              <p className="max-w-[68ch] text-sm text-ink-3">{t("followNote")}</p>
-            </div>
+            <p className="max-w-[68ch] text-ink-2">{t("intro")}</p>
           </div>
           {state === "failed" && failure && (
             <Banner tone={failure === "busy" || failure === "off" ? "warning" : "danger"}>{t(`errors.${failure}`)}</Banner>
@@ -312,7 +309,7 @@ function SelfTest({ phase, setPhase, recordAgain, preview }: { phase: TestPhase;
 
   if (phase === "skipped") return null;
   if (phase === "recording") {
-    return <Recorder keys={TEST_SENTENCES} maxMs={TEST_MAX_MS} minMs={TEST_MIN_MS} onDone={run} onCancel={() => setPhase("offer")} preview={preview} />;
+    return <Recorder keys={TEST_SENTENCES} maxMs={TEST_MAX_MS} minMs={TEST_MIN_MS} minVoicedMs={TEST_MIN_VOICED_MS} onDone={run} onCancel={() => setPhase("offer")} preview={preview} />;
   }
   const skip = (
     <Button variant="link" size="sm" onClick={() => setPhase("skipped")}>
@@ -532,10 +529,12 @@ function cheerFor(done: number, total: number): Cheer {
  */
 export type FollowMode = "connecting" | "words" | "sentences";
 
-/** No transcript this long after asking: sentence by sentence. */
-const CONNECT_MS = 5000;
+/** No transcript this long after asking (longer than the server's 10 s mint timeout): sentence by sentence. */
+const CONNECT_MS = 12_000;
 /** Audio held while the transcript connects, so the first words are not lost (100 ms blocks). */
-const HOLD_BLOCKS = 60;
+const HOLD_BLOCKS = 120;
+/** Following the words: this long without a new word heard, and "Nästa" shows too. */
+const STALL_SHOW_MS = 4000;
 /** Following the words: this much voice without a new word heard → sentence by sentence. */
 const STUCK_VOICED_MS = 5000;
 /** Sentence by sentence: done after this share of its reading time in voice, then a pause. */
@@ -556,6 +555,7 @@ function Recorder({
   keys = SENTENCES,
   maxMs = ENROL_MAX_MS,
   minMs = ENROL_MIN_MS,
+  minVoicedMs = ENROL_MIN_VOICED_MS,
 }: {
   /** `voicedMs`: how much voice was heard; null when it could not be measured. */
   onDone: (blob: Blob, ms: number, voicedMs: number | null) => void;
@@ -567,9 +567,10 @@ function Recorder({
   keys?: readonly SentenceKey[];
   maxMs?: number;
   minMs?: number;
+  /** The voice it takes to finish ("Klar", the stop by itself): the bar the page refuses below. */
+  minVoicedMs?: number;
 }) {
   const t = useTranslations("account.voice");
-  const locale = useLocale();
   const texts = useMemo(() => keys.map((k) => t(k)), [keys, t]);
   const script = useMemo(() => makeScript(texts), [texts]);
   const reading = useMemo(() => texts.map(readingMs), [texts]);
@@ -579,6 +580,10 @@ function Recorder({
   const [cheer, setCheer] = useState<Cheer | null>(null);
   const [elapsed, setElapsed] = useState(preview ? 9000 : 0);
   const [micError, setMicError] = useState(false);
+  /** Long enough, with enough voice: "Klar" opens, and reading the last sentence ends it. */
+  const [finishable, setFinishable] = useState(!!preview);
+  /** Following the words, but none new for a while: "Nästa" shows too. */
+  const [stalled, setStalled] = useState(false);
   const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; parts: Blob[]; started: number; cancelled: boolean; ctx: AudioContext | null } | null>(null);
   const modeRef = useRef<FollowMode>("connecting");
   const follow = useRef<FollowState>(initialFollow());
@@ -588,6 +593,8 @@ function Recorder({
   /** Voice heard (ms) when this sentence started, and when a word was last heard. */
   const sentenceFrom = useRef(0);
   const progressAt = useRef(0);
+  /** When (ms clock) a word was last heard, or the sentence started. */
+  const progressWall = useRef(0);
   const allReadAt = useRef<number | null>(null);
   const closeFollow = useRef<() => void>(() => {});
   const orb = useRef<HTMLSpanElement>(null);
@@ -610,7 +617,11 @@ function Recorder({
       const prev = follow.current;
       if (next === prev) return;
       follow.current = next;
-      if (next.word !== prev.word || next.sentence !== prev.sentence) progressAt.current = activity.current.voicedMs;
+      if (next.word !== prev.word || next.sentence !== prev.sentence) {
+        progressAt.current = activity.current.voicedMs;
+        progressWall.current = Date.now();
+        setStalled(false);
+      }
       if (next.sentence !== prev.sentence) sentenceFrom.current = activity.current.voicedMs;
       setView((v) => (v.sentence === next.sentence && v.word === next.word ? v : { ...v, sentence: next.sentence, word: next.word }));
       if (next.sentence > prev.sentence) {
@@ -625,6 +636,7 @@ function Recorder({
     if (modeRef.current === m || modeRef.current === "sentences") return;
     modeRef.current = m;
     progressAt.current = activity.current.voicedMs;
+    progressWall.current = Date.now();
     setMode(m);
   }, []);
 
@@ -639,7 +651,9 @@ function Recorder({
     (async () => {
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+        // The meeting recorder's settings (raw room sound, levelled gain): the voiceprint is made
+        // from the same kind of audio it is later matched against.
+        stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
       } catch {
         if (!disposed) setMicError(true);
         return;
@@ -662,7 +676,6 @@ function Recorder({
       // connected to the speakers. Without Web Audio the time stands in for the voice.
       let analyser: AnalyserNode | null = null;
       let source: MediaStreamAudioSourceNode | null = null;
-      let level: "pending" | "mic" | "clock" = "pending";
       try {
         const ctx = new AudioContext();
         r.ctx = ctx;
@@ -670,22 +683,22 @@ function Recorder({
         analyser.fftSize = 1024;
         source = ctx.createMediaStreamSource(stream);
         source.connect(analyser);
-        void resumeWithin(ctx, 2000).then((ok) => {
-          level = ok ? "mic" : "clock";
-          measured.current = ok;
-          if (!ok) toMode("sentences");
-        });
       } catch {
-        level = "clock";
-        toMode("sentences");
+        /* no Web Audio: the time stands in for the voice */
       }
-      if (r.ctx && source) void startFollow(r.ctx, source);
+      // Running first: a suspended context would feed the transcript nothing.
+      const running = r.ctx ? await resumeWithin(r.ctx, 2000) : false;
+      if (disposed) return;
+      const level: "mic" | "clock" = running ? "mic" : "clock";
+      measured.current = running;
+      if (running && r.ctx && source) void startFollow(r.ctx, source);
       else toMode("sentences");
 
       const buf = new Float32Array(analyser?.fftSize ?? 0);
       let last = performance.now();
       let lvl = 0;
       let heard = false;
+      let stalledNow = false;
       const tick = (now: number) => {
         if (disposed) return;
         const dt = now - last;
@@ -710,6 +723,11 @@ function Recorder({
         }
         if (s < n) {
           if (modeRef.current === "words") {
+            const isStalled = act.voicedMs > sentenceFrom.current && Date.now() - progressWall.current > STALL_SHOW_MS;
+            if (isStalled !== stalledNow) {
+              stalledNow = isStalled;
+              setStalled(isStalled);
+            }
             apply(followPause(follow.current, script, act.sinceVoice, act.voicedMs - sentenceFrom.current >= SENTENCE_SHARE * reading[s]));
             // Voice, but no word of it recognised for a while: follow sentence by sentence instead.
             if (follow.current.sentence === s && act.voicedMs - progressAt.current > STUCK_VOICED_MS) {
@@ -765,8 +783,6 @@ function Recorder({
       try {
         const res = await fetch("/api/voice/follow", {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ lang: locale === "en" ? "en" : "sv" }),
           signal: AbortSignal.timeout(CONNECT_MS),
         });
         const body = (await res.json().catch(() => ({}))) as { token?: unknown; wsUrl?: unknown };
@@ -818,7 +834,7 @@ function Recorder({
       cancelAnimationFrame(frame);
       stop(true);
     };
-  }, [apply, locale, n, onDone, preview, reading, script, stop, toMode]);
+  }, [apply, n, onDone, preview, reading, script, stop, toMode]);
 
   // A cheer shows for a moment, then the hint is back (the last one stays until the end).
   useEffect(() => {
@@ -837,10 +853,12 @@ function Recorder({
       const ms = Date.now() - r.started;
       setElapsed(ms);
       const readAt = allReadAt.current;
-      if (ms >= total || (readAt !== null && Date.now() - readAt >= 900 && ms >= minMs)) stop();
+      const gate = { elapsedMs: ms, minMs, minVoicedMs, voicedMs: measured.current ? activity.current.voicedMs : null };
+      setFinishable(canFinish(gate));
+      if (shouldStop({ ...gate, maxMs: total, allReadForMs: readAt === null ? null : Date.now() - readAt })) stop();
     }, 200);
     return () => clearInterval(timer);
-  }, [micError, minMs, preview, stop, total]);
+  }, [micError, minMs, minVoicedMs, preview, stop, total]);
 
   if (micError) {
     return (
@@ -857,9 +875,13 @@ function Recorder({
   const active = Math.min(view.sentence, n - 1);
   const allRead = view.sentence >= n;
   const bySentence = mode === "sentences";
+  /** "Nästa": sentence by sentence always; following the words, once it has heard nothing new for a while. */
+  const showNext = !allRead && (bySentence || stalled);
+  /** All read, but not enough voice yet: it keeps listening. */
+  const readAgain = allRead && !finishable && !preview;
   /** The last seconds: say so, as the time bar used to. */
   const endingSoon = !preview && !allRead && elapsed > 0 && total - elapsed <= 5000;
-  const hint = cheer ? t(cheer) : endingSoon ? t("hintEnding") : bySentence ? t("hintSentence") : view.heard ? t("hintReading") : t("hintIdle");
+  const hint = readAgain ? t("hintReadAgain") : cheer ? t(cheer) : endingSoon ? t("hintEnding") : bySentence ? t("hintSentence") : view.heard ? t("hintReading") : t("hintIdle");
   return (
     <div className="flex flex-col gap-4">
       {/* The stage: tinted, never framed (it sits in Konto's card). */}
@@ -874,7 +896,7 @@ function Recorder({
               </span>
             </span>
             <span aria-hidden="true" className="grid h-5 text-ink-3">
-              <span key={cheer ?? (endingSoon ? "ending" : bySentence ? "sentence" : view.heard ? "reading" : "idle")} className={cn("truncate [grid-area:1/1]", cheer && "animate-notice-in font-medium text-green")}>
+              <span key={readAgain ? "again" : (cheer ?? (endingSoon ? "ending" : bySentence ? "sentence" : view.heard ? "reading" : "idle"))} className={cn("truncate [grid-area:1/1]", cheer && !readAgain && "animate-notice-in font-medium text-green")}>
                 {hint}
               </span>
             </span>
@@ -908,7 +930,7 @@ function Recorder({
       {/* For screen readers: the sentence, not every word (the root is a polite live region). */}
       <p className="sr-only">{allRead ? t("cheerDone") : t("sentence", { n: active + 1, total: n })}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={elapsed < minMs} onClick={() => stop()}>
+        <Button variant="primary" disabled={!finishable} onClick={() => stop()}>
           {t("finish")}
         </Button>
         <Button
@@ -923,9 +945,9 @@ function Recorder({
         {/* Sentence by sentence only; its place is kept either way, so nothing moves when it shows. */}
         <Button
           variant="secondary"
-          className={cn(!(bySentence && !allRead) && "invisible")}
-          aria-hidden={!(bySentence && !allRead) || undefined}
-          tabIndex={bySentence && !allRead ? undefined : -1}
+          className={cn(!showNext && "invisible")}
+          aria-hidden={!showNext || undefined}
+          tabIndex={showNext ? undefined : -1}
           onClick={() => apply(followNext(follow.current, script))}
         >
           {t("next")}

@@ -189,4 +189,20 @@ describe("follow the reader (Konto → Din röst)", () => {
     // Enough voice for the sentence, then a long pause: on to the next.
     expect(followPause(st, s, STALL_PAUSE_MS, true)).toMatchObject({ sentence: 1, word: -1 });
   });
+
+  it("a revised transcript with fewer words before the boundary never loses the next sentence's words", () => {
+    // ElevenLabs first hears "Simon sägs", later revises it to one word, "Simons": the transcript
+    // gets shorter before the point where sentence 1 ended.
+    let st = feed(script, ["Simon sägs lyssnar på mötet och skriver ner det viktigaste"]);
+    st = followPause(st, script, 800);
+    expect(st.sentence).toBe(1);
+    st = followHeard(st, script, "Simons lyssnar på mötet och skriver ner det viktigaste. Beslut");
+    expect(st).toMatchObject({ sentence: 1, word: 0, matched: 1 });
+    // And one with more words ("sjutton" heard as "sju ton"): the old words still don't count again.
+    let st2 = feed(script, [S1, `${S1} Beslut hamnar hos rätt person och sjutton möten senare finns allt kvar`]);
+    st2 = followPause(st2, script, 800);
+    expect(st2.sentence).toBe(2);
+    st2 = followHeard(st2, script, `${S1} Beslut hamnar hos rätt person och sju ton möten senare finns allt kvar. Whether`);
+    expect(st2).toMatchObject({ sentence: 2, word: 0, matched: 1 });
+  });
 });

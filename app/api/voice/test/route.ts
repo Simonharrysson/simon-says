@@ -12,7 +12,7 @@ export const maxDuration = 60;
 const noStore = { "cache-control": "no-store" };
 
 /**
- * Konto → "Din röst" → "Testa": the signed-in user's own reading of one short sentence (≤ 10 s,
+ * Konto → "Din röst" → "Testa": the signed-in user's own reading of three short sentences (≤ 22 s,
  * WebM/Opus or MP4), checked against their own voiceprint only. The clip is passed to pyannote and
  * dropped. Answers { outcome, confidence }, { outcome: "short" } (too little speech to judge) or
  * { error }.

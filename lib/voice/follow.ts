@@ -123,12 +123,31 @@ export interface FollowState {
   last: boolean;
   /** Where in the transcript this sentence starts (words before it belong to earlier ones). */
   offset: number;
-  /** Words in the latest transcript. */
+  /**
+   * The transcript's last words before `offset`: the boundary is found again by them, so a revised
+   * transcript (ElevenLabs merges "Simon sägs" into "Simons") never moves it.
+   */
+  anchor: string[];
+  /** Words in the latest transcript, and its last two. */
   heard: number;
+  tail: string[];
 }
 
+/** How far a revision may have moved the boundary (words either way). */
+export const RELOCATE = 4;
+
 export function initialFollow(): FollowState {
-  return { sentence: 0, word: -1, matched: 0, ready: false, last: false, offset: 0, heard: 0 };
+  return { sentence: 0, word: -1, matched: 0, ready: false, last: false, offset: 0, anchor: [], heard: 0, tail: [] };
+}
+
+/** The boundary in a new transcript: right after its anchor words, nearest to where it was. */
+function relocate(heard: string[], offset: number, anchor: string[]): number {
+  if (!anchor.length) return Math.min(offset, heard.length);
+  let best = -1;
+  for (let p = Math.max(anchor.length, offset - RELOCATE); p <= Math.min(heard.length, offset + RELOCATE); p++) {
+    if (anchor.every((a, k) => same(heard[p - anchor.length + k], a)) && (best === -1 || Math.abs(p - offset) < Math.abs(best - offset))) best = p;
+  }
+  return best === -1 ? Math.min(offset, heard.length) : best;
 }
 
 function isReady(matched: ReadonlySet<number>, count: number): boolean {
@@ -185,9 +204,11 @@ function summary(s: ScriptSentence, matched: ReadonlySet<number>) {
 export function followHeard(state: FollowState, script: Script, text: string): FollowState {
   const n = script.sentences.length;
   const heard = tokens(text);
-  if (state.sentence >= n) return { ...state, heard: heard.length };
+  const tail = heard.slice(-2);
+  if (state.sentence >= n) return { ...state, heard: heard.length, tail };
   let sentence = state.sentence;
-  let offset = state.offset;
+  let offset = relocate(heard, state.offset, state.anchor);
+  let anchor = state.anchor;
   for (;;) {
     const s = script.sentences[sentence];
     const next = sentence + 1 < n ? script.sentences[sentence + 1] : null;
@@ -195,6 +216,7 @@ export function followHeard(state: FollowState, script: Script, text: string): F
     if (cross !== null) {
       sentence++;
       offset = cross;
+      anchor = heard.slice(Math.max(0, cross - 2), cross);
       continue;
     }
     const now = summary(s, matched);
@@ -203,14 +225,16 @@ export function followHeard(state: FollowState, script: Script, text: string): F
       return {
         sentence,
         offset,
+        anchor,
         heard: heard.length,
+        tail,
         word: Math.max(state.word, now.word),
         matched: Math.max(state.matched, now.matched),
         ready: state.ready || now.ready,
         last: state.last || now.last,
       };
     }
-    return { sentence, offset, heard: heard.length, ...now };
+    return { sentence, offset, anchor, heard: heard.length, tail, ...now };
   }
 }
 
@@ -227,5 +251,5 @@ export function followPause(state: FollowState, script: Script, quietMs: number,
 /** Skip to the next sentence (the "Nästa" button, or reading without the transcript). */
 export function followNext(state: FollowState, script: Script): FollowState {
   if (state.sentence >= script.sentences.length) return state;
-  return { ...initialFollow(), sentence: state.sentence + 1, offset: state.heard, heard: state.heard };
+  return { ...initialFollow(), sentence: state.sentence + 1, offset: state.heard, anchor: state.tail, heard: state.heard, tail: state.tail };
 }

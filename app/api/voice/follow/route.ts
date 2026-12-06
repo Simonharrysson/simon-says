@@ -4,8 +4,7 @@ import { getEnv } from "@/lib/env";
 import { crossSite } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { FOLLOW_MAX_SECONDS, FOLLOW_PER_HOUR } from "@/lib/voice/consent";
-import { reserveVoiceSpend } from "@/lib/voice/spend";
+import { FOLLOW_MAX_SECONDS, FOLLOW_PER_DAY, FOLLOW_PER_HOUR } from "@/lib/voice/consent";
 
 export const dynamic = "force-dynamic";
 
@@ -14,12 +13,13 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 
 /**
  * Konto → "Din röst": a single-use ElevenLabs realtime token, so the page can follow the words as
- * the signed-in user reads the sentences (lib/voice/follow.ts). Body `{ "lang": "sv" | "en" }`, the
- * page's language. The session closes after FOLLOW_MAX_SECONDS; the text stays in the browser and
- * is never sent to us or stored. At most FOLLOW_PER_HOUR a user, and its worst-case cost is booked
- * against the daily caps first (with the voice spend: it is part of adding a voice). Any refusal
- * only means the page follows sentence by sentence instead. Answers `{ token, wsUrl }` (connect to
- * `${wsUrl}&token=${token}`) or `{ error }`.
+ * the signed-in user reads the sentences (lib/voice/follow.ts). Multilang (the sentences mix
+ * Swedish and English), so no body. The session closes after FOLLOW_MAX_SECONDS; the text stays in
+ * the browser and is never sent to us or stored. Off whenever adding a voice is off (enrol.ts). At
+ * most FOLLOW_PER_HOUR and FOLLOW_PER_DAY a user, and its full length is booked first in the same
+ * ledger and under the same daily caps as a meeting's transcription (reserve_follow_spend, 0104),
+ * never in pyannote's voice cap. Any refusal only means the page follows sentence by sentence
+ * instead. Answers `{ token, wsUrl }` (connect to `${wsUrl}&token=${token}`) or `{ error }`.
  */
 export async function POST(request: NextRequest) {
   // Only this site's own page, never another site with the cookies.
@@ -30,19 +30,35 @@ export async function POST(request: NextRequest) {
   } = await db.auth.getUser();
   if (!user) return fail("unauthenticated", 401);
   const env = getEnv();
-  if (env.KILL_SWITCH) return fail("off", 503);
-  const body = (await request.json().catch(() => null)) as { lang?: unknown } | null;
-  const lang = body?.lang;
-  if (lang !== "sv" && lang !== "en") return fail("bad_request", 400);
+  // The same condition as enrolVoice: no voice can be added, so nothing to follow.
+  if (!env.PYANNOTE_API_KEY || env.PYANNOTE_USD_PER_VOICEPRINT === undefined || env.KILL_SWITCH) return fail("off", 503);
 
-  const { data: allowed, error } = await supabaseAdmin().rpc("mcp_rate_take", { p_key: `voice-follow:${user.id}`, p_limit: FOLLOW_PER_HOUR, p_seconds: 3600 });
-  if (error) {
-    console.error(`voice follow: rate: ${error.message}`.slice(0, 200));
-    return fail("failed", 500);
+  const admin = supabaseAdmin();
+  for (const [key, limit, seconds] of [
+    [`voice-follow:${user.id}`, FOLLOW_PER_HOUR, 3600],
+    [`voice-follow-day:${user.id}`, FOLLOW_PER_DAY, 86_400],
+  ] as const) {
+    const { data: allowed, error } = await admin.rpc("mcp_rate_take", { p_key: key, p_limit: limit, p_seconds: seconds });
+    if (error) {
+      console.error(`voice follow: rate: ${error.message}`.slice(0, 200));
+      return fail("failed", 500);
+    }
+    if (allowed !== true) return fail("rate", 429);
   }
-  if (allowed !== true) return fail("rate", 429);
   // The dev/test fake costs nothing and books nothing.
-  if (!devWsOverride() && !(await reserveVoiceSpend(null, (FOLLOW_MAX_SECONDS / 3600) * env.ELEVENLABS_USD_PER_HOUR))) return fail("busy", 503);
+  if (!devWsOverride()) {
+    const { data: booked, error } = await admin.rpc("reserve_follow_spend", {
+      p_seconds: FOLLOW_MAX_SECONDS,
+      p_usd: (FOLLOW_MAX_SECONDS / 3600) * env.ELEVENLABS_USD_PER_HOUR,
+      p_global_day_cap_secs: Math.floor(env.GLOBAL_DAILY_HOURS * 3600),
+      p_global_usd_cap: env.GLOBAL_DAILY_USD,
+    });
+    if (error) {
+      console.error(`voice follow: spend: ${error.message}`.slice(0, 200));
+      return fail("failed", 500);
+    }
+    if (booked !== true) return fail("busy", 503);
+  }
 
   let token: string;
   try {
@@ -51,5 +67,5 @@ export async function POST(request: NextRequest) {
     console.error(`voice follow: mint: ${(e as Error).message}`.slice(0, 300));
     return fail("failed", 502);
   }
-  return NextResponse.json({ token, wsUrl: followWsUrl(lang) }, { headers: noStore });
+  return NextResponse.json({ token, wsUrl: followWsUrl() }, { headers: noStore });
 }

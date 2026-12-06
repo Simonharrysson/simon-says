@@ -93,7 +93,7 @@ describe("LiveStream ↔ fake ElevenLabs", () => {
     fake = await startFakeElevenLabs({ port: 0, log: () => {} });
     const fetchFn = vi.fn(async (url: string) => {
       const path = url.split("/").at(-1);
-      if (path === "token") return Response.json({ token: "fake-1", wsUrl: `${fake!.url}?model_id=scribe_v3_live&audio_format=pcm_16000`, sessionId: "s1" });
+      if (path === "token") return Response.json({ token: "fake-1", wsUrl: `${fake!.url}?model_id=scribe_v3_live&diarize=true&audio_format=pcm_16000`, sessionId: "s1" });
       return Response.json({ warn: false, stop: false });
     });
     const stream = new LiveStream({
@@ -121,7 +121,7 @@ describe("LiveStream ↔ fake ElevenLabs", () => {
 
   it("a follow session (Din röst, no diarize) hears the sentences word by word, and they can be followed", { timeout: 10_000 }, async () => {
     fake = await startFakeElevenLabs({ port: 0, log: () => {} });
-    const ws = new WebSocket(`${fake.url}?model_id=scribe_v3_live&language_code=sv&audio_format=pcm_16000&commit_strategy=vad&token=fake-1`);
+    const ws = new WebSocket(`${fake.url}?model_id=scribe_v3_live&multilang_mode=true&audio_format=pcm_16000&commit_strategy=vad&token=fake-1`);
     const partials: string[] = [];
     ws.onmessage = (e) => {
       const m = JSON.parse(String(e.data)) as { message_type: string; text?: string };
@@ -142,5 +142,17 @@ describe("LiveStream ↔ fake ElevenLabs", () => {
     for (const p of partials) st = followHeard(st, script, p);
     // Read straight through: each sentence takes over from the one before; the last waits for a pause.
     expect(st).toMatchObject({ sentence: 3, ready: true, last: true });
+  });
+
+  it("a follow session with a pinned language (or no multilang) is refused, so following can't regress silently", async () => {
+    fake = await startFakeElevenLabs({ port: 0, log: () => {} });
+    for (const q of ["language_code=sv", "language_code=en&multilang_mode=true", ""]) {
+      const ws = new WebSocket(`${fake.url}?model_id=scribe_v3_live&${q}&audio_format=pcm_16000&commit_strategy=vad&token=fake-1`);
+      const msgs: { message_type: string }[] = [];
+      ws.onmessage = (e) => msgs.push(JSON.parse(String(e.data)));
+      const code = await new Promise<number>((r) => (ws.onclose = (e) => r(e.code)));
+      expect(code, q).toBe(1008);
+      expect(msgs.map((x) => x.message_type), q).toEqual(["input_error"]);
+    }
   });
 });

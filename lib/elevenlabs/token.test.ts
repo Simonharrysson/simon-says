@@ -2,7 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { useTestEnv } from "@/test/env";
 
 useTestEnv();
-const { devWsOverride, mintToken, realtimeWsUrl } = await import("./token");
+const { devWsOverride, followWsUrl, mintToken, realtimeWsUrl } = await import("./token");
 
 describe("mintToken", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -69,6 +69,19 @@ describe("realtimeWsUrl", () => {
   it("carries no token and no session duration (both belong to the mint)", () => {
     expect(url.searchParams.has("token")).toBe(false);
     expect(url.searchParams.has("max_session_duration_seconds")).toBe(false);
+  });
+});
+
+describe("followWsUrl (Konto → Din röst)", () => {
+  it("multilang, never a pinned language (the sentences mix Swedish and English); words only, no token", () => {
+    const u = new URL(followWsUrl());
+    expect(u.origin + u.pathname).toBe("wss://api.elevenlabs.io/v1/speech-to-text/realtime");
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      model_id: "scribe_v3_live",
+      multilang_mode: "true",
+      audio_format: "pcm_16000",
+      commit_strategy: "vad",
+    });
   });
 });
 

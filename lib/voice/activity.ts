@@ -65,3 +65,21 @@ export function stepActivity(state: Activity, frame: { level: number; dt: number
   const voicedMs = state.voicedMs + (sinceVoice < HANGOVER_MS ? dt : 0);
   return { sinceVoice, voicedMs, windowMin, lastMin, windowMs };
 }
+
+/** Read on this long after the last sentence is done, and the recording stops by itself. */
+export const STOP_AFTER_READ_MS = 900;
+
+/**
+ * "Klar" is open: long enough, and enough voice to learn from (`voicedMs` null: it could not be
+ * measured, the time alone). The same bar the page refuses a recording below, so a finished
+ * recording is never then turned away.
+ */
+export function canFinish(r: { elapsedMs: number; minMs: number; voicedMs: number | null; minVoicedMs: number }): boolean {
+  return r.elapsedMs >= r.minMs && (r.voicedMs === null || r.voicedMs >= r.minVoicedMs);
+}
+
+/** Stop by itself: at the end of the time, or shortly after the last sentence once it can finish. */
+export function shouldStop(r: { elapsedMs: number; maxMs: number; minMs: number; voicedMs: number | null; minVoicedMs: number; allReadForMs: number | null }): boolean {
+  if (r.elapsedMs >= r.maxMs) return true;
+  return r.allReadForMs !== null && r.allReadForMs >= STOP_AFTER_READ_MS && canFinish(r);
+}

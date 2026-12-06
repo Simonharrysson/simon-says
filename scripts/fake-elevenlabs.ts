@@ -16,8 +16,11 @@
  *   ELEVENLABS_WS_URL=ws://localhost:8787/v1/speech-to-text/realtime npm run dev
  *
  * A session without `diarize=true` is Konto → "Din röst" following a reader (/api/voice/follow):
- * it "hears" the enrolment's four sentences and then the test's three, in the session's language,
- * one word per FOLLOW_WORD_S of audio, as one growing partial transcript (no commits).
+ * it "hears" the enrolment's four sentences and then the test's three (the Swedish page's), one
+ * word per FOLLOW_WORD_S of audio, as one growing partial transcript (no commits). Like the real
+ * reading, which mixes Swedish and English, it must be multilang: a follow session with a pinned
+ * language_code, or without multilang_mode, is refused with an input_error, so the page falls
+ * back to sentence by sentence and the e2e test that follows the words fails loudly.
  *
  * Simulate a network drop: `curl localhost:8787/drop` (closes every socket without a close frame).
  * Simulate a fatal service error: `curl 'localhost:8787/fatal?type=quota_exceeded'` (also
@@ -26,7 +29,6 @@
 import { createServer, type Server } from "node:http";
 import { pathToFileURL } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import enAccount from "../lib/i18n/messages/en/account.json";
 import svAccount from "../lib/i18n/messages/sv/account.json";
 
 export interface FakeOptions {
@@ -58,7 +60,7 @@ const RATE = 16_000;
 /** A follow session hears one word per this much audio (a steady reader, ~3 words a second). */
 export const FOLLOW_WORD_S = 0.3;
 const followText = (v: Record<string, unknown>) => ["s1", "s2", "s3", "s4", "test1", "test2", "test3"].map((k) => String(v[k])).join(" ");
-const FOLLOW_TEXT = { sv: followText(svAccount.voice), en: followText(enAccount.voice) };
+const FOLLOW_TEXT = followText(svAccount.voice);
 
 /** A fictional board meeting. One entry = one segment; several speakers = several runs. */
 const SCRIPT: [speaker: string, text: string][][] = [
@@ -141,9 +143,16 @@ export async function startFakeElevenLabs(opts: FakeOptions = {}): Promise<FakeS
         : p.get("audio_format") !== "pcm_16000"
           ? ["input_error", `audio_format must be pcm_16000, got ${p.get("audio_format")}`]
           : null;
-    if (problem) {
-      send({ message_type: problem[0], error: problem[1] });
-      ws.close(1008, problem[0]);
+    const followProblem: [string, string] | null =
+      problem || p.get("diarize") === "true"
+        ? null
+        : p.has("language_code") || p.get("multilang_mode") !== "true"
+          ? ["input_error", "a follow session must be multilang_mode=true without language_code (the sentences mix sv and en)"]
+          : null;
+    if (problem || followProblem) {
+      const [type, error] = (problem ?? followProblem)!;
+      send({ message_type: type, error });
+      ws.close(1008, type);
       return;
     }
     send({
@@ -152,7 +161,7 @@ export async function startFakeElevenLabs(opts: FakeOptions = {}): Promise<FakeS
       config: Object.fromEntries([...p].filter(([k]) => k !== "token")),
     });
 
-    const follow = p.get("diarize") === "true" ? null : FOLLOW_TEXT[p.get("language_code") === "en" ? "en" : "sv"].split(" ");
+    const follow = p.get("diarize") === "true" ? null : FOLLOW_TEXT.split(" ");
     let heardWords = 0;
     let samples = 0; // session-relative audio clock
     let segStart = 0;
