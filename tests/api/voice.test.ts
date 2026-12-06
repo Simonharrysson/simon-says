@@ -34,6 +34,8 @@ vi.mock("@/lib/voice/pyannote", async (importOriginal) => ({ ...(await importOri
 
 const { POST: uploadRoute } = await import("@/app/api/meetings/[id]/audio/route");
 const { POST: enrolRoute } = await import("@/app/api/voice/enrol/route");
+const { POST: testRoute } = await import("@/app/api/voice/test/route");
+const { testMyVoice } = await import("@/lib/voice/self-test");
 const { POST: webhookRoute } = await import("@/app/api/webhooks/pyannote/route");
 const { webhookToken, drainVoiceJobs } = await import("@/lib/voice/jobs");
 const { enrolVoice } = await import("@/lib/voice/enrol");
@@ -227,6 +229,76 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
     it("signed out: 401", async () => {
       as(null);
       expect((await enrolRoute(new NextRequest("https://x.test/api/voice/enrol", { method: "POST", body: webm() as BodyInit }))).status).toBe(401);
+    });
+  });
+
+  describe("Testa: a short clip against one's own voiceprint only (pyannote mocked)", () => {
+    const answer = (label: string, confidence: number) =>
+      py.getJob.mockImplementation(async (id: string) => ({
+        id,
+        status: "succeeded",
+        output: { voiceprints: [{ speaker: "SPEAKER_00", match: label, confidence: { [label]: confidence } }] },
+      }));
+    const instant = { sleep: async () => {} };
+
+    it("signed out: 401; no voice yet: 409; not audio: 415 — all before any paid call", async () => {
+      as(null);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }))).status).toBe(401);
+      const fresh = await createTestUser("vo-test-none");
+      as(fresh);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }))).status).toBe(409);
+      await enrolDirect(fresh.id, 5);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: new Uint8Array(500) as BodyInit }))).status).toBe(415);
+      expect((await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm(300_000) as BodyInit }))).status).toBe(413);
+      expect(py.uploadMedia).not.toHaveBeenCalled();
+      expect(py.startIdentify).not.toHaveBeenCalled();
+    });
+
+    it("sends only the user's own voiceprint, keeps no clip and no result, and answers on the meeting bars", async () => {
+      const me = await createTestUser("vo-test-me");
+      const other = await createTestUser("vo-test-other");
+      await enrolDirect(me.id, 7);
+      await enrolDirect(other.id, 11);
+      answer(me.id, 92);
+      as(me);
+      const res = await testRoute(new NextRequest("https://x.test/api/voice/test", { method: "POST", body: webm() as BodyInit }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ outcome: "match", confidence: 92 });
+      expect(py.uploadMedia).toHaveBeenCalledTimes(1);
+      expect(py.uploadMedia.mock.calls[0][0]).toMatch(/^test-[0-9a-f-]{36}$/);
+      const sent = py.startIdentify.mock.calls[0][0];
+      expect(sent.voiceprints).toEqual([{ label: me.id, voiceprint: fakePrint(7) }]);
+      expect(sent.webhook).toBeUndefined();
+      // Nothing of the clip or the answer is stored: only that a test was claimed (who, when).
+      expect(await countRows("voice_turns", "user_id", me.id)).toBe(0);
+      const { data: claims } = await adminClient().from("voice_tests").select("*").eq("user_id", me.id);
+      expect(claims).toHaveLength(1);
+      expect(Object.keys(claims![0]).sort()).toEqual(["at", "id", "user_id"]);
+
+      answer(me.id, 61);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "near", confidence: 61 });
+      answer(me.id, 30);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 30 });
+      // An answer about someone else's label counts for nothing.
+      answer(other.id, 99);
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 0 });
+      py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
+      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
+    });
+
+    it("five tests a day; no price configured: nothing is sent (fail-safe)", async () => {
+      const u = await createTestUser("vo-test-rate");
+      await enrolDirect(u.id, 13);
+      answer(u.id, 90);
+      for (let i = 0; i < 5; i++) expect((await testMyVoice(u.id, webm(), instant)).ok).toBe(true);
+      expect(await testMyVoice(u.id, webm(), instant)).toEqual({ ok: false, reason: "rate" });
+      expect(py.startIdentify).toHaveBeenCalledTimes(5);
+
+      const v = await createTestUser("vo-test-off");
+      await enrolDirect(v.id, 17);
+      envState.price = undefined;
+      expect(await testMyVoice(v.id, webm(), instant)).toEqual({ ok: false, reason: "off" });
+      expect(py.startIdentify).toHaveBeenCalledTimes(5);
     });
   });
 

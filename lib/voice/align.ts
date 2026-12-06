@@ -294,3 +294,28 @@ export function dominantVoice(
   if (!best || best[1].ms < DOMINANT_MIN_MS || best[1].ms < Math.max(total, labelMs ?? 0) * DOMINANT_SHARE) return null;
   return { userId: best[0], level: best[1].match ? "match" : "suggest", confidence: best[1].conf };
 }
+
+// ---------------------------------------------------------------------------------------------
+// "Testa" (Konto → "Din röst"): one short clip against the user's own voiceprint only
+
+export type SelfTestOutcome = "match" | "near" | "miss";
+
+/**
+ * How sure pyannote is that the test clip is the voice with this label: the best confidence any of
+ * its diarized speakers got for it (0–100, rounded); 0 when the answer has none.
+ */
+export function selfConfidence(output: IdentifyOutput | null | undefined, label: string): number {
+  if (!output || typeof output !== "object" || !Array.isArray(output.voiceprints)) return 0;
+  let best = 0;
+  for (const v of output.voiceprints) {
+    const c = v?.confidence && typeof v.confidence === "object" ? num((v.confidence as Record<string, unknown>)[label]) : null;
+    if (c !== null) best = Math.max(best, c);
+  }
+  return Math.round(Math.min(100, Math.max(0, best)));
+}
+
+/** The same bars as a meeting: 70 and up is you, 50–69 nearly, below that not recognised. */
+export function selfTestOutcome(confidence: number): SelfTestOutcome {
+  const level = voiceLevel(confidence);
+  return level === "match" ? "match" : level === "suggest" ? "near" : "miss";
+}

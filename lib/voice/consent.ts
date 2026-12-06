@@ -13,5 +13,13 @@ export const ENROL_MAX_BYTES = 1_000_000;
 /** Enrolment attempts per user an hour (each one is a paid voiceprint). */
 export const ENROL_PER_HOUR = 5;
 
+/** "Testa" after an enrolment: one short sentence, a few seconds; never a meeting. */
+export const TEST_MAX_MS = 10_000;
+export const TEST_MIN_MS = 2_500;
+/** A 10 s Opus clip is about 40 KB. */
+export const TEST_MAX_BYTES = 250_000;
+/** Tests per user a day (each one is a paid identification, billed as at least 20 s). */
+export const TEST_PER_DAY = 5;
+
 /** Hides Kom igång's voice reminder (read by the server, so the card never jumps). */
 export const VOICE_HINT_COOKIE = "ss_rost_hint";
