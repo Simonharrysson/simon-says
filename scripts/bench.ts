@@ -7,13 +7,16 @@
  *
  *   npm run bench -- --source fixtures|ami|private [--only a,b] [--repeat N] [--label base]
  *                    [--budget 2.70] [--ledger <file>] [--tick-sec 45] [--concurrency 2] [--flat]
+ *                    [--names export|prod]
  *   npm run bench -- --source ami --check          # $0: gold files, transcripts and speakers valid
  *   npm run bench -- --rescore <run dir> [--offline]   # rescore saved replays (judge from cache; --offline: never call)
  *
  * Sources: fixtures = fixtures/notes/<name>.jsonl with a <name>.gold.json (invented, in the repo);
  * ami = ~/simon-says-data/bench/ami (npm run bench-ami; BENCH_AMI_DIR); private = the user's own
  * meetings in ~/simon-says-private/bench/meetings (npm run bench-private; BENCH_PRIVATE_DIR),
- * never in the repo. A gold marked "draft – unreviewed" is scored but flagged in every table.
+ * never in the repo. --names prod (private only): replay <meeting>.voices.json instead, the lines and
+ * speaker names as prod's tick built them, recognised voices included (npm run bench-private -- voices,
+ * scripts/lib/bench-voices.ts); default "export": the plain export, as before. A gold marked "draft – unreviewed" is scored but flagged in every table.
  *
  * Output: .notes-replay/bench-<label>-<time>/ (private: ~/simon-says-private/bench/runs/…, since
  * the replays quote the meetings): <meeting>[.r<k>].replay.json, .ticks.jsonl, summary.json and
@@ -31,6 +34,7 @@ import { CATEGORIES, checkGold, isDraft, parseGold, type Category, type Gold } f
 import { cacheKey, JUDGE_EFFORT, JUDGE_MODEL, JUDGE_SYSTEM, JUDGE_VERSION, JudgeOutput, judgeSchema, judgeUser, readCache, toMatches, writeCache } from "./lib/bench-judge";
 import { cheapCall } from "./lib/bench-llm";
 import { metrics, predictedFrom, PRODUCED, scoreMeeting, spread, sumCounts, type Counts, type Errors, type Pred } from "./lib/bench-score";
+import { VOICES_VERSION, type VoicesFile } from "./lib/bench-voices";
 import { ledgerAdd, ledgerTotal, loadExpected, loadLines, mmss, runReplay, type Expected, type ReplayResult } from "./lib/notes-run";
 
 function arg(name: string): string | undefined {
@@ -40,6 +44,8 @@ function arg(name: string): string | undefined {
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
 type Source = "fixtures" | "ami" | "private";
+/** Whose names the replay reads: the plain export's, or prod's (voices included, .voices.json). */
+type Names = "export" | "prod";
 const PRIVATE_ROOT = process.env.BENCH_PRIVATE_DIR ?? join(homedir(), "simon-says-private", "bench");
 const DIRS: Record<Source, string> = {
   fixtures: join("fixtures", "notes"),
@@ -56,7 +62,21 @@ interface Meeting {
   gold: Gold;
 }
 
-function meetings(source: Source): Meeting[] {
+/** The meeting's lines and names as prod built them (.voices.json), over the plain export's. */
+function withProdNames(m: Meeting, dir: string): Meeting {
+  const path = join(dir, `${m.name}.voices.json`);
+  if (!existsSync(path)) throw new Error(`${m.name}: no ${m.name}.voices.json (run npm run bench-private -- voices)`);
+  const v = JSON.parse(readFileSync(path, "utf8")) as VoicesFile;
+  if (v.version !== VOICES_VERSION || v.kind !== "prod-names") throw new Error(`${m.name}.voices.json: version ${v.version}, want ${VOICES_VERSION}`);
+  return {
+    ...m,
+    lines: v.lines.map(({ speaker, startMs, text }) => ({ speaker, startMs, text })).sort((a, b) => a.startMs - b.startMs),
+    expected: { ...m.expected, speakerNames: v.speakerNames },
+  };
+}
+
+function meetings(source: Source, names: Names = "export"): Meeting[] {
+  if (names === "prod" && source !== "private") throw new Error("--names prod: private meetings only");
   const dir = DIRS[source];
   if (!existsSync(dir)) throw new Error(`no ${source} data at ${dir}`);
   const only = arg("only")?.split(",");
@@ -71,7 +91,8 @@ function meetings(source: Source): Meeting[] {
       lines: loadLines(join(dir, `${name}.jsonl`)),
       expected: loadExpected(join(dir, `${name}.expected.json`)),
       gold: parseGold(readFileSync(join(dir, `${name}.gold.json`), "utf8")),
-    }));
+    }))
+    .map((m) => (names === "prod" ? withProdNames(m, dir) : m));
 }
 
 /** One replay of one meeting, judged and scored. */
@@ -335,14 +356,16 @@ async function main() {
   const label = arg("label") ?? "run";
   const repeat = Math.max(1, Number(arg("repeat") ?? 1));
   const mode = flag("flat") ? "flat" : "topics";
-  const ms = meetings(source);
+  const names = (arg("names") ?? "export") as Names;
+  if (names !== "export" && names !== "prod") throw new Error("--names must be export or prod");
+  const ms = meetings(source, names);
   if (!ms.length) throw new Error(`no ${source} meetings with a gold file`);
   const spentBefore = ledgerTotal(LEDGER);
   if (spentBefore >= budget) throw new Error(`spend ledger $${spentBefore.toFixed(4)} ≥ budget $${budget}: not starting`);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const outDir = source === "private" ? join(PRIVATE_ROOT, "runs", `bench-${label}-${stamp}`) : join(".notes-replay", `bench-${label}-${stamp}`);
   mkdirSync(outDir, { recursive: true });
-  console.log(`bench "${label}" (${source}, ${mode}, tick ${tickMs / 1000}s): ${ms.length} meetings × ${repeat}, ledger ${LEDGER} $${spentBefore.toFixed(4)} of $${budget} → ${outDir}`);
+  console.log(`bench "${label}" (${source}, ${mode}, names ${names}, tick ${tickMs / 1000}s): ${ms.length} meetings × ${repeat}, ledger ${LEDGER} $${spentBefore.toFixed(4)} of $${budget} → ${outDir}`);
   const drafts = ms.filter((m) => isDraft(m.gold)).map((m) => m.name);
   if (drafts.length) console.log(`note: draft – unreviewed gold for ${drafts.join(", ")}`);
 
@@ -373,7 +396,7 @@ async function main() {
         console.log(`[${tag}] stopped: ${stopped}`);
         return null;
       }
-      writeFileSync(join(outDir, `${tag}.replay.json`), JSON.stringify({ name: m.name, run: k, source, mode, ...r }, null, 2));
+      writeFileSync(join(outDir, `${tag}.replay.json`), JSON.stringify({ name: m.name, run: k, source, mode, names, ...r }, null, 2));
       const preds = predictedFrom(r.items, m.gold.me);
       const { out, usd } = await judge(m, preds, { offline: false, budget });
       return scoreRun(m, k, r, out, usd);
@@ -387,7 +410,7 @@ async function main() {
   console.log(`\n${t}\n${d}`);
   const engineUsd = runs.reduce((s, r) => s + r.engineUsd, 0);
   const judgeUsd = runs.reduce((s, r) => s + r.judgeUsd, 0);
-  saveOutputs(outDir, runs, { label, source, mode, tickSec: tickMs / 1000, stopped });
+  saveOutputs(outDir, runs, { label, source, mode, names, ...(names === "prod" ? { namesVersion: VOICES_VERSION } : {}), tickSec: tickMs / 1000, stopped });
   console.log(`\nthis run: engine $${engineUsd.toFixed(4)} + judge $${judgeUsd.toFixed(4)}; ledger total $${ledgerTotal(LEDGER).toFixed(4)} of $${budget}`);
   if (stopped) console.log(`STOPPED EARLY: ${stopped} (only finished meetings are in the table)`);
   console.log(`saved: ${outDir}`);

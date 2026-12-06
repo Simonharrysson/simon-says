@@ -5,6 +5,11 @@
  *   npm run bench-private -- export --me "<recorder's name>" [--from 2026-11-30] [--to 2026-12-05] [--url <supabase url>]
  *       Read-only: done meetings started in [from, to) with their segments and speaker names →
  *       meetings/<date>-<id8>.jsonl + .expected.json (labels S<n>-speaker_k as the tick builds them).
+ *   npm run bench-private -- voices [--url <supabase url>]
+ *       Read-only, $0: for every exported meeting, the lines and speaker-name map as prod's notes tick
+ *       built them, recognised voices (Röster: voice_turns) included → meetings/<name>.voices.json
+ *       (scripts/lib/bench-voices.ts), and how many gold commitments' lines now carry "me"'s name.
+ *       Replayed with `npm run bench -- --names prod`; without it the plain export is replayed.
  *   npm run bench-private -- draft [--only a,b] [--budget 2.70] [--ledger <file>]
  *       A cheap model drafts gold labels for every meeting without a gold → <name>.gold.json, status
  *       "draft – unreviewed".
@@ -25,6 +30,9 @@ import { applyReview, parseGold, type Gold, type ReviewExport } from "./lib/benc
 import { DRAFT_SCHEMA, DRAFT_SYSTEM, DraftOutput, draftGold, draftUser } from "./lib/bench-draft";
 import { cheapCall } from "./lib/bench-llm";
 import { reviewSheet } from "./lib/bench-sheet";
+import { goldCoverage, prodNames, type Coverage, type VoicesFile } from "./lib/bench-voices";
+import { loadMeetingVoices } from "@/lib/voice/read";
+import type { SegmentRead, SessionRead, SpeakerRead } from "@/lib/meetings/tick";
 import { ledgerAdd, ledgerTotal, loadExpected, loadLines, type Line } from "./lib/notes-run";
 
 function arg(name: string): string | undefined {
@@ -57,13 +65,17 @@ interface SegmentRow {
   tick_no: number | null;
 }
 
-async function exportMeetings() {
-  const me = arg("me");
-  if (!me) throw new Error('--me "<recorder name>" is required (whose tasks are "mine")');
+function serviceClient() {
   const url = arg("url") ?? envValue("SUPABASE_URL");
   const key = envValue("SUPABASE_SECRET_KEY");
   if (!url || !key) throw new Error("need --url (or SUPABASE_URL) and SUPABASE_SECRET_KEY");
-  const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+async function exportMeetings() {
+  const me = arg("me");
+  if (!me) throw new Error('--me "<recorder name>" is required (whose tasks are "mine")');
+  const db = serviceClient();
   const from = arg("from") ?? "2026-11-30";
   const to = arg("to") ?? "2026-12-05";
   const { data: meetings, error } = await db
@@ -133,6 +145,66 @@ async function exportMeetings() {
   }
   writeFileSync(join(ROOT, "meetings.json"), JSON.stringify(index, null, 2) + "\n");
   console.log(`→ ${DIR} (${index.length} meetings)`);
+}
+
+/**
+ * Select only. As lib/meetings/tick.ts loadContext reads a meeting: its segments with a tick_no
+ * (and end_ms, wall_start_at for the voices), sessions, speaker_map, and the recognised voices
+ * through lib/voice/read.ts itself. Not read: a call's sides (no exported meeting has one) and the
+ * addressed-name suggestions (never a name in the map). Prints counts only.
+ */
+async function voices() {
+  const db = serviceClient();
+  const index = JSON.parse(readFileSync(join(ROOT, "meetings.json"), "utf8")) as { name: string; id: string }[];
+  const only = arg("only")?.split(",");
+  const total: Record<string, Coverage> = {};
+  for (const { name, id } of index.filter((m) => !only || only.includes(m.name))) {
+    const { data: meeting, error } = await db.from("meetings").select("id, started_at, capture_source, checkin_window").eq("id", id).single();
+    if (error || !meeting) throw new Error(`meeting ${name}: ${error?.message ?? "missing"}`);
+    if (meeting.checkin_window) console.log(`${name}: has a legacy Må-runda window; its lines are kept here (the tick hides them)`);
+    const segments: SegmentRead[] = [];
+    for (let off = 0; ; off += 1000) {
+      const { data, error: e } = await db
+        .from("segments")
+        .select("el_session_id, segment_index, run_index, speaker, text, start_ms, end_ms, tick_no, transcript_written_at, wall_start_at")
+        .eq("meeting_id", id)
+        .not("tick_no", "is", null)
+        .order("tick_no")
+        .order("el_session_id")
+        .order("segment_index")
+        .order("run_index")
+        .range(off, off + 999);
+      if (e) throw new Error(`segments ${name}: ${e.message}`);
+      segments.push(...((data ?? []) as SegmentRead[]).map((r) => ({ ...r, start_ms: Number(r.start_ms), end_ms: Number(r.end_ms ?? r.start_ms) })));
+      if (!data || data.length < 1000) break;
+    }
+    const [{ data: sessions, error: e1 }, { data: speakers, error: e2 }] = await Promise.all([
+      db.from("el_sessions").select("id, started_at").eq("meeting_id", id),
+      db
+        .from("speaker_map")
+        .select("el_session_id, speaker_label, display_name, person_id, merged_into_label, needs_confirm, named_by, split, voice_off")
+        .eq("meeting_id", id),
+    ]);
+    if (e1 || e2) throw new Error(`sessions/speakers ${name}: ${(e1 ?? e2)!.message}`);
+    const heard = await loadMeetingVoices(id, meeting.started_at as string, segments, db);
+    const file: VoicesFile = prodNames(segments, (sessions ?? []) as SessionRead[], (speakers ?? []) as SpeakerRead[], heard);
+    writeFileSync(join(DIR, `${name}.voices.json`), JSON.stringify(file) + "\n");
+    const own = file.lines.filter((l) => l.voice === "own").length;
+    const goldPath = join(DIR, `${name}.gold.json`);
+    let cov = "";
+    if (existsSync(goldPath)) {
+      const c = goldCoverage(parseGold(readFileSync(goldPath, "utf8")), file.lines);
+      for (const [k, v] of Object.entries(c)) {
+        const t = (total[k] ??= { found: 0, total: 0, named: 0, certain: 0, ownVoice: 0, namedOther: 0 });
+        for (const f of Object.keys(v) as (keyof Coverage)[]) t[f] += v[f];
+      }
+      cov = `; gold mine ${c.my_commitment.named}/${c.my_commitment.total} named me (${c.my_commitment.certain} certain), others' ${c.other_commitment.named}/${c.other_commitment.total} named me`;
+    }
+    console.log(`${name}: ${file.lines.length} lines, ${heard.lines.size} with a voice, ${own} named by their own voice, ${Object.keys(file.speakerNames).length} map entries${cov}`);
+  }
+  for (const [k, v] of Object.entries(total)) {
+    console.log(`ALL ${k}: ${v.total} gold, ${v.found} lines found, ${v.named} carry me's name (${v.certain} certain, ${v.ownVoice} by own voice), ${v.namedOther} carry someone else's`);
+  }
 }
 
 const names = () =>
@@ -205,10 +277,11 @@ function importReview(file: string) {
 async function main() {
   const cmd = process.argv[2];
   if (cmd === "export") return exportMeetings();
+  if (cmd === "voices") return voices();
   if (cmd === "draft") return draft();
   if (cmd === "sheet") return sheet();
   if (cmd === "import") return importReview(process.argv[3]);
-  throw new Error("usage: bench-private export|draft|sheet|import <file>");
+  throw new Error("usage: bench-private export|voices|draft|sheet|import <file>");
 }
 
 main().catch((err) => {
