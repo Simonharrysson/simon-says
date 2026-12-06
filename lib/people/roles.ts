@@ -86,6 +86,27 @@ function ownersOfPart(part: string, people: RolePerson[]): RolePerson[] {
   return named;
 }
 
+/**
+ * Could `text` mean anyone in the list, by full name, first name or (stemmed) role, however many?
+ * resolveOwner's three matches without its "only one" rule.
+ */
+export function namesAnyone(text: string, people: RolePerson[]): boolean {
+  const t = norm(text);
+  if (!t) return false;
+  const wanted = stems(t);
+  return people.some((p) => {
+    const name = norm(p.name);
+    if (name === t || name.split(" ")[0] === t) return true;
+    if (!p.role) return false;
+    const role = norm(p.role);
+    return wanted.some((w) => w === role || stems(role).includes(w));
+  });
+}
+
+/** No part (nor "&"/"+" piece) of a joined text could mean anyone: then it may be one role or name whole. */
+const partsNameNobody = (parts: string[], people: RolePerson[]) =>
+  parts.every((part) => part.split(PART_JOIN).every((piece) => !namesAnyone(piece, people)));
+
 /** The one person whose full name or role is exactly `text` (case and spaces aside), else null. */
 function exactlyNamed(text: string, people: RolePerson[]): RolePerson | null {
   const t = norm(text);
@@ -99,8 +120,8 @@ export const joinsOwners = (text: string) => OWNER_JOIN.test(text.normalize("NFC
 /**
  * Every person an owner text names: "Anna Berg och Olle" → Anna and Olle. Text without "och"/"and"/
  * "," is one owner as before (resolveOwner), except that "&"/"+" may join names. Text with them is
- * matched whole only when it is exactly one person's role or full name and no part names anyone
- * ("Kultur och fritid"), so a person titled after the joined text ("Nils Ek och Karin") never takes
+ * matched whole only when it is exactly one person's role or full name and no part could mean
+ * anyone at all, not even ambiguously ("Kultur och fritid"), so a person titled after the joined text ("Nils Ek och Karin") never takes
  * the task (security review L1). Each part is resolved exactly as resolveOwner does (full name,
  * unique first name, unique role); a part that names nobody, several people, or reads two ways adds
  * nobody. No partial or fuzzy names. Each person once.
@@ -111,7 +132,7 @@ export function resolveOwners(ownerText: string, people: RolePerson[]): RolePers
   for (const part of parts) {
     for (const p of ownersOfPart(part, people)) if (!out.has(p.id)) out.set(p.id, p);
   }
-  if (parts.length > 1 && !out.size) {
+  if (parts.length > 1 && !out.size && partsNameNobody(parts, people)) {
     const whole = exactlyNamed(ownerText, people);
     if (whole) return [whole];
   }
@@ -126,8 +147,8 @@ export function resolveOwners(ownerText: string, people: RolePerson[]): RolePers
  */
 export function soleOwner(ownerText: string, people: RolePerson[]): RolePerson | null {
   const parts = ownerText.normalize("NFC").split(OWNER_JOIN);
-  if (parts.length > 1) return parts.some((p) => ownersOfPart(p, people).length) ? null : exactlyNamed(ownerText, people);
+  if (parts.length > 1) return partsNameNobody(parts, people) ? exactlyNamed(ownerText, people) : null;
   const pieces = ownerText.split(PART_JOIN);
-  if (pieces.length > 1 && pieces.some((p) => p.trim() && resolveOwner(p, people))) return null;
+  if (pieces.length > 1 && pieces.some((p) => namesAnyone(p, people))) return null;
   return resolveOwner(ownerText, people);
 }

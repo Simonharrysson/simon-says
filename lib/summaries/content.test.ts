@@ -95,6 +95,16 @@ describe("summaryContent", () => {
     expect(mine("Kassören Holm")).toEqual([]);
   });
 
+  it("security leftover 2: a guest named like a role two members hold (not unique) gets nothing", () => {
+    const listed = [...people, { id: "p-l1", name: "Olle Ek", role: "Ledamot vald" }, { id: "p-l2", name: "Siv Ek", role: "Ledamot vald" }];
+    const tasks = [item({ id: "l1", section: "action", kind: "task", text: "Kolla stadgarna", owner: "Ledamot vald" })];
+    expect(summaryContent(tasks, { people: listed, forGuest: { name: "Ledamot Vald" } }).tasks.map((t) => t.mine)).toEqual([false]);
+    // Two members with one first name: still a listed name, never a guest's.
+    const idas = [...people, { id: "p-i1", name: "Ida Lund" }, { id: "p-i2", name: "Ida Sjö" }];
+    const t2 = [item({ id: "l2", section: "action", kind: "task", text: "Kolla", owner: "Ida Lund" })];
+    expect(summaryContent(t2, { people: idas, forGuest: { name: "Ida Lund" } }).tasks.map((t) => t.mine)).toEqual([false]);
+  });
+
   it("a task done through its tasks copy is left out", () => {
     const c = summaryContent([item({ id: "a", section: "action", kind: "task", text: "X" }), item({ id: "a-t", section: "action", kind: "task", text: "X", copy_of: "a", done: true })]);
     expect(c.tasks).toEqual([]);
