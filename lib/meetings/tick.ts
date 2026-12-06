@@ -26,7 +26,7 @@ import type { FormatProfile } from "@/lib/formats/schema";
 import { FORMAT_NAMES } from "@/lib/formats/standard";
 import { profileFor } from "@/lib/formats/store";
 import type { AgendaContext } from "@/lib/notes/agenda-prompt";
-import { ownerLabel, resolveOwner } from "@/lib/people/roles";
+import { ownerLabel, resolveOwner, soleOwner } from "@/lib/people/roles";
 import { testPeople, usesTestPeople } from "@/lib/testmeeting/fixture";
 import { appendTranscript, formatTimestamp, type TranscriptLine } from "@/lib/docs/transcript";
 import { getEnv } from "@/lib/env";
@@ -787,6 +787,32 @@ async function loadSegments(meetingId: string, call = false): Promise<SegmentRea
   }
 }
 
+/**
+ * How the tick may use the transcript behind the notes.
+ * - `shareTranscript` (0069): moments are shown only where the org shares its transcript (the ▶
+ *   link's rule, transcript_visible()): otherwise no " (41:52)" is rendered and no time stored.
+ * - `ownerSources`: Claude's cited lines are resolved into segment keys, the input of the final
+ *   pass's owner check (0090). Where moments are shown, and in Privat (decided 2026-12-06): there
+ *   the keys are used server-side only, for the owner decision; no time is kept (withoutMoments),
+ *   so no ▶ moment is shown and transcript_visible() still refuses every Privat meeting. The
+ *   space's owner (its only member) reads their own transcript as before (Sök, 0101_search.sql),
+ *   never through these keys; nobody else does. A förening that keeps its transcript to itself
+ *   resolves nothing, as before.
+ */
+export function transcriptUse(org: { share_transcript?: boolean | null; kind?: string | null } | null): { shareTranscript: boolean; ownerSources: boolean } {
+  const shareTranscript = Boolean(org) && org!.share_transcript !== false && org!.kind !== "privat";
+  return { shareTranscript, ownerSources: shareTranscript || org?.kind === "privat" };
+}
+
+/** Items without their moment's time (never rendered, never stored); the segment keys stay. */
+export function withoutMoments<T extends { saidAtMs?: number }>(items: T[]): T[] {
+  return items.map((i) => {
+    if (i.saidAtMs === undefined) return i;
+    const { saidAtMs: _drop, ...rest } = i;
+    return rest as T;
+  });
+}
+
 async function loadContext(meeting: MeetingRow) {
   const [segments, sessions, speakers, rows, org] = await Promise.all([
     loadSegments(meeting.id, meeting.capture_source === "call"),
@@ -800,9 +826,7 @@ async function loadContext(meeting: MeetingRow) {
     db().from("orgs").select("*").eq("id", meeting.org_id).maybeSingle(),
   ]);
   const o = must("tick: org", org) as { share_transcript?: boolean; kind?: string } | null;
-  // 0069: moments only where the org shares its transcript (the ▶ link's rule): otherwise no new
-  // citation is resolved and no " (41:52)" is rendered in the Doc (the segment ids are kept).
-  const shareTranscript = Boolean(o) && o!.share_transcript !== false && o!.kind !== "privat";
+  const { shareTranscript, ownerSources } = transcriptUse(o);
   const noteRows = must("tick: note items", rows) as NoteItemRow[];
   // Röster (0081): recognised voices, if anyone in the meeting was recognised. A video call (0097):
   // who each side of the call is.
@@ -829,6 +853,7 @@ async function loadContext(meeting: MeetingRow) {
     speakers: speakerRows,
     rows: shareTranscript ? noteRows : noteRows.map((r) => (r.said_at_ms == null ? r : { ...r, said_at_ms: null })),
     shareTranscript,
+    ownerSources,
     orgName: (must("tick: org", org) as { name: string } | null)?.name ?? "Organisationen",
     taskMode: taskMode(must("tick: org", org) as { require_task_fields?: boolean; kind?: string } | null),
   };
@@ -937,7 +962,8 @@ async function loadFormat(meeting: MeetingRow): Promise<{ profile: FormatProfile
 export function withOwnerIds(rows: NoteItemRow[], people: PersonRow[]): NoteItemRow[] {
   return rows.map((r) => {
     if (r.carried_from_id != null) return r;
-    const id = r.owner ? (resolveOwner(r.owner, people)?.id ?? null) : null;
+    // One owner link only: a shared owner text links nobody (soleOwner, security review L1).
+    const id = r.owner ? (soleOwner(r.owner, people)?.id ?? null) : null;
     return (r.owner_person_id ?? null) === id ? r : { ...r, owner_person_id: id };
   });
 }
@@ -1101,8 +1127,8 @@ export async function runTick(
     let out: UpdateNotesResult | null = null;
     let claudeFailed = false;
     const send = blocksForCall(blocks, sentTick);
-    // 0069: Claude may cite only the lines it is sent in this call.
-    const sourceIndex = ctx.shareTranscript
+    // 0069: Claude may cite only the lines it is sent in this call. Privat: for the owner check only (transcriptUse).
+    const sourceIndex = ctx.ownerSources
       ? sources.slice(0, send.length).reduce<SourceIndex>((index, lines) => addToIndex(index, lines), new Map())
       : undefined;
     // Claude only with something new to read (or the final pass over a non-empty transcript).
@@ -1153,7 +1179,8 @@ export async function runTick(
       });
       // The final pass names the meeting (0048); a retry without a title keeps the stored one.
       if (final && out.title) await saveTitle(meetingId, out.title);
-      if (answered) items = out.items;
+      // A transcript nobody else may read (Privat): the cited lines stay keys for the owner check, never a time.
+      if (answered) items = ctx.shareTranscript ? out.items : withoutMoments(out.items);
       if (answered && topicMode && out.topics) topics = out.topics;
     }
     // The Avsluta dialog's Vem / När / Klart när, after Claude's tidy-up: a person's answer wins.

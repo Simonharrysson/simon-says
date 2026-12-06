@@ -51,6 +51,60 @@ describe("summaryContent", () => {
     ]);
   });
 
+  it("a shared owner text is mine for each person it names exactly (the same rule as Mina uppgifter)", () => {
+    const shared = [
+      item({ id: "s1", section: "action", kind: "task", text: "Fixa affischen", owner: "Erik Lund och Anna" }),
+      item({ id: "s2", section: "action", kind: "task", text: "Ringa hyresvärden", owner: "Gösta och Erik" }),
+      item({ id: "s3", section: "action", kind: "task", text: "Köpa fika", owner: "Anna eller Erik" }),
+    ];
+    const anna = summaryContent(shared, { people, forPerson: { id: "p-anna" } });
+    expect(anna.tasks.map((t) => [t.text, t.mine])).toEqual([
+      ["Fixa affischen", true],
+      ["Ringa hyresvärden", false],
+      ["Köpa fika", false],
+    ]);
+    const erik = summaryContent(shared, { people, forPerson: { id: "p-erik" } });
+    expect(erik.tasks.filter((t) => t.mine).map((t) => t.text)).toEqual(["Fixa affischen", "Ringa hyresvärden"]);
+  });
+
+  it("security L3: a calendar guest outside the list is matched by exact full name only, never a shared text, a first name or a member's name", () => {
+    const tasks = [
+      item({ id: "g1", section: "action", kind: "task", text: "Hämta nycklarna", owner: "Kassören och Nils" }),
+      item({ id: "g2", section: "action", kind: "task", text: "Ringa varvet", owner: "Nils" }),
+      item({ id: "g3", section: "action", kind: "task", text: "Måla bryggan", owner: "nils  holm" }),
+      item({ id: "g4", section: "action", kind: "task", text: "Boka lokal", owner: "Erik Lund" }),
+    ];
+    const mine = (name: string) => summaryContent(tasks, { people, forGuest: { name } }).tasks.filter((t) => t.mine).map((t) => t.text);
+    expect(mine("Nils Holm")).toEqual(["Måla bryggan"]);
+    // One word is no full name: a calendar display name "Nils" gets nothing.
+    expect(mine("Nils")).toEqual([]);
+    // A guest whose display name is a member's never gets the member's task.
+    expect(mine("Erik Lund")).toEqual([]);
+  });
+
+  it("security L3: a guest named after a member's role or a joined text gets nothing", () => {
+    const listed = [...people, { id: "p-vice", name: "Olle Ek", role: "Vice Ordförande" }];
+    const tasks = [
+      item({ id: "h1", section: "action", kind: "task", text: "Öppna mötet", owner: "Vice Ordförande" }),
+      item({ id: "h2", section: "action", kind: "task", text: "Hämta stolar", owner: "Karin och Nils" }),
+      item({ id: "h3", section: "action", kind: "task", text: "Köpa kaffe", owner: "kassören" }),
+    ];
+    const mine = (name: string) => summaryContent(tasks, { people: listed, forGuest: { name } }).tasks.filter((t) => t.mine).map((t) => t.text);
+    expect(mine("Vice Ordförande")).toEqual([]);
+    expect(mine("Karin och Nils")).toEqual([]);
+    expect(mine("Kassören Holm")).toEqual([]);
+  });
+
+  it("security leftover 2: a guest named like a role two members hold (not unique) gets nothing", () => {
+    const listed = [...people, { id: "p-l1", name: "Olle Ek", role: "Ledamot vald" }, { id: "p-l2", name: "Siv Ek", role: "Ledamot vald" }];
+    const tasks = [item({ id: "l1", section: "action", kind: "task", text: "Kolla stadgarna", owner: "Ledamot vald" })];
+    expect(summaryContent(tasks, { people: listed, forGuest: { name: "Ledamot Vald" } }).tasks.map((t) => t.mine)).toEqual([false]);
+    // Two members with one first name: still a listed name, never a guest's.
+    const idas = [...people, { id: "p-i1", name: "Ida Lund" }, { id: "p-i2", name: "Ida Sjö" }];
+    const t2 = [item({ id: "l2", section: "action", kind: "task", text: "Kolla", owner: "Ida Lund" })];
+    expect(summaryContent(t2, { people: idas, forGuest: { name: "Ida Lund" } }).tasks.map((t) => t.mine)).toEqual([false]);
+  });
+
   it("a task done through its tasks copy is left out", () => {
     const c = summaryContent([item({ id: "a", section: "action", kind: "task", text: "X" }), item({ id: "a-t", section: "action", kind: "task", text: "X", copy_of: "a", done: true })]);
     expect(c.tasks).toEqual([]);

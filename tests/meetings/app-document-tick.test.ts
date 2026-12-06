@@ -207,6 +207,59 @@ describe.skipIf(!hasLocalSupabase)("ticks without a Google Doc (PR D)", () => {
       expect(rows.find((r) => r.id === "n4-t")).toMatchObject({ anchor: "tasks", copy_of: "n4" });
     });
 
+    it("2026-12-06: cited lines resolved for the owner check only; the recorder's own certain promise makes her the owner; nothing shown or shared changes", async () => {
+      const { applyOps } = await import("@/lib/notes/engine");
+      const { readMoments } = await import("@/lib/meetings/moments");
+      const admin = adminClient();
+      const { id, sessionId } = await privatMeeting({ app_topics: true });
+      // Invented: the recorder names her own label (a person's naming: certain); an unnamed voice promises too.
+      const base = segCounter;
+      await ingestSegments(id, [
+        { elSessionId: sessionId, segmentIndex: segCounter++, runIndex: 0, speaker: "speaker_0", text: "Okej, jag bokar grupprummet till fredag.", startMs: 1000, endMs: 1500 },
+        { elSessionId: sessionId, segmentIndex: segCounter++, runIndex: 0, speaker: "speaker_1", text: "Jag fixar sammanfattningen.", startMs: 2000, endMs: 2500 },
+      ]);
+      expect((await admin.from("speaker_map").insert({ meeting_id: id, el_session_id: sessionId, speaker_label: "speaker_0", display_name: "Vera Nord", named_by: "human" })).error).toBeNull();
+      let cite = true;
+      const f = fakes((input) => {
+        // The tasks come on an early tick; the final pass adds nothing (its owner check reads the stored keys).
+        const ops = cite
+          ? [
+              { op: "add" as const, item: { id: "a", section: "action" as const, text: "Boka grupprummet" }, src: ["00:00:01"], topic: "Grafer" },
+              { op: "add" as const, item: { id: "b", section: "action" as const, text: "Fixa sammanfattningen" }, src: ["00:00:02"], topic: "Grafer" },
+            ]
+          : [];
+        const r = applyOps(input.items, ops, { nextId: input.nextId, sources: input.sources, topics: input.topics });
+        return { items: r.items, ...(r.topics ? { topics: r.topics } : {}) };
+      });
+      expect(await tick.runTick(id, { final: false }, f.deps)).toBe("ok");
+      // Resolved on the server from the lines it sent: the prompt is the same as before.
+      expect(f.calls[0].sources?.get("00:00:01")?.length).toBe(1);
+      const tasks = async () =>
+        (await noteRows(id)).filter((r) => r.section === "action" && !r.copy_of).sort((x, y) => x.id.localeCompare(y.id));
+      const first = await tasks();
+      // Kept as the owner check's input only: the segment keys, never a time.
+      expect(first.map((r) => [r.text, r.source_segment_ids, r.said_at_ms ?? null, r.owner])).toEqual([
+        ["Boka grupprummet", [`${sessionId}:${base}:0`], null, null],
+        ["Fixa sammanfattningen", [`${sessionId}:${base + 1}:0`], null, null],
+      ]);
+
+      cite = false;
+      await backdate(id);
+      expect(await tick.runTick(id, { final: true }, f.deps)).toBe("ok");
+      const again = f.calls[1].items.find((i) => i.text === "Boka grupprummet");
+      expect(again?.sources).toEqual([`${sessionId}:${base}:0`]);
+      expect(again?.saidAtMs).toBeUndefined();
+      const last = await tasks();
+      // Her own certain promise: hers. The unnamed voice's: nobody's (identity rules unchanged).
+      expect(last.map((r) => [r.text, r.owner, (r as { owner_inferred?: string | null }).owner_inferred ?? null, r.said_at_ms ?? null])).toEqual([
+        ["Boka grupprummet", "Vera Nord", "Vera Nord", null],
+        ["Fixa sammanfattningen", null, null, null],
+      ]);
+      // Who may read the transcript is unchanged: never a Privat space, not even its owner (0069).
+      expect((await readMoments(admin, recorder.id, id, last.map((r) => r.id), 3)).size).toBe(0);
+      expect((await admin.rpc("transcript_visible", { p_user: recorder.id, p_meeting_id: id })).data).toBe(false);
+    });
+
     it("one started before (no flag) keeps its flat layout: the v1 prompt, no topics, no outline", async () => {
       const { id, sessionId } = await privatMeeting({});
       await say(id, sessionId, "Kapitel fyra handlar om grafer", 1000);

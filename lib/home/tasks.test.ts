@@ -6,6 +6,7 @@ import {
   myAgentTasks,
   meetingCounts,
   myForeningTasks,
+  myPersonIds,
   myHandoffTasks,
   myPrivatTasks,
   pendingHandoffs,
@@ -260,5 +261,39 @@ describe("Företag handoffs (0050)", () => {
     expect(pendingHandoffs({ spaces, handoffs: [row({ status: "pending" }), row({ id: "h2" })], people })).toEqual([
       { id: "h1", spaceId: "ftg", spaceName: "Testbolag", meetingId: "m-ceo", text: "Ta fram siffror", due: "fredag", ownerName: "Kim", createdAt: "2026-11-27T10:00:00Z" },
     ]);
+  });
+});
+
+describe("isMine: a shared owner text counts for each person it names (exact match per name)", () => {
+  // Invented people of one förening; two Idas, so "Ida" alone is nobody.
+  const club: HomePerson[] = [
+    { id: "p-karin", org_id: "club", name: "Karin Holm", role: "Kassör", member_user_id: ME },
+    { id: "p-nils", org_id: "club", name: "Nils Ek", role: null, member_user_id: OTHER },
+    { id: "p-ida1", org_id: "club", name: "Ida Lund", role: null, member_user_id: "user-ida1" },
+    { id: "p-ida2", org_id: "club", name: "Ida Sjö", role: null, member_user_id: "user-ida2" },
+  ];
+  const me = myPersonIds(club, "club", ME);
+  const nils = myPersonIds(club, "club", OTHER);
+  const ida1 = myPersonIds(club, "club", "user-ida1");
+  const t = (owner: string | null, owner_person_id: string | null = null) => ({ owner, owner_person_id });
+
+  it("each named co-owner: mine; someone not named: not", () => {
+    expect(isMine(t("Gösta och Karin Holm"), club, me)).toBe(true);
+    expect(isMine(t("Nils Ek och Karin"), club, me)).toBe(true);
+    expect(isMine(t("Nils Ek och Karin"), club, nils)).toBe(true);
+    expect(isMine(t("Nils Ek och Gösta"), club, me)).toBe(false);
+  });
+
+  it("an ambiguous name, a partial name or an 'or' never makes it mine", () => {
+    expect(isMine(t("Ida och Nils"), club, ida1)).toBe(false);
+    expect(isMine(t("Ida Lund och Nils"), club, ida1)).toBe(true);
+    expect(isMine(t("Kar och Nils"), club, me)).toBe(false);
+    expect(isMine(t("Karin Holmberg och Nils"), club, me)).toBe(false);
+    expect(isMine(t("Karin eller Nils"), club, me)).toBe(false);
+  });
+
+  it("an owner link still decides alone", () => {
+    expect(isMine(t("Nils Ek och Karin Holm", "p-nils"), club, me)).toBe(false);
+    expect(isMine(t("Nils Ek och Karin Holm", "p-nils"), club, nils)).toBe(true);
   });
 });

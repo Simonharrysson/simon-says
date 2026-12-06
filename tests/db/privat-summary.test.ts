@@ -284,6 +284,42 @@ describe.skipIf(!hasLocalSupabase)("Privat summary (0045)", () => {
     expect(claude.calls[0].recentDecisions).toEqual(["Beslut Från förr"]);
   });
 
+  it("2026-12-06: a task the tick gave the recorder from her own words reaches Mina uppgifter (the summary keeps the name it is given)", async () => {
+    // Its own context, so no other test's open tasks join in. The tick's owner check wrote the
+    // recorder's name (the voice name of a Privat space is the account's full name).
+    const { data: ctx } = await user.db.from("contexts").insert({ org_id: space, name: "Läsgrupp" }).select("id").single();
+    const { data: m, error } = await db()
+      .from("meetings")
+      .insert({ org_id: space, started_by: user.id, status: "done", context_id: ctx!.id, started_at: new Date(Date.now() - 30 * 60_000).toISOString(), ended_at: new Date().toISOString() })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    expect((await db().from("note_items").insert([
+      { meeting_id: m.id, id: "n1", section: "action", kind: "task", text: "Boka grupprummet", owner: "Kim Testsson", owner_inferred: "Kim Testsson", position: 0 },
+      { meeting_id: m.id, id: "n2", section: "action", kind: "task", text: "Fixa sammanfattningen", owner: null, owner_inferred: null, position: 1 },
+    ])).error).toBeNull();
+    // A summary that keeps each live task's owner as given (the prompt asks for the user's name exactly).
+    const claude = fakeClaude((input) =>
+      answer({
+        decisions: [],
+        tasks: input.notes.flatMap((l) => {
+          const t = /^Task(?: \((.+?)\))?: (.+)$/.exec(l);
+          return t ? [{ text: t[2], owner: t[1] ?? null, due: null }] : [];
+        }),
+      }),
+    );
+    const mail = fakeMailer();
+    expect((await sendMeetingSummaries(m.id, { mailer: mail.mailer, now: () => new Date(), summarize: claude.summarize }))?.state).toBe("sent");
+    expect(claude.calls[0].notes).toEqual(["Task (Kim Testsson): Boka grupprummet", "Task: Fixa sammanfattningen"]);
+    const { data: tasks } = await user.db.from("context_tasks").select("text, owner, mine").eq("meeting_id", m.id).order("position");
+    expect(tasks).toEqual([
+      { text: "Boka grupprummet", owner: null, mine: true },
+      { text: "Fixa sammanfattningen", owner: null, mine: false },
+    ]);
+    const { loadHome } = await import("@/lib/home/load");
+    expect((await loadHome(user.db, user.id)).tasks.filter((t) => t.meetingId === m.id).map((t) => t.text)).toEqual(["Boka grupprummet"]);
+  });
+
   it("contexts only exist in a Privat space", async () => {
     const r = await createOrg(user.db, "En förening");
     if (!r.ok) throw new Error("org");

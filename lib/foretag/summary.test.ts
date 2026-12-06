@@ -49,4 +49,35 @@ describe("taskOwners", () => {
       { item_id: "t2", person_id: "p-maja" },
     ]);
   });
+  it("security L4: a shared owner text holds no task (one handoff per task, 0050 unique (meeting_id, item_id)): never one co-owner's alone", () => {
+    const two = [
+      { id: "p-maja", name: "Maja Ek", role: null },
+      { id: "p-leo", name: "Leo Ström", role: null },
+    ];
+    const out = taskOwners(
+      [
+        { id: "t1", section: "action", text: "Boka lokal", owner: "Maja och Leo Ström", owner_person_id: null },
+        { id: "t2", section: "action", text: "Skicka kallelse", owner: "Leo", owner_person_id: null },
+      ],
+      two as never,
+    );
+    expect(out).toEqual([{ item_id: "t2", person_id: "p-leo" }]);
+  });
+  it("security L1: a member titled after a shared owner text gets no handoff; a real role with 'och' still does", () => {
+    const people = [
+      { id: "p-maja", name: "Maja Ek", role: null },
+      { id: "p-leo", name: "Leo Ström", role: null },
+      { id: "p-mallory", name: "Mallory Lind", role: "Maja Ek och Leo" },
+      { id: "p-vera", name: "Vera Nord", role: "Kultur och fritid" },
+    ];
+    const out = taskOwners(
+      [
+        { id: "t1", section: "action", text: "Boka lokal", owner: "Maja Ek och Leo", owner_person_id: null },
+        { id: "t2", section: "action", text: "Boka scen", owner: "Kultur och fritid", owner_person_id: null },
+      ],
+      people as never,
+    );
+    expect(out).toEqual([{ item_id: "t2", person_id: "p-vera" }]);
+  });
 });
+
