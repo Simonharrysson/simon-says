@@ -288,8 +288,11 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       // An answer about someone else's label counts for nothing.
       answer(other.id, 99);
       expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: true, outcome: "miss", confidence: 0 });
+      // A failed job (another user: five tests a day each).
+      const again = await createTestUser("vo-test-failed");
+      await enrolDirect(again.id, 31);
       py.getJob.mockImplementation(async (id: string) => ({ id, status: "failed" }));
-      expect(await testMyVoice(me.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
+      expect(await testMyVoice(again.id, webm(), instant)).toEqual({ ok: false, reason: "failed" });
     });
 
     it("books what pyannote could bill for the bytes sent: a full-size clip at the lowest bitrate", async () => {
@@ -301,11 +304,12 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
       expect((await testMyVoice(u.id, webm(TEST_MAX_BYTES), instant)).ok).toBe(true);
       const worst = Math.ceil((TEST_MAX_BYTES * 8) / BITRATE_FLOOR_BPS);
       expect(worst).toBeGreaterThan(MIN_BILLED_SECONDS);
-      expect((await day()) - before).toBeCloseTo(identifyUsd(worst, 0.16), 9);
+      // The ledger keeps six decimals: 32 s is 0.001422, 20 s would be 0.000889.
+      expect((await day()) - before).toBeCloseTo(identifyUsd(worst, 0.16), 5);
       // A short clip is booked as pyannote's minimum.
       const mid = await day();
       expect((await testMyVoice(u.id, webm(), instant)).ok).toBe(true);
-      expect((await day()) - mid).toBeCloseTo(identifyUsd(MIN_BILLED_SECONDS, 0.16), 9);
+      expect((await day()) - mid).toBeCloseTo(identifyUsd(MIN_BILLED_SECONDS, 0.16), 5);
     });
 
     it("accepts the test and the enrolment from this site only (Sec-Fetch-Site / Origin)", async () => {
