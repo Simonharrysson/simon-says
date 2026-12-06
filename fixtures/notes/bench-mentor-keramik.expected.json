@@ -1,0 +1,101 @@
+{
+  "source": "Fictional bench fixture (scripts/bench.ts): traps the suggestion-vs-commitment error. Invented people and places; no real meeting. A potter (the recorder) talks with her mentor; he suggests a price list, she politely deflects.",
+  "orgName": "Drejverkstan",
+  "speakerNames": {
+    "S1-speaker_0": "Elin Ström",
+    "S1-speaker_1": "Gunnar Wik"
+  },
+  "languages": [
+    "sv"
+  ],
+  "traps": [
+    "Gunnar's 'du kunde ju skriva ihop en prislista' is a suggestion Elin deflects ('kanske, jag får se, hinner inte'): never a task.",
+    "Raising the course fee is left open ('det får vi ta nästa gång'): not a decision, not a task.",
+    "The football talk is off-topic drift.",
+    "The kulturstöd deadline (15 januari) is said in passing; Elin then takes on a first draft of the application."
+  ],
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "Öppet hus lördag 14 februari",
+      "match": [
+        [
+          "öppet hus"
+        ],
+        [
+          "14",
+          "fjorton*"
+        ]
+      ]
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Elin Ström",
+      "text": "Skicka beställningen av lera till leverantören",
+      "due": "torsdag",
+      "match": [
+        [
+          "lera*",
+          "*lera"
+        ],
+        [
+          "beställ*"
+        ]
+      ]
+    },
+    {
+      "key": "A2",
+      "owner": "Gunnar Wik",
+      "text": "Kolla ugnens termostat",
+      "due": "innan helgen",
+      "match": [
+        [
+          "termostat*"
+        ]
+      ]
+    },
+    {
+      "key": "A3",
+      "owner": "Elin Ström",
+      "text": "Första utkast till ansökan om kulturstöd",
+      "due": "nästa vecka",
+      "match": [
+        [
+          "kulturstöd*",
+          "ansökan*"
+        ]
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "A price-list task (a deflected suggestion)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "prislista*",
+          "price list*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "A decision to raise the course fee (left open)",
+      "sections": [
+        "decision",
+        "action"
+      ],
+      "match": [
+        [
+          "kursavgift*",
+          "course fee*"
+        ]
+      ]
+    }
+  ]
+}

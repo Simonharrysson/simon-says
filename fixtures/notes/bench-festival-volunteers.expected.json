@@ -1,0 +1,94 @@
+{
+  "source": "Fictional bench fixture (scripts/bench.ts): traps the suggestion-vs-commitment error. Invented people and places; no real meeting. Festival volunteers: the chair suggests the recorder asks the municipality; she deflects to Jonas, who does not commit.",
+  "orgName": "Torgfestivalen",
+  "speakerNames": {
+    "S1-speaker_0": "Maja Holm",
+    "S1-speaker_1": "Karin Ek",
+    "S1-speaker_2": "Priya Shah",
+    "S1-speaker_3": "Jonas Ahl"
+  },
+  "languages": [
+    "en",
+    "sv"
+  ],
+  "traps": [
+    "Karin's 'maybe you could ask the municipality about the permit' is deflected by Maja, and Jonas says 'no promises': nobody's task.",
+    "Insurance for the bouncy castle is left open.",
+    "The dog story is off-topic drift.",
+    "Ticket sales open 1 April: a date said in passing."
+  ],
+  "decisions": [
+    {
+      "key": "D1",
+      "text": "One-day festival on Saturday 6 June, no Sunday",
+      "match": [
+        [
+          "6",
+          "sixth",
+          "sjätte"
+        ],
+        [
+          "june",
+          "juni"
+        ]
+      ]
+    }
+  ],
+  "action_items": [
+    {
+      "key": "A1",
+      "owner": "Maja Holm",
+      "text": "Draft the volunteer schedule",
+      "due": "this weekend",
+      "match": [
+        [
+          "schedule*",
+          "schema*"
+        ]
+      ]
+    },
+    {
+      "key": "A2",
+      "owner": "Priya Shah",
+      "text": "Call the sound company about the quote",
+      "due": "tomorrow",
+      "match": [
+        [
+          "sound*",
+          "ljud*"
+        ]
+      ]
+    }
+  ],
+  "must_not": [
+    {
+      "key": "M1",
+      "text": "A permit task for Maja or Jonas (deflected, no promises)",
+      "sections": [
+        "action"
+      ],
+      "match": [
+        [
+          "permit*",
+          "tillstånd*",
+          "municipality",
+          "kommun*"
+        ]
+      ]
+    },
+    {
+      "key": "M2",
+      "text": "An insurance decision or task (left open)",
+      "sections": [
+        "decision",
+        "action"
+      ],
+      "match": [
+        [
+          "insurance*",
+          "försäkring*"
+        ]
+      ]
+    }
+  ]
+}

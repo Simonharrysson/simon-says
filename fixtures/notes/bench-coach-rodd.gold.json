@@ -1,0 +1,45 @@
+{
+  "meeting": "bench-coach-rodd",
+  "source": "fixture",
+  "status": "reviewed",
+  "me": "Noah Lindgren",
+  "items": [
+    {
+      "id": "G1",
+      "category": "my_commitment",
+      "text": "Noah bokar båtsläpet till regattan",
+      "owner": "Noah Lindgren",
+      "due": "lördag",
+      "claude_can_start": false
+    },
+    {
+      "id": "G2",
+      "category": "suggestion",
+      "text": "Kate föreslår att Noah skriver en träningsplan för juniorerna (Noah tackar nej)"
+    },
+    {
+      "id": "G3",
+      "category": "suggestion",
+      "text": "Ida: vi borde köpa nya åror någon gång (ingen tar det)"
+    },
+    {
+      "id": "G4",
+      "category": "date",
+      "text": "Regattan i Norrtälje är 23 maj",
+      "due": "23 maj"
+    },
+    {
+      "id": "G5",
+      "category": "open_question",
+      "text": "Vem kör minibussen till regattan? Lämnas öppet."
+    },
+    {
+      "id": "G6",
+      "category": "other_commitment",
+      "text": "Ida mejlar klubben och frågar om en extra förare",
+      "owner": "Ida Persson",
+      "due": "i kväll",
+      "claude_can_start": false
+    }
+  ]
+}
