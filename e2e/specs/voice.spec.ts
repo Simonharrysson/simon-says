@@ -61,15 +61,18 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
   await expectAccessible(page);
   const calls = (await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string; labels?: string[]; webhook?: string }[];
   expect(calls.some((c) => c.kind === "voiceprint" && c.url?.startsWith("media://enrol-"))).toBe(true);
-  // The test clip went as a temporary upload, against exactly one voiceprint, with no webhook.
-  const tests = calls.filter((c) => c.kind === "identify" && c.url?.startsWith("media://test-"));
-  expect(tests).toHaveLength(1);
-  expect(tests[0].labels).toHaveLength(1);
-  expect(tests[0].webhook).toBeUndefined();
 
   // Stored (encrypted, never readable by the user), and the header says so after a reload.
   const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
   const me = users.users.find((u) => u.email === email)!;
+  // The test clip went as a temporary upload, against exactly this user's voiceprint (one label,
+  // theirs), with no webhook. The fake's call list is shared by the whole run: only ours counted.
+  const mine = calls.filter((c) => c.kind === "identify" && c.url?.startsWith("media://test-") && c.labels?.includes(me.id));
+  expect(mine.length).toBeGreaterThan(0);
+  for (const c of mine) {
+    expect(c.labels).toEqual([me.id]);
+    expect(c.webhook).toBeUndefined();
+  }
   const { data: row } = await db.from("voice_profiles").select("voiceprint_enc, consent_version").eq("user_id", me.id).single();
   expect(row!.voiceprint_enc).toMatch(/^v1:/);
   // The URL still has #rost: the reload opens the section again.

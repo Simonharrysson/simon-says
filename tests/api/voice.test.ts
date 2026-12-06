@@ -129,7 +129,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
   describe("data and access", () => {
     it("no signed-in user (not even the owner) and no visitor reads or writes the voice tables", async () => {
       await enrolDirect(simon.id, 3);
-      for (const table of ["voice_profiles", "voice_turns", "audio_voice_jobs", "voice_enrolments", "voice_alerts"]) {
+      for (const table of ["voice_profiles", "voice_turns", "audio_voice_jobs", "voice_enrolments", "voice_tests", "voice_alerts"]) {
         for (const db of [simon.db, anna.db, anonClient()]) {
           const { error } = await db.from(table).select("*").limit(1);
           expect(isPermissionDenied(error), `select ${table}: ${error?.message}`).toBe(true);
@@ -145,6 +145,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081)", () => {
         ["reserve_voice_spend", { p_org_id: orgId, p_usd: 1, p_voice_cap: 1000, p_global_cap: 1000 }],
         ["claim_voice_alert", { p_kind: "access" }],
         ["claim_voice_enrolment", { p_user_id: simon.id, p_max: 99 }],
+        ["claim_voice_test", { p_user_id: simon.id, p_max: 99 }],
       ] as const) {
         const { error } = await simon.db.rpc(fn, args);
         expect(error, fn).not.toBeNull();

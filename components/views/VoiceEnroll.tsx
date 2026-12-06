@@ -12,7 +12,7 @@ import { resumeWithin } from "@/lib/audio/capture";
 import { rms } from "@/lib/audio/channels";
 import { AUDIO_MIME } from "@/lib/audio/recorder";
 import { ENROL_MAX_MS, ENROL_MIN_MS, TEST_MAX_MS, TEST_MIN_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
-import { initialPace, planSentence, stepPace, wordIndex, type PaceState } from "@/lib/voice/pace";
+import { initialPace, planSentence, splitWords, stepPace, wordIndex, type PaceState } from "@/lib/voice/pace";
 import { cn } from "@/lib/utils";
 import { useSectionSummary } from "./AccountSection";
 
@@ -28,8 +28,6 @@ type Failure = "mic" | "short" | "rate" | "busy" | "off" | "failed" | "offline";
 const SENTENCES = ["s1", "s2", "s3", "s4"] as const;
 const TEST_SENTENCE = ["testSentence"] as const;
 type SentenceKey = (typeof SENTENCES)[number] | (typeof TEST_SENTENCE)[number];
-/** Reading time of a sentence: about 70 ms a character, at least 3.5 s (sets the time limit). */
-const readMs = (text: string) => Math.max(3500, text.length * 70);
 
 /** A MediaRecorder type this browser can make: WebM/Opus, else MP4 (Safari). */
 function recorderType(): string | null {
@@ -173,19 +171,22 @@ export function VoiceEnroll({
             />
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setConsent(false);
-                setFailure(null);
-                setTook(null);
-                setTest(null);
-                setState("none");
-              }}
-            >
-              {t("again")}
-            </Button>
+            {/* A test that missed offers "Spela in igen" itself: never two of them. */}
+            {!(test && typeof test === "object" && "outcome" in test && test.outcome !== "match") && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setConsent(false);
+                  setFailure(null);
+                  setTook(null);
+                  setTest(null);
+                  setState("none");
+                }}
+              >
+                {t("again")}
+              </Button>
+            )}
             <ConfirmAction
               action={deleteVoice}
               hidden={{}}
@@ -450,7 +451,7 @@ function SentencePath({ total, active, className }: { total: number; active: num
 
 /** A sentence, word by word: read words settle, the word being read pops, the rest wait. */
 function Words({ text, at, state }: { text: string; at: number; state: "read" | "active" | "next" }) {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = splitWords(text);
   return words.map((w, j) => {
     const look = state === "read" || (state === "active" && j < at) ? "read" : state === "active" && j === at ? "now" : "next";
     return (
@@ -506,9 +507,9 @@ function Recorder({
   const pace = useRef<PaceState>(initialPace());
   const allReadAt = useRef<number | null>(null);
   const orb = useRef<HTMLSpanElement>(null);
-  // The four sentences: their reading time plus a little, within 28 s. The one test sentence: the
-  // whole 10 s (reading it ends the recording anyway).
-  const total = texts.length > 1 ? Math.min(maxMs, texts.reduce((a, s) => a + readMs(s), 0) + 1500) : maxMs;
+  // The whole time (28 s, or 10 s for the test): the words follow the voice, not the clock, and
+  // reading the last sentence ends the recording anyway.
+  const total = maxMs;
 
   const stop = useCallback((cancel = false) => {
     const r = rec.current;
@@ -643,6 +644,8 @@ function Recorder({
   const seconds = Math.floor(elapsed / 1000);
   const active = Math.min(view.sentence, texts.length - 1);
   const allRead = view.sentence >= texts.length;
+  /** The last seconds: say so, as the time bar used to. */
+  const endingSoon = !preview && !allRead && elapsed > 0 && total - elapsed <= 5000;
   return (
     <div className="flex flex-col gap-4">
       {/* The stage: tinted, never framed (it sits in Konto's card). */}
@@ -657,8 +660,8 @@ function Recorder({
               </span>
             </span>
             <span aria-hidden="true" className="grid h-5 text-ink-3">
-              <span key={cheer ?? (view.heard ? "reading" : "idle")} className={cn("truncate [grid-area:1/1]", cheer && "animate-notice-in font-medium text-green")}>
-                {cheer ? t(cheer) : view.heard ? t("hintReading") : t("hintIdle")}
+              <span key={cheer ?? (endingSoon ? "ending" : view.heard ? "reading" : "idle")} className={cn("truncate [grid-area:1/1]", cheer && "animate-notice-in font-medium text-green")}>
+                {cheer ? t(cheer) : endingSoon ? t("hintEnding") : view.heard ? t("hintReading") : t("hintIdle")}
               </span>
             </span>
           </div>

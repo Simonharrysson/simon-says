@@ -62,8 +62,18 @@ export function wordMs(word: string): number {
   return WORD_BASE_MS + letters * WORD_LETTER_MS;
 }
 
+/** A sentence's words; a lone dash or other mark rides with the word before it (it is not read). */
+export function splitWords(text: string): string[] {
+  const out: string[] = [];
+  for (const w of text.split(/\s+/).filter(Boolean)) {
+    if (out.length && !/[\p{L}\p{N}]/u.test(w)) out[out.length - 1] += ` ${w}`;
+    else out.push(w);
+  }
+  return out;
+}
+
 export function planSentence(text: string): SentencePlan {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = splitWords(text);
   const ends: number[] = [];
   let acc = 0;
   for (const w of words) {

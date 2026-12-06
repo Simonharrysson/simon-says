@@ -41,6 +41,10 @@ describe("voice pace (Konto → Din röst)", () => {
     expect(p.total).toBe(p.ends.at(-1));
   });
 
+  it("a lone dash rides with the word before it", () => {
+    expect(planSentence("det är jag – hör du?").words).toEqual(["det", "är", "jag –", "hör", "du?"]);
+  });
+
   it("stays on the first word while it is quiet", () => {
     const s = run(initialPace(), plans, QUIET, 5000);
     expect(s.heard).toBe(false);
