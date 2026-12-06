@@ -136,8 +136,8 @@ describe("publish", () => {
 describe("readToken", () => {
   it("reads BLOB_READ_WRITE_TOKEN from the env file", () => {
     const env = join(dist, ".env");
-    writeFileSync(env, 'OTHER=1\nBLOB_READ_WRITE_TOKEN="vercel_blob_rw_abc_123"\n');
-    expect(readToken(env)).toBe("vercel_blob_rw_abc_123");
+    writeFileSync(env, 'OTHER=1\nBLOB_READ_WRITE_TOKEN="placeholder"\n');
+    expect(readToken(env)).toBe("placeholder");
     writeFileSync(env, "OTHER=1\n");
     expect(() => readToken(env)).toThrow(/BLOB_READ_WRITE_TOKEN missing/);
   });
