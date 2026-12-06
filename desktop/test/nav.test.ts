@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { siteOrigin } from "../src/config";
+import { isExternalSafe, isGoogleSignInStart, isHome, isOurs, newMeetingPath } from "../src/nav";
+
+const O = "https://simonsays.harrysson.co";
+const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+describe("siteOrigin", () => {
+  it("defaults to prod; SIMON_SAYS_URL overrides; only https or localhost http", () => {
+    expect(siteOrigin({})).toBe(O);
+    expect(siteOrigin({ SIMON_SAYS_URL: "http://localhost:3000/hem" })).toBe("http://localhost:3000");
+    expect(() => siteOrigin({ SIMON_SAYS_URL: "http://evil.test" })).toThrow();
+    expect(() => siteOrigin({ SIMON_SAYS_URL: "file:///etc/passwd" })).toThrow();
+  });
+});
+
+describe("navigation allow-list", () => {
+  it("only our exact origin", () => {
+    expect(isOurs(`${O}/hem`, O)).toBe(true);
+    for (const u of ["https://simonsays.harrysson.co.evil.test/", "http://simonsays.harrysson.co/hem", "https://evil.test/?x=https://simonsays.harrysson.co", "https://user@evil.test", "javascript:alert(1)", "not a url"]) {
+      expect(isOurs(u, O), u).toBe(false);
+    }
+  });
+
+  it("external: http and https only", () => {
+    expect(isExternalSafe("https://docs.google.com/x")).toBe(true);
+    expect(isExternalSafe("mailto:simon@harrysson.co")).toBe(false);
+    for (const u of ["file:///Applications", "javascript:alert(1)", "simonsays://auth?code=x", "smb://host/share", "x"]) expect(isExternalSafe(u), u).toBe(false);
+  });
+
+  it("recognises the start of Google sign-in", () => {
+    expect(isGoogleSignInStart("https://orvdeynkpfcujocrjgud.supabase.co/auth/v1/authorize?provider=google")).toBe(true);
+    expect(isGoogleSignInStart("https://accounts.google.com/o/oauth2/v2/auth?x=1")).toBe(true);
+    expect(isGoogleSignInStart("https://orvdeynkpfcujocrjgud.supabase.co/storage/v1/object/public/desktop/x")).toBe(false);
+    expect(isGoogleSignInStart("https://docs.google.com/document/d/1")).toBe(false);
+    expect(isGoogleSignInStart("https://evil.test/auth/v1/authorize")).toBe(false);
+  });
+});
+
+describe("⌘N and ⌘K", () => {
+  it("a new meeting in the förening on screen, else Privat", () => {
+    expect(newMeetingPath(`${O}/orgs/${ORG}/protokoll`, O)).toBe(`/meetings/ny/${ORG}`);
+    expect(newMeetingPath(`${O}/orgs/${ORG}`, O)).toBe(`/meetings/ny/${ORG}`);
+    expect(newMeetingPath(`${O}/hem`, O)).toBe("/meetings/ny");
+    expect(newMeetingPath(`${O}/orgs/not-a-uuid`, O)).toBe("/meetings/ny");
+    expect(newMeetingPath(`https://evil.test/orgs/${ORG}`, O)).toBe("/meetings/ny");
+    expect(newMeetingPath(null, O)).toBe("/meetings/ny");
+  });
+
+  it("knows when Hem is on screen", () => {
+    expect(isHome(`${O}/hem`, O)).toBe(true);
+    expect(isHome(`${O}/hem?x=1`, O)).toBe(true);
+    expect(isHome(`${O}/hemma`, O)).toBe(false);
+    expect(isHome(`https://evil.test/hem`, O)).toBe(false);
+  });
+});

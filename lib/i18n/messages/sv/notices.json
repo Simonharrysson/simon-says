@@ -11,6 +11,10 @@
     "kod": {
       "title": "Inloggningen blev inte klar",
       "text": "Google och vi kom inte överens den här gången. Försök igen."
+    },
+    "app": {
+      "title": "Appen blev inte inloggad",
+      "text": "Länken hann gå ut eller användes redan. Starta inloggningen från appen igen."
     }
   },
   "orgs": {

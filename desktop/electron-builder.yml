@@ -1,0 +1,38 @@
+# Simon Says for Mac (desktop/README.md). Signing and notarisation come only from the environment
+# and the keychain (CSC_NAME, the `simonsays-notary` notarytool profile): no credentials here.
+appId: co.harrysson.simonsays
+productName: Simon Says
+copyright: Copyright © 2026 Harrysson & Company AB
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**/*
+  - resources/trayTemplate*.png
+  - package.json
+protocols:
+  - name: Simon Says
+    schemes:
+      - simonsays
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  minimumSystemVersion: "12.0"
+  extendInfo:
+    NSMicrophoneUsageDescription: Simon Says använder mikrofonen när du spelar in ett möte.
+    LSApplicationCategoryType: public.app-category.productivity
+  # Notarisation runs only when APPLE_KEYCHAIN + APPLE_KEYCHAIN_PROFILE are set (scripts/dist.mjs
+  # sets them when the `simonsays-notary` profile exists in the keychain).
+dmg:
+  title: Simon Says
+publish:
+  provider: generic
+  url: https://orvdeynkpfcujocrjgud.supabase.co/storage/v1/object/public/desktop/
