@@ -428,7 +428,12 @@ function Reconsent({
       </Banner>
       <Check id={id} title={consent.title} checked={checked} onCheckedChange={(v) => setChecked(v === true)}>
         {before}
-        {link !== null && <a href="/trygghet">{link}</a>}
+        {/* A new tab: leaving would drop the reading that waits for this tick. */}
+        {link !== null && (
+          <a href="/trygghet" target="_blank" rel="noopener">
+            {link}
+          </a>
+        )}
         {after}
       </Check>
       <div className="flex flex-wrap items-center gap-2">

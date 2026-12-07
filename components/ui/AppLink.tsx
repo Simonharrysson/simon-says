@@ -4,7 +4,7 @@ import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type AnchorHTMLAttributes, type Ref } from "react";
 import { useCacheClears } from "@/components/views/Freshness";
-import { isStale } from "@/lib/ui/deployment";
+import { isStale, loadFreshOnNavigate } from "@/lib/ui/deployment";
 import { isClientRoute, mayPrefetchData } from "@/lib/ui/links";
 
 /** The view-transition type of a link navigation (app/(app)/layout.tsx). */
@@ -66,19 +66,24 @@ export function AppLink({ href, prefetch = "intent", data, onMouseEnter, onFocus
   // `kind` "full" is next's PrefetchKind.FULL (the data too); the public type does not list it.
   const warm = () => !isStale() && router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
   useWarmAhead(href, client && prefetch === "warm" && full, router);
+  // A newer deployment serves the site: this navigation loads the page in full instead (lib/ui/deployment.ts).
+  const navigate: LinkProps["onNavigate"] = (e) => {
+    if (loadFreshOnNavigate(href, e)) return;
+    onNavigate?.(e);
+  };
   if (!client) {
     return <a href={href} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
   }
   if (prefetch === "viewport") {
     // next's default as the link shows: the loading state only.
-    return <Link href={href} prefetch={null} transitionTypes={NAV} onNavigate={onNavigate} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
+    return <Link href={href} prefetch={null} transitionTypes={NAV} onNavigate={navigate} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
   }
   return (
     <Link
       href={href}
       prefetch={false}
       transitionTypes={NAV}
-      onNavigate={onNavigate}
+      onNavigate={navigate}
       onMouseEnter={(e) => {
         warm();
         onMouseEnter?.(e);

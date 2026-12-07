@@ -52,7 +52,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </ViewTransition>
       <SiteFooter />
       <TrackWrites accountId={user.id} />
-      <StaleClient />
+      {/* Reads the URL (back/forward): its own boundary, so nothing waits on it. */}
+      <Suspense fallback={null}>
+        <StaleClient />
+      </Suspense>
       <ViewTransitionGuard />
     </OrgSwitcherProvider>
   );

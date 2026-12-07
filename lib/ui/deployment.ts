@@ -8,8 +8,8 @@
 // requests go to the new deployment.
 //
 // So the tab asks now and then which deployment serves the site (/api/version, never pinned), and
-// once it differs from the one this code was built for, the next click on an in-app link (or
-// back/forward) is a full page load instead of a client navigation: the new code arrives at a
+// once it differs from the one this code was built for, the next client navigation (an in-app
+// link, back/forward to another page) is a full page load instead: the new code arrives at a
 // moment the person chose to leave the page anyway, so the switch can't be seen. Never on a timer,
 // never while something holds the page (a recording), and never twice for the same deployment: a
 // full load that still finds a mismatch (a cache, a wrong id) leaves the tab as it is, rather than
@@ -95,41 +95,37 @@ export function holdPageLoad(): () => void {
   };
 }
 
-/** The parts of a click that decide whether it is an in-app navigation. */
-export interface ClickLike {
-  button: number;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-  defaultPrevented: boolean;
-}
-
-/** The parts of a link that decide it. */
-export interface AnchorLike {
-  href: string;
-  target: string;
-  hasDownload: boolean;
-}
-
-/**
- * The URL to load in full for this click, or null to leave the click alone: only a plain left
- * click on a same-tab, same-origin link to another page (a hash on the same page stays in place).
- */
-export function fullLoadTarget(click: ClickLike, a: AnchorLike, here: string): string | null {
-  if (click.defaultPrevented || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return null;
-  if ((a.target && a.target !== "_self") || a.hasDownload || !a.href) return null;
-  let to: URL;
-  let from: URL;
+/** This tab's session storage, or null where it can't be used. */
+export function sessionMarks(): Marks | null {
   try {
-    to = new URL(a.href, here);
-    from = new URL(here);
+    return window.sessionStorage;
   } catch {
     return null;
   }
-  if (to.origin !== from.origin || (to.protocol !== "http:" && to.protocol !== "https:")) return null;
-  if (to.pathname === from.pathname && to.search === from.search && to.hash) return null;
-  return to.href;
+}
+
+/**
+ * next/link's `onNavigate` (AppLink, the org tabs): stale and nothing holding the page, the client
+ * navigation becomes a full load of the same URL. Called only for a navigation next/link was about
+ * to make itself, so a link whose own click handler keeps the page (an in-place section switch)
+ * is never touched. True when it took over.
+ */
+export function loadFreshOnNavigate(href: string, e: { preventDefault(): void }): boolean {
+  if (typeof window === "undefined") return false;
+  const marks = sessionMarks();
+  if (!mayLoadFresh(marks)) return false;
+  e.preventDefault();
+  markLoadingFresh(marks);
+  window.location.assign(href);
+  return true;
+}
+
+/**
+ * Back/forward from `from` to `to` (path + search each): another page, so loading it in full is
+ * loading what was asked for. A hash-only step stays in place.
+ */
+export function popLeavesPage(from: string, to: string): boolean {
+  return from !== to;
 }
 
 /** Test only. */

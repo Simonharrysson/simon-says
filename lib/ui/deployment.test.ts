@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  fullLoadTarget,
   holdPageLoad,
   isStale,
   markLoadingFresh,
@@ -8,6 +7,7 @@ import {
   MIN_CHECK_GAP_MS,
   noteChecking,
   noteServer,
+  popLeavesPage,
   RELOADED_FOR,
   resetDeployment,
   shouldCheck,
@@ -104,33 +104,10 @@ describe("the full load on the next navigation", () => {
   });
 });
 
-describe("fullLoadTarget: which clicks are in-app navigations", () => {
-  const here = "https://simonsays.harrysson.co/installningar#rost";
-  const plain = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
-  const link = (href: string, more: Partial<{ target: string; hasDownload: boolean }> = {}) => ({ href, target: "", hasDownload: false, ...more });
-
-  it("a plain click on another page of the site", () => {
-    expect(fullLoadTarget(plain, link("/orgs"), here)).toBe("https://simonsays.harrysson.co/orgs");
-    expect(fullLoadTarget(plain, link("https://simonsays.harrysson.co/hem?x=1"), here)).toBe("https://simonsays.harrysson.co/hem?x=1");
-    expect(fullLoadTarget(plain, link("/installningar"), here)).toBe("https://simonsays.harrysson.co/installningar");
-  });
-
-  it("leaves everything else alone", () => {
-    expect(fullLoadTarget({ ...plain, metaKey: true }, link("/orgs"), here)).toBeNull();
-    expect(fullLoadTarget({ ...plain, ctrlKey: true }, link("/orgs"), here)).toBeNull();
-    expect(fullLoadTarget({ ...plain, shiftKey: true }, link("/orgs"), here)).toBeNull();
-    expect(fullLoadTarget({ ...plain, button: 1 }, link("/orgs"), here)).toBeNull();
-    expect(fullLoadTarget({ ...plain, defaultPrevented: true }, link("/orgs"), here)).toBeNull();
-    expect(fullLoadTarget(plain, link("/orgs", { target: "_blank" }), here)).toBeNull();
-    expect(fullLoadTarget(plain, link("/orgs", { hasDownload: true }), here)).toBeNull();
-    expect(fullLoadTarget(plain, link("https://example.com/"), here)).toBeNull();
-    expect(fullLoadTarget(plain, link("mailto:a@b.se"), here)).toBeNull();
-    // A hash on the same page stays in place.
-    expect(fullLoadTarget(plain, link("/installningar#mejl"), here)).toBeNull();
-    expect(fullLoadTarget(plain, link(""), here)).toBeNull();
-  });
-
-  it("an explicit _self is the same tab", () => {
-    expect(fullLoadTarget(plain, link("/orgs", { target: "_self" }), here)).toBe("https://simonsays.harrysson.co/orgs");
+describe("popLeavesPage: back/forward", () => {
+  it("another page (path or search) loads in full; a hash-only step stays", () => {
+    expect(popLeavesPage("/orgs", "/hem")).toBe(true);
+    expect(popLeavesPage("/orgs/x", "/orgs/x?flik=moten")).toBe(true);
+    expect(popLeavesPage("/installningar", "/installningar")).toBe(false);
   });
 });

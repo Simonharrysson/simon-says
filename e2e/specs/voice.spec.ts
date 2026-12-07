@@ -106,13 +106,27 @@ test("the consent text changed since the page loaded: agree to the new text, and
   const email = newEmail("rost-samtycke");
   const { page } = await signedIn(email, "/installningar");
   const SENTINEL = { version: "e2e-sentinel.1", title: "Jag godkänner den nya texten", text: "Den nya texten om din röst. <link>Läs mer</link>" };
-  const posts: { body: Buffer; consent: string | undefined }[] = [];
+  const posts: (string | undefined)[] = [];
   let real = "";
+  // What the page sends, hashed in the page (a Blob body is not always visible to the route).
+  await page.addInitScript(() => {
+    const w = window as unknown as { __enrolBodies: string[] };
+    w.__enrolBodies = [];
+    const original = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input instanceof Request ? input.url : input).includes("/api/voice/enrol") && init?.body instanceof Blob) {
+        const digest = await crypto.subtle.digest("SHA-256", await init.body.arrayBuffer());
+        w.__enrolBodies.push(`${init.body.size}:${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")}`);
+      }
+      return original(input, init);
+    };
+  });
   await page.route("**/api/voice/enrol", async (route) => {
     const req = route.request();
-    posts.push({ body: req.postDataBuffer()!, consent: req.headers()["x-voice-consent"] });
+    const headers = await req.allHeaders();
+    posts.push(headers["x-voice-consent"]);
     if (posts.length === 1) {
-      const res = await route.fetch({ headers: { ...req.headers(), "x-voice-consent": "2000-01-01.1" } });
+      const res = await route.fetch({ headers: { ...headers, "x-voice-consent": "2000-01-01.1" } });
       expect(res.status()).toBe(400);
       const body = (await res.json()) as { error: string; consent: { version: string; title: string; text: string } };
       expect(body.error).toBe("consent");
@@ -122,8 +136,8 @@ test("the consent text changed since the page loaded: agree to the new text, and
       return;
     }
     // Agreed to the sentinel: the real server knows only its own version.
-    expect(req.headers()["x-voice-consent"]).toBe(SENTINEL.version);
-    await route.continue({ headers: { ...req.headers(), "x-voice-consent": real } });
+    expect(headers["x-voice-consent"]).toBe(SENTINEL.version);
+    await route.continue({ headers: { ...headers, "x-voice-consent": real } });
   });
 
   await page.goto("/orgs");
@@ -141,7 +155,8 @@ test("the consent text changed since the page loaded: agree to the new text, and
   const tick = s.getByRole("checkbox", { name: new RegExp(SENTINEL.title) });
   await expect(tick).not.toBeChecked();
   await expect(s.getByText("Den nya texten om din röst.")).toBeVisible();
-  await expect(s.getByRole("link", { name: "Läs mer" })).toHaveAttribute("href", "/trygghet");
+  // Read in a new tab: leaving would drop the reading.
+  await expect(s.getByRole("link", { name: "Läs mer" })).toHaveAttribute("target", "_blank");
   const save = s.getByRole("button", { name: "Godkänn och spara" });
   await expect(save).toBeDisabled();
   expect(formatOffenders("Din röst (reconsent)", await auditBorders(page)), "double borders").toEqual([]);
@@ -153,8 +168,10 @@ test("the consent text changed since the page loaded: agree to the new text, and
   await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
   await expect(recording).toBeHidden();
   expect(posts).toHaveLength(2);
-  expect(posts[1].body.equals(posts[0].body), "the same recording is sent again").toBe(true);
-  expect(posts[1].consent).toBe(SENTINEL.version);
+  expect(posts[1]).toBe(SENTINEL.version);
+  const bodies = await page.evaluate(() => (window as unknown as { __enrolBodies: string[] }).__enrolBodies);
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1], "the same recording is sent again").toBe(bodies[0]);
   const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
   const me = users.users.find((u) => u.email === email)!;
   const { data: row } = await db.from("voice_profiles").select("consent_version").eq("user_id", me.id).single();
