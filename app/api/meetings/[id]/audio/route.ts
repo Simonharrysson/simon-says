@@ -85,7 +85,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .eq("meeting_id", meeting.id)
     .eq("seq", row.seq);
   if (markError) console.error(`audio ${meeting.id}/${row.seq}: mark: ${markError.message}`.slice(0, 300));
-  // Röster (0081, 0105): who is speaking, when anyone in the förening has enrolled their voice. This
+  // Röster (0081, 0106): who is speaking, when anyone in the förening has enrolled their voice. This
   // chunk is queued; the earlier ones whose lines are in by now are scored after the response. Never
   // in the way of the upload: a failure here is logged and the cron (/api/cron/voice) tries again.
   if (!markError && voiceIdOn()) {

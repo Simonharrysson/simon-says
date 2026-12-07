@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { adminClient, anonClient, countRows, createTestUser, hasLocalSupabase, seedMeeting, type TestUser } from "@/test/local-supabase";
 import { createOrg, joinOrg } from "@/lib/db/orgs";
 
-// Röster on the open model (0081, 0105): voice profiles, the per-line scoring of a meeting's audio
+// Röster on the open model (0081, 0106): voice profiles, the per-line scoring of a meeting's audio
 // and "Testa". Everything runs here, in this process, with the real speaker model: no call leaves a
 // test. The voices are synthetic (macOS `say`, fixtures/voice); every id and byte is fictional.
 
@@ -99,7 +99,7 @@ function post(route: (r: NextRequest) => Promise<Response>, url: string, body: U
   return route(new NextRequest(url, { method: "POST", body: body as BodyInit, headers: { "content-type": "audio/wav", ...headers } }));
 }
 
-describe.skipIf(!hasLocalSupabase)("Röster (0081, 0105)", () => {
+describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
   let simon: TestUser;
   let anna: TestUser;
   let outsider: TestUser;

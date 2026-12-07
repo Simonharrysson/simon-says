@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 /**
- * Vercel Cron, every minute (`Authorization: Bearer $CRON_SECRET`): Röster (0081, 0105). Scores
+ * Vercel Cron, every minute (`Authorization: Bearer $CRON_SECRET`): Röster (0081, 0106). Scores
  * the chunks whose lines are in (lib/voice/jobs.ts), and once a meeting has ended, again those that
  * got more lines since. Counts only in the log.
  */

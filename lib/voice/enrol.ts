@@ -10,7 +10,7 @@ import { parseWav } from "./wav";
 // Konto → "Din röst": the person reads a few sentences aloud (≤ 28 s); the browser decodes its own
 // recording and sends it as 16 kHz mono WAV (lib/voice/wav.ts). Our own function makes the
 // voiceprint (lib/voice/embed.ts, in Stockholm): the mean embedding of 4 s windows of the reading.
-// Only the voiceprint is kept (encrypted, voice_profiles, 0081/0105); the recording never leaves the
+// Only the voiceprint is kept (encrypted, voice_profiles, 0081/0106); the recording never leaves the
 // function and is dropped from memory after the request.
 
 export type EnrolResult = { ok: true } | { ok: false; reason: "off" | "consent" | "bad_audio" | "short" | "rate" | "failed" };

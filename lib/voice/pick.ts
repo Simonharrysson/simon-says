@@ -1,4 +1,4 @@
-// Röster's per-line scoring (0105), the pure parts: which lines a chunk scores, cutting a line's
+// Röster's per-line scoring (0106), the pure parts: which lines a chunk scores, cutting a line's
 // audio out of the chunks by their browser times, and the best enrolled voice for it. The job that
 // runs them is lib/voice/jobs.ts; pick.test.ts tests these.
 

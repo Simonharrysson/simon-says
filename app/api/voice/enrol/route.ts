@@ -11,7 +11,7 @@ export const maxDuration = 60;
 const noStore = { "cache-control": "no-store" };
 
 /**
- * Konto → "Din röst" (Röster, 0081/0105): the signed-in user's own reading of the sentences, at
+ * Konto → "Din röst" (Röster, 0081/0106): the signed-in user's own reading of the sentences, at
  * most ~28 s, as 16 kHz mono WAV (the browser decodes its own recording). Header x-voice-consent:
  * the consent version the user ticked (must be the current one). The voiceprint is made in this
  * function and the recording dropped; only the encrypted voiceprint is kept. Answers { ok } or { error }.

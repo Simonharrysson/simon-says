@@ -4,7 +4,7 @@
 import { selfTestOutcome, shownConfidence, type SelfTestVerdict } from "./align";
 import { MIN_TEST_SPEECH_S } from "./consent";
 
-/** The speaker model's id, stored with each voiceprint (voice_profiles.model, 0105). */
+/** The speaker model's id, stored with each voiceprint (voice_profiles.model, 0106). */
 export const VOICE_MODEL = "ecapa-voxceleb-1";
 /** Its embedding size. */
 export const EMBEDDING_DIM = 192;

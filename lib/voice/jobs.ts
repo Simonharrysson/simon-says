@@ -11,7 +11,7 @@ import { bestTurn, cutLine, linesForChunk, type Candidate, type PlacedAudio, typ
 import { decodeVoiceprint, VOICE_MODEL } from "./score";
 import type { VoiceTurn } from "./align";
 
-// Röster's pipeline (0081, 0105), all in our own functions (Stockholm), with nothing sent anywhere.
+// Röster's pipeline (0081, 0106), all in our own functions (Stockholm), with nothing sent anywhere.
 // The audio upload route queues one job per saved chunk when the meeting has anyone enrolled on the
 // current model. A chunk is scored once its lines are in (they land 15–45 s after the audio):
 // LINES_WAIT_MS after it ends. The upload of a later chunk scores the ready ones right after its

@@ -69,7 +69,7 @@ export function e2eEnv(): Record<string, string> {
     RESEND_API_KEY: "",
     E2E_MAIL_URL: `${FAKE_URL}/resend/emails`,
     E2E_WEB_ROOT: `${FAKE_URL}/web/`,
-    // Röster (0081, 0105): the real speaker model runs in the app; matching on (only where someone has enrolled).
+    // Röster (0081, 0106): the real speaker model runs in the app; matching on (only where someone has enrolled).
     VOICE_ID_ENABLED: "1",
     ALARM_EMAIL: "alarm@e2e.test",
     ADMIN_EMAILS: [ADMIN_EMAIL, ...OPERATORS].join(","),

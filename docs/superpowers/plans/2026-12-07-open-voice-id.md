@@ -19,7 +19,7 @@ Decided by Simon on 2026-12-07. pyannoteAI is paid and its credits ran out. Rös
   - Meeting chunks are WebM/Opus. A small WebM reader of our own (`lib/voice/audio/webm.ts`) feeds `opus-decoder` (libopus as WASM, MIT), which decodes straight to 16 kHz. Stereo is mixed down. There is no ffmpeg.
   - For enrolment and "Testa", the browser decodes its own recording (WebM or Safari's MP4) and sends 16 kHz mono WAV.
 - **Voiceprint:** the mean of normalised embeddings over 4 s windows (2 s hop) of the enrolment reading. It is stored encrypted (`voiceprint_enc`, `lib/crypto.ts`) with `model = 'ecapa-voxceleb-1'`.
-- **Never mix models.** Every reader of "enrolled" asks for the current model through new RPCs (0105), so old functions keep working for the old app.
+- **Never mix models.** Every reader of "enrolled" asks for the current model through new RPCs (0106), so old functions keep working for the old app.
   - Old pyannote voiceprints are not deleted.
   - Konto shows them as "spela in igen", and they match nothing.
 - **Meetings:**
@@ -40,14 +40,14 @@ Decided by Simon on 2026-12-07. pyannoteAI is paid and its credits ran out. Rös
   - The enrolment and test rate limits stay, because they bound compute.
   - Consent version `2026-12-07.2`.
   - The privacy and trust pages say that voice recognition runs on our own servers in Stockholm and that the audio for it never leaves them. The ElevenLabs word-following while reading is unchanged and still stated.
-- **Migrations: 0105 only, additive.** It widens the model check, adds new RPCs and adds two nullable job columns. Nothing is dropped.
+- **Migrations: 0106 only, additive.** It widens the model check, adds new RPCs and adds two nullable job columns. Nothing is dropped.
 
 ## Steps
 - [x] Feasibility: export, equivalence, Node inference, sizes
 - [x] Runtime: `embed.ts`, model file, export script, equivalence test
 - [x] Decoding: WebM reader + Opus decode (fixture recorded by Chrome's MediaRecorder from a `say` voice)
 - [x] `score.ts`: cosine, percent map, voiceprint, speech seconds
-- [x] 0105 migration + DB tests
+- [x] 0106 migration + DB tests
 - [x] Enrolment + "Testa" on the new runtime; the browser sends WAV; "spela in igen" for old voiceprints
 - [x] Meeting pipeline: per-line scoring, upload kick, `/api/cron/voice`, final pass
 - [x] Remove pyannote; gates read `voiceIdOn()`

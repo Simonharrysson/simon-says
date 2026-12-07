@@ -6,7 +6,7 @@ import { pickName, VOICE_OVER_HUMAN } from "./precedence";
 
 // Regression (2026-12): a real meeting where the owner's enrolled voice matched at ~87 on every
 // chunk, yet a third of his lines weren't named (pyannote's chunk turns were slid onto the others'
-// lines). Each line is now scored on its own (0105). Fictional people, ids and times; the shape is
+// lines). Each line is now scored on its own (0106). Fictional people, ids and times; the shape is
 // the real one: two ElevenLabs sessions with a pause between, 30 s chunks on the browser's clock,
 // lines with browser times, one enrolled voice at 87.
 

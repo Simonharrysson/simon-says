@@ -1,4 +1,4 @@
-// Röster (0081, 0105): who said each transcript line. Each line with a browser time is scored on its
+// Röster (0081, 0106): who said each transcript line. Each line with a browser time is scored on its
 // own against the enrolled voices (lib/voice/jobs.ts), and its best voice is stored as one turn
 // spanning the line (voice_turns), on the 0–100 scale of lib/voice/score.ts. Every read gives each
 // line the voice that overlaps it most. Pure, so the math is unit-tested (align.test.ts).

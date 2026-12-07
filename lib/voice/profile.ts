@@ -4,7 +4,7 @@ import { VOICE_MODEL } from "./score";
 
 // Röster: the signed-in user's own voice profile, through their own session (0081's RPCs): whether
 // they are enrolled and since when. Never the voiceprint. "Enrolled" means on the current model
-// (0105): an old pyannote voiceprint matches nothing and is shown as "record again" (`stale`).
+// (0106): an old pyannote voiceprint matches nothing and is shown as "record again" (`stale`).
 
 export interface MyVoice {
   /** A voiceprint of the current model. */

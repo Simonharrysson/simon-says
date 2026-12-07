@@ -20,7 +20,7 @@ import { followHeard, followNext, followPause, initialFollow, makeScript, splitW
 import { cn } from "@/lib/utils";
 import { useSectionSummary } from "./AccountSection";
 
-// Konto → "Din röst" (Röster, 0081/0105). States: none (consent + start; "record again" when the
+// Konto → "Din röst" (Röster, 0081/0106). States: none (consent + start; "record again" when the
 // stored voiceprint is from the earlier model), recording (four sentences, one at a time, large;
 // each word lights up as it is heard, from a live transcript that is used only to follow along and
 // never stored, lib/voice/follow.ts; a path of four dots fills), processing (our own server makes

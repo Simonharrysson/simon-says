@@ -39,7 +39,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     loadConnections(db),
     loadMyVoice(db),
   ]);
-  // Din röst (Röster, 0081/0105): offered unless the kill switch is on; always to someone with a
+  // Din röst (Röster, 0081/0106): offered unless the kill switch is on; always to someone with a
   // voiceprint (to delete it, or record again after the model changed).
   const showVoice = voiceEnrolOn() || Boolean(myVoice?.enrolled || myVoice?.stale);
   // Kopplade AI-assistenter: for everyone while MCP is on, and for anyone who still has a connection.

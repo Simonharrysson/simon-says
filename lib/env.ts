@@ -63,7 +63,7 @@ const schema = z.object({
     .enum(["0", "1"])
     .default("0")
     .transform((v) => v === "1"),
-  // Röster (0081, 0105): who is speaking, by our own speaker model (lib/voice/embed.ts, no vendor).
+  // Röster (0081, 0106): who is speaking, by our own speaker model (lib/voice/embed.ts, no vendor).
   // "1" scores each saved audio chunk's lines against the org's enrolled voices; off by default.
   // Enrolment under Konto is on regardless (unless KILL_SWITCH), so people can enrol first.
   VOICE_ID_ENABLED: z
