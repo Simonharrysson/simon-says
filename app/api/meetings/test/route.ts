@@ -2,7 +2,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import { apiT, localizeMessage, requestLocale } from "@/lib/i18n/api";
 import type { Translator } from "@/lib/i18n/translator";
 import { isUuid } from "@/lib/db/ids";
-import { getOrg } from "@/lib/db/orgs";
+import { memberOrg } from "@/lib/db/orgs";
 import { getEnv } from "@/lib/env";
 import { endMeeting } from "@/lib/meetings/tick";
 import { startMeeting, type StartResult } from "@/lib/meetings/start";
@@ -84,9 +84,8 @@ async function startAgendaTest(
   orgId: string,
   t: Translator,
 ): Promise<{ result: StartResult; lines: FixtureLine[] } | { response: NextResponse }> {
-  // As the user: RLS hides orgs they are not in. startMeeting checks membership again.
-  const org = await getOrg(supabase, orgId);
-  if (!org) return { response: fail("not_found", 404, t("api.orgNotFound")) };
+  // Members only, before testRun's service-role read (startMeeting checks membership again).
+  if (!(await memberOrg(supabase, orgId, user.id))) return { response: fail("not_found", 404, t("api.orgNotFound")) };
   // Before the new meeting exists: only finished agenda Testmöten count.
   let run: "a" | "b";
   try {
