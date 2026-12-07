@@ -33,6 +33,24 @@ describe("follow the reader (Konto → Din röst)", () => {
     expect(followHeard(initialFollow(), script, "hm").word).toBe(-1);
   });
 
+  it("the start, as ElevenLabs hears it: a stray first partial lights nothing, the first word lights at once", () => {
+    // Measured 2026-12-07 (a synthetic voice played into the page): multilang's first partial on
+    // half a word is often noise in another language ("嗯。", "Sí", "V"); the next one is the word.
+    for (const stray of ["嗯。", "Sí", "Sí.", "V", "네."]) expect(followHeard(initialFollow(), script, stray).word).toBe(-1);
+    const st = feed(script, ["Sí", "Simon"]);
+    expect(st.word).toBe(0);
+    // Never ahead: a half-heard word ("sä") is not yet "Says".
+    expect(followHeard(st, script, "Simon sä").word).toBe(0);
+    expect(feed(script, ["嗯。", "Simon", "Simon sä", "Simon sägs lyss"]).word).toBe(1);
+  });
+
+  it("the first words held while the transcript connects arrive at once: the cursor lands on the last of them, never past it", () => {
+    // The audio of a reader who started before the connection was up, sent in one go.
+    const st = feed(script, ["Simon Says lyssnar på mötet och"]);
+    expect(st.word).toBe(5);
+    expect(st.sentence).toBe(0);
+  });
+
   it("lights the last word said, never one not said yet", () => {
     const st = feed(script, ["Simon", "Simon sägs lyssnar", "Simon sägs lyssnar på mö-"]);
     expect(st.sentence).toBe(0);
