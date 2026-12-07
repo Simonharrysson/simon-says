@@ -247,6 +247,8 @@ function buildTray(): void {
 }
 
 function ready(): void {
+  // Packaged, the Dock shows the bundle's icon.icns; `electron .` would show Electron's own icon.
+  if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, "..", "resources", "icon.png"));
   ipcMain.on("simon-says:version", (event) => {
     event.returnValue = app.getVersion();
   });

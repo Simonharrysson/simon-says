@@ -13,7 +13,8 @@
     "test": "vitest run",
     "dist": "npm run build && node scripts/dist.mjs",
     "dist:local": "npm run build && node scripts/dist.mjs dmg zip --arm64",
-    "upload": "node scripts/publish.mjs"
+    "upload": "node scripts/publish.mjs",
+    "icon": "node scripts/make-app-icon.mjs"
   },
   "dependencies": {
     "electron-updater": "6.8.11"
