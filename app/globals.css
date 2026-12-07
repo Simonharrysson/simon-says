@@ -166,7 +166,7 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
-  /* Instrument Serif: the wordmark only. */
+  /* Instrument Serif: the wordmark and the landing's headings. */
   --font-logo: var(--font-wordmark), Georgia, "Times New Roman", serif;
   /* The Google Doc's own world (landing demo, format preview, Google's consent row). */
   --font-system: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
