@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { loadFreshOnNavigate } from "@/lib/ui/deployment";
 import { useRouter } from "next/navigation";
 import { Activity, createContext, startTransition, useContext, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
 import { useEntrance } from "@/components/motion/Enter";
@@ -121,7 +122,9 @@ export function OrgTabsShell({
             onMouseEnter={() => warm(tab)}
             onFocus={() => warm(tab)}
             onTouchStart={() => warm(tab)}
-            onNavigate={() => {
+            onNavigate={(e) => {
+              // A newer deployment serves the site: this tab loads in full (lib/ui/deployment.ts).
+              if (loadFreshOnNavigate(tab.href, e)) return;
               refreshFor.current = prefetchedAt.current[tab.id] ? tab.id : null;
               // Urgent, so it lands in the same sync render as the optimistic tab.
               setSwitched(true);

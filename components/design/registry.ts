@@ -106,6 +106,7 @@ export const designViews: DesignView[] = [
   { id: "account-voice-processing", title: "Konto · Din röst, lär sig rösten", group: "Sidor" },
   { id: "account-voice-done", title: "Konto · Din röst, känner igen rösten", group: "Sidor" },
   { id: "account-voice-failed", title: "Konto · Din röst, gick inte", group: "Sidor" },
+  { id: "account-voice-reconsent", title: "Konto · Din röst, texten har uppdaterats (godkänn igen)", group: "Sidor" },
   { id: "account-voice-deleted", title: "Konto · Din röst, borttagen", group: "Sidor" },
   { id: "account-voice-test", title: "Konto · Din röst, testa (efter inlärning)", group: "Sidor" },
   { id: "account-voice-tested", title: "Konto · Din röst, testad: det var du", group: "Sidor" },

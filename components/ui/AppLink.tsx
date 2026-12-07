@@ -4,6 +4,7 @@ import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore, type AnchorHTMLAttributes, type Ref } from "react";
 import { cacheClears, isRevalidating, subscribe } from "@/lib/ui/freshness";
+import { loadFreshOnNavigate, sessionMarks, willLoadFresh } from "@/lib/ui/deployment";
 import { isClientRoute, mayPrefetchData } from "@/lib/ui/links";
 import { REWARM_MS, warmInIdle } from "@/lib/ui/warm";
 import { markPlainNav } from "@/lib/ui/plain-nav";
@@ -67,7 +68,8 @@ export function useWarmAhead(
   const revalidating = useSyncExternalStore(subscribe, enabled ? isRevalidating : no, no);
   const key = hrefs.join(" ");
   useEffect(() => {
-    if (!enabled || revalidating || !key) return;
+    // A newer deployment serves the site: the next click is a full load (lib/ui/deployment.ts).
+    if (!enabled || revalidating || !key || willLoadFresh(sessionMarks())) return;
     const prefetch = (href: string) => router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
     // `skipShown`: the page on screen was just rendered (it is what a refresh renders).
     const skip = skipShown ? (href: string) => href === window.location.pathname + window.location.search : undefined;
@@ -100,17 +102,17 @@ export function AppLink({ href, prefetch = "intent", data, viewTransition = true
   // `kind` "full" is next's PrefetchKind.FULL (the data too); the public type does not list it.
   // A "warm" link asks on intent too: next answers from memory while it still holds the page, and
   // fetches it after a refresh cleared it (so a hover never finds the rail cold).
-  const warm = () => router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
+  const warm = () => !willLoadFresh(sessionMarks()) && router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
   const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(dwell.current), []);
   useWarmAhead([href], warmed, { retry: true });
   const types = viewTransition ? NAV : undefined;
-  const navigate: LinkProps["onNavigate"] = viewTransition
-    ? onNavigate
-    : (e) => {
-        markPlainNav(href);
-        onNavigate?.(e);
-      };
+  // A newer deployment serves the site: this navigation loads the page in full instead (lib/ui/deployment.ts).
+  const navigate: LinkProps["onNavigate"] = (e) => {
+    if (loadFreshOnNavigate(href, e)) return;
+    if (!viewTransition) markPlainNav(href);
+    onNavigate?.(e);
+  };
   if (!client) {
     return <a href={href} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
   }

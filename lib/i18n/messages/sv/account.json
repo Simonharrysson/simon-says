@@ -32,6 +32,16 @@
     "intro": "Läs fyra meningar, så känner Simon Says igen dig i möten.",
     "consentTitle": "Jag godkänner att mitt röstavtryck sparas",
     "consentText": "Det görs och jämförs av vår egen kod hos Vercel i Stockholm, sparas krypterat, och du kan ta bort det när du vill. Avtrycket lämnar aldrig oss, och ingen annan tjänst jämför rösterna. Medan du läser skriver ElevenLabs ut orden så att markeringen följer dig; vi sparar aldrig texten. <link>Läs mer</link>",
+    "consentChanged": "Texten om din röst har uppdaterats",
+    "consentChangedText": "Läs den nya texten och godkänn igen. Din inspelning är kvar, du behöver inte läsa igen.",
+    "consentSave": "Godkänn och spara",
+    "consentDiscard": "Släng inspelningen",
+    "resend": "Skicka igen",
+    "testOff": "Röstigenkänningen är inte påslagen än.",
+    "testNoVoice": "Ingen röst är sparad längre. Spela in den igen.",
+    "testBadAudio": "Inspelningen gick inte att läsa. Testa igen.",
+    "testOffline": "Ingen kontakt med servern. Testa igen om en stund.",
+    "testSignedOut": "Du är utloggad. Ladda om sidan och logga in igen.",
     "start": "Spela in min röst",
     "unsupported": "Den här webbläsaren kan inte spela in ljud. Prova Chrome, Edge, Firefox eller Safari.",
     "readAloud": "Läs högt, i din vanliga takt",
@@ -88,10 +98,12 @@
       "short": "Vi hörde för lite av din röst. Läs alla fyra meningarna, gärna närmare mikrofonen.",
       "rate": "Du har försökt många gånger den senaste timmen. Vänta en stund och försök igen.",
       "off": "Röstigenkänningen är inte påslagen än.",
-      "failed": "Det gick inte att lära in rösten. Försök igen, gärna i ett tystare rum.",
-      "offline": "Ingen kontakt med servern. Kontrollera nätet och försök igen.",
+      "failed": "Det gick inte att lära in rösten. Försök igen om en stund.",
+      "offline": "Ingen kontakt med servern. Din inspelning är kvar: skicka den igen.",
       "deleteFailed": "Det gick inte att ta bort rösten. Försök igen.",
-      "load": "Vi kunde inte läsa om din röst är inlagd. Ladda om sidan."
+      "load": "Vi kunde inte läsa om din röst är inlagd. Ladda om sidan.",
+      "badAudio": "Inspelningen gick inte att läsa. Spela in igen.",
+      "signedOut": "Du är utloggad. Ladda om sidan och logga in igen."
     },
     "stale": "Simon Says känner igen röster på ett nytt sätt nu, i vår egen kod. Spela in din röst en gång till, så känner vi igen dig igen."
   }

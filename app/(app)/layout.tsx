@@ -6,6 +6,7 @@ import { signOut } from "@/app/login/actions";
 import { AppNav } from "@/components/views/AppNav";
 import { DriveConsentNotice } from "@/components/google/DriveConsentNotice";
 import { TrackWrites } from "@/components/views/Freshness";
+import { StaleClient } from "@/components/views/StaleClient";
 import { ViewTransitionGuard } from "@/components/motion/ViewTransitionGuard";
 import { PageEntrance } from "@/components/motion/PageEntrance";
 import { SiteFooter } from "@/components/ui/SiteFooter";
@@ -54,6 +55,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </ViewTransition>
       <SiteFooter />
       <TrackWrites accountId={user.id} />
+      {/* Reads the URL (back/forward): its own boundary, so nothing waits on it. */}
+      <Suspense fallback={null}>
+        <StaleClient />
+      </Suspense>
       <ViewTransitionGuard />
     </OrgSwitcherProvider>
   );

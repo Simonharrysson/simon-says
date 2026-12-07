@@ -95,6 +95,151 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
   expect((await db.from("voice_profiles").select("user_id").eq("user_id", me.id)).data).toHaveLength(0);
 });
 
+/** What the page sends to /api/voice/enrol, hashed in the page (a Blob body is not always visible to the route). */
+async function hashEnrolBodies(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __enrolBodies: string[] };
+    w.__enrolBodies = [];
+    const original = window.fetch.bind(window);
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input instanceof Request ? input.url : input).includes("/api/voice/enrol") && init?.body instanceof Blob) {
+        const digest = await crypto.subtle.digest("SHA-256", await init.body.arrayBuffer());
+        w.__enrolBodies.push(`${init.body.size}:${[...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")}`);
+      }
+      return original(input, init);
+    };
+  });
+}
+
+const enrolBodies = (page: Page) => page.evaluate(() => (window as unknown as { __enrolBodies: string[] }).__enrolBodies);
+
+test("the consent text changed since the page loaded: agree to the new text, and the same reading is saved", async ({ signedIn, newEmail, db }) => {
+  // 2026-12-07: a deploy bumped the consent version while Simon's page (the Mac app) had the old
+  // one. Every reading was refused with "consent", the page said "try a quieter room", and the
+  // reading was lost. Here the page sends an older version than the server's (as such a page
+  // does); the real server refuses it with its current text. The answer is then given a sentinel
+  // version and text, so the test proves the page shows and sends the server's consent, not the
+  // one compiled into it (under next dev the two would be the same).
+  test.setTimeout(90_000);
+  const email = newEmail("rost-samtycke");
+  const { page } = await signedIn(email, "/installningar");
+  const SENTINEL = { version: "e2e-sentinel.1", title: "Jag godkänner den nya texten", text: "Den nya texten om din röst. <link>Läs mer</link>" };
+  const posts: (string | undefined)[] = [];
+  let real = "";
+  await hashEnrolBodies(page);
+  await page.route("**/api/voice/enrol", async (route) => {
+    const req = route.request();
+    const headers = await req.allHeaders();
+    posts.push(headers["x-voice-consent"]);
+    if (posts.length === 1) {
+      const res = await route.fetch({ headers: { ...headers, "x-voice-consent": "2000-01-01.1" } });
+      expect(res.status()).toBe(400);
+      const body = (await res.json()) as { error: string; consent: { version: string; title: string; text: string } };
+      expect(body.error).toBe("consent");
+      real = body.consent.version;
+      expect(body.consent.text).toContain("<link>");
+      await route.fulfill({ status: 400, json: { error: "consent", consent: SENTINEL } });
+      return;
+    }
+    // Agreed to the sentinel: the real server knows only its own version.
+    expect(headers["x-voice-consent"]).toBe(SENTINEL.version);
+    // The first agreed send finds no connection.
+    if (posts.length === 2) return route.abort("internetdisconnected");
+    await route.continue({ headers: { ...headers, "x-voice-consent": real } });
+  });
+
+  await page.goto("/orgs");
+  await page.goto("/installningar#rost");
+  const s = section(page);
+  await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await s.getByRole("checkbox", { name: /Jag godkänner att mitt röstavtryck sparas/ }).check();
+  await s.getByRole("button", { name: "Spela in min röst" }).click();
+  const recording = s.getByText(/^Spelar in · 0:\d\d$/);
+  await expect(recording).toBeVisible();
+  // Read to the end: it stops by itself and is sent.
+  await expect(s.getByText("Texten om din röst har uppdaterats")).toBeVisible({ timeout: 60_000 });
+  await expect(s.getByText("Din inspelning är kvar, du behöver inte läsa igen.", { exact: false })).toBeVisible();
+  // The server's text, unticked: never agreed for the person.
+  const tick = s.getByRole("checkbox", { name: new RegExp(SENTINEL.title) });
+  await expect(tick).not.toBeChecked();
+  await expect(s.getByText("Den nya texten om din röst.")).toBeVisible();
+  // Read in a new tab: leaving would drop the reading.
+  await expect(s.getByRole("link", { name: "Läs mer" })).toHaveAttribute("target", "_blank");
+  const save = s.getByRole("button", { name: "Godkänn och spara" });
+  await expect(save).toBeDisabled();
+  expect(formatOffenders("Din röst (reconsent)", await auditBorders(page)), "double borders").toEqual([]);
+  await expectAccessible(page);
+  await tick.check();
+  await save.click();
+
+  // No connection: the changed text stays on screen (never the page's older one), ticked, and
+  // "Skicka igen" sends the same reading with it.
+  await expect(s.getByText("Ingen kontakt med servern. Din inspelning är kvar")).toBeVisible();
+  await expect(tick).toBeChecked();
+  await expect(s.getByText("Den nya texten om din röst.")).toBeVisible();
+  await expect(s.getByRole("checkbox", { name: /Jag godkänner att mitt röstavtryck sparas/ })).toHaveCount(0);
+  const resend = s.getByRole("button", { name: "Skicka igen" });
+  // Unticked, nothing can be sent.
+  await tick.uncheck();
+  await expect(resend).toBeDisabled();
+  await tick.check();
+  await resend.click();
+
+  // Saved from the same reading: nothing read again.
+  await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
+  await expect(recording).toBeHidden();
+  expect(posts).toEqual([expect.any(String), SENTINEL.version, SENTINEL.version]);
+  const bodies = await enrolBodies(page);
+  expect(bodies).toHaveLength(3);
+  expect(new Set(bodies).size, "the same recording is sent each time").toBe(1);
+  const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const me = users.users.find((u) => u.email === email)!;
+  const { data: row } = await db.from("voice_profiles").select("consent_version").eq("user_id", me.id).single();
+  expect(row!.consent_version).toBe(real);
+});
+
+test("no connection when sending: the reading is kept, and Skicka igen sends it only with the box ticked", async ({ signedIn, newEmail, db }) => {
+  test.setTimeout(90_000);
+  const email = newEmail("rost-offline");
+  const { page } = await signedIn(email, "/installningar");
+  await hashEnrolBodies(page);
+  let posts = 0;
+  await page.route("**/api/voice/enrol", async (route) => {
+    posts += 1;
+    if (posts === 1) return route.abort("internetdisconnected");
+    await route.continue();
+  });
+  await page.goto("/orgs");
+  await page.goto("/installningar#rost");
+  const s = section(page);
+  await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
+  const tick = s.getByRole("checkbox", { name: /Jag godkänner att mitt röstavtryck sparas/ });
+  await tick.check();
+  await s.getByRole("button", { name: "Spela in min röst" }).click();
+  const recording = s.getByText(/^Spelar in · 0:\d\d$/);
+  await expect(recording).toBeVisible();
+  await expect(s.getByText("Ingen kontakt med servern. Din inspelning är kvar")).toBeVisible({ timeout: 60_000 });
+  const resend = s.getByRole("button", { name: "Skicka igen" });
+  await expect(resend).toBeEnabled();
+  // "Läs mer" opens in a new tab: leaving would drop the reading.
+  await expect(s.getByRole("link", { name: "Läs mer" })).toHaveAttribute("target", "_blank");
+  // Unticked after the failure: nothing can be sent.
+  await tick.uncheck();
+  await expect(resend).toBeDisabled();
+  expect(posts).toBe(1);
+  await tick.check();
+  await resend.click();
+  await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 30_000 });
+  await expect(recording).toBeHidden();
+  expect(posts).toBe(2);
+  const bodies = await enrolBodies(page);
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1], "the same recording is sent again").toBe(bodies[0]);
+  const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const me = users.users.find((u) => u.email === email)!;
+  expect((await db.from("voice_profiles").select("user_id").eq("user_id", me.id)).data).toHaveLength(1);
+});
+
 test("the first words light up as they are read, even when the transcript connects late", async ({ signedIn, newEmail }) => {
   // Simon read the top of two rows before a word lit (2026-12-07): the mic's audio before the
   // transcript had connected was dropped, so its first words were never heard. Now it is held from
