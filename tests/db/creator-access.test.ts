@@ -61,12 +61,14 @@ describe.skipIf(!hasLocalSupabase)("a creator who is no longer a member", () => 
   });
 
   it("someone else's org with created_by set to them never shows (the creator column alone grants nothing)", async () => {
-    // A row the service role made in the user's name, without the membership the trigger adds:
+    // A row the service role made in the user's name, the creator then out of it:
     // the creator clause only covers the creating statement, never a later read.
     const admin = adminClient();
     const { data: org, error } = await admin.from("orgs").insert({ name: "Annans förening", created_by: creator.id }).select("id").single();
     expect(error).toBeNull();
-    await admin.from("org_members").delete().eq("org_id", org!.id).eq("user_id", creator.id);
+    // Another admin first: the last admin's row can't go (keep_org_admin, 0031).
+    expect((await admin.from("org_members").insert({ org_id: org!.id, user_id: heir.id, role: "admin" })).error).toBeNull();
+    expect((await admin.from("org_members").delete().eq("org_id", org!.id).eq("user_id", creator.id)).error).toBeNull();
     expect(await getOrg(creator.db, org!.id as string)).toBeNull();
   });
 });

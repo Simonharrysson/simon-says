@@ -2,6 +2,7 @@ import { refuseDocless } from "@/lib/orgs/doc-mode-guard";
 import { NextResponse, type NextRequest } from "next/server";
 import { apiT, localizeMessage, requestLocale } from "@/lib/i18n/api";
 import { isUuid } from "@/lib/db/ids";
+import { memberOrg } from "@/lib/db/orgs";
 import { isMeetingType, PrepareBodySchema } from "@/lib/prepare/draft";
 import { loadDraft, savePrepared } from "@/lib/prepare/prepare";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -30,12 +31,13 @@ async function signedIn() {
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const t = apiT(request);
   const { id } = await params;
-  // "Ladda upp" (0074): the förening keeps no Google Docs; an agenda Doc is never written for it.
-  const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
-  if (doclessRefusal) return doclessRefusal;
   const { db, user } = await signedIn();
   if (!user) return fail("unauthenticated", 401, t("api.unauthenticated"));
   if (!isUuid(id)) return fail("not_found", 404, t("api.orgNotFound"));
+  // Members only, before anything about the org (its document mode included) answers.
+  if (!(await memberOrg(db, id, user.id))) return fail("not_found", 404, t("api.orgNotFound"));
+  const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
+  if (doclessRefusal) return doclessRefusal;
   const type = request.nextUrl.searchParams.get("typ") ?? "veckomote";
   const date = request.nextUrl.searchParams.get("datum") ?? "";
   if (!isMeetingType(type)) return fail("bad_request", 400, t("api.invalidMeetingType"));
@@ -58,12 +60,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const t = apiT(request);
   const { id } = await params;
-  // "Ladda upp" (0074): the förening keeps no Google Docs; an agenda Doc is never written for it.
-  const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
-  if (doclessRefusal) return doclessRefusal;
   const { db, user } = await signedIn();
   if (!user) return fail("unauthenticated", 401, t("api.unauthenticated"));
   if (!isUuid(id)) return fail("not_found", 404, t("api.orgNotFound"));
+  // Members only, before anything about the org (its document mode included) answers.
+  if (!(await memberOrg(db, id, user.id))) return fail("not_found", 404, t("api.orgNotFound"));
+  // "Ladda upp" (0074): the förening keeps no Google Docs; an agenda Doc is never written for it.
+  const doclessRefusal = await refuseDocless(id, t("api.needsDrive"));
+  if (doclessRefusal) return doclessRefusal;
   const parsed = PrepareBodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return fail("bad_request", 400, t("api.invalidAgenda"));
   try {

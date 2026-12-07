@@ -285,11 +285,16 @@ export async function leaveOrg(db: Db, orgId: string): Promise<RemoveMemberResul
 /**
  * Delete an org and everything under it (cascade). Admins only, no live meeting; the caller
  * must type the org's exact name. The Google Docs stay in their owners' Drive. Its usage rows
- * and its entry in org_creations stay (caps and the lifetime creation cap).
+ * and its entry in org_creations stay (caps and the lifetime creation cap). A non-member: not_found.
  */
 export async function deleteOrg(db: Db, orgId: string, confirmName: string): Promise<DeleteResult> {
-  const org = await getOrg(db, orgId);
-  if (!org) return "not_found";
+  // Members only, whatever RLS lets through: anyone else learns nothing (not even the name check).
+  const {
+    data: { user },
+  } = await db.auth.getUser();
+  const access = user ? await memberOrg(db, orgId, user.id) : null;
+  if (!access) return "not_found";
+  const { org } = access;
   if (confirmName.trim() !== org.name) return "name_mismatch";
   const { data: active, error: activeError } = await db
     .from("meetings")

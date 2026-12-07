@@ -10,9 +10,9 @@
 -- now() (the transaction's start) and has no client insert or update grant, so a later request's
 -- now() is always newer. Every read after that needs a membership row, like for anyone else.
 --
--- Backward compatible with the deployed code (one policy replaced, nothing else touched): creation reads its row back as before;
+-- Backward compatible with the deployed code (one policy's condition changed, nothing else touched): creation reads its row back as before;
 -- only someone who is not a member stops seeing the org. No grant changes (service_role untouched).
 
-drop policy orgs_select on public.orgs;
-create policy orgs_select on public.orgs for select to authenticated
+-- One atomic statement (no moment without a SELECT policy); the role (authenticated) is kept.
+alter policy orgs_select on public.orgs
   using (public.is_org_member(id) or (created_by = (select auth.uid()) and created_at = now()));
