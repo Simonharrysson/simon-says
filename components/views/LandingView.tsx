@@ -129,8 +129,20 @@ export function LandingView({ user }: LandingViewProps) {
               {t("close.title")}
             </h2>
             <p className="max-w-[34rem] text-lg text-on-ink/80">{user ? t("close.signedIn") : t("close.text")}</p>
-            <div className="mt-3 flex flex-col items-center gap-3 max-[30rem]:w-full">
-              <DownloadButton variant="secondary" className="max-[30rem]:w-full" />
+            {/* The focus ring in the panel's own text colour: the site's blue is too faint on ink in dark mode. */}
+            <div className="mt-3 flex flex-col items-center gap-3 max-[30rem]:w-full [&_a:focus-visible]:outline-on-ink">
+              <div className="flex flex-wrap items-center justify-center gap-2 max-[30rem]:w-full max-[30rem]:flex-col max-[30rem]:items-stretch">
+                <DownloadButton variant="secondary" className="max-[30rem]:w-full" />
+                {user && (
+                  <a
+                    href="/hem"
+                    className={cn(buttonVariants({ size: "lg" }), "border-transparent bg-transparent text-on-ink hover:bg-on-ink/10 max-[30rem]:w-full")}
+                  >
+                    <span>{t("toApp")}</span>
+                    <IconArrowRight size={18} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
               <p className="text-sm text-on-ink/70">{t("downloadNote")}</p>
             </div>
           </div>

@@ -42,6 +42,8 @@ export function parseFeed(yml: string): { version: string | null; urls: string[]
  * feed's folder, the same way electron-updater reads them.
  */
 export function safeDmgUrl(entry: string): string | null {
+  // A bare "?" or "#" leaves no search or hash on the parsed URL: refuse it on the raw entry.
+  if (/[?#]/.test(entry)) return null;
   let url: URL;
   try {
     url = new URL(entry, `${FEED_ORIGIN}${FEED_PREFIX}`);
@@ -54,7 +56,8 @@ export function safeDmgUrl(entry: string): string | null {
   if (!url.pathname.startsWith(FEED_PREFIX)) return null;
   const name = url.pathname.slice(FEED_PREFIX.length);
   if (!/^[A-Za-z0-9._-]+\.dmg$/.test(name)) return null;
-  return url.href;
+  // Built from our own constants and the checked name only, never from the parsed URL.
+  return `${FEED_ORIGIN}${FEED_PREFIX}${name}`;
 }
 
 /**
@@ -72,28 +75,55 @@ export function pickMacRelease(yml: string): MacRelease | null {
 }
 
 const TTL_MS = 5 * 60 * 1000;
+/** After a failed read with a release in hand: try the feed again in 30 s, not on every visit. */
+const RETRY_MS = 30 * 1000;
+/** The feed is a few hundred bytes; anything far bigger is not our feed. */
+export const MAX_FEED_BYTES = 64 * 1024;
+
 let cached: { release: MacRelease; at: number } | null = null;
+let inFlight: Promise<MacRelease | null> | null = null;
+
+/** The feed's text, or null when it is not a plain 200 under MAX_FEED_BYTES (redirects refused). */
+async function readFeed(fetcher: typeof fetch): Promise<string | null> {
+  const res = await fetcher(FEED_URL, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
+  if (!res.ok) return null;
+  const declared = Number(res.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > MAX_FEED_BYTES) return null;
+  const text = await res.text();
+  return text.length > MAX_FEED_BYTES ? null : text;
+}
 
 /**
  * The newest release, read from the feed at most every 5 minutes per server instance. Only a good
- * answer is kept: a failed read is tried again on the next visit, and until then the last good
- * release (if any) is still offered.
+ * answer is kept. When a read fails, the last good release (if any) is still offered and the feed
+ * is tried again 30 s later; with nothing in hand, the next visit tries again. Visits that arrive
+ * while a read is under way share it.
  */
 export async function latestMacRelease(fetcher: typeof fetch = fetch, now: number = Date.now()): Promise<MacRelease | null> {
   if (cached && now - cached.at < TTL_MS) return cached.release;
-  try {
-    const res = await fetcher(FEED_URL, { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return cached?.release ?? null;
-    const release = pickMacRelease(await res.text());
-    if (!release) return cached?.release ?? null;
-    cached = { release, at: now };
-    return release;
-  } catch {
-    return cached?.release ?? null;
-  }
+  if (inFlight) return inFlight;
+  inFlight = (async () => {
+    try {
+      const text = await readFeed(fetcher);
+      const release = text === null ? null : pickMacRelease(text);
+      if (release) {
+        cached = { release, at: now };
+        return release;
+      }
+    } catch {
+      // Network error, timeout or a refused redirect: same as a bad answer.
+    }
+    if (!cached) return null;
+    cached = { release: cached.release, at: now - TTL_MS + RETRY_MS };
+    return cached.release;
+  })().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
 }
 
 /** Tests only: forget the cached release. */
 export function resetMacReleaseCache(): void {
   cached = null;
+  inFlight = null;
 }

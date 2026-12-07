@@ -53,8 +53,9 @@ export function softwareApplicationJsonLd(description: string): string {
     url: `${appOrigin()}/`,
     description,
     applicationCategory: "BusinessApplication",
-    operatingSystem: "macOS 12+, Web",
-    downloadUrl: `${appOrigin()}/ladda-ner/mac`,
+    operatingSystem: "macOS 13+, Web",
+    // Free while in beta (the landing says so); no rating or review.
+    offers: { "@type": "Offer", price: "0", priceCurrency: "SEK" },
     inLanguage: ["sv", "en"],
     publisher: { "@type": "Organization", name: "Harrysson & Company AB" },
   };

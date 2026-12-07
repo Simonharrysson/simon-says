@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FEED_URL, latestMacRelease, parseFeed, pickMacRelease, resetMacReleaseCache, safeDmgUrl } from "./desktop-download";
+import { FEED_URL, MAX_FEED_BYTES, latestMacRelease, parseFeed, pickMacRelease, resetMacReleaseCache, safeDmgUrl } from "./desktop-download";
 
 const BASE = "https://ubwygyhhzx7ekxo8.public.blob.vercel-storage.com/desktop/mac/";
 
@@ -58,6 +58,8 @@ describe("safeDmgUrl", () => {
     ["a subfolder", "old/SimonSays-0.1.0-arm64.dmg"],
     ["an encoded slash", "a%2Fb.dmg"],
     ["a query", "SimonSays-0.1.0-arm64.dmg?x=1"],
+    ["an empty query", "SimonSays-0.1.0-arm64.dmg?"],
+    ["an empty fragment", "SimonSays-0.1.0-arm64.dmg#"],
     ["a fragment", "SimonSays-0.1.0-arm64.dmg#x"],
     ["not a dmg", "SimonSays-0.1.0-arm64.zip"],
     ["javascript", "javascript:alert(1)//.dmg"],
@@ -88,7 +90,7 @@ describe("latestMacRelease", () => {
   it("reads the feed and keeps a good answer for 5 minutes", async () => {
     const fetcher = ok(FEED);
     expect(await latestMacRelease(fetcher, 0)).toEqual({ version: "0.2.0", dmgUrl: `${BASE}SimonSays-0.2.0-arm64.dmg` });
-    expect(fetcher).toHaveBeenCalledWith(FEED_URL, expect.objectContaining({ cache: "no-store" }));
+    expect(fetcher).toHaveBeenCalledWith(FEED_URL, expect.objectContaining({ cache: "no-store", redirect: "error" }));
     await latestMacRelease(fetcher, 4 * 60 * 1000);
     expect(fetcher).toHaveBeenCalledTimes(1);
     await latestMacRelease(fetcher, 6 * 60 * 1000);
@@ -109,6 +111,36 @@ describe("latestMacRelease", () => {
     }) as unknown as typeof fetch;
     expect((await latestMacRelease(thrown, 10 * 60 * 1000))?.version).toBe("0.2.0");
     expect((await latestMacRelease(ok("version: 9\nfiles: []\n"), 20 * 60 * 1000))?.version).toBe("0.2.0");
+  });
+
+  it("while the feed is down, tries it again after 30 s, not on every visit", async () => {
+    await latestMacRelease(ok(FEED), 0);
+    const down = vi.fn(async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
+    const t = 10 * 60 * 1000;
+    await latestMacRelease(down, t);
+    await latestMacRelease(down, t + 10_000);
+    expect(down).toHaveBeenCalledTimes(1);
+    await latestMacRelease(down, t + 31_000);
+    expect(down).toHaveBeenCalledTimes(2);
+  });
+
+  it("visits during one read share it", async () => {
+    let release!: (r: Response) => void;
+    const slow = vi.fn(() => new Promise<Response>((r) => (release = r))) as unknown as typeof fetch;
+    const a = latestMacRelease(slow, 0);
+    const b = latestMacRelease(slow, 0);
+    release(new Response(FEED, { status: 200 }));
+    expect((await a)?.version).toBe("0.2.0");
+    expect((await b)?.version).toBe("0.2.0");
+    expect(slow).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a feed bigger than 64 KB", async () => {
+    const big = FEED + "#".repeat(MAX_FEED_BYTES);
+    expect(await latestMacRelease(ok(big), 0)).toBeNull();
+    resetMacReleaseCache();
+    const declared = vi.fn(async () => new Response(FEED, { status: 200, headers: { "content-length": String(MAX_FEED_BYTES + 1) } })) as unknown as typeof fetch;
+    expect(await latestMacRelease(declared, 0)).toBeNull();
   });
 
   it("is null when the feed cannot be read and nothing was read before", async () => {

@@ -43,7 +43,7 @@ for (const width of [390, 1440]) {
       for (const name of ["Spela in mötet", "Få anteckningar och uppgifter", "Se vem som sa vad"]) {
         await expect(page.getByRole("heading", { level: 3, name })).toBeVisible();
       }
-      await expect(page.getByText("Apple Silicon · macOS 12 eller senare · gratis under beta").first()).toBeVisible();
+      await expect(page.getByText("Apple Silicon · macOS 13 eller senare · gratis under beta").first()).toBeVisible();
       // Hero and closing panel; the header's short "Ladda ner" when it fits.
       const downloads = page.getByRole("link", { name: "Ladda ner för Mac" });
       await expect(downloads).toHaveCount(2);
@@ -57,7 +57,7 @@ for (const width of [390, 1440]) {
       await expect(page.getByRole("button", { name: "Kom igång gratis" })).toHaveCount(0);
 
       await page.getByRole("button", { name: "Vilka Mac fungerar?" }).click();
-      await expect(page.getByText("Mac med Apple Silicon (M1 eller senare) och macOS 12 eller senare.", { exact: false })).toBeVisible();
+      await expect(page.getByText("Mac med Apple Silicon (M1 eller senare) och macOS 13 eller senare.", { exact: false })).toBeVisible();
       await page.getByRole("button", { name: "Vad händer med ljudet?" }).click();
       await expect(page.getByRole("link", { name: "integritetsinformationen" })).toHaveAttribute("href", "/integritet");
 
@@ -82,7 +82,8 @@ for (const width of [390, 1440]) {
 }
 
 // The download link: a 302 to the newest arm64 DMG in the update feed, on our Blob store only,
-// never cached. (Reads the live feed: the published build is the one people get.)
+// never cached. This reads the live feed, so it only checks where the redirect may go; parsing,
+// the host and path checks, size limits and caching are covered by lib/desktop-download.test.ts.
 test("/ladda-ner/mac sends the newest Mac DMG from the update feed", async ({ request }) => {
   const res = await request.get("/ladda-ner/mac", { maxRedirects: 0 });
   expect(res.status()).toBe(302);
