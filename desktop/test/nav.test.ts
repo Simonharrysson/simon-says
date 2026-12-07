@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { siteOrigin } from "../src/config";
+import { siteOrigin, testHarness } from "../src/config";
 import { browserHandoff, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayCheck, mayGrant, newMeetingPath } from "../src/nav";
 
 const O = "https://simonsays.harrysson.co";
@@ -11,6 +11,16 @@ describe("siteOrigin", () => {
     expect(siteOrigin({ SIMON_SAYS_URL: "http://localhost:3000/hem" })).toBe("http://localhost:3000");
     expect(() => siteOrigin({ SIMON_SAYS_URL: "http://evil.test" })).toThrow();
     expect(() => siteOrigin({ SIMON_SAYS_URL: "file:///etc/passwd" })).toThrow();
+  });
+});
+
+describe("testHarness", () => {
+  it("only unpackaged, only with SIMON_SAYS_E2E=1 and an absolute data folder", () => {
+    expect(testHarness(false, {})).toBeNull();
+    expect(testHarness(true, { SIMON_SAYS_E2E: "1", SIMON_SAYS_USER_DATA: "/tmp/x" })).toBeNull();
+    expect(testHarness(false, { SIMON_SAYS_E2E: "1", SIMON_SAYS_USER_DATA: "/tmp/x" })).toEqual({ userData: "/tmp/x" });
+    expect(() => testHarness(false, { SIMON_SAYS_E2E: "1" })).toThrow();
+    expect(() => testHarness(false, { SIMON_SAYS_E2E: "1", SIMON_SAYS_USER_DATA: "relative" })).toThrow();
   });
 });
 

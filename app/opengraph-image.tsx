@@ -49,8 +49,8 @@ export default async function OpengraphImage() {
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: 520 }}>
           <div style={{ fontFamily: "Instrument Serif", fontSize: 42, letterSpacing: -0.5 }}>Simon Says</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-            <div style={{ fontSize: 70, lineHeight: 1.0, letterSpacing: -2.6 }}>{landing.heroTitle}</div>
-            <div style={{ fontSize: 24, lineHeight: 1.35, color: ink2 }}>{landing.freeLine}</div>
+            <div style={{ fontSize: 50, lineHeight: 1.04, letterSpacing: -1.8 }}>{landing.heroTitle}</div>
+            <div style={{ fontSize: 24, lineHeight: 1.35, color: ink2 }}>{landing.downloadNote}</div>
           </div>
           <div style={{ fontSize: 20, color: ink2 }}>{new URL(appOrigin()).host}</div>
         </div>

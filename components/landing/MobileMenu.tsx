@@ -3,16 +3,16 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import type { FormAction } from "@/components/ui/ConfirmAction";
 import { IconMenu, IconX } from "@/components/ui/icons";
-import { StartAction } from "./StartAction";
+import { DownloadButton } from "./DownloadButton";
 
 /**
  * The header's menu below 64rem: a sheet from the top (Radix Dialog: focus trapped, Esc and the
  * backdrop close it, focus goes back to the button). A link closes it and scrolls to its section.
  */
-export function MobileMenu({ links, signedIn, signIn }: { links: { href: string; label: string }[]; signedIn: boolean; signIn: FormAction }) {
+export function MobileMenu({ links, signedIn }: { links: { href: string; label: string }[]; signedIn: boolean }) {
   const t = useTranslations("landing.nav");
+  const landing = useTranslations("landing");
   const [open, setOpen] = useState(false);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
@@ -47,12 +47,13 @@ export function MobileMenu({ links, signedIn, signIn }: { links: { href: string;
             ))}
           </nav>
           <div className="mt-6 flex flex-col gap-2 px-gutter">
-            <StartAction signedIn={signedIn} signIn={signIn} block />
-            {!signedIn && (
-              <a href="/login" className="press inline-flex min-h-12 items-center justify-center rounded-md text-base font-medium text-ink-2 no-underline hover:bg-sunk hover:text-ink hover:no-underline">
-                {t("signIn")}
-              </a>
-            )}
+            <DownloadButton block />
+            <a
+              href={signedIn ? "/hem" : "/login"}
+              className="press inline-flex min-h-12 items-center justify-center rounded-md text-base font-medium text-ink-2 no-underline hover:bg-sunk hover:text-ink hover:no-underline"
+            >
+              {signedIn ? landing("toApp") : t("signIn")}
+            </a>
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

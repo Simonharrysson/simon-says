@@ -24,9 +24,26 @@ export const ADMIN_EMAIL = "admin@e2e.test";
  */
 export const OPERATORS = ["operator-0@e2e.test", "operator-1@e2e.test", "operator-2@e2e.test", "operator-3@e2e.test"];
 
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * `url` if it is a local Supabase (a loopback host), else an error: the e2e helpers mint sessions
+ * and write rows with its service role, so they must never reach a real project (as lib/e2e/guard.ts).
+ */
+export function assertLocalSupabase(url: string | undefined): string {
+  let host = "";
+  try {
+    host = new URL(url ?? "").hostname;
+  } catch {
+    // Not a URL: refused below.
+  }
+  if (!LOOPBACK.has(host)) throw new Error("e2e: LOCAL_SUPABASE_API_URL must be a local Supabase (127.0.0.1, localhost or [::1])");
+  return url!;
+}
+
 function localSupabase(): { url: string; anon: string; service: string } {
   const { LOCAL_SUPABASE_API_URL: url, LOCAL_SUPABASE_ANON_KEY: anon, LOCAL_SUPABASE_SERVICE_ROLE_KEY: service } = process.env;
-  if (url && anon && service) return { url, anon, service };
+  if (url && anon && service) return { url: assertLocalSupabase(url), anon, service };
   // Pages that need no database (landing, login, integritet) can run without the stack.
   if (process.env.E2E_NO_DB === "1") return { url: "http://127.0.0.1:54321", anon: "none", service: "none" };
   let out: string;
@@ -38,6 +55,7 @@ function localSupabase(): { url: string; anon: string; service: string } {
   const get = (k: string) => out.match(new RegExp(`^${k}="?([^"\\n]*)"?$`, "m"))?.[1] ?? "";
   const found = { url: get("API_URL"), anon: get("ANON_KEY"), service: get("SERVICE_ROLE_KEY") };
   if (!found.url || !found.anon || !found.service) throw new Error("e2e: `supabase status -o env` gave no API_URL/ANON_KEY/SERVICE_ROLE_KEY");
+  assertLocalSupabase(found.url);
   // Cache for the workers (they inherit the runner's env).
   Object.assign(process.env, { LOCAL_SUPABASE_API_URL: found.url, LOCAL_SUPABASE_ANON_KEY: found.anon, LOCAL_SUPABASE_SERVICE_ROLE_KEY: found.service });
   return found;

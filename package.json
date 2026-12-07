@@ -29,7 +29,8 @@
     "check-picker-folder": "tsx --conditions=react-server scripts/check-picker-folder.ts",
     "suite": "tsx --conditions=react-server scripts/suite.ts",
     "e2e": "playwright test",
-    "e2e:fakes": "tsx --conditions=react-server e2e/fakes/server.ts"
+    "e2e:fakes": "tsx --conditions=react-server e2e/fakes/server.ts",
+    "e2e:desktop": "npm --prefix desktop run build && playwright test -c playwright.desktop.config.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.13.0",

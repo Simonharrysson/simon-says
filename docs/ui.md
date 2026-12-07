@@ -27,7 +27,9 @@ left over from it and now mean what the table below says.)
   the badge or headline only supports them. Lists use en-dash markers, not discs. (The old `.magnet`
   dot was removed 2026-11-26.) Lists that need a marker use the `list-dash` utility. The mic level ring stays: it follows the live mic.
 - **The logo** is the wordmark "Simon Says" set in Instrument Serif 400 (`next/font/google`,
-  `--font-wordmark`, Tailwind `font-logo`, used only by `Wordmark`). No mark, no dot.
+  `--font-wordmark`, Tailwind `font-logo`). No mark, no dot. The landing and the Mac download page
+  also set their headings in it (Simon's brief, 2026-12-07); the app itself stays Geist. Weight 400
+  only, never faux-bolded (`font-normal [font-synthesis:none]`).
 - **The Google Doc keeps its own look.** Wherever we draw the Doc (landing, edit demo, format
   preview) it is white paper in a system face, so people recognise "that's the Doc", not our UI.
 - Refused on purpose: gradients, glass, cards-with-icons grids, eyebrow labels, heavy shadows.
