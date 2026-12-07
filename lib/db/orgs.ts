@@ -107,6 +107,24 @@ export async function memberRole(db: Db, orgId: string, userId: string): Promise
   return data?.role ?? null;
 }
 
+export type MemberOrg = { org: OrgRow; role: OrgMemberRow["role"] };
+
+/**
+ * Membership, not a readable org row, opens an org: the org with the viewer's role, or null when
+ * either is missing. A creator who left could read the row (orgs_select before 0107), so every page
+ * and route asks this before it reads anything with the service role. Meeting guests and share
+ * links have their own gates (lib/home/meeting.ts, lib/share) and never come through here.
+ */
+export function asMember(org: OrgRow | null, role: OrgMemberRow["role"] | null): MemberOrg | null {
+  return org && role ? { org, role } : null;
+}
+
+/** `asMember` for a known user: the org and their role, read in parallel as the user (RLS). */
+export async function memberOrg(db: Db, orgId: string, userId: string): Promise<MemberOrg | null> {
+  const [org, role] = await Promise.all([getOrg(db, orgId), memberRole(db, orgId, userId)]);
+  return asMember(org, role);
+}
+
 export async function updateOrgSettings(
   db: Db,
   orgId: string,

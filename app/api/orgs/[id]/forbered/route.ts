@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { stockholmDateTime } from "@/lib/calendar/events";
 import { EVENT_ID, orgEvent } from "@/lib/calendar/load";
 import { isUuid } from "@/lib/db/ids";
-import { getOrg, myRole } from "@/lib/db/orgs";
+import { memberOrg } from "@/lib/db/orgs";
 import { localDate } from "@/lib/docs/create";
 import { apiT } from "@/lib/i18n/api";
 import { normalizeItems, slotFor } from "@/lib/prep/model";
@@ -33,8 +33,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } = await db.auth.getUser();
   if (!user) return fail("unauthenticated", 401, t("api.unauthenticated"));
   if (!isUuid(id)) return fail("not_found", 404, t("api.orgNotFound"));
-  const org = await getOrg(db, id);
-  if (!org || org.kind === "privat" || (await myRole(db, id)) === null) return fail("not_found", 404, t("api.orgNotFound"));
+  const access = await memberOrg(db, id, user.id);
+  if (!access || access.org.kind === "privat") return fail("not_found", 404, t("api.orgNotFound"));
+  const { org } = access;
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const items = normalizeItems(body?.items);
