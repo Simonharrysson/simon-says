@@ -10,7 +10,8 @@ export const JUST_MADE_MS = 2_000;
 /**
  * A copy made before this tab's own write is refreshed only once it has stayed on screen this long:
  * a page passed through while switching quickly after a save is never refreshed (a refresh clears
- * the router's cache). A copy refreshed for its age (`"refresh-now"`) never waits.
+ * the router's cache). An old copy of a page with live meeting state (`"refresh-now"`, the org
+ * page) never waits.
  */
 export const SETTLE_MS = 600;
 
@@ -48,7 +49,7 @@ let tokens = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/** "refresh": after SETTLE_MS on screen (this tab wrote since); "refresh-now": at once (it is old). */
+/** "refresh": after SETTLE_MS on screen (this tab wrote since); "refresh-now": old, at once where live state shows. */
 export type Verdict = "fresh" | "refresh" | "refresh-now";
 
 /**

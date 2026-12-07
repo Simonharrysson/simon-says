@@ -68,12 +68,10 @@ export function useWarmAhead(
   const key = hrefs.join(" ");
   useEffect(() => {
     if (!enabled || revalidating || !key) return;
-    const prefetch = (href: string) => {
-      // `skipShown`: the page on screen was just rendered (it is what a refresh renders).
-      if (skipShown && href === window.location.pathname + window.location.search) return;
-      router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
-    };
-    const run = () => warmInIdle(key.split(" "), prefetch, { delay, every, retry });
+    const prefetch = (href: string) => router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
+    // `skipShown`: the page on screen was just rendered (it is what a refresh renders).
+    const skip = skipShown ? (href: string) => href === window.location.pathname + window.location.search : undefined;
+    const run = () => warmInIdle(key.split(" "), prefetch, { delay, every, retry, skip });
     let cancel = run();
     // Back in a tab that was hidden: render ahead what waited (and what went old meanwhile).
     const onShow = () => {

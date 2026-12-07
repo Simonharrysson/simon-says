@@ -48,10 +48,15 @@ function waitFor(href: string, now: number, every: number): number {
 /**
  * Renders `hrefs` ahead in idle time, one per idle slot, after `delay` ms, skipping any done
  * within `every` ms. With `retry`, one skipped that way is rendered ahead as soon as its interval
- * ends (a refresh cleared the router's cache meanwhile: the page is never left cold). Nothing on
+ * ends (a refresh cleared the router's cache meanwhile: the page is never left cold). One `skip`
+ * says no to is neither rendered ahead nor counted as done. Nothing on
  * a low-data connection (`lowData`). Returns a cancel (what is already asked for stays asked for).
  */
-export function warmInIdle(hrefs: string[], prefetch: (href: string) => void, opts: { delay?: number; every?: number; retry?: boolean } = {}): () => void {
+export function warmInIdle(
+  hrefs: string[],
+  prefetch: (href: string) => void,
+  opts: { delay?: number; every?: number; retry?: boolean; skip?: (href: string) => boolean } = {},
+): () => void {
   if (lowData()) return () => {};
   const every = opts.every ?? REWARM_MS;
   let cancelIdle: () => void = () => {};
@@ -69,8 +74,13 @@ export function warmInIdle(hrefs: string[], prefetch: (href: string) => void, op
       if (opts.retry && skipped.length) {
         const now = Date.now();
         const wait = Math.min(...skipped.map((h) => waitFor(h, now, every)));
-        retryTimer = setTimeout(() => (cancelRetry = warmInIdle(skipped, prefetch, { every, retry: true })), wait + 50);
+        retryTimer = setTimeout(() => (cancelRetry = warmInIdle(skipped, prefetch, { every, retry: true, skip: opts.skip })), wait + 50);
       }
+      return;
+    }
+    // `skip`: not now (the page on screen), and not counted as rendered ahead either.
+    if (opts.skip?.(href)) {
+      cancelIdle = whenIdle(next);
       return;
     }
     if (claimWarm(href, Date.now(), every)) prefetch(href);

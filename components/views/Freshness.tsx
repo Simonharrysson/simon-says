@@ -21,9 +21,9 @@ import { holdAccount } from "@/lib/ui/account-channel";
 //   non-GET request: TrackWrites; or a live signal: lib/ui/changes.ts) and the copy is not one
 //   just made for it, or
 // - the copy was rendered more than 30 s ago (never twice within 10 s: a wrong clock can't loop).
-// An old copy is refreshed as it shows; one made before a write waits until it has stayed on
-// screen a moment (SETTLE_MS), so switching quickly after a save never refreshes the pages passed
-// through. One refresh at a time for the whole tab (`startRefresh`), and the age rule rests 10 s
+// An old copy of a page with live meeting state (the org page: `Fresh live`) is refreshed as it
+// shows; any other waits until it has stayed on screen a moment (SETTLE_MS), so switching quickly
+// never refreshes the pages passed through. One refresh at a time for the whole tab (`startRefresh`), and the age rule rests 10 s
 // after each. While it runs `useRevalidating()` is true, and the org page holds its live meeting
 // controls (Starta, Fortsätt, Avsluta: LiveGate in OrgTabsShell), so nothing old about a meeting
 // can be pressed; the rest of the page, links included, stays usable.
@@ -77,7 +77,7 @@ function documentAt(): number | undefined {
  * prefetched one), it is refreshed in the background if it may be out of date (lib/ui/freshness.ts
  * `judge`). While that refresh runs, `useRevalidating()` is true.
  */
-export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; renderedAt: number }) {
+export function RefreshIfStale({ renderId, renderedAt, live = false }: { renderId: string; renderedAt: number; live?: boolean }) {
   const handled = useRef<string | null>(null);
   const refresh = useBackgroundRefresh();
   const refreshRef = useRef(refresh);
@@ -88,15 +88,18 @@ export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; ren
     noteShown(window.location.pathname + window.location.search, renderId);
     const verdict = judge(renderedAt, Date.now(), lastChange(), documentAt());
     if (verdict === "fresh") return;
-    // Older than 30 s: refreshed as it shows. It may show a meeting that has ended meanwhile, and
-    // until its fresh render lands only the controls that act on live meeting state are held
-    // (LiveGate); everything else, navigation included, works at once.
-    if (verdict === "refresh-now") {
+    // A page with live meeting state (the org page), older than 30 s: refreshed as it shows. It may
+    // show a meeting that has ended meanwhile, and until its fresh render lands only the controls
+    // that act on live state are held (LiveGate); everything else, navigation included, works at
+    // once. Any other page waits to settle like a copy made before a write: refreshing every old
+    // copy passed through while switching quickly (Hem, Privat) would clear the router's cache
+    // under the next clicks.
+    if (verdict === "refresh-now" && live) {
       refreshRef.current();
       return;
     }
-    // Made before this tab's own write: only once it has stayed on screen for SETTLE_MS, in idle
-    // time. A copy left sooner (switching quickly after a save) never refreshes; the next one shown
+    // Otherwise only once it has stayed on screen for SETTLE_MS, in idle time. A copy left sooner
+    // (switching quickly) never refreshes; the next one shown
     // is judged in its turn. (A refresh clears the router's cache and competes with the click after
     // it, so refreshing every copy in passing made switching wait on the server.) Meanwhile it
     // counts as revalidating (useRevalidating): live controls are held at once, and nothing is

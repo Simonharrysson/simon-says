@@ -63,10 +63,11 @@ export function AppNav({ email, signOut, hasPrivat = false }: { email: string; s
   const [warmIds, setWarmIds] = useState<string[]>([]);
   // After hydration (localStorage), and once per list: a visit reorders it for the next load.
   useEffect(() => setWarmIds(recentFirst(ids ? ids.split(" ") : [], WARM_ORGS)), [ids]);
+  // The org on screen is left to the line below (it already shows; leaving it puts it back here).
   useWarmAhead(
-    warmIds.map((id) => orgTabHref(id, "moten")),
+    warmIds.filter((id) => id !== here).map((id) => orgTabHref(id, "moten")),
     true,
-    { delay: 1_500, every: ORG_REWARM_MS, followClears: false, skipShown: true },
+    { delay: 1_500, every: ORG_REWARM_MS, followClears: false },
   );
   // The org on screen is the one most likely gone back to: after a refresh cleared the router's
   // cache, its Möten is rendered ahead again (at most every 30 s), unless it is what shows.

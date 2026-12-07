@@ -66,6 +66,18 @@ describe("warmInIdle", () => {
     }
   });
 
+  it("a skipped page is neither rendered ahead nor counted as done", async () => {
+    vi.useFakeTimers();
+    const done: string[] = [];
+    warmInIdle(["/orgs/a", "/orgs/b"], (h) => done.push(h), { every: 300_000, skip: (h) => h === "/orgs/a" });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toEqual(["/orgs/b"]);
+    // On another page a moment later: rendered ahead then, not held back for 5 min.
+    warmInIdle(["/orgs/a"], (h) => done.push(h), { every: 300_000 });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toEqual(["/orgs/b", "/orgs/a"]);
+  });
+
   it("stops when cancelled", async () => {
     vi.useFakeTimers();
     const done: string[] = [];

@@ -555,7 +555,7 @@ export default async function OrgPage({
 
   return (
     <>
-      <Fresh renderedAt={renderedAt} />
+      <Fresh renderedAt={renderedAt} live />
       <OrgDetailView
         org={org}
         isAdmin={role === "admin"}
