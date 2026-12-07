@@ -44,7 +44,7 @@ export function publicMetadata({
   };
 }
 
-/** JSON-LD for the landing: the product as a web app. No ratings or reviews (we have none). */
+/** JSON-LD for the landing: the Mac app (it also runs in the browser). No ratings or reviews (we have none). */
 export function softwareApplicationJsonLd(description: string): string {
   const data = {
     "@context": "https://schema.org",
@@ -53,7 +53,8 @@ export function softwareApplicationJsonLd(description: string): string {
     url: `${appOrigin()}/`,
     description,
     applicationCategory: "BusinessApplication",
-    operatingSystem: "Web",
+    operatingSystem: "macOS 12+, Web",
+    downloadUrl: `${appOrigin()}/ladda-ner/mac`,
     inLanguage: ["sv", "en"],
     publisher: { "@type": "Organization", name: "Harrysson & Company AB" },
   };

@@ -1,6 +1,6 @@
 import { AppLink } from "./AppLink";
 
-/** The logo: "Simon Says" set in Instrument Serif 400 (the only place that face is used; never faux-bolded). No mark, no dot. */
+/** The logo: "Simon Says" set in Instrument Serif 400 (also the landing's headings; never faux-bolded). No mark, no dot. */
 export function Wordmark({ href = "/" }: { href?: string }) {
   return (
     <AppLink

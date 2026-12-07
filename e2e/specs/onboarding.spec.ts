@@ -1,6 +1,6 @@
 import { expect, expectAccessible, openMoreFeatures, test } from "../fixtures";
 
-// Landing → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
+// Landing → Använd i webbläsaren → Logga in med Google → create a förening → Kom igång (some steps done, some skipped)
 // → the förening page. A brand-new user each time (a user may create at most two föreningar).
 // The short guide (walkthrough 2026-11-29; PR D retired "Mötesdokument": the notes live in Simon
 // Says, Google is only the optional export): Namn och ikon → Styrelsen → Kalender → Nu är ni redo
@@ -19,8 +19,10 @@ test("a new user signs in, creates a förening and goes through Kom igång @phon
   const me = nextLogin.email.split("@")[0];
   const orgName = `Testföreningen ${Date.now().toString(36)}`;
 
+  // The landing's "Använd i webbläsaren" (the web way in, next to the Mac download).
   await page.goto("/");
-  await page.getByRole("button", { name: "Kom igång gratis" }).first().click();
+  await page.getByRole("link", { name: "Använd i webbläsaren" }).click();
+  await page.getByRole("button", { name: "Logga in med Google" }).click();
   await expect(page).toHaveURL(/\/orgs$/);
   await expect(page.getByRole("heading", { name: "Organisationer" })).toBeVisible();
   await expect(page.getByText("Du är inte med i någon organisation än")).toBeVisible();
