@@ -18,6 +18,8 @@ protocols:
       - simonsays
 mac:
   category: public.app-category.productivity
+  # The app icon: resources/icon.svg (+ icon-small.svg for <= 32 px), built by `npm run icon` (scripts/make-app-icon.mjs).
+  icon: resources/icon.icns
   target:
     - target: dmg
       arch: [arm64, x64]
