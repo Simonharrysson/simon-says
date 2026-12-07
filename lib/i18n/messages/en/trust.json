@@ -22,7 +22,7 @@
     "audioTitle": "Audio is kept for 90 days",
     "audioText": "We keep the audio for up to 90 days to improve quality. Only the Simon Says team can listen. Pause stops the recording, and deleting the meeting deletes the audio at once.",
     "whereTitle": "The database in the EU, the AI services outside",
-    "whereText": "The database is in Ireland and the server in Stockholm. Transcription and notes are done by ElevenLabs and Anthropic, outside the EU. Voice recognition, for those who added their own voice, runs on our own server in Stockholm.",
+    "whereText": "The database and meeting audio are with Supabase in Ireland and the server with Vercel in Stockholm. Transcription and notes are done by ElevenLabs and Anthropic, outside the EU. Voice recognition, for those who added their own voice, is done by our own code at Vercel in Stockholm.",
     "whoTitle": "The right person sees the right meeting",
     "whoText": "Private meetings and groups decide who sees what. The organisation's admins see every meeting.",
     "deleteTitle": "You can delete",
@@ -36,13 +36,13 @@
     "people": "<strong>Accounts and people:</strong> name and e-mail from the Google sign-in, and the organisation's people list.",
     "usage": "<strong>Usage:</strong> seconds of audio and cost per organisation and day, to keep the limits.",
     "more": "The full list, including calendar, invitations and imported old meeting notes, is under <link>Privacy</link>.",
-    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the organisation added their voice, our own server in Stockholm compares each transcript line, guests' too, with the added voices, so the right name shows next to what is said. The audio for this never leaves the server and is sent to no one else. For people who haven't added their voice no voice profile is created or kept. Before the meeting starts, the screen says that voices may be recognised."
+    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the organisation added their voice, our own code (at Vercel in Stockholm) compares each transcript line, guests' too, with the added voices, so the right name shows next to what is said. Meeting audio is stored with Supabase in the EU, as before, and voices are never sent to any other AI company. For people who haven't added their voice no voice profile is created or kept. Before the meeting starts, the screen says that voices may be recognised."
   },
   "where": {
     "db": "<strong>The database and files</strong> (such as logos, uploaded old meeting notes and the meeting audio) are at Supabase in Ireland (AWS eu-west-1).",
     "server": "<strong>The server</strong> runs at Vercel in Stockholm (arn1). Pages are delivered through Vercel's global network.",
     "docs": "<strong>The Google Docs</strong> (if you save to Google Docs) are in your own Google Drive, not with us.",
-    "ai": "<strong>Transcription and AI</strong> happen at ElevenLabs and Anthropic, outside the EU. Voice recognition runs on our own server in Stockholm."
+    "ai": "<strong>Transcription and AI</strong> happen at ElevenLabs and Anthropic, outside the EU. Voice recognition is done by our own code at Vercel in Stockholm."
   },
   "processors": {
     "caption": "Services that process data: what they do, what data they get and where",
@@ -100,7 +100,7 @@
     "org": "<strong>Delete the organisation:</strong> meetings, audio, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
     "account": "<strong>Your account:</strong> there is no button for it yet. E-mail us and we will delete it.",
     "google": "<strong>The Google access</strong> can be removed at any time at <link>myaccount.google.com/connections</link>.",
-    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too. No one else holds a copy."
+    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too. The voiceprint has never been sent to any other AI company."
   },
   "retention": {
     "caption": "How long data is kept today",

@@ -22,7 +22,7 @@
     "audioTitle": "Ljudet sparas i 90 dagar",
     "audioText": "Vi sparar ljudet i upp till 90 dagar för att förbättra kvaliteten. Bara Simon Says-teamet kan lyssna. Pausa stoppar inspelningen, och raderar du mötet raderas ljudet direkt.",
     "whereTitle": "Databasen i EU, AI-tjänsterna utanför",
-    "whereText": "Databasen ligger i Irland och servern i Stockholm. Transkriberingen och anteckningarna görs av ElevenLabs och Anthropic, utanför EU. Röstigenkänningen, för den som själv lagt in sin röst, görs på vår egen server i Stockholm.",
+    "whereText": "Databasen och mötesljudet ligger hos Supabase i Irland och servern hos Vercel i Stockholm. Transkriberingen och anteckningarna görs av ElevenLabs och Anthropic, utanför EU. Röstigenkänningen, för den som själv lagt in sin röst, görs av vår egen kod hos Vercel i Stockholm.",
     "whoTitle": "Rätt person ser rätt möte",
     "whoText": "Privata möten och grupper styr vem som ser vad. Organisationens admins ser alla möten.",
     "deleteTitle": "Ni kan radera",
@@ -36,13 +36,13 @@
     "people": "<strong>Konton och personer:</strong> namn och e-post från Google-inloggningen, och organisationens personlista.",
     "usage": "<strong>Användning:</strong> sekunder ljud och kostnad per organisation och dag, för att hålla gränserna.",
     "more": "Hela listan, även för kalender, inbjudningar och inlästa gamla protokoll, finns under <link>Integritet</link>.",
-    "voice": "<strong>Röstavtryck:</strong> bara för den som själv har lagt in sin röst under Konto, och krypterat. Själva inspelningen sparas inte. I ett möte där någon i organisationen har lagt in sin röst jämför vår egen server i Stockholm varje rad i transkriptionen, även gästers, med de inlagda rösterna, så att rätt namn står vid det som sägs. Ljudet för det lämnar aldrig servern och skickas inte till någon annan. För den som inte har lagt in sin röst skapas eller sparas ingen röstprofil. Innan mötet startar står det på skärmen att röster kan kännas igen."
+    "voice": "<strong>Röstavtryck:</strong> bara för den som själv har lagt in sin röst under Konto, och krypterat. Själva inspelningen sparas inte. I ett möte där någon i organisationen har lagt in sin röst jämför vår egen kod (hos Vercel i Stockholm) varje rad i transkriptionen, även gästers, med de inlagda rösterna, så att rätt namn står vid det som sägs. Mötesljudet sparas som tidigare hos Supabase i EU, och rösterna skickas aldrig till något annat AI-företag. För den som inte har lagt in sin röst skapas eller sparas ingen röstprofil. Innan mötet startar står det på skärmen att röster kan kännas igen."
   },
   "where": {
     "db": "<strong>Databasen och filerna</strong> (som logotyper, uppladdade protokoll och mötesljudet) ligger hos Supabase i Irland (AWS eu-west-1).",
     "server": "<strong>Servern</strong> körs hos Vercel i Stockholm (arn1). Sidorna levereras via Vercels globala nät.",
     "docs": "<strong>Google-dokumenten</strong> (om ni sparar i Google Docs) ligger i er egen Google Drive, inte hos oss.",
-    "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU. Röstigenkänningen sker på vår egen server i Stockholm."
+    "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU. Röstigenkänningen görs av vår egen kod hos Vercel i Stockholm."
   },
   "processors": {
     "caption": "Tjänster som behandlar data: vad de gör, vilka data de får och var",
@@ -100,7 +100,7 @@
     "org": "<strong>Radera organisationen:</strong> möten, ljud, personlista och allt annat i databasen under organisationen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
     "account": "<strong>Ditt konto:</strong> det finns ingen knapp för det ännu. Mejla oss så raderar vi det.",
     "google": "<strong>Google-åtkomsten</strong> tar ni bort när som helst på <link>myaccount.google.com/connections</link>.",
-    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och Simon Says slutar känna igen dig, även i tidigare möten. Ingen annan har någon kopia."
+    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och Simon Says slutar känna igen dig, även i tidigare möten. Avtrycket har aldrig skickats till något annat AI-företag."
   },
   "retention": {
     "caption": "Hur länge data sparas i dag",

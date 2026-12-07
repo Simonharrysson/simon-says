@@ -31,7 +31,7 @@ const { POST: uploadRoute } = await import("@/app/api/meetings/[id]/audio/route"
 const { POST: enrolRoute } = await import("@/app/api/voice/enrol/route");
 const { POST: testRoute } = await import("@/app/api/voice/test/route");
 const { pruneVoiceTests, testMyVoice } = await import("@/lib/voice/self-test");
-const { drainVoiceJobs, scoreChunk } = await import("@/lib/voice/jobs");
+const { drainVoiceJobs, scoreChunk, scoreReadyChunks } = await import("@/lib/voice/jobs");
 const { enrolVoice } = await import("@/lib/voice/enrol");
 const { loadSpeakerView } = await import("@/lib/names/speakers");
 const { decrypt, encrypt } = await import("@/lib/crypto");
@@ -49,6 +49,12 @@ const ALVA_SHORT = fixture("alva-3s.wav");
 const CHUNK = fixture("chrome-chunk-0.webm");
 const CHUNK_MS = 15_000;
 let alvaClip: Uint8Array; // ~10 s of Alva from the meeting chunk, as the browser's WAV: another reading than the enrolment
+
+/** The chunks of a meeting were saved this long ago (readiness is by the server's upload time). */
+async function uploadedAgo(meetingId: string, ms: number) {
+  const { error } = await adminClient().from("meeting_audio_chunks").update({ uploaded_at: new Date(Date.now() - ms).toISOString() }).eq("meeting_id", meetingId).not("uploaded_at", "is", null);
+  if (error) throw new Error(error.message);
+}
 
 /** A voiceprint of the current model, made without the model (a fixed unit vector). */
 const fakePrint = (seed: number) => {
@@ -84,12 +90,12 @@ async function liveMeeting(org: string, by: string) {
   return seeded;
 }
 
-function upload(meetingId: string, startedAt = new Date(Date.now() - CHUNK_MS), body: Uint8Array = CHUNK) {
+function upload(meetingId: string, startedAt = new Date(Date.now() - CHUNK_MS), body: Uint8Array = CHUNK, chunkId: string = randomUUID()) {
   return uploadRoute(
     new NextRequest(`https://x.test/api/meetings/${meetingId}/audio`, {
       method: "POST",
       body: body as BodyInit,
-      headers: { "content-type": "audio/webm", "x-audio-chunk-id": randomUUID(), "x-audio-started-at": startedAt.toISOString(), "x-audio-duration-ms": String(CHUNK_MS) },
+      headers: { "content-type": "audio/webm", "x-audio-chunk-id": chunkId, "x-audio-started-at": startedAt.toISOString(), "x-audio-duration-ms": String(CHUNK_MS) },
     }),
     { params: Promise.resolve({ id: meetingId }) },
   );
@@ -378,13 +384,16 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
       as(simon);
       expect((await upload(meetingId, chunkStart)).status).toBe(200);
       expect((await adminClient().from("audio_voice_jobs").select("*").eq("meeting_id", meetingId).single()).data).toMatchObject({ seq: 0, status: "queued" });
+      // Saved just now: its lines may still be coming (the server's clock, not the browser's).
+      expect(await scoreReadyChunks(meetingId)).toBe(0);
+      await uploadedAgo(meetingId, 90_000);
       await runScheduled();
 
       const { data: job } = await adminClient().from("audio_voice_jobs").select("*").eq("meeting_id", meetingId).single();
       expect(job).toMatchObject({ status: "done", lines_seen: 2, final_at: null });
       const { data: turns } = await adminClient().from("voice_turns").select("*").eq("meeting_id", meetingId);
       expect(turns).toHaveLength(1);
-      expect(turns![0]).toMatchObject({ user_id: anna.id });
+      expect(turns![0]).toMatchObject({ user_id: anna.id, line_key: `${sessionId}:0:0` });
       expect(Number(turns![0].confidence)).toBeGreaterThanOrEqual(70);
       // The turn spans the line.
       expect(Date.parse(turns![0].start_at as string)).toBe(chunkStart.getTime() + 2000);
@@ -407,7 +416,59 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
       const { data: final } = await adminClient().from("audio_voice_jobs").select("lines_seen, final_at").eq("meeting_id", meetingId).single();
       expect(final!.lines_seen).toBe(3);
       expect(final!.final_at).not.toBeNull();
+      // A first-run write that arrives after the after-meeting pass is older: it is refused.
+      const late = await adminClient().rpc("apply_voice_lines", { p_meeting_id: meetingId, p_seq: 0, p_model: VOICE_MODEL, p_lines_seen: 0, p_final: false, p_turns: [] });
+      expect(late.data).toBe(false);
+      expect(await countRows("voice_turns", "meeting_id", meetingId)).toBe(2);
     }, 120_000);
+
+    it("a chunk that keeps failing is given up after its tries; out of time, a chunk is handed back untouched", async () => {
+      await enrolDirect(anna.id, 5);
+      const { meetingId, sessionId } = await liveMeeting(orgId, simon.id);
+      const start = new Date(Date.now() - 120_000);
+      // Not Opus inside (EBML magic, then filler): every run fails to decode it.
+      const junk = new Uint8Array(4096);
+      junk.set([0x1a, 0x45, 0xdf, 0xa3]);
+      for (let i = 4; i < junk.length; i++) junk[i] = i % 251;
+      as(simon);
+      expect((await upload(meetingId, start, junk)).status).toBe(200);
+      await adminClient().from("segments").insert({
+        meeting_id: meetingId, el_session_id: sessionId, segment_index: 0, run_index: 0, speaker: "speaker_1", text: "Påhittad rad",
+        start_ms: 1000, end_ms: 4000, wall_start_at: new Date(start.getTime() + 1000).toISOString(),
+      });
+      await uploadedAgo(meetingId, 90_000);
+      const job = () => adminClient().from("audio_voice_jobs").select("status, attempts, leased_until").eq("meeting_id", meetingId).single();
+      expect(await scoreChunk(meetingId, 0)).toBe("retry");
+      expect((await job()).data).toMatchObject({ status: "queued", attempts: 1 });
+      // A run that died mid-way (a timeout, out of memory) left its lease and its counted try.
+      await adminClient().from("audio_voice_jobs").update({ leased_until: new Date(Date.now() - 1000).toISOString(), attempts: 3 }).eq("meeting_id", meetingId);
+      expect(await scoreChunk(meetingId, 0)).toBe("busy");
+      expect((await job()).data!.status).toBe("failed");
+
+      // A good chunk, out of time between lines: handed back, the try not counted, nothing written.
+      const { meetingId: m2, sessionId: s2 } = await liveMeeting(orgId, simon.id);
+      expect((await upload(m2, start)).status).toBe(200);
+      await adminClient().from("segments").insert({
+        meeting_id: m2, el_session_id: s2, segment_index: 0, run_index: 0, speaker: "speaker_1", text: "Påhittad rad",
+        start_ms: 1000, end_ms: 5000, wall_start_at: new Date(start.getTime() + 1000).toISOString(),
+      });
+      await uploadedAgo(m2, 90_000);
+      expect(await scoreChunk(m2, 0, { deadline: Date.now() - 1 })).toBe("retry");
+      const { data: back } = await adminClient().from("audio_voice_jobs").select("status, attempts, leased_until, lines_seen").eq("meeting_id", m2).single();
+      expect(back).toMatchObject({ status: "queued", attempts: 0, leased_until: null, lines_seen: null });
+    }, 60_000);
+
+    it("a retried upload of a chunk already saved is still queued", async () => {
+      await enrolDirect(anna.id, 5);
+      const { meetingId } = await liveMeeting(orgId, simon.id);
+      as(simon);
+      const id = randomUUID();
+      expect((await upload(meetingId, undefined, CHUNK, id)).status).toBe(200);
+      // The first try saved the file but never queued it (the function died in between).
+      await adminClient().from("audio_voice_jobs").delete().eq("meeting_id", meetingId);
+      expect((await upload(meetingId, undefined, CHUNK, id)).status).toBe(200);
+      expect(await countRows("audio_voice_jobs", "meeting_id", meetingId)).toBe(1);
+    });
 
     it("a chunk whose lines may still be coming waits for the cron", async () => {
       await enrolDirect(anna.id, 5);
@@ -425,6 +486,10 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
       const { data: cands } = await adminClient().rpc("voice_candidates_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL });
       expect((cands as { user_id: string }[]).map((c) => c.user_id)).toEqual([anna.id]);
       expect((await adminClient().rpc("voice_candidate_count_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL })).data).toBe(1);
+      // An app from before 0106 (a rollback) reads the old function: only pyannote's own prints,
+      // never one of the new model.
+      const { data: old } = await adminClient().rpc("voice_candidates", { p_meeting_id: meetingId });
+      expect((old as { user_id: string }[]).map((c) => c.user_id)).toEqual([simon.id]);
 
       // A result about an old voiceprint, a deleted voice or under 50 % is never stored.
       as(simon);

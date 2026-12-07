@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { speechSeconds } from "../score";
-import { decodeWebmOpus } from "./decode";
+import { decodeOpusTrack, decodeWebmOpus } from "./decode";
 import { readWebmOpus } from "./webm";
 
 // Two chunks recorded by Chrome's own MediaRecorder (audio/webm;codecs=opus, 24 kbit/s, ~15 s each,
@@ -56,5 +56,19 @@ describe("WebM/Opus chunks", () => {
     }
     expect(changed).toBeGreaterThan(1);
     expect(readWebmOpus(b)!.packets.length).toBe(readWebmOpus(chunk(1))!.packets.length);
+  });
+
+  it("refuses more than two channels (MediaRecorder records mono or stereo)", () => {
+    const b = chunk(0).slice();
+    const at = Buffer.from(b).indexOf("OpusHead");
+    expect(at).toBeGreaterThan(0);
+    b[at + 9] = 6;
+    expect(readWebmOpus(b)).toBeNull();
+  });
+
+  it("a broken file is an error, not silence", async () => {
+    const t = readWebmOpus(chunk(0))!;
+    const junk = { ...t, packets: t.packets.map((p) => p.map(() => 0xff)) };
+    await expect(decodeOpusTrack(junk)).rejects.toThrow(/undecodable/);
   });
 });

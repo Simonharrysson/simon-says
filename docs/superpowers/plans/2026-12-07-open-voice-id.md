@@ -59,3 +59,11 @@ Decided by Simon on 2026-12-07. pyannoteAI is paid and its credits ran out. Rös
 - Lines under 1.5 s are not scored. They still get a name from their label's dominant voice (`dominantVoice`).
 - Lines from pages without a browser time are not scored.
 - With N enrolled members, someone who is not enrolled has N chances to be taken for one of them. The suggest band and "Stämmer inte" remain the safety net.
+
+## Review round (2026-12-07)
+
+- **Poison jobs:** a try is counted when a run starts; after 3 the job is given up (first run: failed; after-meeting pass, which counts its own tries in `final_attempts`: kept). A chunk scores at most 40 lines and 120 s of audio; out of time between lines it is handed back without counting the try.
+- **Rollback safety:** `voice_candidates` (the pre-0106 app's) now only sees `precision-2` prints, so an old deployment can never send an ECAPA print to pyannote.
+- **Many voices:** the match bar rises by 0.02 per doubling past four candidates (50: ~0.52). A match also needs a 0.08 lead over the second-best voice (else at most a suggestion). Overruling a person's naming (≥ 85) needs a 0.15 lead. On the synthetic voices the gap between the right voice and the next is ≥ 0.5.
+- **Own line:** each turn stores its `line_key` and is read for that line only; older turns are read by time.
+- **Readiness** is by the server's `uploaded_at`. Ready and after-meeting work is picked in SQL (`voice_ready_jobs`, `voice_late_jobs`), so open meetings never crowd out ended ones. A first-run write after the after-meeting pass is refused.

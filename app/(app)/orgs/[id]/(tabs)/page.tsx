@@ -360,8 +360,12 @@ export default async function OrgPage({
     // reminder in Kom igång for an admin who hasn't added theirs (hidden by its cookie).
     settings ? orgVoiceCount(db, id) : Promise.resolve(null),
     isAdmin && voiceEnrolOn()
-      ? cookies().then(async (c) => c.get(VOICE_HINT_COOKIE)?.value !== "0" && (await loadMyVoice(db))?.enrolled === false)
-      : Promise.resolve(false),
+      ? cookies().then(async (c): Promise<false | "add" | "stale"> => {
+          if (c.get(VOICE_HINT_COOKIE)?.value === "0") return false;
+          const v = await loadMyVoice(db);
+          return v?.stale ? "stale" : v?.enrolled === false ? "add" : false;
+        })
+      : Promise.resolve(false as const),
     // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
     settings || tab === "personer" ? loadGroupSettings(db, id) : Promise.resolve(null),
     // Fler funktioner (Inställningar): left open last time? Its cookie, so it paints as it was.

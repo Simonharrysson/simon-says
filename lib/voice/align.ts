@@ -1,7 +1,8 @@
 // Röster (0081, 0106): who said each transcript line. Each line with a browser time is scored on its
 // own against the enrolled voices (lib/voice/jobs.ts), and its best voice is stored as one turn
-// spanning the line (voice_turns), on the 0–100 scale of lib/voice/score.ts. Every read gives each
-// line the voice that overlaps it most. Pure, so the math is unit-tested (align.test.ts).
+// of the line (voice_turns, with its line_key), on the 0–100 scale of lib/voice/score.ts. A read
+// gives such a turn to its own line only; an older turn (no line key, pyannote's) goes to the line
+// it overlaps most, as before. Pure, so the math is unit-tested (align.test.ts).
 //
 // Lines and chunks share the browser's clock: a chunk starts at meeting_audio_chunks.started_at
 // (lib/audio/recorder.ts), a line at segments.wall_start_at (lib/audio/stream.ts). A line from an
@@ -28,6 +29,8 @@ export interface VoiceTurn {
   startMs: number;
   endMs: number;
   confidence: number;
+  /** The line this voice was scored on (0106): it belongs to that line only. Absent on older turns. */
+  lineKey?: string;
 }
 
 const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
@@ -62,15 +65,28 @@ export interface LineVoice {
 }
 
 /**
- * The voice of each line: the user whose turns overlap it most, if they cover at least half of it
- * (a line without duration: if a turn contains its start). Its confidence is that user's best
- * overlapping turn's.
+ * The voice of each line. A turn scored on a line (lineKey) is that line's voice, and only its: it
+ * never spills onto a neighbour it overlaps. Otherwise (older turns) the user whose turns overlap
+ * the line most, if they cover at least half of it (a line without duration: if a turn contains its
+ * start); its confidence is that user's best overlapping turn's.
  */
 export function voicesForLines(lines: LineTime[], turns: VoiceTurn[]): Map<string, LineVoice> {
   const out = new Map<string, LineVoice>();
   if (!turns.length) return out;
-  const sorted = [...turns].sort((a, b) => a.startMs - b.startMs);
+  const own = new Map<string, VoiceTurn>();
+  for (const t of turns) {
+    if (!t.lineKey) continue;
+    const had = own.get(t.lineKey);
+    if (!had || t.confidence > had.confidence) own.set(t.lineKey, t);
+  }
+  const sorted = turns.filter((t) => !t.lineKey).sort((a, b) => a.startMs - b.startMs);
   for (const l of lines) {
+    const mine = own.get(l.key);
+    if (mine) {
+      const level = voiceLevel(mine.confidence);
+      if (level) out.set(l.key, { userId: mine.userId, confidence: mine.confidence, level, overlapMs: Math.max(0, l.endMs - l.startMs) });
+      continue;
+    }
     const dur = l.endMs - l.startMs;
     const per = new Map<string, { ms: number; conf: number }>();
     for (const t of sorted) {

@@ -36,13 +36,21 @@ export async function namedMeetingCount(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-/** Show the nudge: voices are on, not dismissed, known not enrolled, named in enough meetings. Never throws. */
-export async function voiceNudgeDue(db: SupabaseClient, userId: string, dismissed: boolean): Promise<boolean> {
+/** Which nudge, if any. */
+export type VoiceNudgeKind = false | "add" | "stale";
+
+/**
+ * The nudge to show: "stale" to someone whose voiceprint is of the old model (they chose to add their
+ * voice once: ask them to record again, 0106); "add" when known not enrolled and named in enough
+ * meetings; false when voices are off, it was dismissed, or unknown. Never throws.
+ */
+export async function voiceNudgeDue(db: SupabaseClient, userId: string, dismissed: boolean): Promise<VoiceNudgeKind> {
   if (dismissed || !voiceEnrolOn()) return false;
   try {
     const voice = await loadMyVoice(db);
+    if (voice?.stale) return "stale";
     if (voice?.enrolled !== false) return false; // enrolled, or unknown: never guess
-    return (await namedMeetingCount(userId)) >= NUDGE_MEETINGS;
+    return (await namedMeetingCount(userId)) >= NUDGE_MEETINGS ? "add" : false;
   } catch (e) {
     console.error(`voice nudge: ${(e as Error).message}`.slice(0, 200));
     return false;

@@ -22,7 +22,7 @@ export async function loadVoiceData(
 ): Promise<{ turns: VoiceTurn[]; users: Map<string, VoiceUser>; enrolled: Set<string> } | null> {
   const { data, error } = await db
     .from("voice_turns")
-    .select("user_id, start_at, end_at, confidence")
+    .select("user_id, start_at, end_at, confidence, line_key")
     .eq("meeting_id", meetingId)
     .order("start_at")
     .limit(MAX_TURNS);
@@ -31,9 +31,9 @@ export async function loadVoiceData(
     console.error(`voices ${meetingId}: ${error.message}`.slice(0, 200));
     return null;
   }
-  const rows = (data ?? []) as { user_id: string; start_at: string; end_at: string; confidence: number }[];
+  const rows = (data ?? []) as { user_id: string; start_at: string; end_at: string; confidence: number; line_key?: string | null }[];
   if (!rows.length) return null;
-  const turns: VoiceTurn[] = rows.map((r) => ({ userId: r.user_id, startMs: Date.parse(r.start_at), endMs: Date.parse(r.end_at), confidence: Number(r.confidence) }));
+  const turns: VoiceTurn[] = rows.map((r) => ({ userId: r.user_id, startMs: Date.parse(r.start_at), endMs: Date.parse(r.end_at), confidence: Number(r.confidence), ...(r.line_key ? { lineKey: r.line_key } : {}) }));
   const matched = [...new Set(turns.map((t) => t.userId))];
   const { data: cands, error: ce } = await db.rpc("voice_candidates_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL }).select("user_id");
   if (ce) {

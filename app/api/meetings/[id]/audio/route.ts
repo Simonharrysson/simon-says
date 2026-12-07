@@ -70,7 +70,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (row.refusal === "rate") return fail("rate", 429);
   if (row.refusal) return fail(row.refusal, 409);
   if (row.seq === null) throw new Error("audio: reserve gave no seq");
-  if (row.uploaded) return NextResponse.json({ ok: true, seq: row.seq }, { headers: noStore });
+  // A retry of a chunk already saved: answered at once, but still queued for Röster (the first
+  // try may have saved the file and then failed before queueing it).
+  if (row.uploaded) {
+    await queueVoice(meeting.id, row.seq);
+    return NextResponse.json({ ok: true, seq: row.seq }, { headers: noStore });
+  }
 
   const path = audioPath(row.org_id, meeting.id, row.seq);
   // upsert: a retry of the same chunk id has the same seq, so it may overwrite its own half-done file.
@@ -88,15 +93,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Röster (0081, 0106): who is speaking, when anyone in the förening has enrolled their voice. This
   // chunk is queued; the earlier ones whose lines are in by now are scored after the response. Never
   // in the way of the upload: a failure here is logged and the cron (/api/cron/voice) tries again.
-  if (!markError && voiceIdOn()) {
-    const seq = row.seq;
-    const queued = await enqueueVoiceJob(meeting.id, seq).catch((e: Error) => {
-      console.error(`audio ${meeting.id}/${seq}: voice queue: ${e.message}`.slice(0, 300));
-      return false;
-    });
-    if (queued) after(() => scoreReadyChunks(meeting.id).catch((e: Error) => console.error(`audio ${meeting.id}/${seq}: voice: ${e.message}`.slice(0, 300))));
-  }
+  if (!markError) await queueVoice(meeting.id, row.seq);
   // Drift guard (0088): lines waiting for this audio are re-heard now (a cheap check first).
   if (!markError && driftFixOn() && (await hasPendingDrift(meeting.id))) after(() => repairDrift(meeting.id));
   return NextResponse.json({ ok: true, seq: row.seq }, { headers: noStore });
+}
+
+/** Queue a saved chunk for Röster and score this meeting's ready chunks after the response. */
+async function queueVoice(meetingId: string, seq: number) {
+  if (!voiceIdOn()) return;
+  const queued = await enqueueVoiceJob(meetingId, seq).catch((e: Error) => {
+    console.error(`audio ${meetingId}/${seq}: voice queue: ${e.message}`.slice(0, 300));
+    return false;
+  });
+  if (queued) after(() => scoreReadyChunks(meetingId).catch((e: Error) => console.error(`audio ${meetingId}/${seq}: voice: ${e.message}`.slice(0, 300))));
 }

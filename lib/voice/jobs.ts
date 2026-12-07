@@ -7,7 +7,7 @@ import { embed } from "./embed";
 import { voiceIdOn } from "./on";
 
 export { voiceIdOn };
-import { bestTurn, cutLine, linesForChunk, type Candidate, type PlacedAudio, type ScoredLine } from "./pick";
+import { bestTurn, capLines, cutLine, linesForChunk, type Candidate, type PlacedAudio, type ScoredLine } from "./pick";
 import { decodeVoiceprint, VOICE_MODEL } from "./score";
 import type { VoiceTurn } from "./align";
 
@@ -29,8 +29,12 @@ export const LINES_WAIT_MS = 60_000;
 const FINAL_WAIT_MS = 2 * 60_000;
 /** A job lease: no second run of the same chunk within this. */
 const LEASE_MS = 120_000;
-/** Attempts before a chunk is given up. */
-const MAX_ATTEMPTS = 3;
+/** Tries before a chunk is given up (counted when a run starts, so a run that crashes or times out
+ *  counts too); the after-meeting pass counts its own. */
+export const MAX_ATTEMPTS = 3;
+/** A chunk is only started with at least this much of the call's budget left (a capped chunk,
+ *  pick.ts MAX_SCORED_MS_PER_CHUNK, takes ~10 s on one vCPU). */
+const CHUNK_RESERVE_MS = 15_000;
 /** How long one call may spend scoring (the upload's after() and the cron share the budget idea). */
 export const AFTER_BUDGET_MS = 40_000;
 export const CRON_BUDGET_MS = 240_000;
@@ -56,30 +60,63 @@ interface JobRow {
   seq: number;
   status: string;
   attempts: number;
+  final_attempts: number;
   leased_until: string | null;
 }
 
+type Pass = "queued" | "done";
+const triesOf = (pass: Pass) => (pass === "queued" ? "attempts" : "final_attempts");
+
 /**
- * Take a job's lease while it has `status`. Null: someone else has it, or it moved on. A
- * compare-and-set on the lease it had (counted, not returned: PostgREST would filter the returned
- * row by the old lease and hide a successful update).
+ * Take a job's lease for a pass (queued: the first run; done: the after-meeting pass) and count the
+ * try. Null: someone else has it, it moved on, or it has had its MAX_ATTEMPTS (then it is given up
+ * here: a chunk that crashes the function every time never blocks the others). A compare-and-set
+ * on the lease it had (counted, not returned: PostgREST would filter the returned row by the old
+ * lease and hide a successful update).
  */
-async function lease(meetingId: string, seq: number, status: "queued" | "done"): Promise<JobRow | null> {
-  const { data: cur, error: ce } = await db().from("audio_voice_jobs").select("meeting_id, seq, status, attempts, leased_until").eq("meeting_id", meetingId).eq("seq", seq).maybeSingle();
-  if (ce) throw new Error(`voice: lease: ${ce.message}`);
-  const row = cur as JobRow | null;
-  if (!row || row.status !== status) return null;
-  if (row.leased_until && Date.parse(row.leased_until) > Date.now()) return null;
-  const attempts = row.attempts + 1;
-  const q = db()
+async function lease(meetingId: string, seq: number, pass: Pass): Promise<JobRow | null> {
+  const { data: cur, error: ce } = await db()
     .from("audio_voice_jobs")
-    .update({ leased_until: new Date(Date.now() + LEASE_MS).toISOString(), updated_at: new Date().toISOString(), attempts }, { count: "exact" })
+    .select("meeting_id, seq, status, attempts, final_attempts, leased_until")
     .eq("meeting_id", meetingId)
     .eq("seq", seq)
-    .eq("status", status);
+    .maybeSingle();
+  if (ce) throw new Error(`voice: lease: ${ce.message}`);
+  const row = cur as JobRow | null;
+  if (!row || row.status !== pass) return null;
+  if (row.leased_until && Date.parse(row.leased_until) > Date.now()) return null;
+  const col = triesOf(pass);
+  if (row[col] >= MAX_ATTEMPTS) {
+    await giveUp(meetingId, seq, pass);
+    return null;
+  }
+  const tries = row[col] + 1;
+  const q = db()
+    .from("audio_voice_jobs")
+    .update({ leased_until: new Date(Date.now() + LEASE_MS).toISOString(), updated_at: new Date().toISOString(), [col]: tries }, { count: "exact" })
+    .eq("meeting_id", meetingId)
+    .eq("seq", seq)
+    .eq("status", pass);
   const { count, error } = await (row.leased_until ? q.eq("leased_until", row.leased_until) : q.is("leased_until", null));
   if (error) throw new Error(`voice: lease: ${error.message}`);
-  return count ? { ...row, attempts } : null;
+  return count ? { ...row, [col]: tries } : null;
+}
+
+/** Give a chunk up: the first run marks it failed; the after-meeting pass keeps its result. */
+async function giveUp(meetingId: string, seq: number, pass: Pass) {
+  if (pass === "queued") await setStatus(meetingId, seq, "failed");
+  else await setStatus(meetingId, seq, "done", { final_at: new Date().toISOString() });
+}
+
+/** Out of time mid-chunk: hand the lease back and do not count the try (nothing went wrong). */
+async function release(job: JobRow, pass: Pass) {
+  const col = triesOf(pass);
+  const { error } = await db()
+    .from("audio_voice_jobs")
+    .update({ leased_until: null, updated_at: new Date().toISOString(), [col]: Math.max(0, job[col] - 1) })
+    .eq("meeting_id", job.meeting_id)
+    .eq("seq", job.seq);
+  if (error) console.error(`voice ${job.meeting_id}/${job.seq}: release: ${error.message}`.slice(0, 200));
 }
 
 async function setStatus(meetingId: string, seq: number, status: string, extra: Record<string, unknown> = {}) {
@@ -120,7 +157,7 @@ async function decodeChunk(c: Chunk, meetingId: string): Promise<PlacedAudio | n
 }
 
 /** The lines a chunk scores, read fresh (with a browser time, starting inside it). */
-async function chunkLines(meetingId: string, c: Chunk): Promise<ScoredLine[]> {
+async function chunkLines(meetingId: string, c: { started_at: string; duration_ms: number }): Promise<ScoredLine[]> {
   const from = Date.parse(c.started_at);
   const to = from + Number(c.duration_ms);
   const { data, error } = await db()
@@ -137,11 +174,14 @@ async function chunkLines(meetingId: string, c: Chunk): Promise<ScoredLine[]> {
 export type ScoreResult = "done" | "skipped" | "failed" | "retry" | "busy";
 
 /**
- * Score one chunk's lines (a leased job: `status` queued, or done for the late-lines pass) and
- * store the result. Logs counts and times only, never audio, text or who.
+ * Score one chunk's lines (a leased job: `status` queued for the first run, done for the
+ * after-meeting pass) and store the result. At most pick.ts's capped lines; past `deadline` it
+ * stops between lines and hands the chunk back untouched. Logs counts and times only, never audio,
+ * text or who.
  */
-export async function scoreChunk(meetingId: string, seq: number, opts: { final?: boolean; status?: "queued" | "done" } = {}): Promise<ScoreResult> {
-  const job = await lease(meetingId, seq, opts.status ?? "queued");
+export async function scoreChunk(meetingId: string, seq: number, opts: { final?: boolean; status?: Pass; deadline?: number } = {}): Promise<ScoreResult> {
+  const pass = opts.status ?? "queued";
+  const job = await lease(meetingId, seq, pass);
   if (!job) return "busy";
   const t0 = performance.now();
   try {
@@ -153,27 +193,39 @@ export async function scoreChunk(meetingId: string, seq: number, opts: { final?:
     if (ce) throw new Error(`chunk: ${ce.message}`);
     const chunk = ((rows ?? []) as Chunk[]).find((r) => r.seq === seq);
     if (!chunk?.uploaded_at) {
-      await setStatus(meetingId, seq, "failed");
+      await giveUp(meetingId, seq, pass);
       return "failed";
     }
     const cands = await candidates(meetingId);
     if (!cands.length) {
-      await setStatus(meetingId, seq, "skipped");
+      await setStatus(meetingId, seq, pass === "queued" ? "skipped" : "done", pass === "queued" ? {} : { final_at: new Date().toISOString() });
       return "skipped";
     }
-    const lines = await chunkLines(meetingId, chunk);
+    const all = await chunkLines(meetingId, chunk);
+    const lines = capLines(all);
     const turns: VoiceTurn[] = [];
     if (lines.length) {
       const audio: PlacedAudio[] = [];
       const own = await decodeChunk(chunk, meetingId);
-      if (own) audio.push(own);
+      if (!own) throw new Error("decode: not a readable chunk");
+      audio.push(own);
       const chunkEnd = Date.parse(chunk.started_at) + Number(chunk.duration_ms);
       const next = ((rows ?? []) as Chunk[]).find((r) => r.seq === seq + 1);
       if (next && lines.some((l) => l.endMs > chunkEnd)) {
-        const more = await decodeChunk(next, meetingId).catch(() => null);
+        // The next chunk only lends the end of a line: if it can't be read, those lines are cut
+        // to what this chunk holds (logged, not fatal).
+        const more = await decodeChunk(next, meetingId).catch((e: Error) => {
+          console.error(`voice ${meetingId}/${seq}: next chunk: ${e.message}`.slice(0, 200));
+          return null;
+        });
         if (more) audio.push(more);
       }
       for (const line of lines) {
+        if (opts.deadline && Date.now() > opts.deadline) {
+          await release(job, pass);
+          console.info(`voice ${meetingId}/${seq}: out of time after ${turns.length} voices, handed back`);
+          return "retry";
+        }
         const pcm = cutLine(audio, line);
         if (!pcm) continue;
         const t = bestTurn(line, await embed(pcm), cands);
@@ -184,44 +236,42 @@ export async function scoreChunk(meetingId: string, seq: number, opts: { final?:
       p_meeting_id: meetingId,
       p_seq: seq,
       p_model: VOICE_MODEL,
-      p_lines_seen: lines.length,
+      // Every line counted (also those over the cap): the after-meeting pass looks for new ones.
+      p_lines_seen: all.length,
       p_final: Boolean(opts.final),
-      p_turns: turns.map((t, i) => ({ turn: i, user_id: t.userId, start_at: new Date(t.startMs).toISOString(), end_at: new Date(t.endMs).toISOString(), confidence: t.confidence })),
+      p_turns: turns.map((t, i) => ({
+        turn: i,
+        user_id: t.userId,
+        start_at: new Date(t.startMs).toISOString(),
+        end_at: new Date(t.endMs).toISOString(),
+        confidence: t.confidence,
+        line_key: t.lineKey ?? null,
+      })),
     });
     if (ae) throw new Error(`apply: ${ae.message}`);
-    console.info(`voice ${meetingId}/${seq}: ${lines.length} lines, ${turns.length} voices, ${Math.round(performance.now() - t0)} ms${opts.final ? " (late lines)" : ""}`);
+    console.info(`voice ${meetingId}/${seq}: ${lines.length}/${all.length} lines, ${turns.length} voices, ${Math.round(performance.now() - t0)} ms${opts.final ? " (late lines)" : ""}`);
     return applied ? "done" : "failed";
   } catch (e) {
     console.error(`voice ${meetingId}/${seq}: ${(e as Error).message}`.slice(0, 300));
-    if (job.attempts >= MAX_ATTEMPTS) {
-      await setStatus(meetingId, seq, opts.status === "done" ? "done" : "failed", opts.status === "done" ? { final_at: new Date().toISOString() } : {});
+    if (job[triesOf(pass)] >= MAX_ATTEMPTS) {
+      await giveUp(meetingId, seq, pass);
       return "failed";
     }
     return "retry"; // the lease runs out and the cron tries again
   }
 }
 
-/** Queued chunks of a meeting (or of all meetings) whose lines are in, oldest first. */
+/** Queued chunks (of one meeting, or all) whose lines are in: uploaded LINES_WAIT_MS ago or more
+ *  by the server's clock, oldest first, never one that has had its tries. */
 async function readyChunks(meetingId: string | null, limit: number): Promise<{ meeting_id: string; seq: number }[]> {
-  let q = db()
-    .from("audio_voice_jobs")
-    .select("meeting_id, seq, meeting_audio_chunks!inner(started_at, duration_ms)")
-    .eq("status", "queued")
-    .or(`leased_until.is.null,leased_until.lt.${new Date().toISOString()}`)
-    .order("created_at")
-    .limit(limit * 4);
-  if (meetingId) q = q.eq("meeting_id", meetingId);
-  const { data, error } = await q;
+  const { data, error } = await db().rpc("voice_ready_jobs", {
+    p_meeting_id: meetingId,
+    p_uploaded_before: new Date(Date.now() - LINES_WAIT_MS).toISOString(),
+    p_max_attempts: MAX_ATTEMPTS,
+    p_limit: limit,
+  });
   if (error) throw new Error(`voice: ready: ${error.message}`);
-  const now = Date.now();
-  type Row = { meeting_id: string; seq: number; meeting_audio_chunks: { started_at: string; duration_ms: number } | { started_at: string; duration_ms: number }[] };
-  return ((data ?? []) as Row[])
-    .filter((r) => {
-      const c = Array.isArray(r.meeting_audio_chunks) ? r.meeting_audio_chunks[0] : r.meeting_audio_chunks;
-      return c && Date.parse(c.started_at) + Number(c.duration_ms) + LINES_WAIT_MS <= now;
-    })
-    .slice(0, limit)
-    .map((r) => ({ meeting_id: r.meeting_id, seq: r.seq }));
+  return (data ?? []) as { meeting_id: string; seq: number }[];
 }
 
 /** Right after a chunk's upload (after()): score this meeting's chunks whose lines are in. */
@@ -230,14 +280,14 @@ export async function scoreReadyChunks(meetingId: string, budgetMs = AFTER_BUDGE
   const until = Date.now() + budgetMs;
   let n = 0;
   for (const j of await readyChunks(meetingId, 5)) {
-    if (Date.now() > until) break;
-    if ((await scoreChunk(j.meeting_id, j.seq)) === "done") n++;
+    if (Date.now() > until - CHUNK_RESERVE_MS) break;
+    if ((await scoreChunk(j.meeting_id, j.seq, { deadline: until })) === "done") n++;
   }
   return n;
 }
 
 /**
- * The cron: ready chunks of every meeting, then the late-lines pass for meetings that ended: a
+ * The cron: ready chunks of every meeting, then the after-meeting pass for meetings that ended: a
  * chunk whose lines grew since it was scored is scored again, once.
  */
 export async function drainVoiceJobs(budgetMs = CRON_BUDGET_MS): Promise<{ scored: number; rescored: number; failed: number }> {
@@ -245,46 +295,27 @@ export async function drainVoiceJobs(budgetMs = CRON_BUDGET_MS): Promise<{ score
   if (!voiceIdOn()) return done;
   const until = Date.now() + budgetMs;
   for (const j of await readyChunks(null, 100)) {
-    if (Date.now() > until) return done;
-    const r = await scoreChunk(j.meeting_id, j.seq).catch(() => "retry" as const);
+    if (Date.now() > until - CHUNK_RESERVE_MS) return done;
+    const r = await scoreChunk(j.meeting_id, j.seq, { deadline: until }).catch(() => "retry" as const);
     if (r === "done") done.scored++;
     if (r === "failed") done.failed++;
   }
   // Late lines: done chunks of meetings that ended a little while ago, not yet checked.
-  const { data: open, error } = await db()
-    .from("audio_voice_jobs")
-    .select("meeting_id, seq, lines_seen, chunk:meeting_audio_chunks!inner(started_at, duration_ms)")
-    .eq("status", "done")
-    .is("final_at", null)
-    // Only chunks scored by this pipeline (pyannote's old results are left as they are).
-    .not("lines_seen", "is", null)
-    .order("created_at")
-    .limit(300);
+  const { data: rows, error } = await db().rpc("voice_late_jobs", {
+    p_ended_before: new Date(Date.now() - FINAL_WAIT_MS).toISOString(),
+    p_max_attempts: MAX_ATTEMPTS,
+    p_limit: 300,
+  });
   if (error) {
     console.error(`voice drain: late lines: ${error.message}`.slice(0, 200));
     return done;
   }
-  type Row = { meeting_id: string; seq: number; lines_seen: number | null; chunk: { started_at: string; duration_ms: number } | { started_at: string; duration_ms: number }[] };
-  const rows = (open ?? []) as Row[];
-  const ids = [...new Set(rows.map((r) => r.meeting_id))];
-  const ended = new Set<string>();
-  if (ids.length) {
-    const { data: ms, error: me } = await db().from("meetings").select("id, ended_at").in("id", ids).not("ended_at", "is", null).lt("ended_at", new Date(Date.now() - FINAL_WAIT_MS).toISOString());
-    if (me) {
-      console.error(`voice drain: late lines: ${me.message}`.slice(0, 200));
-      return done;
-    }
-    for (const m of (ms ?? []) as { id: string }[]) ended.add(m.id);
-  }
-  for (const r of rows) {
-    if (Date.now() > until) break;
-    if (!ended.has(r.meeting_id)) continue;
-    const c = Array.isArray(r.chunk) ? r.chunk[0] : r.chunk;
-    if (!c) continue;
-    const lines = await chunkLines(r.meeting_id, { seq: r.seq, org_id: "", started_at: c.started_at, duration_ms: c.duration_ms, uploaded_at: null }).catch(() => null);
+  for (const r of (rows ?? []) as { meeting_id: string; seq: number; lines_seen: number | null; started_at: string; duration_ms: number }[]) {
+    if (Date.now() > until - CHUNK_RESERVE_MS) break;
+    const lines = await chunkLines(r.meeting_id, r).catch(() => null);
     if (lines === null) continue;
     if (lines.length > (r.lines_seen ?? 0)) {
-      const res = await scoreChunk(r.meeting_id, r.seq, { final: true, status: "done" }).catch(() => "retry" as const);
+      const res = await scoreChunk(r.meeting_id, r.seq, { final: true, status: "done", deadline: until }).catch(() => "retry" as const);
       if (res === "done") done.rescored++;
     } else {
       await setStatus(r.meeting_id, r.seq, "done", { final_at: new Date().toISOString() });

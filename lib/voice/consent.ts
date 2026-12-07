@@ -3,8 +3,9 @@
 // stored with each voice profile. Change the text → bump the version.
 
 // 2026-12-07: ElevenLabs transcribes the reading live, to follow the words (never stored).
-// 2026-12-07.2: the voiceprint is made and compared in our own servers in Stockholm (no pyannoteAI).
-export const VOICE_CONSENT_VERSION = "2026-12-07.2";
+// 2026-12-07.3: the voiceprint is made and compared by our own code at Vercel in Stockholm (no
+// pyannoteAI); voices are never sent to any other AI company.
+export const VOICE_CONSENT_VERSION = "2026-12-07.3";
 
 /** The reading stops by itself after this long. */
 export const ENROL_MAX_MS = 28_000;

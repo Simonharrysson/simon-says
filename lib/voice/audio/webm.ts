@@ -75,7 +75,7 @@ export function readWebmOpus(b: Uint8Array): OpusTrack | null {
     const data = b.subarray(body, end);
     const track = tracks[tracks.length - 1];
     if (id.value === ID.TrackNumber && track) track.number = uint(data);
-    else if (id.value === ID.CodecID && track) track.codec = String.fromCharCode(...data);
+    else if (id.value === ID.CodecID && track) track.codec = ascii(data, 32);
     else if (id.value === ID.CodecPrivate && track) track.priv = data;
     else if (id.value === ID.Channels && track) track.channels = uint(data);
     else if (id.value === ID.SimpleBlock || id.value === ID.Block) {
@@ -91,14 +91,23 @@ export function readWebmOpus(b: Uint8Array): OpusTrack | null {
   const opus = tracks.find((t) => t.codec === "A_OPUS" && t.number !== undefined);
   if (!opus) return null;
   const header = opusHead(opus.priv);
+  if (opus.priv && !header) return null; // a header we can't read (or not mono/stereo)
   const channels = header?.channels ?? opus.channels ?? 1;
-  if (channels < 1 || channels > 8) return null;
+  // MediaRecorder records mono (or stereo): anything else is not one of ours.
+  if (channels < 1 || channels > 2) return null;
   return {
     channels,
     preSkip: header?.preSkip ?? 0,
     ...(header?.mapping ?? {}),
     packets: blocks.filter((x) => x.track === opus.number).map((x) => x.data),
   };
+}
+
+/** A short ASCII string (a codec id, a magic): at most `max` bytes read, never spread. */
+function ascii(d: Uint8Array, max: number): string {
+  let s = "";
+  for (let i = 0; i < Math.min(d.length, max); i++) s += String.fromCharCode(d[i]);
+  return d.length > max ? `${s}…` : s;
 }
 
 function uint(d: Uint8Array): number {
@@ -109,11 +118,13 @@ function uint(d: Uint8Array): number {
 
 /** RFC 7845 §5.1 identification header (CodecPrivate of an Opus track). */
 function opusHead(p: Uint8Array | undefined) {
-  if (!p || p.length < 19 || String.fromCharCode(...p.subarray(0, 8)) !== "OpusHead") return null;
+  if (!p || p.length < 19 || ascii(p.subarray(0, 8), 8) !== "OpusHead") return null;
   const channels = p[9];
+  if (channels < 1 || channels > 2) return null;
   const preSkip = p[10] | (p[11] << 8);
   const family = p[18];
   if (family === 0) return { channels, preSkip };
+  if (p.length > 64) return null;
   if (p.length < 21 + channels) return null;
   return { channels, preSkip, mapping: { streamCount: p[19], coupledStreamCount: p[20], channelMappingTable: [...p.subarray(21, 21 + channels)] } };
 }

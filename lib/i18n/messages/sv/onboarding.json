@@ -102,7 +102,9 @@
     "continueTitle": "Fortsätt konfigurera ({n} av {total})",
     "voiceHint": "Lär Simon Says din röst, 20 sekunder.",
     "voiceHintGo": "Gör det nu",
-    "voiceHintHide": "Inte nu"
+    "voiceHintHide": "Inte nu",
+    "voiceHintStale": "Simon Says känner igen röster på ett nytt sätt nu: spela in din röst igen.",
+    "voiceHintStaleGo": "Spela in igen"
   },
   "shell": {
     "later": "Fortsätt senare",

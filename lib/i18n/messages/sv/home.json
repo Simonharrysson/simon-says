@@ -129,7 +129,10 @@
     "title": "Lägg in din röst så känner Simon Says igen dig",
     "text": "Du har varit med i flera möten. 20 sekunder, och bara du bestämmer.",
     "go": "Lägg in rösten",
-    "hide": "Inte nu"
+    "hide": "Inte nu",
+    "staleTitle": "Spela in din röst igen",
+    "staleText": "Simon Says känner igen röster på ett nytt sätt nu. 20 sekunder, så känner vi igen dig igen.",
+    "staleGo": "Spela in igen"
   },
   "search": {
     "label": "Sök i dina möten",

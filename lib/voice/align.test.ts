@@ -108,3 +108,21 @@ describe("Testa: selfTestOutcome", () => {
     expect(shownConfidence(3)).toBe(0);
   });
 });
+
+describe("voicesForLines: a line's own voice (0106)", () => {
+  const T = Date.parse("2026-12-07T09:00:00.000Z");
+  it("a turn scored on a line belongs to that line only, never to a neighbour it overlaps", () => {
+    const lines = [
+      { key: "s:0:0", startMs: T, endMs: T + 4000 },
+      // Overlaps the first line almost entirely (ElevenLabs runs can overlap): no voice of its own.
+      { key: "s:1:0", startMs: T + 500, endMs: T + 3500 },
+    ];
+    const v = voicesForLines(lines, [{ userId: "anna", startMs: T, endMs: T + 4000, confidence: 90, lineKey: "s:0:0" }]);
+    expect(v.get("s:0:0")).toMatchObject({ userId: "anna", level: "match" });
+    expect(v.has("s:1:0")).toBe(false);
+  });
+  it("an older turn without a line key is still read by time", () => {
+    const v = voicesForLines([{ key: "s:0:0", startMs: T, endMs: T + 4000 }], [{ userId: "bo", startMs: T, endMs: T + 4000, confidence: 75 }]);
+    expect(v.get("s:0:0")).toMatchObject({ userId: "bo", level: "match" });
+  });
+});

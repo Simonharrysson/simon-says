@@ -1,6 +1,7 @@
 // Röster (0081): which name a transcript line (or a speaker on the live page) gets. Pure.
 //
-//   0. a line's own voice at confidence ≥ VOICE_OVER_HUMAN (85): it beats even a person's naming of
+//   0. a line's own voice at confidence ≥ VOICE_OVER_HUMAN (85; since 0106 only with a clear lead over
+//      the second-best voice, lib/voice/pick.ts OVER_HUMAN_MARGIN): it beats even a person's naming of
 //      the label, because labels mix people and this voice was checked on this very line. Never on
 //      a label a person split off, never from a whole label's voice (that has no confidence), and
 //      never when the person the label was named for has an enrolled voice themselves (theirs
