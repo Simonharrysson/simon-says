@@ -122,12 +122,14 @@ test("a live meeting names a speaker by their recognised voice", async ({ seedOr
     .toBeGreaterThan(0);
   // The fake transcriber commits a line every second, and lines under 1.5 s are never scored
   // (too little voice to tell). One longer line, as a real transcriber writes, said by the first
-  // speaker inside the recorded chunk (the fake microphone talks for 4 s, then pauses for 1).
+  // speaker of its own inside the recorded chunk (the fake microphone talks for 4 s, then pauses
+  // for 1). A line's voice names that line only (never its neighbours), so a label of its own lets
+  // the speaker list show it.
   const { data: chunk } = await db.from("meeting_audio_chunks").select("meeting_id, started_at").eq("org_id", org.id).order("created_at", { ascending: false }).limit(1).single();
-  const { data: first } = await db.from("segments").select("el_session_id, speaker, start_ms").eq("meeting_id", chunk!.meeting_id).order("start_ms").limit(1).single();
+  const { data: first } = await db.from("segments").select("el_session_id, start_ms").eq("meeting_id", chunk!.meeting_id).order("start_ms").limit(1).single();
   const lineStart = Date.parse(chunk!.started_at as string) + 500;
   const { error: lineError } = await db.from("segments").insert({
-    meeting_id: chunk!.meeting_id, el_session_id: first!.el_session_id, segment_index: 9000, run_index: 0, speaker: first!.speaker, text: "En längre påhittad rad.",
+    meeting_id: chunk!.meeting_id, el_session_id: first!.el_session_id, segment_index: 9000, run_index: 0, speaker: "speaker_9", text: "En längre påhittad rad.",
     start_ms: Number(first!.start_ms), end_ms: Number(first!.start_ms) + 3000, wall_start_at: new Date(lineStart).toISOString(),
   });
   expect(lineError).toBeNull();
