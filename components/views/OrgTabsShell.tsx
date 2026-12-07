@@ -29,8 +29,8 @@ const KEPT_MS = 5 * 60_000;
  * - hovering, focusing or touching a tab prefetches it in full, so a first visit is usually
  *   instant too. Nothing is prefetched without intent: a page view costs one render, as before.
  *
- * Motion: the underline slides to the tab (and a hover pill follows the mouse) on the app's spring
- * (components/motion/Slider.tsx). The panel's cards rise in with a short stagger
+ * Motion: the underline slides to the tab on the app's spring (components/motion/Slider.tsx); hover
+ * is a plain CSS background. The panel's cards rise in with a short stagger
  * (components/motion/Enter.tsx): the optimistic swap is a sync render, which React never runs as a
  * view transition, so the entrance lives on the panel itself. It replays whenever <Activity> shows
  * a panel again, and a page load (hydration) never runs it.
@@ -102,8 +102,7 @@ export function OrgTabsShell({
     <>
       {/* One tab (a member without the tree: Möten only) is no choice: no bar. */}
       {tabs.length > 1 && (
-      <nav ref={slider.ref} aria-label={label} className="relative -mt-2 flex gap-1 border-b border-line" data-slider={slider.ready || undefined} {...slider.hoverProps}>
-        <span aria-hidden="true" ref={slider.hoverRef} data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
+      <nav ref={slider.ref} aria-label={label} className="relative -mt-2 flex gap-1 border-b border-line" data-slider={slider.ready || undefined}>
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0" style={slider.activeStyle}>
           <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink" />
         </span>
@@ -125,7 +124,7 @@ export function OrgTabsShell({
               setSwitched(true);
               startTransition(() => setShown(tab.id));
             }}
-            className="press relative -mb-px inline-flex min-h-10 flex-none items-center rounded-t-md px-3 text-sm font-medium text-ink-3 no-underline after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-center after:scale-x-0 after:rounded-full after:bg-ink after:transition-transform after:duration-200 after:ease-out hover:text-ink hover:no-underline focus-visible:outline-offset-[-2px] aria-[current=page]:text-ink aria-[current=page]:after:scale-x-100 max-md:min-h-11"
+            className="press relative -mb-px inline-flex min-h-10 flex-none items-center rounded-t-md px-3 text-sm font-medium text-ink-3 no-underline hover:bg-sunk after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:origin-center after:scale-x-0 after:rounded-full after:bg-ink after:transition-transform after:duration-200 after:ease-out hover:text-ink hover:no-underline focus-visible:outline-offset-[-2px] aria-[current=page]:text-ink aria-[current=page]:after:scale-x-100 max-md:min-h-11"
           >
             {tab.label}
           </Link>

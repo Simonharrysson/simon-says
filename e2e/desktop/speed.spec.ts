@@ -122,6 +122,40 @@ test("hovering the top rail is smooth (no long tasks)", async ({ db, seedOrg, ne
     }
     await page.mouse.move(centres[0].x, centres[0].y + 200);
     await page.waitForTimeout(500);
+    // Hover feedback: from the pointer entering an item to the first frame that shows it hovered
+    // (its own background, or a hover pill that has arrived over it).
+    await page.evaluate(() => {
+      const w = window as unknown as { __hover: number[] };
+      w.__hover = [];
+      const rail = document.querySelector('nav[aria-label="Huvudmeny"]')!;
+      let watching: { el: HTMLElement; t0: number } | null = null;
+      const hovered = (el: HTMLElement) => {
+        if (getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)" && el.getAttribute("aria-current") !== "page") return true;
+        const pill = rail.querySelector<HTMLElement>('[data-slider-mark="hover"]');
+        if (!pill || Number(getComputedStyle(pill).opacity) < 0.9) return false;
+        const a = pill.getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        return Math.abs(a.left - b.left) < 2 && Math.abs(a.width - b.width) < 2;
+      };
+      rail.addEventListener(
+        "pointerover",
+        (e) => {
+          const el = (e.target as Element).closest<HTMLElement>("[data-slider-key]");
+          if (!el || el.getAttribute("aria-current") === "page" || watching?.el === el) return;
+          watching = { el, t0: performance.now() };
+          const tick = () => {
+            if (!watching || watching.el !== el) return;
+            if (hovered(el)) {
+              w.__hover.push(Math.round(performance.now() - watching.t0));
+              watching = null;
+            } else if (performance.now() - watching.t0 < 2_000) requestAnimationFrame(tick);
+            else watching = null;
+          };
+          requestAnimationFrame(tick);
+        },
+        true,
+      );
+    });
     await watchPerf(page);
     // Back and forth along the rail, as a hand does: 8 sweeps, each in small steps.
     for (let sweep = 0; sweep < 8; sweep++) {
@@ -131,8 +165,13 @@ test("hovering the top rail is smooth (no long tasks)", async ({ db, seedOrg, ne
     await page.mouse.move(centres[0].x, centres[0].y + 200, { steps: 4 });
     await page.waitForTimeout(400);
     const perf = await readPerf(page);
-    report("speed-hover", { throttled, cpu: CPU, rttMs: RTT, ...perf });
+    const hover = (await page.evaluate(() => (window as unknown as { __hover: number[] }).__hover)).sort((a, b) => a - b);
+    const hoverFeedback = { samples: hover.length, medianMs: hover[Math.floor(hover.length / 2)] ?? null, maxMs: hover.at(-1) ?? null };
+    report("speed-hover", { throttled, cpu: CPU, rttMs: RTT, hoverFeedback, ...perf });
     expect(perf.longestTaskMs, "a long task while hovering the rail").toBeLessThanOrEqual(50 * Math.max(1, CPU / 2));
+    // Every hovered item shows it within a few frames (a trailing pill took over half a second).
+    expect(hover.length).toBeGreaterThan(5);
+    expect(hoverFeedback.maxMs!, JSON.stringify(hover)).toBeLessThan(100);
   } finally {
     await desktop.close();
   }
@@ -210,9 +249,12 @@ test("an organisation's page is instant from the switcher and the list", async (
   try {
     const { page } = desktop;
     const rail = page.getByRole("navigation", { name: "Huvudmeny" });
-    // A moment on Hem (what idle-time prefetching gets).
+    // A moment on Hem (what idle-time prefetching gets): every org's page is rendered ahead
+    // before anyone opens the switcher.
     await page.waitForTimeout(3_000);
     await quiet(desktop);
+    const ahead = desktop.log.all.filter((r) => r.rsc && orgs.some((o) => r.path === `/orgs/${o.id}`));
+    expect(new Set(ahead.map((r) => r.path)).size, JSON.stringify(ahead)).toBe(orgs.length);
 
     const viaSwitcher = async (org: SeededOrg) => {
       await rail.getByRole("button", { name: /Organisationer/ }).click();

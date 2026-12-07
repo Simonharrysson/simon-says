@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 import { lastChange, noteChange } from "@/lib/ui/changes";
-import { cacheClears, isRevalidating, judge, noteShown, refreshLanded, SETTLE_MS, startRefresh, subscribe } from "@/lib/ui/freshness";
+import { cacheClears, isRevalidating, judge, noteScheduled, noteShown, refreshLanded, SETTLE_MS, startRefresh, subscribe } from "@/lib/ui/freshness";
 import { whenIdle } from "@/lib/ui/warm";
 import { holdAccount } from "@/lib/ui/account-channel";
 
@@ -87,11 +87,23 @@ export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; ren
     // SETTLE_MS, in idle time. A copy left sooner (rapid switching) never refreshes; the next one
     // shown is judged in its turn. (A refresh clears the router's cache and competes with the
     // click after it, so refreshing every copy in passing made switching wait on the server.)
+    // Meanwhile it counts as revalidating (useRevalidating): the org panel is inert at once, and
+    // nothing is rendered ahead alongside the coming refresh.
+    noteScheduled(true);
     let cancelIdle = () => {};
-    const timer = setTimeout(() => (cancelIdle = whenIdle(() => refreshRef.current())), SETTLE_MS);
+    let started = false;
+    const timer = setTimeout(
+      () =>
+        (cancelIdle = whenIdle(() => {
+          started = true;
+          refreshRef.current();
+        })),
+      SETTLE_MS,
+    );
     return () => {
       clearTimeout(timer);
       cancelIdle();
+      if (!started) noteScheduled(false);
       // Left before it refreshed: shown again, it is judged again.
       if (handled.current === renderId) handled.current = null;
     };
@@ -123,13 +135,14 @@ export function useBackgroundRefresh(): () => void {
   );
   return useCallback(() => {
     const token = startRefresh(Date.now());
-    if (!token) return;
+    // One started within a second (another component asked first): that one answers this.
+    if (!token) return noteScheduled(false);
     mine.current = token;
     start(() => router.refresh());
   }, [router]);
 }
 
-/** True while a background refresh runs: what shows may be old (make old actions inert). */
+/** True while a background refresh waits to start or runs: what shows may be old (make old actions inert). */
 export function useRevalidating(): boolean {
   return useSyncExternalStore(subscribe, isRevalidating, () => false);
 }

@@ -58,9 +58,12 @@ test("Kunder: no tab, the imports are Möten cards; the old customer page lands 
   await page.goto(`/orgs/${id}?flik=oversikt`);
   await expect(page).toHaveURL(new RegExp(`/orgs/${id}$`));
   await expect(page.getByRole("link", { name: /Kunder.*kund/ })).toHaveCount(0);
-  // No customer grid either (PR E): neither its intro nor its cards.
+  // No customer grid either (PR E): neither its intro nor its cards. The customer's name shows
+  // only on its two imported meetings' cards in Möten. (Waits for those first: a count of 0 passed
+  // whenever it was checked before the page had finished arriving.)
   await expect(page.getByText("Alla du har möten med", { exact: false })).toHaveCount(0);
-  await expect(page.getByText("Kvarnbacken Bageri")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Möten" }).getByRole("article", { name: "Kvarnbacken Bageri" })).toHaveCount(2);
+  await expect(page.getByText("Kvarnbacken Bageri")).toHaveCount(2);
 
   // The old customer address lands on Möten (PR E): nothing customer-specific shows. The data stays.
   const cid = (must("customer", await db.from("contexts").insert({ org_id: id, name: "Kvarnbacken Bageri", tier: `user:${admin}` }).select("id").single()) as { id: string }).id;

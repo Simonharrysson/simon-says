@@ -31,6 +31,8 @@ interface State {
   awaiting: boolean;
   /** A refresh started and has not landed yet (what's on screen may be old). */
   revalidating: boolean;
+  /** A copy judged out of date is on screen, its refresh waiting for it to settle (SETTLE_MS). */
+  scheduled: boolean;
   /** How many times the router's cache was (or may have been) cleared by a refresh. */
   clears: number;
   /** The refresh running now (0: none), so an older one landing can't end it. */
@@ -40,7 +42,7 @@ interface State {
   shownId: string;
 }
 
-const state: State = { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, clears: 0, token: 0, shownPath: "", shownId: "" };
+const state: State = { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, scheduled: false, clears: 0, token: 0, shownPath: "", shownId: "" };
 let tokens = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -90,7 +92,7 @@ export function judge(renderedAt: number, now: number, lastChangeAt: number, doc
 export function startRefresh(now: number): number {
   if (now - state.refreshedAt < SAME_REFRESH_MS) return 0;
   const token = ++tokens;
-  Object.assign(state, { refreshedAt: now, awaiting: true, revalidating: true, token, clears: state.clears + 1 });
+  Object.assign(state, { refreshedAt: now, awaiting: true, revalidating: true, scheduled: false, token, clears: state.clears + 1 });
   emit();
   // Never inert for good: a refresh that never lands is given up after a while.
   if (typeof setTimeout !== "undefined") setTimeout(() => refreshLanded(token), GIVE_UP_MS);
@@ -120,8 +122,16 @@ export function noteShown(path: string, renderId: string): void {
   }
 }
 
+/** A copy judged out of date shows and its refresh waits to start (on: scheduled; off: left or dropped). */
+export function noteScheduled(on: boolean): void {
+  if (state.scheduled === on) return;
+  state.scheduled = on;
+  emit();
+}
+
+/** What shows may be old: its refresh is waiting to start or running. */
 export function isRevalidating(): boolean {
-  return state.revalidating;
+  return state.revalidating || state.scheduled;
 }
 
 /** How many refreshes have cleared the router's cache (prefetch bookkeeping resets on a change). */
@@ -136,6 +146,6 @@ export function subscribe(listener: () => void): () => void {
 
 /** Test only. */
 export function resetFreshness(): void {
-  Object.assign(state, { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, clears: 0, token: 0, shownPath: "", shownId: "" });
+  Object.assign(state, { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, scheduled: false, clears: 0, token: 0, shownPath: "", shownId: "" });
   tokens = 0;
 }

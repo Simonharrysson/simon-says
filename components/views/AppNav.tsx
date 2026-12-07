@@ -33,7 +33,8 @@ const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" 
  * Top-rail links for the logged-in area (Hem = Mina uppgifter, the page after sign-in). On phones
  * and small tablets (below 768 px) the email and Logga ut drop out (Logga ut is on the Konto page), so the rail never scrolls
  * sideways. The current section's pill slides to a clicked link at once (optimistic, like the
- * förening tabs), and a hover pill follows the mouse (components/motion/Slider.tsx).
+ * förening tabs; components/motion/Slider.tsx). Hover is plain CSS (a background on the link, at
+ * once): nothing runs on the main thread while the mouse moves over the rail.
  * Organisationer (0072) holds every org, föreningar and företag alike. With at least one org it
  * is the organisation switcher's trigger (a chevron; components/orgs/OrgSwitcher.tsx), whose menu
  * also leads to the list ("Alla organisationer"); with none it stays a plain link to /orgs.
@@ -61,9 +62,7 @@ export function AppNav({ email, signOut, hasPrivat = false }: { email: string; s
         ref={slider.ref}
         className="relative flex items-center gap-1 max-[30rem]:flex-1 max-[30rem]:justify-between max-[30rem]:gap-0"
         data-slider={slider.ready || undefined}
-        {...slider.hoverProps}
       >
-        <span aria-hidden="true" ref={slider.hoverRef} data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.activeStyle} />
         {SECTIONS.map((s) =>
           s.key === "orgs" && orgs.length > 0 ? (

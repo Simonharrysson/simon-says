@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cacheClears, isRevalidating, judge, MIN_GAP_MS, noteShown, refreshLanded, resetFreshness, STALE_MS, startRefresh } from "./freshness";
+import { cacheClears, isRevalidating, judge, MIN_GAP_MS, noteScheduled, noteShown, refreshLanded, resetFreshness, STALE_MS, startRefresh } from "./freshness";
 
 // Server and tab clocks agree unless a test says otherwise. t = the tab's clock.
 const T = 1_000_000;
@@ -114,5 +114,19 @@ describe("freshness", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("a refresh waiting for its copy to settle already counts as revalidating, until it starts or is dropped", () => {
+    expect(isRevalidating()).toBe(false);
+    noteScheduled(true);
+    expect(isRevalidating()).toBe(true);
+    noteScheduled(false);
+    expect(isRevalidating()).toBe(false);
+    noteScheduled(true);
+    const token = startRefresh(T);
+    expect(isRevalidating()).toBe(true);
+    refreshLanded(token);
+    // Started: no longer waiting; landed: nothing pending.
+    expect(isRevalidating()).toBe(false);
   });
 });
