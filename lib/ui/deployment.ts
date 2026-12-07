@@ -63,16 +63,25 @@ export function isStale(mine = BUILD_DEPLOYMENT): boolean {
 }
 
 /**
- * May the next navigation be a full page load? Stale, nothing holds the page, and this tab has
- * not already made a full load to reach this very deployment (the loop guard).
+ * Stale, and the loop guard not spent for this deployment: the next navigation becomes a full
+ * load (unless something holds the page), so warming pages ahead is wasted. Once the guard is
+ * spent, the tab works as before, prefetching included.
  */
-export function mayLoadFresh(marks: Marks | null, mine = BUILD_DEPLOYMENT): boolean {
-  if (!isStale(mine) || state.holds > 0) return false;
+export function willLoadFresh(marks: Marks | null, mine = BUILD_DEPLOYMENT): boolean {
+  if (!isStale(mine)) return false;
   try {
     return marks?.getItem(RELOADED_FOR) !== state.server;
   } catch {
     return true;
   }
+}
+
+/**
+ * May the next navigation be a full page load? Stale, nothing holds the page, and this tab has
+ * not already made a full load to reach this very deployment (the loop guard).
+ */
+export function mayLoadFresh(marks: Marks | null, mine = BUILD_DEPLOYMENT): boolean {
+  return state.holds === 0 && willLoadFresh(marks, mine);
 }
 
 /** About to make the full load: mark it, so a load that lands on the same mismatch stops here. */
@@ -97,6 +106,7 @@ export function holdPageLoad(): () => void {
 
 /** This tab's session storage, or null where it can't be used. */
 export function sessionMarks(): Marks | null {
+  if (typeof window === "undefined") return null;
   try {
     return window.sessionStorage;
   } catch {

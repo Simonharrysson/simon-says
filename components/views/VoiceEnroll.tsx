@@ -18,7 +18,7 @@ import { recordingToWav } from "@/lib/voice/browser-wav";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followNext, followPause, initialFollow, makeScript, splitWords, type FollowState } from "@/lib/voice/follow";
 import { followTokens, type FollowTokens } from "@/lib/voice/follow-token";
-import { enrolOutcome, splitConsentLink, testFailure, type EnrolFailure, type ServerConsent, type TestFailure } from "@/lib/voice/refusal";
+import { enrolOutcome, mayResend, offlineView, splitConsentLink, testFailure, type EnrolFailure, type ServerConsent, type TestFailure } from "@/lib/voice/refusal";
 import { holdPageLoad } from "@/lib/ui/deployment";
 import { cn } from "@/lib/utils";
 import { useSectionSummary } from "./AccountSection";
@@ -140,6 +140,10 @@ export function VoiceEnroll({
     setState((s) => (s === "recording" || s === "processing" || s === "reconsent" ? s : enrolledAt ? "done" : s === "done" ? "none" : s));
   }, [enrolledAt, initialState]);
   useSectionSummary(state === "done" ? t("summaryOn") : t("summaryOff"), state === "done");
+  // A reading being sent, or waiting to be sent again: a new deploy never turns a navigation into
+  // a full page load that would drop it (lib/ui/deployment.ts).
+  const holding = !initialState && (state === "processing" || state === "reconsent" || (state === "failed" && resendable));
+  useEffect(() => (holding ? holdPageLoad() : undefined), [holding]);
 
   /** Sends the held reading with the consent version agreed to, and shows what came of it. */
   const send = useCallback(
@@ -148,6 +152,7 @@ export function VoiceEnroll({
       if (!reading) return;
       reading.version = version;
       setResendable(false);
+      setFailure(null);
       setState("processing");
       let status: number | null = null;
       let body: unknown = null;
@@ -183,6 +188,12 @@ export function VoiceEnroll({
         return;
       }
       // Only a lost connection keeps the reading to send again; anything else means reading again.
+      if (outcome.failure === "offline" && offlineView(version, VOICE_CONSENT_VERSION) === "reconsent") {
+        // Agreed to the server's newer text: it stays on screen, with "Skicka igen" there.
+        setFailure("offline");
+        setState("reconsent");
+        return;
+      }
       if (outcome.failure !== "offline") held.current = null;
       setResendable(outcome.failure === "offline");
       setFailure(outcome.failure);
@@ -307,6 +318,7 @@ export function VoiceEnroll({
           checked={consent}
           setChecked={setConsent}
           id={`${id}-reconsent`}
+          offline={failure === "offline"}
           onSave={() => void send(newConsent.version)}
           onDiscard={() => {
             startOver();
@@ -338,7 +350,13 @@ export function VoiceEnroll({
               tone={failure === "off" ? "warning" : "danger"}
               action={
                 failure === "offline" && resendable ? (
-                  <Button variant="secondary" size="sm" onClick={() => held.current && void send(held.current.version)}>
+                  // Only with the box below ticked: unticked, nothing is sent.
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!(held.current && mayResend(consent, held.current.version, VOICE_CONSENT_VERSION))}
+                    onClick={() => held.current && mayResend(consent, held.current.version, VOICE_CONSENT_VERSION) && void send(held.current.version)}
+                  >
                     {t("resend")}
                   </Button>
                 ) : undefined
@@ -363,7 +381,14 @@ export function VoiceEnroll({
                   if (v === true) tokens.prefetch();
                 }}
               >
-                {t.rich("consentText", { link: (chunks) => <a href="/trygghet">{chunks}</a> })}
+                {t.rich("consentText", {
+                  // A new tab: leaving would drop a reading that waits to be sent again.
+                  link: (chunks) => (
+                    <a href="/trygghet" target="_blank" rel="noopener">
+                      {chunks}
+                    </a>
+                  ),
+                })}
               </Check>
               <div>
                 <Button
@@ -409,6 +434,7 @@ function Reconsent({
   checked,
   setChecked,
   id,
+  offline,
   onSave,
   onDiscard,
 }: {
@@ -416,6 +442,8 @@ function Reconsent({
   checked: boolean;
   setChecked: (v: boolean) => void;
   id: string;
+  /** The last send found no connection: say so; the button sends the same reading again. */
+  offline?: boolean;
   onSave: () => void;
   onDiscard: () => void;
 }) {
@@ -423,9 +451,13 @@ function Reconsent({
   const { before, link, after } = splitConsentLink(consent.text);
   return (
     <div className="flex animate-panel-in flex-col gap-4">
-      <Banner tone="info" title={t("consentChanged")}>
-        {t("consentChangedText")}
-      </Banner>
+      {offline ? (
+        <Banner tone="danger">{t("errors.offline")}</Banner>
+      ) : (
+        <Banner tone="info" title={t("consentChanged")}>
+          {t("consentChangedText")}
+        </Banner>
+      )}
       <Check id={id} title={consent.title} checked={checked} onCheckedChange={(v) => setChecked(v === true)}>
         {before}
         {/* A new tab: leaving would drop the reading that waits for this tick. */}
@@ -438,7 +470,7 @@ function Reconsent({
       </Check>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" disabled={!checked} onClick={onSave}>
-          {t("consentSave")}
+          {offline ? t("resend") : t("consentSave")}
         </Button>
         <Button variant="ghost" onClick={onDiscard}>
           {t("consentDiscard")}

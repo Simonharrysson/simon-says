@@ -12,6 +12,7 @@ import {
   resetDeployment,
   shouldCheck,
   type Marks,
+  willLoadFresh,
 } from "./deployment";
 
 const MINE = "dpl_old";
@@ -101,6 +102,25 @@ describe("the full load on the next navigation", () => {
     };
     expect(mayLoadFresh(broken, MINE)).toBe(true);
     expect(() => markLoadingFresh(broken)).not.toThrow();
+  });
+});
+
+describe("willLoadFresh: is prefetching ahead wasted?", () => {
+  it("only while stale and the loop guard is unspent; holds don't matter", () => {
+    const s = storage();
+    expect(willLoadFresh(s, MINE)).toBe(false);
+    noteServer("dpl_new");
+    expect(willLoadFresh(s, MINE)).toBe(true);
+    const release = holdPageLoad();
+    expect(willLoadFresh(s, MINE)).toBe(true);
+    release();
+  });
+
+  it("once the guard is spent, prefetching comes back for the tab's lifetime", () => {
+    const s = storage();
+    noteServer("dpl_new");
+    markLoadingFresh(s);
+    expect(willLoadFresh(s, MINE)).toBe(false);
   });
 });
 

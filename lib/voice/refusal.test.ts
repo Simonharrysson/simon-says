@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { messages } from "@/lib/i18n/messages";
 import { VOICE_CONSENT_VERSION } from "./consent";
 import { currentConsent } from "./consent-text";
-import { enrolOutcome, serverConsent, splitConsentLink, testFailure } from "./refusal";
+import { enrolOutcome, mayResend, offlineView, serverConsent, splitConsentLink, testFailure } from "./refusal";
 
 const consent = { version: "2099-01-01.1", title: "Ny titel", text: "Ny text. <link>Läs mer</link>" };
 
@@ -80,5 +80,27 @@ describe("currentConsent: what the server sends with a refusal", () => {
   });
   it("the text has its link, so the page shows Läs mer", () => {
     expect(splitConsentLink(currentConsent("sv").text).link).not.toBeNull();
+  });
+});
+
+describe("a reading held after a lost connection", () => {
+  const built = "2026-12-07.3";
+  const newer = "2026-12-07.4";
+
+  it("sent with the page's own version: the page's view, its box, Skicka igen", () => {
+    expect(offlineView(built, built)).toBe("failed");
+  });
+
+  it("sent with the server's newer version: the changed text stays, never the page's older one", () => {
+    expect(offlineView(newer, built)).toBe("reconsent");
+  });
+
+  it("Skicka igen only with the box ticked: unticked after the failure, nothing is sent", () => {
+    expect(mayResend(true, built, built)).toBe(true);
+    expect(mayResend(false, built, built)).toBe(false);
+  });
+
+  it("never from the page's view for a reading agreed to another text", () => {
+    expect(mayResend(true, newer, built)).toBe(false);
   });
 });

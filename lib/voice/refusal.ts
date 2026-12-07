@@ -70,3 +70,20 @@ export function splitConsentLink(text: string): { before: string; link: string |
   if (!m) return { before: text.replace(/<\/?link>/g, ""), link: null, after: "" };
   return { before: text.slice(0, m.index), link: m[1], after: text.slice(m.index + m[0].length).replace(/<\/?link>/g, "") };
 }
+
+/**
+ * Where a reading waits after a lost connection. Sent with the version built into the page, the
+ * page's own view (its text, its tickbox, "Skicka igen"). Sent with a newer version the server
+ * gave (a changed consent), the changed text stays on screen: never the page's older text.
+ */
+export function offlineView(sentVersion: string, builtVersion: string): "failed" | "reconsent" {
+  return sentVersion === builtVersion ? "failed" : "reconsent";
+}
+
+/**
+ * "Skicka igen" in the page's own view: only with its box ticked, and only for the version that
+ * box stands for. Unticked, nothing is sent; a reading agreed to another text is never sent from here.
+ */
+export function mayResend(ticked: boolean, sentVersion: string, builtVersion: string): boolean {
+  return ticked && sentVersion === builtVersion;
+}
