@@ -19,16 +19,18 @@ test("a creator who is no longer a member gets nothing from the org page", async
   expect((await db.from("org_members").delete().eq("org_id", orgId).eq("user_id", creatorId)).error).toBeNull();
 
   const { page, context } = await signedIn(creator, `/orgs/${orgId}`);
-  await expect(page.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
-  await expect(page.getByText(name)).toHaveCount(0);
-
+  // Soft: one run lists every field that leaks, per tab, before the 404 check below.
   for (const tab of ["", "?flik=personer", "?flik=installningar"]) {
     const url = `/orgs/${orgId}${tab}`;
+    // The HTML carries the page's flight (RSC) data inline; the RSC request is checked too.
     for (const headers of [{}, { RSC: "1" }] as Record<string, string>[]) {
       const body = await (await context.request.get(url, { headers })).text();
-      expect(body, `${url} ${JSON.stringify(headers)}`).not.toContain(name);
-      expect(body, `${url} ${JSON.stringify(headers)}`).not.toContain(heir);
-      expect(body, `${url} ${JSON.stringify(headers)}`).not.toContain(org!.invite_code as string);
+      const where = `${url} ${JSON.stringify(headers)}`;
+      expect.soft(body, `org name in ${where}`).not.toContain(name);
+      expect.soft(body, `member e-mail in ${where}`).not.toContain(heir);
+      expect.soft(body, `invite code in ${where}`).not.toContain(org!.invite_code as string);
     }
   }
+  await expect(page.getByRole("heading", { name: "Här finns ingenting" })).toBeVisible();
+  await expect(page.getByText(name)).toHaveCount(0);
 });
