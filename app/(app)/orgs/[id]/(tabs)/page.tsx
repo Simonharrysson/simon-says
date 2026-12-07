@@ -25,7 +25,7 @@ import { isUuid } from "@/lib/db/ids";
 import { appCreatedFlags, sharedMeetingIds } from "@/lib/docs/access";
 import { docAccessFor } from "@/lib/docs/access-state";
 import { orgMemberList, type OrgMember } from "@/lib/db/members";
-import { accountPersonName, getOrg, listMeetings, listPeople, memberRole } from "@/lib/db/orgs";
+import { accountPersonName, asMember, getOrg, listMeetings, listPeople, memberRole } from "@/lib/db/orgs";
 import { formatLabel, formatName } from "@/lib/formats/standard";
 import { parseProfile, type FormatProfile } from "@/lib/formats/schema";
 import { cardShowsTemplates, initialTemplate, lastTemplateMeeting, startTemplates, type StartTemplate } from "@/lib/meetings/start-preview";
@@ -165,7 +165,7 @@ async function safeInvites(orgId: string): Promise<InviteRow[]> {
   }
 }
 
-/** Members for the members panel. Service role, so only called after RLS let us read the org. */
+/** Members for the members panel. Service role, so only called after the member check (asMember). */
 async function safeMembers(orgId: string): Promise<OrgMember[] | undefined> {
   try {
     return await orgMemberList(orgId);
@@ -307,9 +307,14 @@ export default async function OrgPage({
     });
   const itemsEarly = surelyMoten ? itemsOf(meetingsRead) : null;
   // One round: the org, the signed-in user and their role (RLS reads; the role needs the user only).
-  const [org, userResult, role] = await Promise.all([orgRead, user, roleRead]);
+  const [orgRow, userResult, memberRow] = await Promise.all([orgRead, user, roleRead]);
   const checkedAt = Date.now();
-  if (!org) notFound();
+  // Members only, before any service-role read below (member e-mails, invites, Drive): a readable
+  // org row alone is not membership (a creator who left, 0107). The early reads above are RLS
+  // reads whose results are never shown to a non-member: they get the 404 here first.
+  const access = asMember(orgRow, memberRow);
+  if (!access) notFound();
+  const { org, role } = access;
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
   // The page is about meetings: the old Kunder and Översikt tabs land on Möten (an open import kept).

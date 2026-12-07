@@ -5,7 +5,7 @@ import { PrepEditor } from "@/components/views/PrepEditor";
 import { stockholmDateTime } from "@/lib/calendar/events";
 import { orgEvent } from "@/lib/calendar/load";
 import { isUuid } from "@/lib/db/ids";
-import { getOrg, myRole } from "@/lib/db/orgs";
+import { memberOrg } from "@/lib/db/orgs";
 import { orgDefaultFormat } from "@/lib/formats/store";
 import { hasTree } from "@/lib/foretag/tree";
 import { initialItems, slotFor } from "@/lib/prep/model";
@@ -41,8 +41,9 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect(`/login?next=/orgs/${id}/forbered`);
-  const org = await getOrg(db, id);
-  if (!org || (await myRole(db, id)) === null) notFound();
+  const access = await memberOrg(db, id, user.id);
+  if (!access) notFound();
+  const { org } = access;
   if (org.kind === "privat") redirect("/privat");
 
   // RLS: this förening's meetings only. The last real one sets the proposed weekday and time.

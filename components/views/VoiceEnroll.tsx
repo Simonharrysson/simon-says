@@ -13,10 +13,11 @@ import { rms } from "@/lib/audio/channels";
 import { AUDIO_MIME } from "@/lib/audio/recorder";
 import { pcm16ToBase64, resampleTo16kPcm16, TARGET_RATE } from "@/lib/audio/resample";
 import { parseEvent } from "@/lib/elevenlabs/events";
-import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "@/lib/voice/activity";
+import { canFinish, initialActivity, readingMs, shouldStop, stallEnoughVoice, stepActivity, type Activity } from "@/lib/voice/activity";
 import { recordingToWav } from "@/lib/voice/browser-wav";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followNext, followPause, initialFollow, makeScript, splitWords, type FollowState } from "@/lib/voice/follow";
+import { followTokens, type FollowTokens } from "@/lib/voice/follow-token";
 import { cn } from "@/lib/utils";
 import { useSectionSummary } from "./AccountSection";
 
@@ -89,6 +90,8 @@ export function VoiceEnroll({
   /** "Testa": offered right after an enrolment in this session, never on a page load. */
   const [test, setTest] = useState<TestPhase | null>(initialTest ?? null);
   const [supported, setSupported] = useState(true);
+  /** The live transcript's token, asked for as soon as the person shows they are about to read. */
+  const [tokens] = useState(() => followTokens());
   useEffect(() => setSupported(recorderType() !== null || initialState !== undefined), [initialState]);
   useEffect(() => {
     // A delete (server action + refresh) or another tab: follow the stored state.
@@ -181,6 +184,7 @@ export function VoiceEnroll({
             <SelfTest
               phase={test}
               setPhase={setTest}
+              tokens={tokens}
               preview={initialTest !== undefined}
               recordAgain={() => {
                 setConsent(false);
@@ -222,6 +226,7 @@ export function VoiceEnroll({
       ) : state === "recording" ? (
         <Recorder
           onDone={finish}
+          tokens={tokens}
           onCancel={() => setState(since ? "done" : "none")}
           preview={initialState === "recording"}
           previewMode={previewBySentence ? "sentences" : "words"}
@@ -255,7 +260,16 @@ export function VoiceEnroll({
             </Banner>
           ) : (
             <>
-              <Check id={`${id}-consent`} title={t("consentTitle")} checked={consent} onCheckedChange={(v) => setConsent(v === true)}>
+              <Check
+                id={`${id}-consent`}
+                title={t("consentTitle")}
+                checked={consent}
+                onCheckedChange={(v) => {
+                  setConsent(v === true);
+                  // About to read: the live transcript's token, so the words light up from the first one.
+                  if (v === true) tokens.prefetch();
+                }}
+              >
                 {t.rich("consentText", { link: (chunks) => <a href="/trygghet">{chunks}</a> })}
               </Check>
               <div>
@@ -308,7 +322,19 @@ type TestPhase =
  * short sentences, ~12 s; too little speech is "short", never a score. Optional, one click to skip.
  * The clip is never kept.
  */
-function SelfTest({ phase, setPhase, recordAgain, preview }: { phase: TestPhase; setPhase: (p: TestPhase) => void; recordAgain: () => void; preview?: boolean }) {
+function SelfTest({
+  phase,
+  setPhase,
+  recordAgain,
+  preview,
+  tokens,
+}: {
+  phase: TestPhase;
+  setPhase: (p: TestPhase) => void;
+  recordAgain: () => void;
+  preview?: boolean;
+  tokens?: FollowTokens;
+}) {
   const t = useTranslations("account.voice");
   const run = useCallback(
     async (blob: Blob, ms: number, voicedMs: number | null) => {
@@ -339,8 +365,10 @@ function SelfTest({ phase, setPhase, recordAgain, preview }: { phase: TestPhase;
 
   if (phase === "skipped") return null;
   if (phase === "recording") {
-    return <Recorder keys={TEST_SENTENCES} maxMs={TEST_MAX_MS} minMs={TEST_MIN_MS} minVoicedMs={TEST_MIN_VOICED_MS} onDone={run} onCancel={() => setPhase("offer")} preview={preview} />;
+    return <Recorder keys={TEST_SENTENCES} maxMs={TEST_MAX_MS} minMs={TEST_MIN_MS} minVoicedMs={TEST_MIN_VOICED_MS} onDone={run} onCancel={() => setPhase("offer")} preview={preview} tokens={tokens} />;
   }
+  // Pointing at (or tabbing to) "Testa": the live transcript's token, ready by the press.
+  const intent = preview ? {} : { onPointerEnter: () => tokens?.prefetch(), onFocus: () => tokens?.prefetch() };
   const skip = (
     <Button variant="link" size="sm" onClick={() => setPhase("skipped")}>
       {t("testSkip")}
@@ -359,7 +387,7 @@ function SelfTest({ phase, setPhase, recordAgain, preview }: { phase: TestPhase;
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" size="sm" icon={<IconMic size={14} />} onClick={() => setPhase("recording")}>
+            <Button variant="primary" size="sm" icon={<IconMic size={14} />} onClick={() => setPhase("recording")} {...intent}>
               {t("testStart")}
             </Button>
             {skip}
@@ -379,7 +407,7 @@ function SelfTest({ phase, setPhase, recordAgain, preview }: { phase: TestPhase;
         <div className="flex flex-col gap-3">
           <p className="animate-panel-in text-sm text-ink-2 text-pretty">{t("testShort")}</p>
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" size="sm" icon={<IconMic size={14} />} onClick={() => setPhase("recording")}>
+            <Button variant="primary" size="sm" icon={<IconMic size={14} />} onClick={() => setPhase("recording")} {...intent}>
               {t("testAgain")}
             </Button>
             {skip}
@@ -561,7 +589,7 @@ export type FollowMode = "connecting" | "words" | "sentences";
 
 /** No transcript this long after asking (longer than the server's 10 s mint timeout): sentence by sentence. */
 const CONNECT_MS = 12_000;
-/** Audio held while the transcript connects, so the first words are not lost (100 ms blocks). */
+/** Audio held from the mic's first block until the transcript has connected, so no word is lost (100 ms blocks). */
 const HOLD_BLOCKS = 120;
 /** Following the words: this long without a new word heard, and "Nästa" shows too. */
 const STALL_SHOW_MS = 4000;
@@ -586,6 +614,7 @@ function Recorder({
   maxMs = ENROL_MAX_MS,
   minMs = ENROL_MIN_MS,
   minVoicedMs = ENROL_MIN_VOICED_MS,
+  tokens,
 }: {
   /** `voicedMs`: how much voice was heard; null when it could not be measured. */
   onDone: (blob: Blob, ms: number, voicedMs: number | null) => void;
@@ -599,6 +628,8 @@ function Recorder({
   minMs?: number;
   /** The voice it takes to finish ("Klar", the stop by itself): the bar the page refuses below. */
   minVoicedMs?: number;
+  /** The live transcript's token, asked for ahead (lib/voice/follow-token.ts); without, asked for at the start. */
+  tokens?: FollowTokens;
 }) {
   const t = useTranslations("account.voice");
   const texts = useMemo(() => keys.map((k) => t(k)), [keys, t]);
@@ -627,6 +658,8 @@ function Recorder({
   const progressWall = useRef(0);
   const allReadAt = useRef<number | null>(null);
   const closeFollow = useRef<() => void>(() => {});
+  /** The transcript has answered since the held audio was sent: until then no stall-advance (stallEnoughVoice). */
+  const transcriptIn = useRef(false);
   const orb = useRef<HTMLSpanElement>(null);
   const total = maxMs;
   const n = texts.length;
@@ -678,6 +711,8 @@ function Recorder({
     let disposed = false;
     let frame = 0;
     const type = recorderType();
+    // The live transcript gets its token while the mic opens, not after it.
+    const live = openFollow();
     (async () => {
       let stream: MediaStream;
       try {
@@ -685,13 +720,16 @@ function Recorder({
         // from the same kind of audio it is later matched against.
         stream = await navigator.mediaDevices.getUserMedia(MIC_CONSTRAINTS);
       } catch {
+        live.close();
         if (!disposed) setMicError(true);
         return;
       }
       if (disposed || !type) {
+        live.close();
         for (const tr of stream.getTracks()) tr.stop();
         return;
       }
+      live.micOpen();
       const mr = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32_000 });
       const r = { mr, stream, parts: [] as Blob[], started: Date.now(), cancelled: false, ctx: null as AudioContext | null };
       rec.current = r;
@@ -721,8 +759,11 @@ function Recorder({
       if (disposed) return;
       const level: "mic" | "clock" = running ? "mic" : "clock";
       measured.current = running;
-      if (running && r.ctx && source) void startFollow(r.ctx, source);
-      else toMode("sentences");
+      if (running && r.ctx && source) void live.feed(r.ctx, source);
+      else {
+        live.close();
+        toMode("sentences");
+      }
 
       const buf = new Float32Array(analyser?.fftSize ?? 0);
       let last = performance.now();
@@ -758,7 +799,8 @@ function Recorder({
               stalledNow = isStalled;
               setStalled(isStalled);
             }
-            apply(followPause(follow.current, script, act.sinceVoice, act.voicedMs - sentenceFrom.current >= SENTENCE_SHARE * reading[s]));
+            const enoughVoice = stallEnoughVoice({ voicedMs: act.voicedMs - sentenceFrom.current, readingMs: reading[s], share: SENTENCE_SHARE, transcriptIn: transcriptIn.current });
+            apply(followPause(follow.current, script, act.sinceVoice, enoughVoice));
             // Voice, but no word of it recognised for a while: follow sentence by sentence instead.
             if (follow.current.sentence === s && act.voicedMs - progressAt.current > STUCK_VOICED_MS) {
               closeFollow.current();
@@ -777,16 +819,27 @@ function Recorder({
      * The live transcript: a short ElevenLabs session of its own (/api/voice/follow), fed 16 kHz PCM
      * from the same mic. Its text is matched to the sentences here and dropped; nothing of it is
      * sent to us or kept. Anything that goes wrong: sentence by sentence.
+     *
+     * It starts at once, alongside the mic: the token (usually asked for ahead, FollowTokens), taken
+     * and connected once the mic is open (a permission prompt must not eat the session's 35 s, and a
+     * mic refused must not use up a token).
+     * The mic's audio is held from its first block until the session has started, then sent all at
+     * once, so the first words are heard even when they are read before the connection is up.
      */
-    async function startFollow(ctx: AudioContext, source: MediaStreamAudioSourceNode) {
+    function openFollow() {
       let ws: WebSocket | null = null;
       let node: AudioWorkletNode | null = null;
       let open = false;
+      let closed = false;
       const held: string[] = [];
+      let micOpen = () => {};
+      const mic = new Promise<void>((resolve) => (micOpen = resolve));
       let committed = "";
       let partial = "";
       const close = () => {
+        closed = true;
         clearTimeout(timer);
+        held.length = 0;
         if (node) {
           node.port.onmessage = null;
           node.disconnect();
@@ -807,32 +860,37 @@ function Recorder({
         if (!disposed) toMode("sentences");
       };
       // Read through a function: TypeScript would otherwise keep the narrowing across the awaits.
-      const followedBySentence = () => modeRef.current === "sentences";
+      const stopped = () => disposed || closed || modeRef.current === "sentences";
       closeFollow.current = close;
-      const timer = setTimeout(() => !open && giveUp(), CONNECT_MS);
-      try {
-        const res = await fetch("/api/voice/follow", {
-          method: "POST",
-          signal: AbortSignal.timeout(CONNECT_MS),
-        });
-        const body = (await res.json().catch(() => ({}))) as { token?: unknown; wsUrl?: unknown };
-        if (disposed || followedBySentence()) return close();
-        if (!res.ok || typeof body.token !== "string" || typeof body.wsUrl !== "string") return giveUp();
-        await ctx.audioWorklet.addModule("/pcm-worklet.js");
-        if (disposed || followedBySentence()) return close();
-        node = new AudioWorkletNode(ctx, "pcm-blocks", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
-        node.port.onmessage = (ev: MessageEvent<Float32Array>) => {
-          const msg = JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: pcm16ToBase64(resampleTo16kPcm16(ev.data, ctx.sampleRate)), commit: false, sample_rate: TARGET_RATE });
-          if (open && ws?.readyState === WebSocket.OPEN) ws.send(msg);
-          else if (held.length < HOLD_BLOCKS) held.push(msg);
-        };
-        // The worklet only runs while connected to the output; a zero gain keeps the room silent.
-        const mute = ctx.createGain();
-        mute.gain.value = 0;
-        source.connect(node);
-        node.connect(mute).connect(ctx.destination);
-        const url = body.wsUrl;
-        const socket = new WebSocket(`${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(body.token)}`);
+      // Counted from the mic's opening, as before: a permission prompt takes what it takes.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const send = (msg: string) => {
+        if (open) {
+          if (ws?.readyState === WebSocket.OPEN) ws.send(msg);
+        } else if (held.length < HOLD_BLOCKS) held.push(msg);
+      };
+
+      void (async () => {
+        // A task later: React's development double run (StrictMode) disposes the first run at once,
+        // and that run must not use up the single-use token.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        if (stopped()) return;
+        // Asked for now (unless it already was), taken only once the mic is open: a mic refused or
+        // a recording cancelled at the prompt leaves the token for the next try.
+        const source = tokens ?? followTokens();
+        source.prefetch();
+        await mic;
+        if (stopped()) return close();
+        const grant = await source.take();
+        if (stopped()) return close();
+        if (!grant) return giveUp();
+        const url = grant.wsUrl;
+        let socket: WebSocket;
+        try {
+          socket = new WebSocket(`${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(grant.token)}`);
+        } catch {
+          return giveUp();
+        }
         ws = socket;
         socket.onmessage = (e) => {
           if (ws !== socket) return;
@@ -840,11 +898,13 @@ function Recorder({
           if (ev.kind === "started") {
             open = true;
             clearTimeout(timer);
+            transcriptIn.current = false;
             for (const m of held.splice(0)) socket.send(m);
             toMode("words");
             return;
           }
           if (ev.kind === "error" || ev.kind === "session_end") return giveUp();
+          if (ev.kind === "partial" || ev.kind === "committed") transcriptIn.current = true;
           if (ev.kind === "partial") partial = ev.text;
           else if (ev.kind === "committed") {
             committed = `${committed} ${ev.text}`.trim();
@@ -854,9 +914,33 @@ function Recorder({
         };
         socket.onerror = () => ws === socket && giveUp();
         socket.onclose = () => ws === socket && follow.current.sentence < script.sentences.length && giveUp();
-      } catch {
-        giveUp();
-      }
+      })();
+
+      return {
+        close,
+        micOpen: () => {
+          timer = setTimeout(() => !open && giveUp(), CONNECT_MS);
+          micOpen();
+        },
+        /** The mic, from the moment its context runs: held until the session starts, then sent as it comes. */
+        async feed(ctx: AudioContext, source: MediaStreamAudioSourceNode) {
+          try {
+            await ctx.audioWorklet.addModule("/pcm-worklet.js");
+            if (stopped()) return;
+            const n = new AudioWorkletNode(ctx, "pcm-blocks", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1 });
+            node = n;
+            n.port.onmessage = (ev: MessageEvent<Float32Array>) =>
+              send(JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: pcm16ToBase64(resampleTo16kPcm16(ev.data, ctx.sampleRate)), commit: false, sample_rate: TARGET_RATE }));
+            // The worklet only runs while connected to the output; a zero gain keeps the room silent.
+            const mute = ctx.createGain();
+            mute.gain.value = 0;
+            source.connect(n);
+            n.connect(mute).connect(ctx.destination);
+          } catch {
+            giveUp();
+          }
+        },
+      };
     }
 
     return () => {
@@ -864,7 +948,7 @@ function Recorder({
       cancelAnimationFrame(frame);
       stop(true);
     };
-  }, [apply, n, onDone, preview, reading, script, stop, toMode]);
+  }, [apply, n, onDone, preview, reading, script, stop, toMode, tokens]);
 
   // A cheer shows for a moment, then the hint is back (the last one stays until the end).
   useEffect(() => {

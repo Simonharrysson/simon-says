@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";
 import { WhoamiView } from "@/components/views/WhoamiView";
 import { isUuid } from "@/lib/db/ids";
-import { getOrg, listPeople, myRole } from "@/lib/db/orgs";
+import { listPeople, memberOrg } from "@/lib/db/orgs";
 import { claimable, isLinked, parseWhoamiError, suggestedName } from "@/lib/people/whoami";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { addSelfAction, claimPersonAction } from "../../actions";
@@ -29,12 +29,13 @@ export default async function WhoamiPage({ params, searchParams }: { params: Pro
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect(`/login?next=/orgs/${id}/vem`);
-  const org = await getOrg(db, id);
-  if (!org) notFound();
+  // Members only, before anything about the org shows (its kind included).
+  const access = await memberOrg(db, id, user.id);
+  if (!access) notFound();
+  const { org } = access;
   if (org.kind === "privat") redirect("/privat");
   // Företag (0050) and "annat" (0072): admins place people; the picker is föreningar only (0051).
   if (org.kind !== "forening") redirect(`/orgs/${id}`);
-  if ((await myRole(db, id)) === null) notFound();
   const people = await listPeople(db, id);
   if (isLinked(people, user.id)) redirect(`/orgs/${id}`);
 
