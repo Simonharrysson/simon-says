@@ -23,6 +23,8 @@ export default async function PrivatContextPage({
   params: Promise<{ contextId: string }>;
   searchParams: Promise<{ fel?: string; klart?: string }>;
 }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { contextId } = await params;
   const { fel, klart } = await searchParams;
   if (!isUuid(contextId)) notFound();
@@ -43,7 +45,7 @@ export default async function PrivatContextPage({
   });
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <ContextView
         contextId={data.context.id}
         name={data.context.name}

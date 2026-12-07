@@ -51,6 +51,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * and its result from then on (Möten, Mina uppgifter, Senaste mötena). Members who may see it only.
  */
 export default async function OrgMeetingPage({ params }: { params: Promise<{ id: string; meetingId: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { id, meetingId } = await params;
   if (!isUuid(id) || !isUuid(meetingId)) notFound();
   const db = await createSupabaseServerClient();
@@ -89,7 +91,7 @@ export default async function OrgMeetingPage({ params }: { params: Promise<{ id:
   ]);
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <OrgMeetingView
         page={page}
         today={stockholmDay(new Date(now))}

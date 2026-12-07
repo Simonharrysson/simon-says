@@ -205,8 +205,7 @@ export async function timeSwitch(
   const t0 = Date.now();
   await target.link.click();
   const inPage = await page.evaluate(() => (window as unknown as { __switch: Promise<Watch> }).__switch);
-  await page.waitForLoadState("networkidle").catch(() => undefined);
-  await page.waitForTimeout(300);
+  await quiet(desktop);
   const reqs = log.since(t0);
   const cls = await page.evaluate(() => {
     const w = window as unknown as { __switchCls: number; __switchClsObs?: PerformanceObserver };
@@ -220,6 +219,20 @@ export async function timeSwitch(
     background: reqs.filter((r) => r.rsc && r.at > t0 + inPage.readyMs).length,
     requests: reqs.length,
   };
+}
+
+/**
+ * Waits until the window has made no request for `ms` (at most `max`). A client navigation never
+ * changes the page's load state, so Playwright's "networkidle" can't tell once a page has loaded.
+ */
+export async function quiet(desktop: Desktop, ms = 800, max = 15_000): Promise<void> {
+  const until = Date.now() + max;
+  for (;;) {
+    const last = desktop.log.all.at(-1)?.at ?? 0;
+    const idle = Date.now() - last;
+    if (idle >= ms || Date.now() > until) return;
+    await desktop.page.waitForTimeout(ms - idle);
+  }
 }
 
 /** Writes `report` to test-results/desktop/<name>.json and prints it. */

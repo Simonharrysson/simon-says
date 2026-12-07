@@ -78,8 +78,12 @@ function MenuRows({ orgs, current, onNavigate }: { orgs: SwitcherOrg[]; current:
   // The menu is open (it mounts on open): someone is about to pick one of at most six orgs, so
   // each is rendered ahead with its data and the click shows it from memory.
   const hrefs = orgs.filter((o) => o.id !== current).map((o) => switchHref(o, from)).join(" ");
+  // After 150 ms open (a click straight through costs nothing), at most six.
   useEffect(() => {
-    for (const href of hrefs.split(" ")) if (mayPrefetchData(href)) router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
+    const t = setTimeout(() => {
+      for (const href of hrefs.split(" ").filter(mayPrefetchData).slice(0, 6)) router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
+    }, 150);
+    return () => clearTimeout(t);
   }, [hrefs, router]);
   return (
     <>

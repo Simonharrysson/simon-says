@@ -7,12 +7,14 @@ import { useEntrance } from "@/components/motion/Enter";
 import { useSlider } from "@/components/motion/Slider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MeetingCardsSkeleton } from "./MeetingCardsSkeleton";
+import { useCacheClears, useRevalidating } from "./Freshness";
+import { startRefresh } from "@/lib/ui/freshness";
 
 /** moten | installningar, and personer with the tree (0050, 0072). */
 export type OrgTabId = "moten" | "installningar" | "personer";
 
-/** How long next keeps a full prefetch (staleTimes.static, 30 min: next.config.ts): only then is it fetched again. */
-const KEPT_MS = 30 * 60_000;
+/** How long next keeps a full prefetch (staleTimes.static, 5 min): only then is it fetched again. */
+const KEPT_MS = 5 * 60_000;
 
 /**
  * The förening page's tab bar and panels. The tabs stay real links (`?flik=`, shareable and
@@ -63,6 +65,13 @@ export function OrgTabsShell({
   if (panels[active] !== children) setPanels((p) => ({ ...p, [active]: children }));
 
   const prefetchedAt = useRef<Partial<Record<OrgTabId, number>>>({});
+  // A refresh cleared the router's cache: no prefetch is kept any more.
+  const clears = useCacheClears();
+  useEffect(() => {
+    prefetchedAt.current = {};
+  }, [clears]);
+  // The page's own background refresh (Freshness.tsx): what shows may be old until it lands.
+  const revalidating = useRevalidating();
   const refreshFor = useRef<OrgTabId | null>(null);
   const warm = (tab: { id: OrgTabId; href: string }) => {
     if (tab.id === active) return;
@@ -77,12 +86,13 @@ export function OrgTabsShell({
   };
   // A tab served from a prefetch (as old as the prefetch) is refreshed once it shows; the
   // refresh also drops that cache entry, so the next hover prefetches anew.
-  const [refreshing, startRefresh] = useTransition();
+  const [refreshing, startRefreshing] = useTransition();
   useEffect(() => {
     if (refreshFor.current === active) {
       refreshFor.current = null;
       delete prefetchedAt.current[active];
-      startRefresh(() => router.refresh());
+      // One refresh with the page's own (Freshness.tsx): whichever asks first runs it.
+      if (startRefresh(Date.now())) startRefreshing(() => router.refresh());
     }
   }, [active, router]);
 
@@ -128,7 +138,7 @@ export function OrgTabsShell({
         if (panel === undefined && tab.id !== shown) return null;
         // Not yet confirmed by the server: the navigation is pending, or the prefetched copy is
         // being refreshed.
-        const stale = panel !== undefined && tab.id === shown && (shown !== active || refreshing || refreshFor.current === tab.id);
+        const stale = panel !== undefined && tab.id === shown && (shown !== active || refreshing || revalidating || refreshFor.current === tab.id);
         return (
           <Activity key={tab.id} mode={tab.id === shown ? "visible" : "hidden"}>
             {panel === undefined ? (

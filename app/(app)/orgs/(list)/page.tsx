@@ -16,6 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Organisationer (0072): every org the user is in, förening and företag alike, and "Skapa en organisation". */
 export default async function OrgsPage({ searchParams }: { searchParams: Promise<{ fel?: string; klart?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { fel, klart } = await searchParams;
   const db = await createSupabaseServerClient();
   const orgs = await listMyOrgs(db);
@@ -23,7 +25,7 @@ export default async function OrgsPage({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <OrgsView
         orgs={orgs.map(({ id, name, role, kind, logo_updated_at }) => ({ id, name, role, kind: presetOfKind(kind), logoUrl: logoUrl(id, logo_updated_at) }))}
         notice={fel === "invalid" ? null : notice}

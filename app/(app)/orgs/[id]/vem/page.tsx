@@ -19,6 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * the new member yet. Already linked: the förening. `?ny=1` opens "Jag finns inte med"; `?fel=` a refusal.
  */
 export default async function WhoamiPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ny?: string; fel?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { id } = await params;
   const { ny, fel } = await searchParams;
   if (!isUuid(id)) notFound();
@@ -38,7 +40,7 @@ export default async function WhoamiPage({ params, searchParams }: { params: Pro
 
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <WhoamiView
         orgId={id}
         orgName={org.name}

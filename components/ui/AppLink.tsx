@@ -2,7 +2,8 @@
 
 import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
-import type { AnchorHTMLAttributes, Ref } from "react";
+import { useEffect, type AnchorHTMLAttributes, type Ref } from "react";
+import { useCacheClears } from "@/components/views/Freshness";
 import { isClientRoute, mayPrefetchData } from "@/lib/ui/links";
 
 /** The view-transition type of a link navigation (app/(app)/layout.tsx). */
@@ -15,9 +16,9 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
    * When to warm the route, with its data where that is allowed (lib/ui/links.ts `mayPrefetchData`;
    * other routes warm their loading state only):
    * - "intent" (default): on hover, focus or touch, so a long list never floods the server;
-   * - "warm": as soon as the link shows, and again whenever the router's cache is cleared (a
-   *   refresh): the top rail's sections, few and nearly always used, so a click shows them from
-   *   memory;
+   * - "warm": as soon as the link mounts, and again after a refresh cleared the router's cache
+   *   (at most every 30 s), plus on intent: the top rail's sections, few and nearly always used,
+   *   so a click shows them from memory;
    * - "viewport": the loading state only, as the link shows.
    */
   prefetch?: "viewport" | "intent" | "warm";
@@ -30,6 +31,27 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   onNavigate?: LinkProps["onNavigate"];
 };
 
+/** When each href was last rendered ahead by a "warm" link (this tab's clock). */
+const warmedAt = new Map<string, number>();
+/** A "warm" link renders its page ahead at most this often (a refresh clears the cache each time). */
+const REWARM_MS = 30_000;
+
+/**
+ * "warm": render the page ahead (with its data) when the link mounts, and again after a refresh
+ * cleared the router's cache, at most every REWARM_MS per page, so refreshes never multiply into
+ * server renders. A prefetch next still holds is not fetched again.
+ */
+function useWarmAhead(href: string, enabled: boolean, router: ReturnType<typeof useRouter>) {
+  const clears = useCacheClears();
+  useEffect(() => {
+    if (!enabled) return;
+    const now = Date.now();
+    if (now - (warmedAt.get(href) ?? 0) < REWARM_MS) return;
+    warmedAt.set(href, now);
+    router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
+  }, [href, enabled, router, clears]);
+}
+
 /**
  * An in-app link. App routes navigate client-side with next/link (no blank page: the header
  * stays and the route's skeleton shows at once); everything else (lib/ui/links.ts: the live
@@ -37,17 +59,18 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
  */
 export function AppLink({ href, prefetch = "intent", data, onMouseEnter, onFocus, onTouchStart, onNavigate, ...rest }: AppLinkProps) {
   const router = useRouter();
-  if (!isClientRoute(href) || rest.target || rest.download !== undefined) {
-    return <a href={href} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
-  }
-  const full = data ?? mayPrefetchData(href);
-  if (prefetch === "viewport" || prefetch === "warm") {
-    // prefetch={true}: next's full prefetch (the page's data, kept for staleTimes.static); `null`:
-    // its default (the loading state). A kept copy is revalidated when it shows (Freshness.tsx).
-    return <Link href={href} prefetch={prefetch === "warm" && full ? true : null} transitionTypes={NAV} onNavigate={onNavigate} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
-  }
+  const client = isClientRoute(href) && !rest.target && rest.download === undefined;
+  const full = client && (data ?? mayPrefetchData(href));
   // `kind` "full" is next's PrefetchKind.FULL (the data too); the public type does not list it.
   const warm = () => router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
+  useWarmAhead(href, client && prefetch === "warm" && full, router);
+  if (!client) {
+    return <a href={href} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
+  }
+  if (prefetch === "viewport") {
+    // next's default as the link shows: the loading state only.
+    return <Link href={href} prefetch={null} transitionTypes={NAV} onNavigate={onNavigate} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
+  }
   return (
     <Link
       href={href}

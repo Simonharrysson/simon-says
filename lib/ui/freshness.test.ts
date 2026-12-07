@@ -1,55 +1,75 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { isStale, noteRefresh, renderedLocally, resetClock, STALE_MS } from "./freshness";
+import { cacheClears, isRevalidating, judge, MIN_GAP_MS, refreshLanded, resetFreshness, STALE_MS, startRefresh } from "./freshness";
+
+// Server and tab clocks agree unless a test says otherwise. t = the tab's clock.
+const T = 1_000_000;
 
 describe("freshness", () => {
-  beforeEach(() => resetClock());
+  beforeEach(() => resetFreshness());
 
-  it("a fresh render is not stale; one older than STALE_MS is", () => {
-    const now = 1_000_000;
-    expect(isStale(renderedLocally(now - 200, now), now, 0)).toBe(false);
-    expect(isStale(now - STALE_MS - 2_000, now, 0)).toBe(true);
+  it("the page load's render is fresh, even after a slow hydration", () => {
+    // Rendered at T, the response arrived at T+300, hydrated 4 s later.
+    expect(judge(T, T + 4_300, 0, T + 300)).toBe("fresh");
   });
 
-  it("a write after the render makes it stale (prefetch, then a write, then the click)", () => {
-    const t = 1_000_000;
-    // Page load: rendered at t (server), shown 300 ms later.
-    renderedLocally(t, t + 300);
-    // A prefetch rendered at t+1000, a task ticked at t+5000, shown at t+8000.
-    const local = renderedLocally(t + 1_000, t + 8_000);
-    expect(isStale(local, t + 8_000, t + 5_000)).toBe(true);
-    expect(isStale(local, t + 8_000, 0)).toBe(false);
+  it("a slow hydration never hides this tab's own write (offset seeded from the response, not hydration)", () => {
+    // Page load: rendered T, arrived T+300, hydrated T+4300. A prefetch rendered T+5000, a task
+    // ticked T+6000, the prefetched copy shown T+7500: refreshed.
+    expect(judge(T, T + 4_300, 0, T + 300)).toBe("fresh");
+    expect(judge(T + 5_000, T + 7_500, T + 6_000)).toBe("refresh");
   });
 
-  it("reads server times on this tab's clock, whatever the skew", () => {
-    const skew = 3_600_000; // the server's clock an hour behind
-    const t = 5_000_000;
-    renderedLocally(t - skew, t + 250);
-    // Rendered (server clock) 40 s before it shows: stale, though the raw difference is an hour.
-    const local = renderedLocally(t + 10_000 - skew, t + 50_000);
-    expect(isStale(local, t + 50_000, 0)).toBe(true);
-    // Rendered 10 s before it shows: fresh.
-    const fresh = renderedLocally(t + 40_000 - skew, t + 50_000);
-    expect(isStale(fresh, t + 50_000, 0)).toBe(false);
+  it("a copy older than STALE_MS is refreshed; a younger one is not", () => {
+    judge(T, T + 200, 0, T + 200);
+    expect(judge(T + 10_000, T + 20_000, 0)).toBe("fresh");
+    expect(judge(T + 10_000, T + 10_000 + STALE_MS + 1_000, 0)).toBe("refresh");
   });
 
-  it("the refresh a write asked for is not refreshed again (no burst within the clock slack)", () => {
-    const t = 1_000_000;
-    renderedLocally(t, t + 300);
-    // A write lands at t+5000; the page shown then is refreshed once.
-    expect(isStale(renderedLocally(t + 1_000, t + 5_100), t + 5_100, t + 5_000)).toBe(true);
-    noteRefresh(t + 5_100);
-    // The refresh's render (server time just before the write's note, inside the slack) is fresh.
-    expect(isStale(renderedLocally(t + 4_900, t + 5_300), t + 5_300, t + 5_000)).toBe(false);
-    // A later write still counts against a copy kept since.
-    expect(isStale(renderedLocally(t + 4_900, t + 9_000), t + 9_000, t + 8_000)).toBe(true);
+  it("one refresh answers every write before it; its own render never starts another", () => {
+    judge(T, T + 200, 0, T + 200);
+    const now = T + 9_000;
+    expect(judge(T + 1_000, now, T + 8_000)).toBe("refresh");
+    expect(startRefresh(now)).toBe(true);
+    // The refresh's render, rendered just after the write's note.
+    expect(judge(now + 100, now + 300, T + 8_000)).toBe("fresh");
+    // Another kept copy later, no new write: fresh. A new write: refreshed again.
+    expect(judge(now + 100, now + 5_000, T + 8_000)).toBe("fresh");
+    expect(judge(now + 100, now + 5_000, now + 4_000)).toBe("refresh");
   });
 
-  it("a render just made for this tab (a component's own refresh after its save) is never refreshed again", () => {
-    const t = 1_000_000;
-    renderedLocally(t, t + 300);
-    // A save answered at t+5000, then the component's router.refresh(): rendered t+5100, shown t+5300.
-    expect(isStale(renderedLocally(t + 5_100, t + 5_300), t + 5_300, t + 5_000)).toBe(false);
-    // Even with the save's note landing just after the render.
-    expect(isStale(renderedLocally(t + 5_100, t + 5_400), t + 5_400, t + 5_250)).toBe(false);
+  it("a render just made for this tab (a component's own refresh after a save) is fresh", () => {
+    judge(T, T + 200, 0, T + 200);
+    expect(judge(T + 5_100, T + 5_300, T + 5_000)).toBe("fresh");
+  });
+
+  it("a +30 s jump of the computer's clock heals at the next refresh: no loop", () => {
+    judge(T, T + 200, 0, T + 200);
+    const jump = STALE_MS + 1_000;
+    // Every copy now looks over 30 s old: one refresh.
+    const now = T + 5_000 + jump;
+    expect(judge(T + 4_000, now, 0)).toBe("refresh");
+    expect(startRefresh(now)).toBe(true);
+    // Its render re-seeds the clock: fresh, and later renders are judged on the new clock.
+    expect(judge(T + 5_100, now + 200, 0)).toBe("fresh");
+    expect(judge(T + 6_000, now + 1_200, 0)).toBe("fresh");
+    expect(judge(T + 6_000, now + MIN_GAP_MS + 5_000, 0)).toBe("fresh");
+  });
+
+  it("the age rule rests MIN_GAP_MS after a refresh", () => {
+    judge(T, T + 200, 0, T + 200);
+    const now = T + 60_000;
+    expect(startRefresh(now)).toBe(true);
+    judge(T + 59_900, now + 100, 0); // the answer
+    expect(judge(T, now + 2_000, 0)).toBe("fresh");
+    expect(judge(T, now + MIN_GAP_MS + 1, 0)).toBe("refresh");
+  });
+
+  it("two refresh requests at once are one; the flag shows until it lands", () => {
+    expect(startRefresh(T)).toBe(true);
+    expect(startRefresh(T + 300)).toBe(false);
+    expect(isRevalidating()).toBe(true);
+    expect(cacheClears()).toBe(1);
+    refreshLanded();
+    expect(isRevalidating()).toBe(false);
   });
 });

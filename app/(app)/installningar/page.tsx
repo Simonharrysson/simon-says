@@ -27,6 +27,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ fel?: string; kalender?: string; rost?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const db = await createSupabaseServerClient();
   const {
     data: { user },
@@ -45,7 +47,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const showAi = mcpConfigured() || ai.connections.length > 0;
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <AccountView
         userId={user.id}
         openSections={[

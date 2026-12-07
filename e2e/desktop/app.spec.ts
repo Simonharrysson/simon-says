@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { APP_URL } from "../env";
 import { ensureUser, expect, seedMeeting, test, type Fixtures } from "../fixtures";
 import { sessionCookies } from "../session";
-import { launchDesktop, readDom, report, shot, signInDesktop, timeSwitch, type SwitchTiming } from "./harness";
+import { launchDesktop, quiet, readDom, report, shot, signInDesktop, timeSwitch, type SwitchTiming } from "./harness";
 
 // The Mac app, end to end (docs/testing.md "Desktop app"): it launches, a signed-in Hem renders in
 // its window, and the top rail's sections switch. The switch timings (and the requests each one
@@ -134,7 +134,7 @@ test.describe("signed in", () => {
       await expect(main.getByText("Skriva labbrapport").first()).toBeVisible();
       // One background refresh answers the write, then the rail warms its sections again: never a
       // burst (a page fetched more than twice: its refresh and its re-warm).
-      await page.waitForTimeout(2_500);
+      await quiet(desktop);
       const rsc = desktop.log.since(clicked).filter((r) => r.rsc);
       const perPath = new Map<string, number>();
       for (const r of rsc) perPath.set(r.path, (perPath.get(r.path) ?? 0) + 1);

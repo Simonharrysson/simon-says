@@ -64,6 +64,8 @@ async function treeData(db: Db, orgId: string): Promise<{ groups: Awaited<Return
  * read here (formats, history, invites, the meeting folder's Drive account: lib/foretag/guard.ts).
  */
 export default async function OnboardingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ steg?: string; drivekonto?: string; kalender?: string; fel?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { id } = await params;
   const { steg, drivekonto, kalender, fel } = await searchParams;
   if (!isUuid(id)) notFound();
@@ -136,7 +138,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
     const list = tree ? peopleTree(tree.people, tree.groups, members, userId) : [];
     return (
       <>
-        <Fresh />
+        <Fresh renderedAt={renderedAt} />
         <Onboarding
           {...common}
           org={orgProps}
@@ -164,7 +166,7 @@ export default async function OnboardingPage({ params, searchParams }: { params:
 
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <Onboarding
         {...common}
         org={orgProps}

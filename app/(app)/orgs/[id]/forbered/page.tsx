@@ -31,6 +31,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * meeting here may prepare it (RLS on meeting_preps decides on save). Nothing goes to Google.
  */
 export default async function PreparePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ datum?: string; event?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { id } = await params;
   const { datum, event } = await searchParams;
   if (!isUuid(id)) notFound();
@@ -81,7 +83,7 @@ export default async function PreparePage({ params, searchParams }: { params: Pr
 
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <PrepEditor
         orgId={org.id}
         orgName={org.name}
