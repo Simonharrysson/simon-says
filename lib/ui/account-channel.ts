@@ -22,6 +22,8 @@ function read(): string | null {
 
 /** This tab shows `accountId`'s data: claim it, and reload when another tab changes the account. */
 export function holdAccount(accountId: string, reload: () => void): () => void {
+  // Signed in again: a sign-out's flag left behind must not later release this account's claim.
+  dropFlag();
   try {
     if (read() !== accountId) window.localStorage.setItem(KEY, accountId);
   } catch {
@@ -51,4 +53,19 @@ export function releaseAccount(): void {
   } catch {
     // No storage: nothing to tell.
   }
+}
+
+function hasFlag(): boolean {
+  return document.cookie.split("; ").some((c) => c === `${SIGNED_OUT_COOKIE}=1`);
+}
+
+function dropFlag(): void {
+  if (hasFlag()) document.cookie = `${SIGNED_OUT_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/** A sign-out landed on this page (its flag cookie): drop the flag and release the account. */
+export function consumeSignedOutFlag(): void {
+  if (!hasFlag()) return;
+  dropFlag();
+  releaseAccount();
 }

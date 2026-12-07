@@ -19,29 +19,36 @@ const MAX_WAIT_MS = 30_000;
  * - every `ms` for the first minute, then the wait grows (×1.5) to 30 s; a hidden tab skips its turn;
  * - one page refresh when the status changed, then no more polling (the card that shows next is
  *   the new state's, and if the refresh raced the change, a reload shows it);
- * - signed out (401) or gone (404 refreshes once): stop; after 15 min: stop.
+ * - signed out (401) or gone (404 refreshes once): stop; after 15 min shown: stop (shown again:
+ *   it looks at once and starts over).
  */
 export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: string; status: string; ms?: number }) {
   const router = useRouter();
   useEffect(() => {
-    const started = Date.now();
-    const until = started + MAX_MS;
+    let started = Date.now();
     let wait = ms;
     let stopped = false;
+    let busy = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => {
-      if (stopped || Date.now() > until) return;
+      clearTimeout(timer);
+      if (stopped || Date.now() - started > MAX_MS) return;
       timer = setTimeout(check, wait);
       if (Date.now() - started > 60_000) wait = Math.min(MAX_WAIT_MS, Math.round(wait * 1.5));
     };
     const check = async () => {
-      if (stopped) return;
+      if (stopped || busy) return;
       if (document.visibilityState !== "visible") return next();
+      busy = true;
       try {
         const res = await fetch(`/api/meetings/${meetingId}/status`, { cache: "no-store" });
         if (stopped) return;
-        if (res.status === 401) return; // Signed out: the next navigation goes to the sign-in.
+        if (res.status === 401) {
+          stopped = true; // Signed out: the next navigation goes to the sign-in.
+          return;
+        }
         const body = (await res.json().catch(() => null)) as { status?: string } | null;
+        if (stopped) return;
         if (res.status === 404 || (res.ok && body?.status && body.status !== status)) {
           stopped = true;
           router.refresh();
@@ -49,13 +56,25 @@ export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: stri
         }
       } catch {
         // Offline for a moment: try again next round.
+      } finally {
+        busy = false;
       }
       next();
     };
+    // Shown again (hidden time doesn't count): look now, and start the clock over.
+    const onShow = () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      started = Date.now();
+      wait = ms;
+      clearTimeout(timer);
+      void check();
+    };
+    document.addEventListener("visibilitychange", onShow);
     next();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, [meetingId, status, ms, router]);
   return null;

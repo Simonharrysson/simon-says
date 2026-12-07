@@ -91,6 +91,11 @@ describe("freshness", () => {
     expect(cacheClears()).toBe(1);
     noteShown("/installningar", "c");
     expect(cacheClears()).toBe(1);
+    // Our own refresh counts once: at its start, not again when its render shows.
+    startRefresh(T);
+    expect(cacheClears()).toBe(2);
+    noteShown("/installningar", "d");
+    expect(cacheClears()).toBe(2);
   });
 
   it("a copy rendered just before a write is refreshed, however young", () => {

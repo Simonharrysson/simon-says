@@ -104,7 +104,8 @@ export function refreshLanded(token: number): void {
  * any router.refresh() in the app): the router's cache was cleared, so prefetch bookkeeping resets.
  */
 export function noteShown(path: string, renderId: string): void {
-  const refreshed = path === state.shownPath && renderId !== state.shownId;
+  // Our own refresh (still awaited) already counted its clear in startRefresh.
+  const refreshed = path === state.shownPath && renderId !== state.shownId && !state.awaiting;
   state.shownPath = path;
   state.shownId = renderId;
   if (refreshed) {

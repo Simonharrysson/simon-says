@@ -244,7 +244,11 @@ export async function quiet(desktop: Desktop, ms = 800, max = 15_000): Promise<v
   for (;;) {
     const last = desktop.log.all.at(-1)?.at ?? 0;
     const idle = Date.now() - last;
-    if ((idle >= ms && desktop.log.inFlight() === 0) || Date.now() > until) return;
+    if (idle >= ms && desktop.log.inFlight() === 0) return;
+    if (Date.now() > until) {
+      console.warn(`desktop: never quiet within ${max} ms (${desktop.log.inFlight()} in flight)`);
+      return;
+    }
     await desktop.page.waitForTimeout(Math.max(50, ms - idle));
   }
 }
