@@ -132,10 +132,13 @@ test.describe("signed in", () => {
       await rail.getByRole("link", { name: "Hem" }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Hem" })).toBeVisible();
       await expect(main.getByText("Skriva labbrapport").first()).toBeVisible();
-      // One background refresh answers the write: never a burst of them.
+      // One background refresh answers the write, then the rail warms its sections again: never a
+      // burst (a page fetched more than twice: its refresh and its re-warm).
       await page.waitForTimeout(2_500);
-      const refreshes = desktop.log.since(clicked).filter((r) => r.rsc && !r.prefetch);
-      expect(refreshes.length, JSON.stringify(desktop.log.since(clicked))).toBeLessThanOrEqual(1);
+      const rsc = desktop.log.since(clicked).filter((r) => r.rsc);
+      const perPath = new Map<string, number>();
+      for (const r of rsc) perPath.set(r.path, (perPath.get(r.path) ?? 0) + 1);
+      expect(Math.max(0, ...perPath.values()), JSON.stringify(rsc)).toBeLessThanOrEqual(2);
 
       // No write this time, but the copy in memory is older than 30 s by the time it shows.
       await rail.getByRole("link", { name: "Konto" }).click();

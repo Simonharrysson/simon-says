@@ -94,7 +94,10 @@ export interface LoggedRequest {
   path: string;
   /** A React Server Components request (a client navigation, refresh or prefetch). */
   rsc: boolean;
-  /** A router prefetch (next-router-prefetch). */
+  /**
+   * A router prefetch of the loading state (next-router-prefetch). Next's full prefetch (with data)
+   * carries no header of its own: it looks like a navigation, so tell them apart by timing.
+   */
   prefetch: boolean;
   /** A server action (next-action). */
   action: boolean;
@@ -119,7 +122,7 @@ export function requests(page: Page): RequestLog {
       method: req.method(),
       path: u.pathname + u.search.replace(/_rsc=[^&]*&?/, "").replace(/\?$/, ""),
       rsc: h["rsc"] === "1" || u.searchParams.has("_rsc"),
-      prefetch: h["next-router-prefetch"] === "1",
+      prefetch: Boolean(h["next-router-prefetch"]),
       action: Boolean(h["next-action"]),
     });
   });
@@ -131,10 +134,13 @@ export interface SwitchTiming {
   feedbackMs: number;
   /** Click to the new view with its data: the h1, no skeleton or busy region, `text` if given. */
   readyMs: number;
-  /** RSC requests the click itself waited on or started (not prefetches). */
+  /**
+   * RSC requests the view waited on: started between the click and the view being ready (a full
+   * prefetch made in that window counts too, so this never under-counts).
+   */
   rscNavigations: number;
-  /** Prefetches made while the switch settled (warming the next views). */
-  prefetches: number;
+  /** RSC requests after the view was ready: background refreshes and warming the next views. */
+  background: number;
   /** Every request to the site while the switch settled. */
   requests: number;
   /** Cumulative layout shift from the click until the network was quiet (0 is the goal). */
@@ -210,8 +216,8 @@ export async function timeSwitch(
   return {
     ...inPage,
     cls,
-    rscNavigations: reqs.filter((r) => r.rsc && !r.prefetch).length,
-    prefetches: reqs.filter((r) => r.prefetch).length,
+    rscNavigations: reqs.filter((r) => r.rsc && r.at <= t0 + inPage.readyMs).length,
+    background: reqs.filter((r) => r.rsc && r.at > t0 + inPage.readyMs).length,
     requests: reqs.length,
   };
 }
