@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { ADMIN_EMAIL, APP_URL, FAKE_URL } from "./env";
+import { ADMIN_EMAIL, APP_URL, assertLocalSupabase, FAKE_URL } from "./env";
 export { STORAGE_ADMIN } from "./env";
 
 // Shared fixtures for the e2e specs (docs/testing.md "E2E").
@@ -117,7 +117,7 @@ export async function guardContext(context: BrowserContext, blocked: string[], n
 }
 
 export function adminDb(): SupabaseClient {
-  return createClient(process.env.LOCAL_SUPABASE_API_URL!, process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY!, {
+  return createClient(assertLocalSupabase(process.env.LOCAL_SUPABASE_API_URL), process.env.LOCAL_SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

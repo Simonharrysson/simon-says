@@ -123,3 +123,28 @@ deployment), not on Vercel (`VERCEL`/`VERCEL_ENV` unset), and `SUPABASE_URL` a l
 7. A test that fails because the app is wrong is a bug: report it, don't bend the test.
 
 - CI runs 7 shards with 2 workers each: a GitHub runner has 2 cores and also runs `next dev` and Supabase; 4 browsers per runner starved it and made tests time out at random.
+
+## Desktop app
+
+`npm run e2e:desktop` drives the real Mac app (`desktop/`, Electron) with Playwright's Electron
+support (`playwright.desktop.config.ts`, specs in `e2e/desktop/`). It needs the app's own
+dependencies once (`npm --prefix desktop ci`, which downloads Electron) and builds `desktop/out`
+itself. Each launch gets a temporary data folder and registers no `simonsays://` handler
+(`testHarness` in `desktop/src/config.ts`, unpackaged builds only), so an installed app is never
+touched.
+
+```sh
+npm run e2e:desktop                                   # local stack + next dev, signed in as a test user
+E2E_PROD=1 npm run e2e:desktop                        # a production build: use this for timings
+DESKTOP_URL=https://simonsays.harrysson.co npm run e2e:desktop   # any site, signed-out specs only
+```
+
+Helpers (`e2e/desktop/harness.ts`): `launchDesktop(url)`, `signInDesktop` (a test user's session
+from `e2e/session.ts`, local Supabase only), `shot` (screenshot), `readDom` (URL, h1, the main
+area's accessibility tree), `timeSwitch` (click to ready on the page's own clock, plus the RSC
+navigations, prefetches and requests the switch made) and `report`. The rail spec writes
+`test-results/desktop/timings.json`: first visit, revisit within 30 s, and revisit after 35 s.
+
+CI: the `desktop-e2e` job runs it on Linux under `xvfb-run` against a production build (not a
+required check) and uploads the timings.
+

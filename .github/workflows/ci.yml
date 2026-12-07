@@ -101,6 +101,69 @@ jobs:
 
       - run: npm test
 
+  # The Mac app driven end to end (docs/testing.md "Desktop app"): the real Electron shell against a
+  # production build of the site and its own local Supabase, under a virtual display. It also
+  # prints the top rail's switch timings (and uploads test-results/desktop/timings.json). Not a
+  # required check.
+  desktop-e2e:
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - run: npm ci
+
+      # With the Electron binary this time (the `desktop` job skips it).
+      - run: npm ci
+        working-directory: desktop
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.65.5
+
+      - name: supabase start
+        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor
+
+      - name: supabase db reset
+        run: supabase db reset
+
+      - name: local Supabase env
+        run: |
+          supabase status -o env \
+            | sed -nE 's/^(API_URL|ANON_KEY|SERVICE_ROLE_KEY|JWT_SECRET)="?([^"]*)"?$/LOCAL_SUPABASE_\1=\2/p' > local.env
+          cut -d= -f1 local.env
+          test "$(wc -l < local.env)" -eq 4
+          cat local.env >> "$GITHUB_ENV"
+          rm local.env
+
+      # Chromium's system libraries (Electron needs the same) and a virtual display.
+      - name: System deps
+        run: npx playwright install-deps chromium && sudo apt-get install -y xvfb
+
+      - name: Desktop harness
+        env:
+          E2E_PROD: "1"
+        run: xvfb-run -a npm run e2e:desktop
+
+      - name: Desktop report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e
+          path: |
+            test-results/desktop/
+            test-results/desktop-run/
+          retention-days: 7
+
   # End-to-end (docs/testing.md "E2E"): the real app under `next dev` against its own local
   # Supabase (jobs can't share a stack), every external service faked (e2e/fakes).
   # Seven shards (2 workers each), each with its own runner, Supabase stack and app, balanced by duration
