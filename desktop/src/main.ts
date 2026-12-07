@@ -2,7 +2,7 @@ import { app, BrowserWindow, desktopCapturer, ipcMain, Menu, nativeImage, screen
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codeFromDeepLink, deepLinkInArgv, PendingSignIn, redeemRequest, redeemSucceeded, signInPageUrl } from "./auth";
-import { SCHEME, siteOrigin } from "./config";
+import { SCHEME, siteOrigin, testHarness } from "./config";
 import { menuTemplate, trayTemplate } from "./menu";
 import { browserHandoff, FOCUS_SEARCH_JS, isExternalSafe, isGoogleSignInStart, isHome, isOurs, mayCheck, mayGrant, newMeetingPath } from "./nav";
 import { installNow, startUpdates } from "./updater";
@@ -21,12 +21,22 @@ let updateReady = false;
 const early: string[] = [];
 
 // ---------------------------------------------------------------------------------------------
+// The test harness (e2e/desktop, unpackaged builds only): its own data folder, so a test run never
+// shares cookies, window state or the single-instance lock with the app someone has open, and no
+// simonsays:// registration, so the installed app keeps its deep links.
+
+const testRun = testHarness(app.isPackaged);
+if (testRun) app.setPath("userData", testRun.userData);
+
+// ---------------------------------------------------------------------------------------------
 // Single instance and the simonsays:// protocol.
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  if (process.defaultApp && process.argv.length >= 2) {
+  if (testRun) {
+    // No protocol registration under the harness (see above).
+  } else if (process.defaultApp && process.argv.length >= 2) {
     // `electron .` in development: register with the path to this app.
     app.setAsDefaultProtocolClient(SCHEME, process.execPath, [path.resolve(process.argv[1])]);
   } else {
