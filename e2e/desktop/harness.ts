@@ -151,7 +151,11 @@ export async function timeSwitch(
         let feedback = -1;
         const startH1 = document.querySelector("h1")?.textContent?.trim();
         document.addEventListener("click", () => (t0 = performance.now()), { capture: true, once: true });
-        const deadline = setTimeout(() => reject(new Error(`not ready: ${heading}`)), 30_000);
+        const deadline = setTimeout(() => {
+          const busy = document.querySelector('main [aria-busy="true"], main [data-slot="skeleton"]');
+          const h1 = document.querySelector("h1")?.textContent?.trim();
+          reject(new Error(`not ready: ${heading} (h1 "${h1}", ${location.pathname}${location.search}, busy: ${busy ? busy.outerHTML.slice(0, 300) : "none"})`));
+        }, 30_000);
         const tick = () => {
           if (t0 >= 0) {
             const main = document.querySelector("main");
