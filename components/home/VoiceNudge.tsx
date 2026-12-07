@@ -11,9 +11,10 @@ const COOKIE = "ss_rost_nudge";
 
 /**
  * "Lägg in din röst så känner Simon Says igen dig": only for the signed-in person, after they have
- * been named in a few meetings. One tap to the voice section, one to hide it for a year.
+ * been named in a few meetings; or, for someone whose voice is of the old model (`stale`), "spela
+ * in din röst igen". One tap to the voice section, one to hide it for a year.
  */
-export function VoiceNudge() {
+export function VoiceNudge({ stale = false }: { stale?: boolean }) {
   const t = useTranslations("home.voiceNudge");
   const [shown, setShown] = useState(true);
   if (!shown) return null;
@@ -22,11 +23,11 @@ export function VoiceNudge() {
       tone="neutral"
       live={false}
       icon={<IconMic />}
-      title={t("title")}
+      title={t(stale ? "staleTitle" : "title")}
       action={
         <span className="flex flex-wrap gap-2">
           <ButtonLink href="/installningar#rost" size="sm" icon={<IconArrowRight />}>
-            {t("go")}
+            {t(stale ? "staleGo" : "go")}
           </ButtonLink>
           <Button
             size="sm"
@@ -45,7 +46,7 @@ export function VoiceNudge() {
         </span>
       }
     >
-      <p>{t("text")}</p>
+      <p>{t(stale ? "staleText" : "text")}</p>
     </Banner>
   );
 }

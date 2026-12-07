@@ -1,4 +1,4 @@
-import { voiceIdOn } from "@/lib/voice/jobs";
+import { voiceIdOn } from "@/lib/voice/on";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound, redirect } from "next/navigation";

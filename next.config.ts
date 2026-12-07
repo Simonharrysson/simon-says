@@ -14,11 +14,32 @@ const PARSER_PACKAGES = [
   "setimmediate", "lop", "duck", "underscore", "option", "xmlbuilder", "unpdf",
 ].map((p) => `./node_modules/${p}/**/*`);
 
+// Voice recognition (lib/voice/embed.ts) runs the ECAPA model with onnxruntime-node: the model file
+// is read at runtime and the native binding is loaded by a computed path, so both go with the routes
+// that embed audio. Only the linux/x64 build runs on Vercel; the other platforms' binaries
+// (and the GPU providers) stay out of the function.
+const VOICE_FILES = [
+  "./lib/voice/model/ecapa-voxceleb-1.onnx",
+  "./node_modules/onnxruntime-node/package.json",
+  "./node_modules/onnxruntime-node/dist/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*",
+  "./node_modules/onnxruntime-common/**/*",
+];
+const VOICE_ROUTES = ["/api/voice/enrol", "/api/voice/test", "/api/cron/voice", "/api/meetings/[id]/audio"];
+const VOICE_EXCLUDES = [
+  "./node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v6/win32/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/**/*",
+  "./node_modules/onnxruntime-node/bin/napi-v6/**/libonnxruntime_providers_*",
+  "./node_modules/onnxruntime-node/lib/**/*",
+  "./node_modules/onnxruntime-node/script/**/*",
+];
+
 const nextConfig: NextConfig = {
   // "Ladda ner" and the file upload (0074): pdfkit loads its standard fonts at runtime (package
   // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
   // bundled; pdfkit's files go with the export route.
-  serverExternalPackages: ["pdfkit", "unpdf", "mammoth"],
+  serverExternalPackages: ["pdfkit", "unpdf", "mammoth", "onnxruntime-node"],
   // The router's cache (this tab's memory only, never shared between users): a page visited in the
   // last 30 s (dynamic) and a page rendered ahead with its data (static, 5 min: the top rail's
   // sections, links on hover; components/ui/AppLink.tsx) show at once. A copy that may be out of
@@ -31,7 +52,9 @@ const nextConfig: NextConfig = {
     "/api/orgs/[id]/history/upload": PARSER_PACKAGES,
     "/api/orgs/[id]/templates": PARSER_PACKAGES,
     "/api/orgs/[id]/mote/[meetingId]/ladda-ner": ["./node_modules/pdfkit/js/**/*", "./node_modules/pdfkit/lib/**/*", "./node_modules/pdfkit/package.json"],
+    ...Object.fromEntries(VOICE_ROUTES.map((r) => [r, VOICE_FILES])),
   },
+  outputFileTracingExcludes: { "*": VOICE_EXCLUDES },
   // Organisationer (0072): Föreningar and Företag are one list. Old /foretag links (and anything
   // under it) land there; a company's own pages always were /orgs/<id>.
   async redirects() {

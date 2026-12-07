@@ -22,7 +22,7 @@
     "audioTitle": "Ljudet sparas i 90 dagar",
     "audioText": "Vi sparar ljudet i upp till 90 dagar för att förbättra kvaliteten. Bara Simon Says-teamet kan lyssna. Pausa stoppar inspelningen, och raderar du mötet raderas ljudet direkt.",
     "whereTitle": "Databasen i EU, AI-tjänsterna utanför",
-    "whereText": "Databasen ligger i Irland och servern i Stockholm. Transkriberingen och anteckningarna görs av ElevenLabs och Anthropic, utanför EU. Röstigenkänningen, för den som själv lagt in sin röst, görs av pyannoteAI.",
+    "whereText": "Databasen och mötesljudet ligger hos Supabase i Irland och servern hos Vercel i Stockholm. Transkriberingen och anteckningarna görs av ElevenLabs och Anthropic, utanför EU. Röstigenkänningen, för den som själv lagt in sin röst, görs av vår egen kod hos Vercel i Stockholm.",
     "whoTitle": "Rätt person ser rätt möte",
     "whoText": "Privata möten och grupper styr vem som ser vad. Organisationens admins ser alla möten.",
     "deleteTitle": "Ni kan radera",
@@ -36,13 +36,13 @@
     "people": "<strong>Konton och personer:</strong> namn och e-post från Google-inloggningen, och organisationens personlista.",
     "usage": "<strong>Användning:</strong> sekunder ljud och kostnad per organisation och dag, för att hålla gränserna.",
     "more": "Hela listan, även för kalender, inbjudningar och inlästa gamla protokoll, finns under <link>Integritet</link>.",
-    "voice": "<strong>Röstavtryck:</strong> bara för den som själv har lagt in sin röst under Konto, och krypterat. Själva inspelningen sparas inte. I ett möte där någon i organisationen har lagt in sin röst analyserar pyannoteAI allas tal i ljudfilerna på 30 sekunder, även gästers, bara för att jämföra det med de inlagda rösterna, så att rätt namn står vid det som sägs. För den som inte har lagt in sin röst skapas eller sparas ingen röstprofil, och pyannoteAI raderar ljud och resultat inom 24–48 timmar. Innan mötet startar står det på skärmen att röster kan kännas igen."
+    "voice": "<strong>Röstavtryck:</strong> bara för den som själv har lagt in sin röst under Konto, och krypterat. Själva inspelningen sparas inte. I ett möte där någon i organisationen har lagt in sin röst jämför vår egen kod (hos Vercel i Stockholm) varje rad i transkriptionen, även gästers, med de inlagda rösterna, så att rätt namn står vid det som sägs. Ingen annan tjänst jämför rösterna, och röstavtrycken lämnar aldrig oss. Mötesljudet sparas som tidigare hos Supabase i EU och skrivs ut av ElevenLabs, som förut. För den som inte har lagt in sin röst skapas eller sparas ingen röstprofil. Innan mötet startar står det på skärmen att röster kan kännas igen."
   },
   "where": {
     "db": "<strong>Databasen och filerna</strong> (som logotyper, uppladdade protokoll och mötesljudet) ligger hos Supabase i Irland (AWS eu-west-1).",
     "server": "<strong>Servern</strong> körs hos Vercel i Stockholm (arn1). Sidorna levereras via Vercels globala nät.",
     "docs": "<strong>Google-dokumenten</strong> (om ni sparar i Google Docs) ligger i er egen Google Drive, inte hos oss.",
-    "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU, och röstigenkänningen hos pyannoteAI (se nästa avsnitt)."
+    "ai": "<strong>Transkribering och AI</strong> sker hos ElevenLabs och Anthropic, utanför EU. Röstigenkänningen görs av vår egen kod hos Vercel i Stockholm."
   },
   "processors": {
     "caption": "Tjänster som behandlar data: vad de gör, vilka data de får och var",
@@ -72,8 +72,8 @@
       "region": "Irland (EU)."
     },
     "vercel": {
-      "purpose": "Kör webbplatsen och servern.",
-      "data": "Förfrågningarna till webbplatsen, med bland annat IP-adress.",
+      "purpose": "Kör webbplatsen och servern, även röstigenkänningen.",
+      "data": "Förfrågningarna till webbplatsen, med bland annat IP-adress. För röstigenkänningen: inspelningen när någon lägger in sin röst och mötesljudet i möten där någon har lagt in sin röst, bara i minnet medan det jämförs.",
       "region": "Servern i Stockholm; nätet globalt."
     },
     "resend": {
@@ -81,12 +81,7 @@
       "data": "Mottagarens adress, och beslut och uppgifter i sammanfattningen. Aldrig transkriptionen.",
       "region": "USA, enligt Resends biträdesavtal."
     },
-    "scope": "Inloggningen ger ingen åtkomst till Drive. Drive frågar vi om först när den behövs, och då bara <strong>drive.file</strong>: filer som appen själv har skapat eller som ni har valt. Frivilligt också: en admin som läser in gamla protokoll kan ge läsrätt till sin Drive i 24 timmar, och den som kopplar sin kalender ger läsrätt till den tills hen kopplar från.",
-    "pyannote": {
-      "purpose": "Känner igen vem som pratar, bland dem som själva har lagt in sin röst.",
-      "data": "Inspelningen när någon lägger in sin röst (pyannoteAI raderar den inom 48 timmar), röstavtrycken och mötesljudet i filer på 30 sekunder, bara i möten där någon i organisationen har lagt in sin röst. Resultaten raderas hos dem efter 24 timmar.",
-      "region": "Servrar och lagring i EES. Själva beräkningen kan enligt pyannoteAI ske utanför EES om inte EU-läget är valt i deras inställningar."
-    }
+    "scope": "Inloggningen ger ingen åtkomst till Drive. Drive frågar vi om först när den behövs, och då bara <strong>drive.file</strong>: filer som appen själv har skapat eller som ni har valt. Frivilligt också: en admin som läser in gamla protokoll kan ge läsrätt till sin Drive i 24 timmar, och den som kopplar sin kalender ger läsrätt till den tills hen kopplar från."
   },
   "who": {
     "noGroups": "<strong>Utan grupper</strong> ser alla medlemmar organisationens möten och anteckningar i Simon Says.",
@@ -105,7 +100,7 @@
     "org": "<strong>Radera organisationen:</strong> möten, ljud, personlista och allt annat i databasen under organisationen raderas hos oss. Kvar blir användningsposterna (siffror och id, inget mötesinnehåll). Google-dokumenten ligger kvar i Drive; ni tar bort dem där.",
     "account": "<strong>Ditt konto:</strong> det finns ingen knapp för det ännu. Mejla oss så raderar vi det.",
     "google": "<strong>Google-åtkomsten</strong> tar ni bort när som helst på <link>myaccount.google.com/connections</link>.",
-    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och Simon Says slutar känna igen dig, även i tidigare möten. Hos pyannoteAI går det inte att radera något i förväg: deras kopior av ljud och resultat försvinner av sig själva inom 24–48 timmar."
+    "voice": "<strong>Din röst:</strong> Ta bort min röst under Konto raderar röstavtrycket direkt, och Simon Says slutar känna igen dig, även i tidigare möten. Röstavtrycket lämnar aldrig oss. Röstprofiler från före 7 december 2026 gjordes med pyannoteAI; spela in igen så skapas en ny som stannar hos oss."
   },
   "retention": {
     "caption": "Hur länge data sparas i dag",
@@ -140,7 +135,7 @@
     "anthropic": "<strong>Anthropic</strong> får enligt sina <link>kommersiella villkor</link> inte träna modeller på det vi skickar.",
     "elevenlabs": "<strong>ElevenLabs</strong> lovar ingen träning för sina Enterprise-kunder. För andra konton styrs det av en inställning, och den är avstängd för vårt konto sedan 29 november 2026 (gäller data från och med då). ElevenLabs säger inte tydligt om inställningen också gäller tal till text via deras API, så mer än så lovar vi inte.",
     "pilot": "<strong>I en pilot</strong> kan organisationen i pilotavtalet godkänna att vi använder transkription och anteckningar för att mäta och förbättra Simon Says. Bara med organisationens skriftliga godkännande.",
-    "pyannote": "<strong>pyannoteAI</strong> lovar i sina villkor (22 oktober 2026) att inte använda ljud eller resultat för att träna eller förbättra sina modeller utan uttryckligt samtycke, och det samtycket ger vi inte."
+    "voiceModel": "<strong>Röstigenkänningen</strong> använder en öppen modell (SpeechBrain ECAPA-TDNN, Apache-2.0) som körs hos oss. Den tränas inte på ert ljud eller era röster."
   },
   "contact": "Frågor, eller vill ni gå igenom det här före en pilot? Mejla Simon Harrysson på <mail>simon@harrysson.co</mail>. Tjänsten drivs av Harrysson & Company AB."
 }

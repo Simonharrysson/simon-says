@@ -102,7 +102,9 @@
     "continueTitle": "Continue setting up ({n} of {total})",
     "voiceHint": "Teach Simon Says your voice, 20 seconds.",
     "voiceHintGo": "Do it now",
-    "voiceHintHide": "Not now"
+    "voiceHintHide": "Not now",
+    "voiceHintStale": "Simon Says recognises voices in a new way now: record your voice again.",
+    "voiceHintStaleGo": "Record again"
   },
   "shell": {
     "later": "Continue later",

@@ -15,7 +15,7 @@ import "./globals.css";
 // Geist Sans + Geist Mono (OFL), pinned by the pinned `next` version.
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap", weight: ["400", "500"] });
-// Instrument Serif (OFL): the wordmark only. Body text stays Geist.
+// Instrument Serif (OFL): the wordmark and the landing's headings. Body text stays Geist.
 const display = Instrument_Serif({ subsets: ["latin"], variable: "--font-wordmark", display: "swap", weight: "400" });
 
 // Public pages add their canonical URL and share cards (lib/seo.ts); the share image and icons

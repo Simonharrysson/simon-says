@@ -83,7 +83,6 @@ const SEND_ALLOWED: Record<string, string> = {
   "lib/alarm.ts#sendDailySummary": "operator mail to ALARM_EMAIL",
   "lib/alarm.ts#checkSpendAlarm": "operator mail to ALARM_EMAIL",
   "lib/meetings/tick.ts#alarmIfNeeded": "operator mail to ALARM_EMAIL",
-  "lib/voice/spend.ts#voiceAccessLost": "operator mail to ALARM_EMAIL (pyannote refused us; once a day)",
   "lib/meetings/tick.ts#finishMeeting": "operator mail to ALARM_EMAIL",
   "lib/email/prefs.ts#sendUserMailDetailed": "the gate (sendUserMail calls it)",
 };

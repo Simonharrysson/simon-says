@@ -17,8 +17,6 @@ const m = vi.hoisted(() => ({
     ELEVENLABS_USD_PER_HOUR: 0.36,
     GLOBAL_DAILY_HOURS: 30,
     GLOBAL_DAILY_USD: 25,
-    PYANNOTE_API_KEY: "py" as string | undefined,
-    PYANNOTE_USD_PER_VOICEPRINT: 0.017 as number | undefined,
   },
 }));
 
@@ -45,7 +43,7 @@ describe("POST /api/voice/follow", () => {
   beforeEach(() => {
     m.user = { id: UID };
     m.dev = null;
-    Object.assign(m.env, { KILL_SWITCH: false, PYANNOTE_API_KEY: "py", PYANNOTE_USD_PER_VOICEPRINT: 0.017 });
+    Object.assign(m.env, { KILL_SWITCH: false });
     m.hour = { data: true, error: null };
     m.day = { data: true, error: null };
     m.spend = { data: true, error: null };
@@ -63,7 +61,7 @@ describe("POST /api/voice/follow", () => {
     expect(await res.json()).toEqual({ token: "tok", wsUrl: "wss://el.test/realtime?model_id=scribe_v3_live&multilang_mode=true" });
     expect(m.rpc).toHaveBeenCalledWith("mcp_rate_take", { p_key: `voice-follow:${UID}`, p_limit: FOLLOW_PER_HOUR, p_seconds: 3600 });
     expect(m.rpc).toHaveBeenCalledWith("mcp_rate_take", { p_key: `voice-follow-day:${UID}`, p_limit: FOLLOW_PER_DAY, p_seconds: 86_400 });
-    // ElevenLabs' ledger and caps (like a meeting's transcription), never pyannote's voice cap.
+    // ElevenLabs' ledger and caps (like a meeting's transcription).
     expect(m.rpc).toHaveBeenCalledWith("reserve_follow_spend", {
       p_seconds: FOLLOW_MAX_SECONDS,
       p_usd: (FOLLOW_MAX_SECONDS / 3600) * 0.36,
@@ -99,9 +97,9 @@ describe("POST /api/voice/follow", () => {
     expect(m.mint).not.toHaveBeenCalled();
   });
 
-  it("off (503) exactly when adding a voice is off: kill switch, no pyannote key, or no voiceprint price", async () => {
-    for (const off of [{ KILL_SWITCH: true }, { PYANNOTE_API_KEY: undefined }, { PYANNOTE_USD_PER_VOICEPRINT: undefined }]) {
-      Object.assign(m.env, { KILL_SWITCH: false, PYANNOTE_API_KEY: "py", PYANNOTE_USD_PER_VOICEPRINT: 0.017 }, off);
+  it("off (503) exactly when adding a voice is off: the kill switch", async () => {
+    for (const off of [{ KILL_SWITCH: true }]) {
+      Object.assign(m.env, { KILL_SWITCH: false }, off);
       const res = await call();
       expect(res.status).toBe(503);
       expect(await res.json()).toEqual({ error: "off" });

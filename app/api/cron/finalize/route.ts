@@ -2,7 +2,6 @@ import { verifyCron } from "@/lib/cron";
 import { deleteExpiredImportTokens } from "@/lib/google/client";
 import { drainForetagQueues } from "@/lib/foretag/reconcile";
 import { finalizeSweep } from "@/lib/meetings/tick";
-import { drainVoiceJobs } from "@/lib/voice/jobs";
 import { pruneVoiceTests } from "@/lib/voice/self-test";
 import { drainDrift } from "@/lib/segments/drift-fix";
 
@@ -14,7 +13,7 @@ export const maxDuration = 300;
  * Vercel Cron, every 5 min (`Authorization: Bearer $CRON_SECRET`): close expired ElevenLabs
  * sessions, end meetings no tab is connected to (presence) and stuck ones, resume paused Docs, tick leftover segments; delete import read grants older than 24 h;
  * reconcile Företag companies changed outside the app's actions and revoke a deleted account's Doc access (0053);
- * drain the voice-recognition jobs (0081), delete voice-test notes older than two days (0102), and the drift guard's waiting lines (0088).
+ * delete voice-test notes older than two days (0102), and the drift guard's waiting lines (0088). Voices are scored by /api/cron/voice.
  */
 export async function GET(request: Request) {
   if (!verifyCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -29,11 +28,6 @@ export async function GET(request: Request) {
   await drainForetagQueues().then(
     (n) => (n.orgs || n.revocations) && console.log(`cron finalize: foretag ${JSON.stringify(n)}`),
     (err) => console.error(`cron finalize: foretag queues: ${(err as Error).message}`.slice(0, 200)),
-  );
-  // Röster (0081): submit queued chunks and collect results a lost webhook left. Never breaks the sweep.
-  await drainVoiceJobs().then(
-    (n) => (n.submitted || n.applied || n.failed) && console.log(`cron finalize: voices ${JSON.stringify(n)}`),
-    (err) => console.error(`cron finalize: voices: ${(err as Error).message}`.slice(0, 200)),
   );
   // "Testa" (0102): who tested when is kept two days, for the daily limit. Never breaks the sweep.
   await pruneVoiceTests().then(
