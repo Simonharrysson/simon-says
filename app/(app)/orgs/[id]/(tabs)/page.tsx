@@ -276,30 +276,35 @@ export default async function OrgPage({
   const db = await createSupabaseServerClient();
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
   // Each read is a round trip to the database, so every read starts as soon as what it needs is
-  // known, not in rounds. Those that need neither the role nor the tab start now, alongside the org
-  // and the user: every one of them runs as the user (the RLS client `db`, nothing else), so
-  // someone who may not see the org reads nothing and gets a 404 below before anything is shown.
+  // known, not in rounds. Those that need neither the role nor the tab start the moment the
+  // viewer's membership row lands (`asMemberFirst`), all at once and alongside the org row: every
+  // one runs as the user (the RLS client `db`, nothing else), and none runs at all for someone who
+  // is not a member (a creator who left, 0107): they get the 404 below having read nothing.
   // No service-role read starts before the checks (the Testmöten's lengths included: they are
   // added after, `withTranscriptEnds`). Each is awaited where it is used (`handled` only keeps one
   // that fails before then from going unhandled; awaited, it fails the page as before).
   const user = db.auth.getUser();
   const orgRead = getOrg(db, id);
   const roleRead = user.then(({ data }) => (data.user ? memberRole(db, id, data.user.id) : null));
-  const peopleRead = handled(listPeople(db, id));
-  const meetingsRead = handled(listMeetings(db, id));
-  const formatRead = handled(orgDefaultFormat(db, id));
-  const formatsRead = handled(listOrgFormats(db, id));
+  // A read of the org's data, started only once a membership row exists (never awaited otherwise:
+  // the 404 comes first).
+  const asMemberFirst = <T,>(read: () => Promise<T>): Promise<T> =>
+    handled(roleRead.then((r) => (r ? read() : Promise.reject(new Error("not a member")))));
+  const peopleRead = asMemberFirst(() => listPeople(db, id));
+  const meetingsRead = asMemberFirst(() => listMeetings(db, id));
+  const formatRead = asMemberFirst(() => orgDefaultFormat(db, id));
+  const formatsRead = asMemberFirst(() => listOrgFormats(db, id));
   // Förbered möte (0096): the upcoming agendas this viewer can see (RLS).
-  const preparedRead = handled(upcomingPreps(db, id, localDate(new Date())));
-  const onboardingRead = handled(loadOnboarding(db, id));
+  const preparedRead = asMemberFirst(() => upcomingPreps(db, id, localDate(new Date())));
+  const onboardingRead = asMemberFirst(() => loadOnboarding(db, id));
   // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
-  const docSharesRead = handled(Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]));
+  const docSharesRead = asMemberFirst(() => Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]));
   // The tab is Möten unless the URL asks for another (or a settings notice takes an admin to
   // Inställningar; lib/orgs/tabs.ts orgTab): its meeting list (titles, Testmöten) and the meetings'
   // decision, task and Närvarande rows (read once: the cards and the list's counts) start now too.
   const surelyMoten = (!flik || (flik !== "installningar" && flik !== "personer")) && !isSettingsCode(notice?.code);
   const listOnly = { counts: false, lengths: false };
-  const listEarly = surelyMoten ? handled(loadMeetingList(db, id, t("titleAnd"), listOnly)) : null;
+  const listEarly = surelyMoten ? asMemberFirst(() => loadMeetingList(db, id, t("titleAnd"), listOnly)) : null;
   const itemsOf = (meetings: Promise<{ id: string }[]>) =>
     meetings.then((ms) => readCardItems(db, ms.map((m) => m.id))).catch((err: Error) => {
       console.error(`org page: meeting items: ${err.message}`.slice(0, 200));
@@ -310,8 +315,7 @@ export default async function OrgPage({
   const [orgRow, userResult, memberRow] = await Promise.all([orgRead, user, roleRead]);
   const checkedAt = Date.now();
   // Members only, before any service-role read below (member e-mails, invites, Drive): a readable
-  // org row alone is not membership (a creator who left, 0107). The early reads above are RLS
-  // reads whose results are never shown to a non-member: they get the 404 here first.
+  // org row alone is not membership (a creator who left, 0107).
   const access = asMember(orgRow, memberRow);
   if (!access) notFound();
   const { org, role } = access;
