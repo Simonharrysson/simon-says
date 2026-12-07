@@ -10,6 +10,9 @@ export const JUST_MADE_MS = 2_000;
 /** After a refresh, the age rule rests this long: a wrong clock can never start a refresh loop. */
 export const MIN_GAP_MS = 10_000;
 
+/** A refresh not landed after this long is given up (what shows stops being inert). */
+const GIVE_UP_MS = 15_000;
+
 /** Two refresh requests this close are one (the org tabs and the page asking at the same moment). */
 const SAME_REFRESH_MS = 1_000;
 
@@ -42,8 +45,9 @@ export type Verdict = "fresh" | "refresh";
  * clock heals at the next refresh instead of making every copy look old).
  *
  * - The render answers this tab's refresh: fresh.
- * - This tab wrote something (`lastChangeAt`) after its last refresh, and the copy is older than
- *   JUST_MADE_MS: refresh (one refresh answers every write before it).
+ * - This tab wrote something (`lastChangeAt`) after its last refresh, and the copy was rendered
+ *   before the write or is older than JUST_MADE_MS: refresh (one refresh answers every write
+ *   before it).
  * - The copy is older than STALE_MS, and no refresh ran in the last MIN_GAP_MS: refresh.
  */
 export function judge(renderedAt: number, now: number, lastChangeAt: number, documentAt?: number): Verdict {
@@ -54,8 +58,11 @@ export function judge(renderedAt: number, now: number, lastChangeAt: number, doc
     return "fresh";
   }
   state.awaiting = false;
-  const age = now - (renderedAt + state.offset);
-  if (lastChangeAt > state.refreshedAt && age > JUST_MADE_MS) return "refresh";
+  // On this tab's clock. The offset holds the page load's own render and transfer time, so this
+  // reads a little late: a render made for a request after a write never looks older than it.
+  const renderedLocal = renderedAt + state.offset;
+  const age = now - renderedLocal;
+  if (lastChangeAt > state.refreshedAt && (age > JUST_MADE_MS || lastChangeAt > renderedLocal)) return "refresh";
   if (age > STALE_MS && now - state.refreshedAt > MIN_GAP_MS) return "refresh";
   return "fresh";
 }
@@ -71,6 +78,8 @@ export function startRefresh(now: number): boolean {
   state.revalidating = true;
   state.clears += 1;
   emit();
+  // Never inert for good: a refresh that never lands is given up after a while.
+  if (typeof setTimeout !== "undefined") setTimeout(() => now === state.refreshedAt && refreshLanded(), GIVE_UP_MS);
   return true;
 }
 

@@ -1,10 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 import { lastChange, noteChange } from "@/lib/ui/changes";
 import { cacheClears, isRevalidating, judge, refreshLanded, startRefresh, subscribe } from "@/lib/ui/freshness";
-import { ACCOUNT_CHANNEL } from "@/lib/ui/account-channel";
+import { onAccountChange } from "@/lib/ui/account-channel";
 
 // How a signed-in page stays fresh while the router's cache makes navigation instant
 // (stale-while-revalidate).
@@ -41,7 +41,7 @@ export function TrackWrites() {
     if (w[WRAPPED]) return;
     w[WRAPPED] = true;
     // Signed out, or another account, in another tab: this tab's memory belongs to the old one.
-    if (typeof BroadcastChannel !== "undefined") new BroadcastChannel(ACCOUNT_CHANNEL).onmessage = () => window.location.reload();
+    onAccountChange(() => window.location.reload());
     const original = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -71,22 +71,42 @@ function documentAt(): number | undefined {
  * `judge`). While that refresh runs, `useRevalidating()` is true.
  */
 export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; renderedAt: number }) {
-  const router = useRouter();
   const handled = useRef<string | null>(null);
-  const [pending, start] = useTransition();
+  const refresh = useBackgroundRefresh();
   useEffect(() => {
     if (handled.current === renderId) return;
     handled.current = renderId;
-    const now = Date.now();
-    if (judge(renderedAt, now, lastChange(), documentAt()) === "fresh") return;
-    if (startRefresh(now)) start(() => router.refresh());
-  }, [renderId, renderedAt, router]);
-  // The refresh landed (or this page went away with it).
-  useEffect(() => {
-    if (!pending) refreshLanded();
-    return () => refreshLanded();
-  }, [pending]);
+    if (judge(renderedAt, Date.now(), lastChange(), documentAt()) === "refresh") refresh();
+  }, [renderId, renderedAt, refresh]);
   return null;
+}
+
+/**
+ * The tab's one background refresh (lib/ui/freshness.ts `startRefresh`): a second ask while one
+ * starts is dropped. Marks it landed when the router's refresh settles, or when the component
+ * that started it goes away.
+ */
+export function useBackgroundRefresh(): () => void {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const mine = useRef(false);
+  useEffect(() => {
+    if (!pending && mine.current) {
+      mine.current = false;
+      refreshLanded();
+    }
+  }, [pending]);
+  useEffect(
+    () => () => {
+      if (mine.current) refreshLanded();
+    },
+    [],
+  );
+  return useCallback(() => {
+    if (!startRefresh(Date.now())) return;
+    mine.current = true;
+    start(() => router.refresh());
+  }, [router]);
 }
 
 /** True while a background refresh runs: what shows may be old (make old actions inert). */

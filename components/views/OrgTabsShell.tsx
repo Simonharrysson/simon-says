@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, startTransition, useEffect, useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { Activity, startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
 import { useEntrance } from "@/components/motion/Enter";
 import { useSlider } from "@/components/motion/Slider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MeetingCardsSkeleton } from "./MeetingCardsSkeleton";
-import { useCacheClears, useRevalidating } from "./Freshness";
-import { startRefresh } from "@/lib/ui/freshness";
+import { useBackgroundRefresh, useCacheClears, useRevalidating } from "./Freshness";
 
 /** moten | installningar, and personer with the tree (0050, 0072). */
 export type OrgTabId = "moten" | "installningar" | "personer";
@@ -86,15 +85,16 @@ export function OrgTabsShell({
   };
   // A tab served from a prefetch (as old as the prefetch) is refreshed once it shows; the
   // refresh also drops that cache entry, so the next hover prefetches anew.
-  const [refreshing, startRefreshing] = useTransition();
+  // One refresh with the page's own (Freshness.tsx): whichever asks first runs it, and the panel
+  // stays inert until it lands (`revalidating`).
+  const refresh = useBackgroundRefresh();
   useEffect(() => {
     if (refreshFor.current === active) {
       refreshFor.current = null;
       delete prefetchedAt.current[active];
-      // One refresh with the page's own (Freshness.tsx): whichever asks first runs it.
-      if (startRefresh(Date.now())) startRefreshing(() => router.refresh());
+      refresh();
     }
-  }, [active, router]);
+  }, [active, refresh]);
 
   const slider = useSlider<HTMLElement>(shown);
 
@@ -138,7 +138,7 @@ export function OrgTabsShell({
         if (panel === undefined && tab.id !== shown) return null;
         // Not yet confirmed by the server: the navigation is pending, or the prefetched copy is
         // being refreshed.
-        const stale = panel !== undefined && tab.id === shown && (shown !== active || refreshing || revalidating || refreshFor.current === tab.id);
+        const stale = panel !== undefined && tab.id === shown && (shown !== active || revalidating || refreshFor.current === tab.id);
         return (
           <Activity key={tab.id} mode={tab.id === shown ? "visible" : "hidden"}>
             {panel === undefined ? (

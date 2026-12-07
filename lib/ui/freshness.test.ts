@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cacheClears, isRevalidating, judge, MIN_GAP_MS, refreshLanded, resetFreshness, STALE_MS, startRefresh } from "./freshness";
 
 // Server and tab clocks agree unless a test says otherwise. t = the tab's clock.
@@ -71,5 +71,23 @@ describe("freshness", () => {
     expect(cacheClears()).toBe(1);
     refreshLanded();
     expect(isRevalidating()).toBe(false);
+  });
+
+  it("a copy rendered just before a write is refreshed, however young", () => {
+    judge(T, T + 300, 0, T + 300);
+    // Prefetched at T+1000, a write noted at T+2000, shown at T+2200 (1.2 s old).
+    expect(judge(T + 1_000, T + 2_200, T + 2_000)).toBe("refresh");
+  });
+
+  it("a refresh that never lands is given up", () => {
+    vi.useFakeTimers();
+    try {
+      expect(startRefresh(T)).toBe(true);
+      expect(isRevalidating()).toBe(true);
+      vi.advanceTimersByTime(20_000);
+      expect(isRevalidating()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
