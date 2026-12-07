@@ -75,6 +75,10 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
             key={s.href}
             className={linkClass}
             href={s.href}
+            // Hem, Organisationer and Konto are rendered ahead and kept, so a click shows them from
+            // memory (revalidated as they show: Freshness.tsx). Privat warms its loading state only
+            // (its first visit creates the space: lib/ui/links.ts).
+            prefetch="warm"
             data-slider-key={s.href}
             aria-current={current === s.href ? "page" : undefined}
             // Urgent, so it lands with the click; the navigation's own transition settles it.

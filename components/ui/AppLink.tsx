@@ -3,7 +3,7 @@
 import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import type { AnchorHTMLAttributes, Ref } from "react";
-import { isClientRoute } from "@/lib/ui/links";
+import { isClientRoute, mayPrefetchData } from "@/lib/ui/links";
 
 /** The view-transition type of a link navigation (app/(app)/layout.tsx). */
 const NAV = ["nav"];
@@ -12,10 +12,14 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   href: string;
   ref?: Ref<HTMLAnchorElement>;
   /**
-   * When to warm the route: "viewport" (the top rail: few links, nearly always used) or
-   * "intent" (default: on hover, focus or touch, so a long list never floods the server).
+   * When to warm the route, with its data where that is safe (lib/ui/links.ts `mayPrefetchData`):
+   * - "intent" (default): on hover, focus or touch, so a long list never floods the server;
+   * - "warm": as soon as the link shows, and again whenever the router's cache is cleared (a
+   *   refresh): the top rail's sections, few and nearly always used, so a click shows them from
+   *   memory;
+   * - "viewport": the loading state only, as the link shows.
    */
-  prefetch?: "viewport" | "intent";
+  prefetch?: "viewport" | "intent" | "warm";
   /** A client navigation is starting (next/link's; never called for a plain <a>). */
   onNavigate?: LinkProps["onNavigate"];
 };
@@ -30,8 +34,14 @@ export function AppLink({ href, prefetch = "intent", onMouseEnter, onFocus, onTo
   if (!isClientRoute(href) || rest.target || rest.download !== undefined) {
     return <a href={href} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
   }
-  if (prefetch === "viewport") return <Link href={href} transitionTypes={NAV} onNavigate={onNavigate} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
-  const warm = () => router.prefetch(href);
+  const full = mayPrefetchData(href);
+  if (prefetch === "viewport" || prefetch === "warm") {
+    // prefetch={true}: next's full prefetch (the page's data, kept for staleTimes.static); `null`:
+    // its default (the loading state). A kept copy is revalidated when it shows (Freshness.tsx).
+    return <Link href={href} prefetch={prefetch === "warm" && full ? true : null} transitionTypes={NAV} onNavigate={onNavigate} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
+  }
+  // `kind` "full" is next's PrefetchKind.FULL (the data too); the public type does not list it.
+  const warm = () => router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
   return (
     <Link
       href={href}

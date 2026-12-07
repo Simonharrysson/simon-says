@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isClientRoute } from "./links";
+import { isClientRoute, mayPrefetchData } from "./links";
 
 describe("isClientRoute", () => {
   it("app pages navigate client-side", () => {
@@ -15,5 +15,12 @@ describe("isClientRoute", () => {
   it("only whole path segments count", () => {
     expect(isClientRoute("/meetingsarkiv")).toBe(true);
     expect(isClientRoute("/apis")).toBe(true);
+  });
+});
+
+describe("mayPrefetchData", () => {
+  it("read-only client routes render ahead; /privat (creates the space) and full loads never", () => {
+    for (const href of ["/hem", "/installningar", "/orgs", "/orgs/abc?flik=installningar", "/privat/ctx", "/privat/mote/x"]) expect(mayPrefetchData(href), href).toBe(true);
+    for (const href of ["/privat", "/privat?fel=x", "/privat#a", "/meetings/abc", "/api/health", "/login", null]) expect(mayPrefetchData(href), String(href)).toBe(false);
   });
 });

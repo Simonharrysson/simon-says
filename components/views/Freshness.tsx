@@ -3,25 +3,26 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef } from "react";
 import { lastChange, noteChange } from "@/lib/ui/changes";
+import { isStale, renderedLocally } from "@/lib/ui/freshness";
 
-// How a signed-in page stays fresh while the router's cache makes navigation instant.
+// How a signed-in page stays fresh while the router's cache makes navigation instant
+// (stale-while-revalidate).
 //
-// next.config.ts keeps a visited page for 30 s (`staleTimes.dynamic`), and back/forward always
-// restores the kept copy. A kept copy may be old, but refreshing it is not free: router.refresh()
-// throws away the WHOLE client cache (every kept page), so refreshing on every arrival would make
-// the next click slow again. So a kept copy is refreshed in the background only when it may really
-// be out of date:
-// - this tab wrote something since the copy was rendered (a task ticked, a save from the document,
-//   any non-GET request: TrackWrites), or a live signal said something changed (realtime,
-//   lib/ui/changes.ts), or
-// - the copy is older than STALE_MS (only back/forward restores those; links fetch anew).
-// Changes other people make show within STALE_MS, as with a page left open.
-
-/** A kept copy younger than this is shown as is (the same as staleTimes.dynamic). */
-const STALE_MS = 30_000;
-
-/** When each server render (by its id) was first shown in this tab. */
-const firstShown = new Map<string, number>();
+// A page can show from the router's memory instead of the server: the top rail's sections are
+// rendered ahead (AppLink "warm", kept for staleTimes.static, 5 min), links are prefetched with
+// their data on hover (AppLink "intent"), a visited page is kept for 30 s (staleTimes.dynamic,
+// next.config.ts), and back/forward always restores the kept copy. Each copy shows at once; it is
+// then refreshed in the background (router.refresh(): the server renders the page again and it
+// swaps in place) when it may be out of date:
+// - this tab wrote something after the copy was rendered (a task ticked, a save from the
+//   document, any non-GET request: TrackWrites), or a live signal said something changed
+//   (realtime, lib/ui/changes.ts), or
+// - the copy was rendered more than STALE_MS ago.
+// router.refresh() also clears the router's cache; the rail's links then render ahead again.
+// Changes other people make show within STALE_MS of the copy, as with a page left open.
+//
+// The cache lives in this tab's memory only: never shared between users or tabs, and gone with
+// any full page load (every sign-in ends in one).
 
 const WRAPPED = Symbol.for("simon-says.track-writes");
 
@@ -52,22 +53,18 @@ export function TrackWrites() {
 
 /**
  * Rendered by `Fresh` (components/views/Fresh.tsx) on every signed-in page, with an id unique to
- * the server render. A new id is a fresh render: nothing to do. An id already shown is the router's
- * kept copy (a link back within 30 s, or back/forward): refreshed in the background only when it
- * may be out of date (see the top of this file).
+ * the server render and its time. Each time a render shows (first arrival, a kept copy, a
+ * prefetched one), it is refreshed in the background if it may be out of date (see the top of
+ * this file). A fresh render shows within a moment of being made: nothing to do.
  */
-export function RefreshIfStale({ renderId }: { renderId: string }) {
+export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; renderedAt: number }) {
   const router = useRouter();
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (handled.current === renderId) return;
     handled.current = renderId;
-    const shownAt = firstShown.get(renderId);
-    if (shownAt === undefined) {
-      firstShown.set(renderId, Date.now());
-      return;
-    }
-    if (lastChange() >= shownAt || Date.now() - shownAt > STALE_MS) startTransition(() => router.refresh());
-  }, [renderId, router]);
+    const now = Date.now();
+    if (isStale(renderedLocally(renderedAt, now), now, lastChange())) startTransition(() => router.refresh());
+  }, [renderId, renderedAt, router]);
   return null;
 }

@@ -70,15 +70,12 @@ export interface LoadHomeOptions {
 }
 
 export async function loadHome(db: SupabaseClient, userId: string, opts: LoadHomeOptions = {}): Promise<HomeData> {
-  const { data: memberships, error: e1 } = await db.from("org_members").select("org_id, role").eq("user_id", userId);
-  if (e1) fail("members", e1);
-  const roleOf = new Map((memberships ?? []).map((m) => [m.org_id as string, m.role as string]));
-  const orgIds = [...roleOf.keys()];
-  if (!orgIds.length) return { spaces: [], tasks: [], recent: [], brandNew: true, unlinked: [], docs: {}, approvals: [] };
-
+  // The user's spaces with their role, in one round (an inner join on their own membership row).
   // `*`: groups_enabled (0054) is read where the database has it.
-  const { data: orgs, error: e2 } = await db.from("orgs").select("*").in("id", orgIds);
+  const { data: orgs, error: e2 } = await db.from("orgs").select("*, org_members!inner(role)").eq("org_members.user_id", userId);
   if (e2) fail("orgs", e2);
+  const roleOf = new Map(((orgs ?? []) as { id: string; org_members: { role: string }[] }[]).map((o) => [o.id, o.org_members[0]?.role ?? "member"]));
+  if (!roleOf.size) return { spaces: [], tasks: [], recent: [], brandNew: true, unlinked: [], docs: {}, approvals: [] };
   const spaces: HomeSpace[] = ((orgs ?? []) as { id: string; name: string; kind: string; groups_enabled?: boolean }[])
     .map((o) => ({
       id: o.id,

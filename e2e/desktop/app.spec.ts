@@ -48,7 +48,7 @@ test.describe("signed in", () => {
     const ctx = (await db.from("contexts").insert({ org_id: space.id, name: "TDDE15" }).select("id").single()).data as { id: string };
     const rec = (await db.from("meetings").insert({ org_id: space.id, started_by: me, status: "done", context_id: ctx.id, ended_at: new Date().toISOString() }).select("id").single()).data as { id: string };
     await db.from("context_tasks").insert({ context_id: ctx.id, meeting_id: rec.id, text: "Läsa kap 4", mine: true });
-    return { me, org };
+    return { me, org, privatContext: ctx.id, privatMeeting: rec.id };
   }
   async function signedInDesktop(db: SupabaseClient, seedOrg: Fixtures["seedOrg"], email: string) {
     const seeded = await seedUser(db, seedOrg, email);
@@ -106,6 +106,40 @@ test.describe("signed in", () => {
       const timings = { url: URL_UNDER_TEST, prod: Boolean(process.env.E2E_PROD), label: process.env.DESKTOP_LABEL ?? "run", first, revisit, later };
       report("timings", timings);
       for (const r of [first, revisit, later]) for (const t of Object.values(r)) expect(t.readyMs).toBeGreaterThanOrEqual(0);
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  test("a page shown from memory is revalidated: after a write in this tab, and when older than 30 s", async ({ db, seedOrg, newEmail }) => {
+    test.setTimeout(180_000);
+    const { desktop, privatContext, privatMeeting } = await signedInDesktop(db, seedOrg, newEmail("desktop-fresh"));
+    try {
+      const { page } = desktop;
+      const rail = page.getByRole("navigation", { name: "Huvudmeny" });
+      const main = page.locator("main");
+      await expect(main.getByText("Läsa kap 4").first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await rail.getByRole("link", { name: "Konto" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Ditt konto" })).toBeVisible();
+      await page.waitForLoadState("networkidle");
+
+      // Someone adds a task while Hem sits in memory, and this tab writes something (any non-GET
+      // request counts): Hem shows at once, then the new task arrives without a reload.
+      await db.from("context_tasks").insert({ context_id: privatContext, meeting_id: privatMeeting, text: "Skriva labbrapport", mine: true });
+      await page.evaluate(() => fetch("/api/health", { method: "POST" }).catch(() => null));
+      await rail.getByRole("link", { name: "Hem" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Hem" })).toBeVisible();
+      await expect(main.getByText("Skriva labbrapport").first()).toBeVisible();
+
+      // No write this time, but the copy in memory is older than 30 s by the time it shows.
+      await rail.getByRole("link", { name: "Konto" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Ditt konto" })).toBeVisible();
+      await db.from("context_tasks").insert({ context_id: privatContext, meeting_id: privatMeeting, text: "Boka handledning", mine: true });
+      await page.waitForTimeout(35_000);
+      await rail.getByRole("link", { name: "Hem" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Hem" })).toBeVisible();
+      await expect(main.getByText("Boka handledning").first()).toBeVisible();
     } finally {
       await desktop.close();
     }
