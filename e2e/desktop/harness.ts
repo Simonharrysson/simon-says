@@ -31,16 +31,24 @@ export async function launchDesktop(url: string): Promise<Desktop> {
   if (!existsSync(join(DESKTOP_DIR, "out", "main.js"))) throw new Error("desktop/out is missing: run `npm --prefix desktop run build` first");
   const electron = createRequire(join(DESKTOP_DIR, "package.json"))("electron") as unknown as string;
   const userData = mkdtempSync(join(tmpdir(), "simon-says-e2e-"));
-  const app = await _electron.launch({
+  const cleanUp = () => rmSync(userData, { recursive: true, force: true });
+  let app: ElectronApplication;
+  try {
+    app = await _electron.launch({
     executablePath: electron,
     // Linux CI runners can't use Chromium's setuid sandbox; the renderer's own sandbox stays on.
     args: [...(process.platform === "linux" ? ["--no-sandbox"] : []), DESKTOP_DIR],
     env: { ...process.env, SIMON_SAYS_URL: url, SIMON_SAYS_E2E: "1", SIMON_SAYS_USER_DATA: userData } as Record<string, string>,
     timeout: 60_000,
-  });
-  const actual = await app.evaluate(({ app }) => app.getPath("userData"));
+    });
+  } catch (err) {
+    cleanUp();
+    throw err;
+  }
+  const actual = await app.evaluate(({ app }) => app.getPath("userData")).catch(() => null);
   if (actual !== userData) {
-    await app.close();
+    await app.close().catch(() => undefined);
+    cleanUp();
     throw new Error(`desktop: the app did not take the test data folder (${actual})`);
   }
   const page = await app.firstWindow();
@@ -51,7 +59,7 @@ export async function launchDesktop(url: string): Promise<Desktop> {
     log,
     close: async () => {
       await app.close().catch(() => undefined);
-      rmSync(userData, { recursive: true, force: true });
+      cleanUp();
     },
   };
 }
@@ -144,9 +152,11 @@ export async function timeSwitch(
   const { page, log } = desktop;
   await target.link.hover();
   await page.waitForTimeout(target.hoverMs ?? 150);
-  const watch = page.evaluate(
-    ([heading, text]) =>
-      new Promise<{ feedbackMs: number; readyMs: number }>((resolve, reject) => {
+  // Installed (and awaited) before the click, so the page's clock can never miss it.
+  type Watch = { feedbackMs: number; readyMs: number };
+  await page.evaluate(
+    ([heading, text]) => {
+      (window as unknown as { __switch: Promise<Watch> }).__switch = new Promise<Watch>((resolve, reject) => {
         let t0 = -1;
         let feedback = -1;
         const startH1 = document.querySelector("h1")?.textContent?.trim();
@@ -172,12 +182,13 @@ export async function timeSwitch(
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-      }),
+      });
+    },
     [target.heading, target.text ?? ""] as const,
   );
   const t0 = Date.now();
   await target.link.click();
-  const inPage = await watch;
+  const inPage = await page.evaluate(() => (window as unknown as { __switch: Promise<Watch> }).__switch);
   await page.waitForLoadState("networkidle").catch(() => undefined);
   await page.waitForTimeout(300);
   const reqs = log.since(t0);

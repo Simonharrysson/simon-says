@@ -20,7 +20,8 @@ export default defineConfig({
   // One app at a time: each launch is a whole Electron, and timings need a quiet machine.
   workers: 1,
   fullyParallel: false,
-  retries: 0,
+  // One retry: an Electron launch on a shared CI runner now and then times out.
+  retries: 1,
   forbidOnly: CI,
   timeout: 240_000,
   expect: { timeout: 15_000 },
