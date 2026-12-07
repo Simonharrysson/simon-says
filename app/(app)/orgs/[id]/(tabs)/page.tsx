@@ -73,7 +73,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
 import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
-import { isRetiredTab, orgTab, orgTabHref, retiredTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
+import { isRetiredTab, isSettingsCode, orgTab, orgTabHref, retiredTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
 import { loadMeetingCards } from "@/lib/meetings/cards";
 import type { MeetingCards } from "@/lib/meetings/takeaways";
 import { orgModules } from "@/lib/orgs/modules";
@@ -104,6 +104,7 @@ import {
   updateOrgAction,
 } from "../../actions";
 import { Fresh } from "@/components/views/Fresh";
+import { perfLog } from "@/lib/perf/log";
 
 export const dynamic = "force-dynamic";
 // "Avsluta mötet" (endMeetingAction) runs the final notes pass after its response, in after().
@@ -113,6 +114,12 @@ export const maxDuration = 300;
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("org");
   return { title: t("metaTitle") };
+}
+
+/** `read`, with its failure handled for now: awaited later, it still fails there (started early, awaited where used). */
+function handled<T>(read: Promise<T>): Promise<T> {
+  read.catch(() => {});
+  return read;
 }
 
 /** How many old protocols were read in (0032), for "Läs in gamla protokoll" on Möten. A read failure only hides the line. */
@@ -267,13 +274,32 @@ export default async function OrgPage({
   const { fel, klart, flik, import: openImport, drive, kalender, valkommen, drivekonto } = await searchParams;
   if (!isUuid(id)) notFound();
   const db = await createSupabaseServerClient();
-  // One round: the org, the signed-in user and their role (RLS reads; the role needs the user only).
+  const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
+  // Each read is a round trip to the database, so every read starts as soon as what it needs is
+  // known, not in rounds. Those that need neither the role nor the tab start now, alongside the org
+  // and the user: they run as the user (RLS), so someone who may not see the org reads nothing and
+  // gets a 404 below before anything is shown. Service-role reads still start only after the
+  // checks. Each is awaited where it is used (`handled` only keeps one that fails before then from
+  // going unhandled; awaited, it fails the page as before).
   const user = db.auth.getUser();
-  const [org, userResult, role] = await Promise.all([
-    getOrg(db, id),
-    user,
-    user.then(({ data }) => (data.user ? memberRole(db, id, data.user.id) : null)),
-  ]);
+  const orgRead = getOrg(db, id);
+  const roleRead = user.then(({ data }) => (data.user ? memberRole(db, id, data.user.id) : null));
+  const peopleRead = handled(listPeople(db, id));
+  const meetingsRead = handled(listMeetings(db, id));
+  const formatRead = handled(orgDefaultFormat(db, id));
+  const formatsRead = handled(listOrgFormats(db, id));
+  // Förbered möte (0096): the upcoming agendas this viewer can see (RLS).
+  const preparedRead = handled(upcomingPreps(db, id, localDate(new Date())));
+  const onboardingRead = handled(loadOnboarding(db, id));
+  // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
+  const docSharesRead = handled(Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]));
+  // The tab is Möten unless the URL asks for another (or a settings notice takes an admin to
+  // Inställningar; lib/orgs/tabs.ts orgTab): its meeting list starts now too.
+  const surelyMoten = (!flik || (flik !== "installningar" && flik !== "personer")) && !isSettingsCode(notice?.code);
+  const listEarly = surelyMoten ? handled(loadMeetingList(db, id, t("titleAnd"))) : null;
+  // One round: the org, the signed-in user and their role (RLS reads; the role needs the user only).
+  const [org, userResult, role] = await Promise.all([orgRead, user, roleRead]);
+  const checkedAt = Date.now();
   if (!org) notFound();
   // The Privat space (0045) is not a förening: it has its own page.
   if (org.kind === "privat") redirect("/privat");
@@ -283,29 +309,86 @@ export default async function OrgPage({
   // what shows follows the org's modules (lib/orgs/modules.ts).
   const modules = orgModules(org);
   const company = org.kind === "foretag";
-  const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
   const tab: OrgTab = orgTab({ flik, isAdmin: role === "admin", noticeCode: notice?.code, tree: modules.tree });
   const isAdmin = role === "admin";
   const me = userResult.data.user?.id ?? null;
   const settings = isAdmin && tab === "installningar";
   // "Läs in gamla protokoll" (admins, on Möten): the count, the Drive grant and a running import.
   const importHere = isAdmin && tab === "moten";
-  const [people, meetings, members, format, formats, historyCount, prepared, onboarding, meetingInfo] = await Promise.all([
-    listPeople(db, id),
-    listMeetings(db, id),
-    safeMembers(id),
-    orgDefaultFormat(db, id),
-    listOrgFormats(db, id),
-    importHere ? safeHistoryCount(db, id) : Promise.resolve(0),
-    // Förbered möte (0096): the upcoming agendas this viewer can see (RLS).
-    upcomingPreps(db, id, localDate(new Date())),
-    loadOnboarding(db, id),
-    // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
-    tab === "moten" ? loadMeetingList(db, id, t("titleAnd")) : Promise.resolve({} as Record<string, MeetingListInfo>),
-  ]);
-  // Everything else the tab needs, in one round (each read below was its own round before). Every
-  // service-role read here runs only after the role check above said admin.
+  // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
+  const meetingInfoRead: Promise<Record<string, MeetingListInfo>> =
+    tab === "moten" ? (listEarly ?? loadMeetingList(db, id, t("titleAnd"))) : Promise.resolve({});
+  // Everything else the tab needs, each started now (or as soon as the reads it needs land). Every
+  // service-role read here runs only after the checks above (the org readable; admin where said).
+  const membersRead = safeMembers(id);
+  const historyRead = importHere ? safeHistoryCount(db, id) : Promise.resolve(0);
+  // The meeting cards (title, who was there, ≤ 3 takeaways) and the imports the viewer reads. The AI
+  // summary only for meetings whose transcript this viewer may read (lib/meetings/cards.ts).
+  const cardsRead =
+    tab === "moten"
+      ? Promise.all([meetingsRead, meetingInfoRead]).then(([meetings, meetingInfo]) =>
+          loadMeetingCards(db, {
+            orgId: id,
+            userId: me,
+            isAdmin,
+            org,
+            meetings: meetings.map((m) => ({ id: m.id, title: meetingInfo[m.id]?.title ?? null })),
+            and: t("titleAnd"),
+            locale: locale === "en" ? "en" : "sv",
+          }),
+        )
+      : Promise.resolve(undefined as MeetingCards | undefined);
+  // The Nästa möte card's templates and the page each makes (lib/meetings/start-preview.ts): every
+  // viewer who may start (`cardShowsTemplates`, PR D: the template shapes the Simon Says document).
+  const cardFormatsRead =
+    tab === "moten" && cardShowsTemplates({ isAdmin, company })
+      ? Promise.all([getTranslations("start.hero"), formatRead, formatsRead]).then(([th, format, formats]) =>
+          loadCardTemplates(db, id, me, format, formats, [], locale as Locale, th("standardTemplate")),
+        )
+      : Promise.resolve({ templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() });
+  // The Möten tab's Nästa möte card (the weekly loop), from the lists read as the viewer; the ended
+  // meeting it recaps is read as soon as those land.
+  const heroRead =
+    tab === "moten"
+      ? Promise.all([meetingsRead, meetingInfoRead, preparedRead, formatRead]).then(async ([meetings, meetingInfo, prepared, format]) => {
+          const now = new Date();
+          const input: HeroInput = {
+            meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
+            // Förbered möte, in the app (0096): the agendas prepared in Simon Says, shown on the card's
+            // page in the org's default template (the one "Starta mötet" uses). Every org kind alike.
+            prepared: prepared.map((p) => ({
+              id: p.id,
+              date: p.meeting_date,
+              time: p.meeting_time,
+              eventId: p.slot.startsWith("event:") ? p.slot.slice("event:".length) : null,
+              title: p.title,
+              profile: format.profile,
+              items: p.items.map((i) => i.label),
+            })),
+            now,
+            today: stockholmDay(now),
+            // The card keeps its states (the calendar's next meeting, the template page); PR D only drops
+            // Förbered itself (the hero hides its links: `docless`; no prepared agendas are passed).
+            canPrepare: true,
+            // A company runs several meetings at once (0050): the card follows the viewer's own.
+            ...(company && me ? { onlyStartedBy: me } : {}),
+          };
+          const state = nextMeetingState(input);
+          const about = state.kind === "ended" ? meetings.find((m) => m.id === state.meetingId) : undefined;
+          const [aboutSeconds, aboutSummary] = about ? await Promise.all([readMeetingSeconds(about), loadSummaryStatus(db, about.id)]) : [null, null];
+          return { input, state, about, aboutSeconds, aboutSummary };
+        })
+      : Promise.resolve(null);
   const [
+    people,
+    meetings,
+    members,
+    format,
+    formats,
+    historyCount,
+    prepared,
+    onboarding,
+    meetingInfo,
     meetingCards,
     driveReadonly,
     importJob,
@@ -320,20 +403,18 @@ export default async function OrgPage({
     [shared, flags],
     groupNames,
     cardFormats,
+    heroData,
   ] = await Promise.all([
-    // The meeting cards (title, who was there, ≤ 3 takeaways) and the imports the viewer reads. The AI
-    // summary only for meetings whose transcript this viewer may read (lib/meetings/cards.ts).
-    tab === "moten"
-      ? loadMeetingCards(db, {
-          orgId: id,
-          userId: me,
-          isAdmin,
-          org,
-          meetings: meetings.map((m) => ({ id: m.id, title: meetingInfo[m.id]?.title ?? null })),
-          and: t("titleAnd"),
-          locale: locale === "en" ? "en" : "sv",
-        })
-      : Promise.resolve(undefined as MeetingCards | undefined),
+    peopleRead,
+    meetingsRead,
+    membersRead,
+    formatRead,
+    formatsRead,
+    historyRead,
+    preparedRead,
+    onboardingRead,
+    meetingInfoRead,
+    cardsRead,
     // The protocol import (admins, Möten): has this admin's grant drive.readonly (the
     // incremental consent)? Read only here, for the import; never required anywhere else.
     importHere && me ? safeDriveReadonly(me) : Promise.resolve(false),
@@ -372,16 +453,13 @@ export default async function OrgPage({
     settings || tab === "personer" ? loadGroupSettings(db, id) : Promise.resolve(null),
     // Fler funktioner (Inställningar): left open last time? Its cookie, so it paints as it was.
     settings ? cookies().then((c) => isOpenCookie(c.get(MORE_FEATURES_COOKIE)?.value)) : Promise.resolve(false),
-    // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
-    Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]),
+    docSharesRead,
     // An org with the tree (0054, 0072): each meeting's group by name ("Hela föreningen" without one).
     modules.tree && tab === "moten" ? safeGroupNames(db, id) : Promise.resolve(null),
-    // The Nästa möte card's templates and the page each makes (lib/meetings/start-preview.ts): every
-    // viewer who may start (`cardShowsTemplates`, PR D: the template shapes the Simon Says document).
-    tab === "moten" && cardShowsTemplates({ isAdmin, company })
-      ? getTranslations("start.hero").then((th) => loadCardTemplates(db, id, me, format, formats, [], locale as Locale, th("standardTemplate")))
-      : Promise.resolve({ templates: undefined, initial: undefined, profiles: new Map<string, FormatProfile>() }),
+    cardFormatsRead,
+    heroRead,
   ]);
+  perfLog("org", renderedAt, { checked: checkedAt });
   const inviteUrl = `${appOrigin()}/join/${org.invite_code}`;
   const importBack = drive === "ok" || drive === "nej" || drive === "fel" || drive === "konto" ? drive : undefined;
   // After "Gå med" + "Vem av dessa är du?" (0051): who they are here and the next prepared meeting.
@@ -425,32 +503,8 @@ export default async function OrgPage({
 
   // The Möten tab's Nästa möte card (the weekly loop), from the lists read above as the viewer.
   let hero: ReactNode = null;
-  if (tab === "moten") {
-    const now = new Date();
-    const input: HeroInput = {
-      meetings: meetings.map((m) => ({ ...m, isTest: meetingInfo[m.id]?.isTest ?? false })),
-      // Förbered möte, in the app (0096): the agendas prepared in Simon Says, shown on the card's
-      // page in the org's default template (the one "Starta mötet" uses). Every org kind alike.
-      prepared: prepared.map((p) => ({
-            id: p.id,
-            date: p.meeting_date,
-            time: p.meeting_time,
-            eventId: p.slot.startsWith("event:") ? p.slot.slice("event:".length) : null,
-            title: p.title,
-            profile: format.profile,
-            items: p.items.map((i) => i.label),
-          })),
-      now,
-      today: stockholmDay(now),
-      // The card keeps its states (the calendar's next meeting, the template page); PR D only drops
-      // Förbered itself (the hero hides its links: `docless`; no prepared agendas are passed).
-      canPrepare: true,
-      // A company runs several meetings at once (0050): the card follows the viewer's own.
-      ...(company && me ? { onlyStartedBy: me } : {}),
-    };
-    const state = nextMeetingState(input);
-    const about = state.kind === "ended" ? meetings.find((m) => m.id === state.meetingId) : undefined;
-    const [aboutSeconds, aboutSummary] = about ? await Promise.all([readMeetingSeconds(about), loadSummaryStatus(db, about.id)]) : [null, null];
+  if (heroData) {
+    const { input, state, about, aboutSeconds, aboutSummary } = heroData;
     const heroProps: Omit<NextMeetingHeroProps, "state" | "calendar"> = {
       orgId: org.id,
       docless: startsDocless(org),

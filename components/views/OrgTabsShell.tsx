@@ -24,7 +24,7 @@ const KEPT_MS = 5 * 60_000;
  *   content, kept mounted but hidden in <Activity> (state, open folds and drafts survive), or a
  *   panel-shaped skeleton on a first visit;
  * - kept or prefetched content may be old (a meeting ended meanwhile), so until the server's
- *   fresh render has replaced it, it is inert (no "Fortsätt", no delete) and dims after 200 ms;
+ *   fresh render has replaced it, it is inert (no "Fortsätt", no delete) and dims only if that takes over 600 ms (a usual refresh lands first, so nothing flashes);
  *   content from a prefetch is refreshed as soon as it shows;
  * - hovering, focusing or touching a tab prefetches it in full, so a first visit is usually
  *   instant too. Nothing is prefetched without intent: a page view costs one render, as before.
@@ -103,7 +103,7 @@ export function OrgTabsShell({
       {/* One tab (a member without the tree: Möten only) is no choice: no bar. */}
       {tabs.length > 1 && (
       <nav ref={slider.ref} aria-label={label} className="relative -mt-2 flex gap-1 border-b border-line" data-slider={slider.ready || undefined} {...slider.hoverProps}>
-        <span aria-hidden="true" data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
+        <span aria-hidden="true" ref={slider.hoverRef} data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0" style={slider.activeStyle}>
           <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-ink" />
         </span>
@@ -163,7 +163,7 @@ function TabPanel({ stale, replay, children }: { stale: boolean; replay: boolean
       ref={ref}
       data-panel
       data-tab-in=""
-      className="contents [&>*]:transition-opacity [&>*]:duration-200 [&[data-stale]>*]:opacity-60 [&[data-stale]>*]:delay-200"
+      className="contents [&>*]:transition-opacity [&>*]:duration-200 [&[data-stale]>*]:opacity-60 [&[data-stale]>*]:delay-[600ms]"
       data-stale={stale || undefined}
       inert={stale}
       aria-busy={stale || undefined}

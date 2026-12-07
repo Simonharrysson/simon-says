@@ -112,13 +112,13 @@ test.describe("transitions", () => {
     await expect.poll(async () => (await motion(page)).enters).toBeGreaterThan(before);
   });
 
-  test("a link between pages runs a view transition", async ({ page }) => {
+  test("a top-rail switch slides the pill and the page rises in, with no view transition to wait on", async ({ page }) => {
     await page.goto("/hem");
     await noReducedMotion(page);
     const rail = page.getByRole("navigation", { name: "Huvudmeny" });
     await expect(rail.locator("[data-slider]")).toHaveCount(1);
     // Under sharded CI the first click can land before React has hydrated the rail; it then
-    // becomes a plain page load and no view transition is recorded. Wait for hydration first.
+    // becomes a plain page load. Wait for hydration first.
     await page.waitForLoadState("networkidle");
     await page.waitForFunction(() => {
       const a = [...document.querySelectorAll('nav[aria-label="Huvudmeny"] a')].find((el) => el.textContent?.trim() === "Konto");
@@ -126,6 +126,7 @@ test.describe("transitions", () => {
     });
     const from = (await rail.getByRole("link", { name: "Hem", exact: true }).boundingBox())!.x;
     const to = (await rail.getByRole("link", { name: "Konto", exact: true }).boundingBox())!.x;
+    const before = (await motion(page)).enters;
     const frames = sample(page, "indicator", "Huvudmeny", 1200);
     await rail.getByRole("link", { name: "Konto", exact: true }).click();
     // The rail's pill slides from Hem over Privat and Organisationer (the switcher, a button) to Konto.
@@ -135,20 +136,28 @@ test.describe("transitions", () => {
     expect(Math.abs(xs.at(-1)! - to), seen).toBeLessThan(2);
     expect(xs.some((x) => x > from + 4 && x < to - 4), seen).toBe(true);
     await expect(page).toHaveURL(/\/installningar$/);
+    await expect(rail.getByRole("link", { name: "Konto", exact: true })).toHaveAttribute("aria-current", "page");
+    // The page's cards rise in (its own entrance), and no view transition held the swap: a running
+    // one would hold the next click until it ends (rapid switching).
+    await expect.poll(async () => (await motion(page)).enters).toBeGreaterThan(before);
+    expect((await motion(page)).vts).toEqual([]);
+  });
+
+  test("a link between pages runs a view transition", async ({ page, seedOrg }) => {
+    const org = await seedOrg();
+    await page.goto("/orgs");
+    await noReducedMotion(page);
+    await page.waitForLoadState("networkidle");
+    const row = page.locator("main").getByRole("link", { name: org.name });
+    await page.waitForFunction((name) => {
+      const a = [...document.querySelectorAll("main a")].find((el) => el.textContent?.includes(name));
+      return Boolean(a && Object.keys(a).some((k) => k.startsWith("__reactProps")));
+    }, org.name);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}$`));
     await expect.poll(async () => (await motion(page)).vts.some((types) => types.includes("nav"))).toBe(true);
     // It really ran (not skipped), heading morph included.
     await expect.poll(async () => (await motion(page)).vtDone).toBeGreaterThan(0);
-    expect((await motion(page)).vtSkipped).toBe(0);
-    await expect(rail.getByRole("link", { name: "Konto", exact: true })).toHaveAttribute("aria-current", "page");
-    // Let Konto finish arriving (streamed content, the running view transition) first: a
-    // click during it can be committed together with that work rather than as its own transition.
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    await page.waitForFunction(() => !document.getAnimations().some((a) => String((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith("::view-transition")));
-    await rail.getByRole("link", { name: "Hem", exact: true }).click();
-    await expect(page).toHaveURL(/\/hem$/);
-    await expect.poll(async () => (await motion(page)).vts.filter((types) => types.includes("nav")).length).toBeGreaterThanOrEqual(2);
-    await expect.poll(async () => (await motion(page)).vtDone).toBeGreaterThanOrEqual(2);
     expect((await motion(page)).vtSkipped).toBe(0);
   });
 });

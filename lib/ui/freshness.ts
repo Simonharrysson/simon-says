@@ -7,6 +7,12 @@ export const STALE_MS = 30_000;
 /** A render this young was just made for this tab (a navigation, a save's own render), not kept. */
 export const JUST_MADE_MS = 2_000;
 
+/**
+ * A copy that may be out of date is refreshed only once it has stayed on screen this long: a page
+ * passed through while switching quickly is never refreshed (a refresh clears the router's cache).
+ */
+export const SETTLE_MS = 600;
+
 /** After a refresh, the age rule rests this long: a wrong clock can never start a refresh loop. */
 export const MIN_GAP_MS = 10_000;
 

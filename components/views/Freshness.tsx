@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 import { lastChange, noteChange } from "@/lib/ui/changes";
-import { cacheClears, isRevalidating, judge, noteShown, refreshLanded, startRefresh, subscribe } from "@/lib/ui/freshness";
+import { cacheClears, isRevalidating, judge, noteShown, refreshLanded, SETTLE_MS, startRefresh, subscribe } from "@/lib/ui/freshness";
+import { whenIdle } from "@/lib/ui/warm";
 import { holdAccount } from "@/lib/ui/account-channel";
 
 // How a signed-in page stays fresh while the router's cache makes navigation instant
@@ -19,6 +20,8 @@ import { holdAccount } from "@/lib/ui/account-channel";
 //   non-GET request: TrackWrites; or a live signal: lib/ui/changes.ts) and the copy is not one
 //   just made for it, or
 // - the copy was rendered more than 30 s ago (never twice within 10 s: a wrong clock can't loop).
+// The refresh waits until the copy has stayed on screen a moment (SETTLE_MS), so switching quickly
+// between pages never refreshes the ones passed through.
 // One refresh at a time for the whole tab (`startRefresh`); while it runs `useRevalidating()` is
 // true, and the org page's panel is inert (OrgTabsShell), so nothing old can be pressed.
 // router.refresh() also clears the router's cache; the rail renders its sections ahead again at
@@ -73,12 +76,26 @@ function documentAt(): number | undefined {
 export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; renderedAt: number }) {
   const handled = useRef<string | null>(null);
   const refresh = useBackgroundRefresh();
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
   useEffect(() => {
     if (handled.current === renderId) return;
     handled.current = renderId;
     noteShown(window.location.pathname + window.location.search, renderId);
-    if (judge(renderedAt, Date.now(), lastChange(), documentAt()) === "refresh") refresh();
-  }, [renderId, renderedAt, refresh]);
+    if (judge(renderedAt, Date.now(), lastChange(), documentAt()) !== "refresh") return;
+    // Not while someone is moving between pages: only once this copy has stayed on screen for
+    // SETTLE_MS, in idle time. A copy left sooner (rapid switching) never refreshes; the next one
+    // shown is judged in its turn. (A refresh clears the router's cache and competes with the
+    // click after it, so refreshing every copy in passing made switching wait on the server.)
+    let cancelIdle = () => {};
+    const timer = setTimeout(() => (cancelIdle = whenIdle(() => refreshRef.current())), SETTLE_MS);
+    return () => {
+      clearTimeout(timer);
+      cancelIdle();
+      // Left before it refreshed: shown again, it is judged again.
+      if (handled.current === renderId) handled.current = null;
+    };
+  }, [renderId, renderedAt]);
   return null;
 }
 

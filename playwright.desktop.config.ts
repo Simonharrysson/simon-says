@@ -18,7 +18,8 @@ const external = process.env.DESKTOP_URL;
 const DB_RTT_MS = Number(process.env.E2E_DB_RTT_MS ?? 30);
 const SLOW_DB_PORT = 54390;
 const base = external ? {} : e2eEnv();
-const env: Record<string, string> = external || !DB_RTT_MS ? base : { ...base, SUPABASE_URL: `http://127.0.0.1:${SLOW_DB_PORT}` };
+// PERF_LOG: server render timings in the app's output (lib/perf/log.ts), printed on CI.
+const env: Record<string, string> = external ? base : { ...base, PERF_LOG: "1", ...(DB_RTT_MS ? { SUPABASE_URL: `http://127.0.0.1:${SLOW_DB_PORT}` } : {}) };
 
 export default defineConfig({
   testDir: "e2e/desktop",

@@ -145,6 +145,14 @@ area's accessibility tree), `timeSwitch` (click to ready on the page's own clock
 navigations, prefetches and requests the switch made) and `report`. The rail spec writes
 `test-results/desktop/timings.json`: first visit, revisit within 30 s, and revisit after 35 s.
 
+The server pays a production-like database round trip (30 ms: `e2e/fakes/slow-db.ts` sits between
+the app and the local stack; `E2E_DB_RTT_MS=0` turns it off), and the app prints one `perf <page>`
+line per org page render (`PERF_LOG=1`, `lib/perf/log.ts`). `speed.spec.ts` runs the window at 4x
+CPU slowdown with 80 ms of added round trip (`E2E_CPU_SLOWDOWN`, `E2E_NET_RTT_MS`) and checks how
+instant it feels: no long task while hovering the rail, rapid Privat/Hem clicks each land and the
+last one wins, and an org page from the switcher or Organisationer shows from memory. Its numbers go
+to `test-results/desktop/speed-*.json`.
+
 CI: the `desktop-e2e` job runs it on Linux under `xvfb-run` against a production build (not a
 required check) and uploads the timings.
 

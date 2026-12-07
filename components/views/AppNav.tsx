@@ -3,7 +3,8 @@
 import { usePathname } from "next/navigation";
 import { startTransition, useEffect, useOptimistic } from "react";
 import { noteAccount } from "@/lib/realtime/browser";
-import { AppLink } from "@/components/ui/AppLink";
+import { AppLink, useWarmAhead } from "@/components/ui/AppLink";
+import { orgTabHref } from "@/lib/orgs/tabs";
 import { useTranslations } from "next-intl";
 import { useSlider } from "@/components/motion/Slider";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -17,6 +18,9 @@ import { SignOutForm } from "@/components/auth/SignOutForm";
 // Four links (Hem · Privat · Organisationer · Konto) take their own row on a phone (SiteHeader
 // `wideNav`): "Organisationer" is long, so Konto shrinks to an icon there.
 const linkClass = `${baseLinkClass} relative max-[30rem]:px-1.5`;
+
+/** How many orgs' pages are rendered ahead (the switcher's list beyond that loads on intent). */
+const WARM_ORGS = 8;
 
 const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" }[] = [
   { href: "/hem", key: "home" },
@@ -43,6 +47,14 @@ export function AppNav({ email, signOut, hasPrivat = false }: { email: string; s
   const current = navSection(shownPath);
   const slider = useSlider<HTMLSpanElement>(current);
   const orgs = useSwitcherOrgs();
+  // Every org's page (the first eight) is rendered ahead with its data shortly after the page
+  // loads, in idle time, so going into one from the switcher or Organisationer shows it from
+  // memory. Again after a refresh cleared the router's cache, at most once a minute per org.
+  useWarmAhead(
+    orgs.slice(0, WARM_ORGS).map((o) => orgTabHref(o.id, "moten")),
+    true,
+    { delay: 1_500, every: 60_000 },
+  );
   return (
     <>
       <span
@@ -51,7 +63,7 @@ export function AppNav({ email, signOut, hasPrivat = false }: { email: string; s
         data-slider={slider.ready || undefined}
         {...slider.hoverProps}
       >
-        <span aria-hidden="true" data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
+        <span aria-hidden="true" ref={slider.hoverRef} data-slider-mark="hover" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.hoverStyle} />
         <span aria-hidden="true" data-slider-mark="active" className="pointer-events-none absolute top-0 left-0 rounded-md bg-sunk" style={slider.activeStyle} />
         {SECTIONS.map((s) =>
           s.key === "orgs" && orgs.length > 0 ? (
@@ -79,6 +91,8 @@ export function AppNav({ email, signOut, hasPrivat = false }: { email: string; s
             // as it shows: Freshness.tsx). Privat only once its space exists: its first visit
             // creates it (lib/ui/links.ts); until then it warms its loading state only.
             prefetch="warm"
+            // Switched between quickly: no view transition to wait on (the page rises in instead).
+            viewTransition={false}
             data={s.key === "privat" ? hasPrivat : undefined}
             data-slider-key={s.href}
             aria-current={current === s.href ? "page" : undefined}

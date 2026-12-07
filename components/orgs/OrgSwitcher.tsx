@@ -12,6 +12,7 @@ import { IconCheck, IconPlus } from "@/components/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { currentOrgId, SWITCHER_SEARCH_FROM, switchHref, type SwitcherOrg } from "@/lib/orgs/switch";
 import { mayPrefetchData } from "@/lib/ui/links";
+import { markPlainNav } from "@/lib/ui/plain-nav";
 import { cn } from "@/lib/utils";
 import { OrgMark } from "./OrgMark";
 
@@ -91,7 +92,7 @@ function MenuRows({ orgs, current, onNavigate }: { orgs: SwitcherOrg[]; current:
       <MenuPrimitive.RadioGroup value={current ?? ""}>
         {orgs.map((org) => (
           <MenuPrimitive.RadioItem key={org.id} value={org.id} textValue={org.name} asChild>
-            <AppLink href={switchHref(org, from)} className={rowClass} onNavigate={onNavigate} data-org-id={org.id}>
+            <AppLink href={switchHref(org, from)} viewTransition={false} className={rowClass} onNavigate={onNavigate} data-org-id={org.id}>
               <OrgRowBody org={org} current={org.id === current} />
             </AppLink>
           </MenuPrimitive.RadioItem>
@@ -211,7 +212,9 @@ export function OrgSwitcher({
     setMenuOpen(false);
     setSheetOpen(false);
     onNavigate?.();
-    router.push(href, { transitionTypes: ["nav"] });
+    // No view transition: switching orgs should never wait on an animation (the page rises in).
+    markPlainNav();
+    router.push(href);
   };
   const open = menuOpen || sheetOpen;
   const button = trigger(open);
