@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { flagSignedOut } from "@/lib/auth/signed-out-flag";
 import { GOOGLE_SCOPES } from "@/lib/google/scopes";
 import { safeNextPath } from "@/lib/next-path";
 import { appOrigin } from "@/lib/origin";
@@ -34,6 +35,7 @@ export async function signInWithGoogle(formData?: FormData): Promise<void> {
 export async function signOut(): Promise<void> {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
+  await flagSignedOut();
   redirect("/login");
 }
 
@@ -41,5 +43,6 @@ export async function signOut(): Promise<void> {
 export async function switchAccount(formData: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
+  await flagSignedOut();
   redirect(safeNextPath(formData.get("next")?.toString()));
 }

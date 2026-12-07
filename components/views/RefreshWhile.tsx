@@ -3,34 +3,50 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+/** Give up after this long (a meeting stuck in `ending`): the page stays as it is. */
+const MAX_MS = 15 * 60_000;
+/** The wait grows to this while nothing changes (a slow finish costs fewer reads). */
+const MAX_WAIT_MS = 30_000;
+
 /**
  * While a meeting is `status` (the Nästa möte card while its notes are being finished: "ending"),
- * asks the server every `ms` for that meeting's status only (GET /api/meetings/<id>/status, one
- * row as the user), and re-reads the page once it changed, so the card turns into the recap by
- * itself.
+ * asks the server for that meeting's status only (GET /api/meetings/<id>/status, one row as the
+ * user), and re-reads the page once, when it changed, so the card turns into the recap by itself.
  *
- * Polling the page itself re-rendered it every 5 s (and each refresh made the rail render its
- * sections ahead again); on a busy server those renders piled up and starved every other request
- * (growth-loop.spec.ts sign-ins took 50 s). Now a poll costs one small read, the next waits for the
- * last to answer, and a hidden tab skips its turn.
+ * Polling the page itself re-rendered it every 5 s; on a busy server those renders piled up and
+ * starved every other request (growth-loop.spec.ts sign-ins took 50 s). Now:
+ * - a poll is one small read, and the next waits for the last to answer;
+ * - every `ms` for the first minute, then the wait grows (×1.5) to 30 s; a hidden tab skips its turn;
+ * - one page refresh when the status changed, then no more polling (the card that shows next is
+ *   the new state's, and if the refresh raced the change, a reload shows it);
+ * - signed out (401) or gone (404 refreshes once): stop; after 15 min: stop.
  */
 export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: string; status: string; ms?: number }) {
   const router = useRouter();
   useEffect(() => {
+    const started = Date.now();
+    const until = started + MAX_MS;
+    let wait = ms;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const next = () => {
-      if (!stopped) timer = setTimeout(check, ms);
+      if (stopped || Date.now() > until) return;
+      timer = setTimeout(check, wait);
+      if (Date.now() - started > 60_000) wait = Math.min(MAX_WAIT_MS, Math.round(wait * 1.5));
     };
     const check = async () => {
       if (stopped) return;
       if (document.visibilityState !== "visible") return next();
       try {
         const res = await fetch(`/api/meetings/${meetingId}/status`, { cache: "no-store" });
+        if (stopped) return;
+        if (res.status === 401) return; // Signed out: the next navigation goes to the sign-in.
         const body = (await res.json().catch(() => null)) as { status?: string } | null;
-        // Changed (or gone): the page shows what it is now (this card then unmounts; if the read
-        // raced the change, the next round asks again).
-        if (!stopped && (res.status === 404 || (res.ok && body?.status && body.status !== status))) router.refresh();
+        if (res.status === 404 || (res.ok && body?.status && body.status !== status)) {
+          stopped = true;
+          router.refresh();
+          return;
+        }
       } catch {
         // Offline for a moment: try again next round.
       }

@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </ViewTransition>
       <SiteFooter />
-      <TrackWrites />
+      <TrackWrites accountId={user.id} />
       <ViewTransitionGuard />
     </OrgSwitcherProvider>
   );

@@ -51,7 +51,14 @@ export async function launchDesktop(url: string): Promise<Desktop> {
     cleanUp();
     throw new Error(`desktop: the app did not take the test data folder (${actual})`);
   }
-  const page = await app.firstWindow();
+  let page: Page;
+  try {
+    page = await app.firstWindow();
+  } catch (err) {
+    await app.close().catch(() => undefined);
+    cleanUp();
+    throw err;
+  }
   const log = requests(page);
   return {
     app,
@@ -107,16 +114,23 @@ export interface RequestLog {
   all: LoggedRequest[];
   /** Requests from `since` (a Date.now()) on. */
   since: (since: number) => LoggedRequest[];
+  /** Requests started and not yet finished or failed. */
+  inFlight: () => number;
 }
 
 /** Every request the page makes, to our own origin, classified (RSC navigation, prefetch, action). */
 export function requests(page: Page): RequestLog {
   const all: LoggedRequest[] = [];
+  const open = new Set<unknown>();
+  const done = (req: unknown) => open.delete(req);
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
   page.on("request", (req) => {
     const u = new URL(req.url());
     if (u.protocol !== "http:" && u.protocol !== "https:") return;
     if (u.pathname.startsWith("/_next/static/") || u.pathname.startsWith("/_next/image")) return;
     const h = req.headers();
+    open.add(req);
     all.push({
       at: Date.now(),
       method: req.method(),
@@ -126,7 +140,7 @@ export function requests(page: Page): RequestLog {
       action: Boolean(h["next-action"]),
     });
   });
-  return { all, since: (t) => all.filter((r) => r.at >= t) };
+  return { all, since: (t) => all.filter((r) => r.at >= t), inFlight: () => open.size };
 }
 
 export interface SwitchTiming {
@@ -222,7 +236,7 @@ export async function timeSwitch(
 }
 
 /**
- * Waits until the window has made no request for `ms` (at most `max`). A client navigation never
+ * Waits until the window has nothing in flight and has started no request for `ms` (at most `max`). A client navigation never
  * changes the page's load state, so Playwright's "networkidle" can't tell once a page has loaded.
  */
 export async function quiet(desktop: Desktop, ms = 800, max = 15_000): Promise<void> {
@@ -230,8 +244,8 @@ export async function quiet(desktop: Desktop, ms = 800, max = 15_000): Promise<v
   for (;;) {
     const last = desktop.log.all.at(-1)?.at ?? 0;
     const idle = Date.now() - last;
-    if (idle >= ms || Date.now() > until) return;
-    await desktop.page.waitForTimeout(ms - idle);
+    if ((idle >= ms && desktop.log.inFlight() === 0) || Date.now() > until) return;
+    await desktop.page.waitForTimeout(Math.max(50, ms - idle));
   }
 }
 

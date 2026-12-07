@@ -2,6 +2,7 @@ import { AppLink } from "@/components/ui/AppLink";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/ui/SiteFooter";
+import { AccountChanged } from "@/components/auth/AccountChanged";
 import { navLinkClass, SiteHeader } from "@/components/ui/SiteHeader";
 
 /** Header + main + footer for pages outside the logged-in area. */
@@ -37,6 +38,7 @@ export function PublicShell({
         {children}
       </main>
       <SiteFooter />
+      <AccountChanged />
     </>
   );
 }

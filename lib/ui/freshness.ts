@@ -25,11 +25,17 @@ interface State {
   awaiting: boolean;
   /** A refresh started and has not landed yet (what's on screen may be old). */
   revalidating: boolean;
-  /** How many times this tab has cleared the router's cache with a refresh. */
+  /** How many times the router's cache was (or may have been) cleared by a refresh. */
   clears: number;
+  /** The refresh running now (0: none), so an older one landing can't end it. */
+  token: number;
+  /** The last render shown (its URL and id): a new render of the same URL is a refresh. */
+  shownPath: string;
+  shownId: string;
 }
 
-const state: State = { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, clears: 0 };
+const state: State = { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, clears: 0, token: 0, shownPath: "", shownId: "" };
+let tokens = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -62,32 +68,49 @@ export function judge(renderedAt: number, now: number, lastChangeAt: number, doc
   // reads a little late: a render made for a request after a write never looks older than it.
   const renderedLocal = renderedAt + state.offset;
   const age = now - renderedLocal;
+  // `lastChangeAt > renderedLocal`: a copy made before the write. TrackWrites notes a write again
+  // when its answer lands, so a server action whose answer is slower than its own render can cost
+  // one extra (background, harmless) refresh; never more, as that refresh answers it.
   if (lastChangeAt > state.refreshedAt && (age > JUST_MADE_MS || lastChangeAt > renderedLocal)) return "refresh";
   if (age > STALE_MS && now - state.refreshedAt > MIN_GAP_MS) return "refresh";
   return "fresh";
 }
 
 /**
- * Starts a background refresh (the caller then runs router.refresh()), unless one started within
- * SAME_REFRESH_MS: then false, and the caller does nothing.
+ * Starts a background refresh (the caller then runs router.refresh() and, when it settles, calls
+ * `refreshLanded(token)`), unless one started within SAME_REFRESH_MS: then 0, and the caller does
+ * nothing.
  */
-export function startRefresh(now: number): boolean {
-  if (now - state.refreshedAt < SAME_REFRESH_MS) return false;
-  state.refreshedAt = now;
-  state.awaiting = true;
-  state.revalidating = true;
-  state.clears += 1;
+export function startRefresh(now: number): number {
+  if (now - state.refreshedAt < SAME_REFRESH_MS) return 0;
+  const token = ++tokens;
+  Object.assign(state, { refreshedAt: now, awaiting: true, revalidating: true, token, clears: state.clears + 1 });
   emit();
   // Never inert for good: a refresh that never lands is given up after a while.
-  if (typeof setTimeout !== "undefined") setTimeout(() => now === state.refreshedAt && refreshLanded(), GIVE_UP_MS);
-  return true;
+  if (typeof setTimeout !== "undefined") setTimeout(() => refreshLanded(token), GIVE_UP_MS);
+  return token;
 }
 
-/** The refresh landed (or was given up). */
-export function refreshLanded(): void {
-  if (!state.revalidating) return;
+/** The refresh `token` landed (or was given up). An older refresh landing changes nothing. */
+export function refreshLanded(token: number): void {
+  if (!state.revalidating || token !== state.token) return;
   state.revalidating = false;
+  state.token = 0;
   emit();
+}
+
+/**
+ * A render shows at `path`. A new render of the URL already showing came from a refresh (ours or
+ * any router.refresh() in the app): the router's cache was cleared, so prefetch bookkeeping resets.
+ */
+export function noteShown(path: string, renderId: string): void {
+  const refreshed = path === state.shownPath && renderId !== state.shownId;
+  state.shownPath = path;
+  state.shownId = renderId;
+  if (refreshed) {
+    state.clears += 1;
+    emit();
+  }
 }
 
 export function isRevalidating(): boolean {
@@ -106,5 +129,6 @@ export function subscribe(listener: () => void): () => void {
 
 /** Test only. */
 export function resetFreshness(): void {
-  Object.assign(state, { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, clears: 0 });
+  Object.assign(state, { offset: null, refreshedAt: 0, awaiting: false, revalidating: false, clears: 0, token: 0, shownPath: "", shownId: "" });
+  tokens = 0;
 }

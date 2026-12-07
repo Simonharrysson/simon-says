@@ -1,25 +1,54 @@
-// The tabs of one browser tell each other that the account changed (signed out, or "Byt konto"):
-// every other signed-in tab then reloads, so nothing of the old account stays in any tab's memory
-// (components/auth/SignOutForm.tsx sends, components/views/Freshness.tsx TrackWrites listens).
-// A tab ignores its own message (BroadcastChannel delivers to other channels in the same tab too).
+// The tabs of one browser keep to one account. Each signed-in tab (the app layout's TrackWrites)
+// claims its account id in localStorage; when another tab changes it (someone else signed in) or
+// removes it (signed out), every other signed-in tab reloads, so nothing of the old account stays
+// in any tab's memory. The change is made only after it really happened:
+// - signing in: the first signed-in page of the new account claims it;
+// - signing out ("Logga ut", "Byt konto"): the server action sets a short flag cookie
+//   (lib/auth/signed-out-flag.ts) and the page it lands on removes the claim
+//   (components/auth/AccountChanged.tsx).
+// A tab that was hidden or missed the event checks again when it is shown.
 
-const ACCOUNT_CHANNEL = "simon-says-account";
+const KEY = "simon-says-account";
+/** The flag cookie a sign-out sets for the page it lands on. */
+export const SIGNED_OUT_COOKIE = "ss_utloggad";
 
-/** This tab, for telling its own messages apart. */
-const TAB = Math.random().toString(36).slice(2);
-
-/** Tell the other tabs (best effort; not every browser has BroadcastChannel). */
-export function announceAccountChange(): void {
-  if (typeof BroadcastChannel === "undefined") return;
-  const ch = new BroadcastChannel(ACCOUNT_CHANNEL);
-  ch.postMessage({ from: TAB });
-  ch.close();
+function read(): string | null {
+  try {
+    return window.localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
 }
 
-/** Runs `then` when another tab says the account changed. */
-export function onAccountChange(then: () => void): void {
-  if (typeof BroadcastChannel === "undefined") return;
-  new BroadcastChannel(ACCOUNT_CHANNEL).onmessage = (e: MessageEvent<{ from?: string }>) => {
-    if (e.data?.from !== TAB) then();
+/** This tab shows `accountId`'s data: claim it, and reload when another tab changes the account. */
+export function holdAccount(accountId: string, reload: () => void): () => void {
+  try {
+    if (read() !== accountId) window.localStorage.setItem(KEY, accountId);
+  } catch {
+    return () => undefined;
+  }
+  const check = () => {
+    if (read() !== accountId) reload();
   };
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === KEY || e.key === null) check();
+  };
+  const onShow = () => {
+    if (document.visibilityState === "visible") check();
+  };
+  window.addEventListener("storage", onStorage);
+  document.addEventListener("visibilitychange", onShow);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    document.removeEventListener("visibilitychange", onShow);
+  };
+}
+
+/** Signed out in this browser: every tab that held an account reloads. */
+export function releaseAccount(): void {
+  try {
+    window.localStorage.removeItem(KEY);
+  } catch {
+    // No storage: nothing to tell.
+  }
 }

@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 import { lastChange, noteChange } from "@/lib/ui/changes";
-import { cacheClears, isRevalidating, judge, refreshLanded, startRefresh, subscribe } from "@/lib/ui/freshness";
-import { onAccountChange } from "@/lib/ui/account-channel";
+import { cacheClears, isRevalidating, judge, noteShown, refreshLanded, startRefresh, subscribe } from "@/lib/ui/freshness";
+import { holdAccount } from "@/lib/ui/account-channel";
 
 // How a signed-in page stays fresh while the router's cache makes navigation instant
 // (stale-while-revalidate).
@@ -35,13 +35,13 @@ const WRAPPED = Symbol.for("simon-says.track-writes");
  * Notes every write this tab sends: a non-GET fetch to this site (route handlers and server
  * actions alike), at its start and when it answers. One place, so no save can forget it.
  */
-export function TrackWrites() {
+export function TrackWrites({ accountId }: { accountId: string }) {
+  // Signed out, or another account, in another tab: this tab's memory belongs to the old one.
+  useEffect(() => holdAccount(accountId, () => window.location.reload()), [accountId]);
   useEffect(() => {
     const w = window as typeof window & { [WRAPPED]?: true };
     if (w[WRAPPED]) return;
     w[WRAPPED] = true;
-    // Signed out, or another account, in another tab: this tab's memory belongs to the old one.
-    onAccountChange(() => window.location.reload());
     const original = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -76,6 +76,7 @@ export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; ren
   useEffect(() => {
     if (handled.current === renderId) return;
     handled.current = renderId;
+    noteShown(window.location.pathname + window.location.search, renderId);
     if (judge(renderedAt, Date.now(), lastChange(), documentAt()) === "refresh") refresh();
   }, [renderId, renderedAt, refresh]);
   return null;
@@ -89,22 +90,24 @@ export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; ren
 export function useBackgroundRefresh(): () => void {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const mine = useRef(false);
+  /** The refresh this component started (0: none). */
+  const mine = useRef(0);
   useEffect(() => {
     if (!pending && mine.current) {
-      mine.current = false;
-      refreshLanded();
+      refreshLanded(mine.current);
+      mine.current = 0;
     }
   }, [pending]);
   useEffect(
     () => () => {
-      if (mine.current) refreshLanded();
+      if (mine.current) refreshLanded(mine.current);
     },
     [],
   );
   return useCallback(() => {
-    if (!startRefresh(Date.now())) return;
-    mine.current = true;
+    const token = startRefresh(Date.now());
+    if (!token) return;
+    mine.current = token;
     start(() => router.refresh());
   }, [router]);
 }

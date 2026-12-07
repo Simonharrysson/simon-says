@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cacheClears, isRevalidating, judge, MIN_GAP_MS, refreshLanded, resetFreshness, STALE_MS, startRefresh } from "./freshness";
+import { cacheClears, isRevalidating, judge, MIN_GAP_MS, noteShown, refreshLanded, resetFreshness, STALE_MS, startRefresh } from "./freshness";
 
 // Server and tab clocks agree unless a test says otherwise. t = the tab's clock.
 const T = 1_000_000;
@@ -29,7 +29,7 @@ describe("freshness", () => {
     judge(T, T + 200, 0, T + 200);
     const now = T + 9_000;
     expect(judge(T + 1_000, now, T + 8_000)).toBe("refresh");
-    expect(startRefresh(now)).toBe(true);
+    expect(startRefresh(now)).toBeGreaterThan(0);
     // The refresh's render, rendered just after the write's note.
     expect(judge(now + 100, now + 300, T + 8_000)).toBe("fresh");
     // Another kept copy later, no new write: fresh. A new write: refreshed again.
@@ -48,7 +48,7 @@ describe("freshness", () => {
     // Every copy now looks over 30 s old: one refresh.
     const now = T + 5_000 + jump;
     expect(judge(T + 4_000, now, 0)).toBe("refresh");
-    expect(startRefresh(now)).toBe(true);
+    expect(startRefresh(now)).toBeGreaterThan(0);
     // Its render re-seeds the clock: fresh, and later renders are judged on the new clock.
     expect(judge(T + 5_100, now + 200, 0)).toBe("fresh");
     expect(judge(T + 6_000, now + 1_200, 0)).toBe("fresh");
@@ -58,19 +58,39 @@ describe("freshness", () => {
   it("the age rule rests MIN_GAP_MS after a refresh", () => {
     judge(T, T + 200, 0, T + 200);
     const now = T + 60_000;
-    expect(startRefresh(now)).toBe(true);
+    expect(startRefresh(now)).toBeGreaterThan(0);
     judge(T + 59_900, now + 100, 0); // the answer
     expect(judge(T, now + 2_000, 0)).toBe("fresh");
     expect(judge(T, now + MIN_GAP_MS + 1, 0)).toBe("refresh");
   });
 
   it("two refresh requests at once are one; the flag shows until it lands", () => {
-    expect(startRefresh(T)).toBe(true);
-    expect(startRefresh(T + 300)).toBe(false);
+    const token = startRefresh(T);
+    expect(token).toBeGreaterThan(0);
+    expect(startRefresh(T + 300)).toBe(0);
     expect(isRevalidating()).toBe(true);
     expect(cacheClears()).toBe(1);
-    refreshLanded();
+    refreshLanded(token);
     expect(isRevalidating()).toBe(false);
+  });
+
+  it("an older refresh landing never ends a later one", () => {
+    const first = startRefresh(T);
+    const second = startRefresh(T + 5_000);
+    refreshLanded(first);
+    expect(isRevalidating()).toBe(true);
+    refreshLanded(second);
+    expect(isRevalidating()).toBe(false);
+  });
+
+  it("a new render of the URL showing counts as a cache clear (any router.refresh())", () => {
+    noteShown("/hem", "a");
+    noteShown("/installningar", "b");
+    expect(cacheClears()).toBe(0);
+    noteShown("/installningar", "c");
+    expect(cacheClears()).toBe(1);
+    noteShown("/installningar", "c");
+    expect(cacheClears()).toBe(1);
   });
 
   it("a copy rendered just before a write is refreshed, however young", () => {
@@ -82,7 +102,7 @@ describe("freshness", () => {
   it("a refresh that never lands is given up", () => {
     vi.useFakeTimers();
     try {
-      expect(startRefresh(T)).toBe(true);
+      expect(startRefresh(T)).toBeGreaterThan(0);
       expect(isRevalidating()).toBe(true);
       vi.advanceTimersByTime(20_000);
       expect(isRevalidating()).toBe(false);
