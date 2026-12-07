@@ -11,7 +11,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  */
 export async function switchAccountHere(formData: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   await supabase.auth.signOut({ scope: "local" });
-  await flagSignedOut();
+  await flagSignedOut(user?.id);
   redirect(safeNextPath(formData.get("next")?.toString()));
 }

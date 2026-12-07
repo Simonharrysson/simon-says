@@ -17,9 +17,9 @@ const MAX_WAIT_MS = 30_000;
  * starved every other request (growth-loop.spec.ts sign-ins took 50 s). Now:
  * - a poll is one small read, and the next waits for the last to answer;
  * - every `ms` for the first minute, then the wait grows (×1.5) to 30 s; a hidden tab skips its turn;
- * - one page refresh when the status changed, then no more polling (the card that shows next is
- *   the new state's, and if the refresh raced the change, a reload shows it);
- * - signed out (401) or gone (404 refreshes once): stop; after 15 min shown: stop (shown again:
+ * - a page refresh when the status changed (or the meeting is gone, 404): the new card replaces
+ *   this; should the card still be here, it checks again every 30 s and refreshes again;
+ * - signed out (401): stop; after 15 min shown: stop (shown again:
  *   it looks at once and starts over).
  */
 export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: string; status: string; ms?: number }) {
@@ -27,6 +27,8 @@ export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: stri
   useEffect(() => {
     let started = Date.now();
     let wait = ms;
+    /** Already refreshed for a change: only slow checks from here. */
+    let changed = false;
     let stopped = false;
     let busy = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,9 +52,11 @@ export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: stri
         const body = (await res.json().catch(() => null)) as { status?: string } | null;
         if (stopped) return;
         if (res.status === 404 || (res.ok && body?.status && body.status !== status)) {
-          stopped = true;
+          // The page changes with it and this unmounts. If it's still here (the refresh failed, or
+          // read the old state), it looks again slowly and refreshes again, within the cap.
           router.refresh();
-          return;
+          changed = true;
+          wait = MAX_WAIT_MS;
         }
       } catch {
         // Offline for a moment: try again next round.
@@ -65,7 +69,7 @@ export function RefreshWhile({ meetingId, status, ms = 5000 }: { meetingId: stri
     const onShow = () => {
       if (stopped || document.visibilityState !== "visible") return;
       started = Date.now();
-      wait = ms;
+      wait = changed ? MAX_WAIT_MS : ms;
       clearTimeout(timer);
       void check();
     };
