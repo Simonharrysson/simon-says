@@ -133,7 +133,7 @@ export interface SwitchTiming {
 
 /**
  * Times one switch: `click` runs, the page's own clock starts at the click (a capture listener) and
- * stops at the first frame showing the target ready (`heading` as h1, no skeleton, no
+ * stops at the first frame showing the target ready (`heading` in the h1, no skeleton, no
  * aria-busy, `text` somewhere in main). Requests are counted from the click until the network is
  * quiet. `hover` first, as a mouse does (that is when intent prefetches start).
  */
@@ -163,7 +163,8 @@ export async function timeSwitch(
             const busy = Boolean(main?.querySelector('[aria-busy="true"], [data-slot="skeleton"]'));
             const now = performance.now() - t0;
             if (feedback < 0 && (busy || h1 !== startH1)) feedback = now;
-            if (h1 === heading && !busy && (!text || main?.textContent?.includes(text))) {
+            // includes: an org's h1 starts with its mark (a letter when it has no logo).
+            if (h1?.includes(heading) && !busy && (!text || main?.textContent?.includes(text))) {
               clearTimeout(deadline);
               return resolve({ feedbackMs: Math.round(feedback < 0 ? now : feedback), readyMs: Math.round(now) });
             }
