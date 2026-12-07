@@ -31,7 +31,7 @@
     "summaryOff": "Inte inlagd",
     "intro": "Läs fyra meningar, så känner Simon Says igen dig i möten.",
     "consentTitle": "Jag godkänner att mitt röstavtryck sparas",
-    "consentText": "Det görs och jämförs av vår egen kod hos Vercel i Stockholm, sparas krypterat, och du kan ta bort det när du vill. Rösten skickas aldrig till något annat AI-företag. Medan du läser skriver ElevenLabs ut orden så att markeringen följer dig; vi sparar aldrig texten. <link>Läs mer</link>",
+    "consentText": "Det görs och jämförs av vår egen kod hos Vercel i Stockholm, sparas krypterat, och du kan ta bort det när du vill. Avtrycket lämnar aldrig oss, och ingen annan tjänst jämför rösterna. Medan du läser skriver ElevenLabs ut orden så att markeringen följer dig; vi sparar aldrig texten. <link>Läs mer</link>",
     "start": "Spela in min röst",
     "unsupported": "Den här webbläsaren kan inte spela in ljud. Prova Chrome, Edge, Firefox eller Safari.",
     "readAloud": "Läs högt, i din vanliga takt",

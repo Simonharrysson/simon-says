@@ -420,6 +420,9 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
       const late = await adminClient().rpc("apply_voice_lines", { p_meeting_id: meetingId, p_seq: 0, p_model: VOICE_MODEL, p_lines_seen: 0, p_final: false, p_turns: [] });
       expect(late.data).toBe(false);
       expect(await countRows("voice_turns", "meeting_id", meetingId)).toBe(2);
+      // The same through the pipeline: skipped (not failed), and the lease handed back.
+      expect(await scoreChunk(meetingId, 0, { status: "done" })).toBe("skipped");
+      expect((await adminClient().from("audio_voice_jobs").select("status, leased_until").eq("meeting_id", meetingId).single()).data).toMatchObject({ status: "done", leased_until: null });
     }, 120_000);
 
     it("a chunk that keeps failing is given up after its tries; out of time, a chunk is handed back untouched", async () => {
@@ -443,6 +446,10 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
       // A run that died mid-way (a timeout, out of memory) left its lease and its counted try.
       await adminClient().from("audio_voice_jobs").update({ leased_until: new Date(Date.now() - 1000).toISOString(), attempts: 3 }).eq("meeting_id", meetingId);
       expect(await scoreChunk(meetingId, 0)).toBe("busy");
+      expect((await job()).data!.status).toBe("failed");
+      // The cron gives such jobs their final state on its own too, without running them.
+      await adminClient().from("audio_voice_jobs").update({ status: "queued", attempts: 3, leased_until: null }).eq("meeting_id", meetingId);
+      await drainVoiceJobs();
       expect((await job()).data!.status).toBe("failed");
 
       // A good chunk, out of time between lines: handed back, the try not counted, nothing written.

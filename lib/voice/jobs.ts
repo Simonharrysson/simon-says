@@ -62,6 +62,8 @@ interface JobRow {
   attempts: number;
   final_attempts: number;
   leased_until: string | null;
+  /** The lease this run holds (its leased_until): release only while it still has it. */
+  lease?: string;
 }
 
 type Pass = "queued" | "done";
@@ -91,15 +93,16 @@ async function lease(meetingId: string, seq: number, pass: Pass): Promise<JobRow
     return null;
   }
   const tries = row[col] + 1;
+  const token = new Date(Date.now() + LEASE_MS).toISOString();
   const q = db()
     .from("audio_voice_jobs")
-    .update({ leased_until: new Date(Date.now() + LEASE_MS).toISOString(), updated_at: new Date().toISOString(), [col]: tries }, { count: "exact" })
+    .update({ leased_until: token, updated_at: new Date().toISOString(), [col]: tries }, { count: "exact" })
     .eq("meeting_id", meetingId)
     .eq("seq", seq)
     .eq("status", pass);
   const { count, error } = await (row.leased_until ? q.eq("leased_until", row.leased_until) : q.is("leased_until", null));
   if (error) throw new Error(`voice: lease: ${error.message}`);
-  return count ? { ...row, [col]: tries } : null;
+  return count ? { ...row, [col]: tries, lease: token } : null;
 }
 
 /** Give a chunk up: the first run marks it failed; the after-meeting pass keeps its result. */
@@ -108,14 +111,19 @@ async function giveUp(meetingId: string, seq: number, pass: Pass) {
   else await setStatus(meetingId, seq, "done", { final_at: new Date().toISOString() });
 }
 
-/** Out of time mid-chunk: hand the lease back and do not count the try (nothing went wrong). */
-async function release(job: JobRow, pass: Pass) {
+/**
+ * Hand the lease back, only while this run still holds it (a run past its lease may have lost the
+ * chunk to another). `refund`: the try is not counted (out of time: nothing went wrong).
+ */
+async function release(job: JobRow, pass: Pass, refund: boolean) {
   const col = triesOf(pass);
+  if (!job.lease) return;
   const { error } = await db()
     .from("audio_voice_jobs")
-    .update({ leased_until: null, updated_at: new Date().toISOString(), [col]: Math.max(0, job[col] - 1) })
+    .update({ leased_until: null, updated_at: new Date().toISOString(), ...(refund ? { [col]: Math.max(0, job[col] - 1) } : {}) })
     .eq("meeting_id", job.meeting_id)
-    .eq("seq", job.seq);
+    .eq("seq", job.seq)
+    .eq("leased_until", job.lease);
   if (error) console.error(`voice ${job.meeting_id}/${job.seq}: release: ${error.message}`.slice(0, 200));
 }
 
@@ -222,7 +230,7 @@ export async function scoreChunk(meetingId: string, seq: number, opts: { final?:
       }
       for (const line of lines) {
         if (opts.deadline && Date.now() > opts.deadline) {
-          await release(job, pass);
+          await release(job, pass, true);
           console.info(`voice ${meetingId}/${seq}: out of time after ${turns.length} voices, handed back`);
           return "retry";
         }
@@ -249,8 +257,12 @@ export async function scoreChunk(meetingId: string, seq: number, opts: { final?:
       })),
     });
     if (ae) throw new Error(`apply: ${ae.message}`);
-    console.info(`voice ${meetingId}/${seq}: ${lines.length}/${all.length} lines, ${turns.length} voices, ${Math.round(performance.now() - t0)} ms${opts.final ? " (late lines)" : ""}`);
-    return applied ? "done" : "failed";
+    console.info(`voice ${meetingId}/${seq}: ${lines.length}/${all.length} lines, ${turns.length} voices, ${Math.round(performance.now() - t0)} ms${opts.final ? " (late lines)" : ""}${applied ? "" : " (not applied)"}`);
+    if (applied) return "done";
+    // Refused: the job went with its meeting, was given up, or the after-meeting pass already wrote
+    // a newer result. Nothing failed here: the lease is handed back.
+    await release(job, pass, false);
+    return "skipped";
   } catch (e) {
     console.error(`voice ${meetingId}/${seq}: ${(e as Error).message}`.slice(0, 300));
     if (job[triesOf(pass)] >= MAX_ATTEMPTS) {
@@ -294,6 +306,9 @@ export async function drainVoiceJobs(budgetMs = CRON_BUDGET_MS): Promise<{ score
   const done = { scored: 0, rescored: 0, failed: 0 };
   if (!voiceIdOn()) return done;
   const until = Date.now() + budgetMs;
+  // Jobs that have had their tries get their final state (the pickers below already skip them).
+  const { error: ge } = await db().rpc("voice_give_up_jobs", { p_max_attempts: MAX_ATTEMPTS });
+  if (ge) console.error(`voice drain: give up: ${ge.message}`.slice(0, 200));
   for (const j of await readyChunks(null, 100)) {
     if (Date.now() > until - CHUNK_RESERVE_MS) return done;
     const r = await scoreChunk(j.meeting_id, j.seq, { deadline: until }).catch(() => "retry" as const);

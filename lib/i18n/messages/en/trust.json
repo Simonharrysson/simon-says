@@ -36,7 +36,7 @@
     "people": "<strong>Accounts and people:</strong> name and e-mail from the Google sign-in, and the organisation's people list.",
     "usage": "<strong>Usage:</strong> seconds of audio and cost per organisation and day, to keep the limits.",
     "more": "The full list, including calendar, invitations and imported old meeting notes, is under <link>Privacy</link>.",
-    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the organisation added their voice, our own code (at Vercel in Stockholm) compares each transcript line, guests' too, with the added voices, so the right name shows next to what is said. Meeting audio is stored with Supabase in the EU, as before, and voices are never sent to any other AI company. For people who haven't added their voice no voice profile is created or kept. Before the meeting starts, the screen says that voices may be recognised."
+    "voice": "<strong>Voiceprints:</strong> only for people who added their own voice under Your account, and encrypted. The recording itself is not kept. In a meeting where someone in the organisation added their voice, our own code (at Vercel in Stockholm) compares each transcript line, guests' too, with the added voices, so the right name shows next to what is said. No other service compares the voices, and voiceprints never leave us. Meeting audio is stored with Supabase in the EU and transcribed by ElevenLabs, as before. For people who haven't added their voice no voice profile is created or kept. Before the meeting starts, the screen says that voices may be recognised."
   },
   "where": {
     "db": "<strong>The database and files</strong> (such as logos, uploaded old meeting notes and the meeting audio) are at Supabase in Ireland (AWS eu-west-1).",
@@ -100,7 +100,7 @@
     "org": "<strong>Delete the organisation:</strong> meetings, audio, the people list and everything else in the database under it are deleted on our side. The usage records remain (numbers and ids, no meeting content). The Google Docs stay in Drive; you delete them there.",
     "account": "<strong>Your account:</strong> there is no button for it yet. E-mail us and we will delete it.",
     "google": "<strong>The Google access</strong> can be removed at any time at <link>myaccount.google.com/connections</link>.",
-    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too. The voiceprint has never been sent to any other AI company."
+    "voice": "<strong>Your voice:</strong> Delete my voice under Your account deletes the voiceprint at once, and Simon Says stops recognising you, in earlier meetings too. The voiceprint never leaves us. Voice profiles from before 7 December 2026 were made with pyannoteAI; record again to get a new one that stays with us."
   },
   "retention": {
     "caption": "How long data is kept today",

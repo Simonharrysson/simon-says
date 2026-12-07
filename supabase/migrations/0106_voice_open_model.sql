@@ -189,3 +189,28 @@ as $$
 $$;
 revoke all on function public.voice_late_jobs(timestamptz, int, int) from public, anon, authenticated;
 grant execute on function public.voice_late_jobs(timestamptz, int, int) to service_role;
+
+-- Jobs that have had their tries, swept by the cron in one statement (the picking functions above
+-- already skip them; this gives them a final state). A first run: 'failed'. The after-meeting
+-- pass: keeps its result, final_at set. Never one still leased. Returns how many.
+create function public.voice_give_up_jobs(p_max_attempts int)
+returns int
+language sql volatile security definer set search_path = ''
+as $$
+  with q as (
+    update public.audio_voice_jobs j
+    set status = 'failed', leased_until = null, updated_at = now()
+    where j.status = 'queued' and j.attempts >= p_max_attempts
+      and (j.leased_until is null or j.leased_until < now())
+    returning 1
+  ), d as (
+    update public.audio_voice_jobs j
+    set final_at = now(), leased_until = null, updated_at = now()
+    where j.status = 'done' and j.final_at is null and j.final_attempts >= p_max_attempts
+      and (j.leased_until is null or j.leased_until < now())
+    returning 1
+  )
+  select ((select count(*) from q) + (select count(*) from d))::int;
+$$;
+revoke all on function public.voice_give_up_jobs(int) from public, anon, authenticated;
+grant execute on function public.voice_give_up_jobs(int) to service_role;
