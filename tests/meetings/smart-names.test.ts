@@ -115,7 +115,7 @@ describe.skipIf(!hasLocalSupabase)("applySmartNames (0098)", () => {
     // Magnus has a voice profile (Röster) as a member; no meeting has any voice_turns.
     const magnus = await createTestUser("magnus");
     await db().from("org_members").insert({ org_id: orgId, user_id: magnus.id, role: "member" });
-    await db().from("voice_profiles").insert({ user_id: magnus.id, voiceprint_enc: "fictional-voiceprint", consent_at: new Date().toISOString(), consent_version: "test" });
+    await db().from("voice_profiles").insert({ user_id: magnus.id, voiceprint_enc: "fictional-voiceprint", model: "ecapa-voxceleb-1", consent_at: new Date().toISOString(), consent_version: "test" });
     const { data: ppl } = await db()
       .from("people")
       .insert([

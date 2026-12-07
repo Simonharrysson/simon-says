@@ -1,71 +1,53 @@
 import "server-only";
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { AUDIO_BUCKET, audioPath } from "@/lib/audio/upload";
 import { decrypt } from "@/lib/crypto";
-import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { chunkShift, lineTime, placeTurns, priorShift, turnsFromOutput, type IdentifyOutput, type LineTime } from "./align";
-import { getJob, PyannoteError, startIdentify } from "./pyannote";
-import { chunkSeconds, identifyUsd, reserveVoiceSpend, voiceAccessLost, voiceBlockedToday } from "./spend";
+import { decodeWebmOpus } from "./audio/decode";
+import { embed } from "./embed";
+import { voiceIdOn } from "./on";
 
-// Röster's pipeline (0081). The audio upload route queues one job per saved chunk when the
-// meeting has anyone enrolled to match against, and submits it right after its response
-// (after()). pyannote calls our webhook when the job is done; the webhook never trusts what it is
-// sent, it fetches the job again with our key. The 5-minute cron drains whatever is left (a lost
-// webhook, a failed submit). A job's result is applied once (apply_voice_result: only while the
-// job is 'submitted' under that id), and only for people who still have a voice profile.
+export { voiceIdOn };
+import { bestTurn, capLines, cutLine, linesForChunk, type Candidate, type PlacedAudio, type ScoredLine } from "./pick";
+import { decodeVoiceprint, VOICE_MODEL } from "./score";
+import type { VoiceTurn } from "./align";
 
-/** A job lease: no second submit or collect of the same job within this. */
-const LEASE_MS = 90_000;
-/** Submit attempts before a job is given up. */
-const MAX_ATTEMPTS = 3;
-/** The signed URL pyannote reads the chunk from. */
-const SIGNED_URL_SECONDS = 15 * 60;
-/** pyannote deletes outputs after 24 h: a job not collected by then is lost. */
-const COLLECT_FOR_MS = 20 * 3600_000;
-/** Lines this far around a chunk are compared with it. */
-const LINE_MARGIN_MS = 40_000;
-const DRAIN_SUBMIT = 20;
-const DRAIN_COLLECT = 50;
+// Röster's pipeline (0081, 0106), all in our own functions (Stockholm), with nothing sent anywhere.
+// The audio upload route queues one job per saved chunk when the meeting has anyone enrolled on the
+// current model. A chunk is scored once its lines are in (they land 15–45 s after the audio):
+// LINES_WAIT_MS after it ends. The upload of a later chunk scores the ready ones right after its
+// response (after()); the cron (/api/cron/voice, every minute) takes whatever is left, and once the
+// meeting has ended, scores again any chunk that got more lines since.
+//
+// Scoring a chunk: decode it (and the next one, for a line that runs into it), cut each of its lines
+// (with a browser time, ≥ 1.5 s) by time, embed it and store the closest enrolled voice at or above
+// the suggestion bar as one turn spanning the line (apply_voice_lines: the chunk's turns replaced,
+// only for people whose voiceprint is of this model).
+
+/** A chunk is scored this long after it ends: its lines are in by then. */
+export const LINES_WAIT_MS = 60_000;
+/** After the meeting's end, the late-lines pass waits this long (the last lines are written). */
+const FINAL_WAIT_MS = 2 * 60_000;
+/** A job lease: no second run of the same chunk within this. */
+const LEASE_MS = 120_000;
+/** Tries before a chunk is given up (counted when a run starts, so a run that crashes or times out
+ *  counts too); the after-meeting pass counts its own. */
+export const MAX_ATTEMPTS = 3;
+/** A chunk is only started with at least this much of the call's budget left (a capped chunk,
+ *  pick.ts MAX_SCORED_MS_PER_CHUNK, takes ~10 s on one vCPU). */
+const CHUNK_RESERVE_MS = 15_000;
+/** How long one call may spend scoring (the upload's after() and the cron share the budget idea). */
+export const AFTER_BUDGET_MS = 40_000;
+export const CRON_BUDGET_MS = 240_000;
 
 const db = () => supabaseAdmin();
 
-/** Matching is on: the switch, the key, a price (fail-safe: no price, no calls) and no kill switch. */
-export function voiceIdOn(): boolean {
-  const env = getEnv();
-  return env.VOICE_ID_ENABLED && Boolean(env.PYANNOTE_API_KEY) && env.PYANNOTE_USD_PER_HOUR !== undefined && !env.KILL_SWITCH;
-}
-
-/** pyannote refusing our account (402 payment, 403 forbidden): no retry, one alert a day. */
-const refused = (e: unknown) => e instanceof PyannoteError && (e.status === 402 || e.status === 403);
-
-/** The webhook's per-job token (HMAC of the meeting and seq with CRON_SECRET). */
-export function webhookToken(meetingId: string, seq: number): string {
-  return createHmac("sha256", getEnv().CRON_SECRET).update(`pyannote:${meetingId}:${seq}`).digest("base64url");
-}
-
-export function checkWebhookToken(meetingId: string, seq: number, token: string | null): boolean {
-  if (!token) return false;
-  const want = Buffer.from(webhookToken(meetingId, seq));
-  const got = Buffer.from(token);
-  return want.length === got.length && timingSafeEqual(want, got);
-}
-
-function webhookUrl(meetingId: string, seq: number): string | undefined {
-  const app = getEnv().APP_URL.replace(/\/+$/, "");
-  // pyannote can only call a public https address (not a laptop): the cron collects instead.
-  if (!app.startsWith("https://")) return undefined;
-  const q = new URLSearchParams({ m: meetingId, s: String(seq), k: webhookToken(meetingId, seq) });
-  return `${app}/api/webhooks/pyannote?${q}`;
-}
-
 /**
- * Queue a job for a saved chunk, only when someone in the meeting's org has enrolled (no one to
- * match: no job, no cost). True when a job is queued (now or before).
+ * Queue a job for a saved chunk, only when someone in the meeting's org has a voiceprint of the
+ * current model (no one to match: no job, no work). True when a job is queued (now or before).
  */
 export async function enqueueVoiceJob(meetingId: string, seq: number): Promise<boolean> {
   if (!voiceIdOn()) return false;
-  const { data: n, error } = await db().rpc("voice_candidate_count", { p_meeting_id: meetingId });
+  const { data: n, error } = await db().rpc("voice_candidate_count_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL });
   if (error) throw new Error(`voice: candidates: ${error.message}`);
   if (!n) return false;
   const { error: ie } = await db().from("audio_voice_jobs").upsert({ meeting_id: meetingId, seq }, { onConflict: "meeting_id,seq", ignoreDuplicates: true });
@@ -76,40 +58,73 @@ export async function enqueueVoiceJob(meetingId: string, seq: number): Promise<b
 interface JobRow {
   meeting_id: string;
   seq: number;
-  job_id: string | null;
   status: string;
   attempts: number;
-  created_at: string;
+  final_attempts: number;
+  leased_until: string | null;
+  /** The lease this run holds (its leased_until): release only while it still has it. */
+  lease?: string;
 }
 
-const free = () => `leased_until.is.null,leased_until.lt.${new Date().toISOString()}`;
+type Pass = "queued" | "done";
+const triesOf = (pass: Pass) => (pass === "queued" ? "attempts" : "final_attempts");
 
 /**
- * Take a job's lease while it has `status`. Null: someone else has it, or it moved on. A
- * compare-and-set on the lease it had (counted, not returned: PostgREST would filter the returned
- * row by the old lease and hide a successful update).
+ * Take a job's lease for a pass (queued: the first run; done: the after-meeting pass) and count the
+ * try. Null: someone else has it, it moved on, or it has had its MAX_ATTEMPTS (then it is given up
+ * here: a chunk that crashes the function every time never blocks the others). A compare-and-set
+ * on the lease it had (counted, not returned: PostgREST would filter the returned row by the old
+ * lease and hide a successful update).
  */
-async function lease(meetingId: string, seq: number, status: "queued" | "submitted", bump = false): Promise<JobRow | null> {
+async function lease(meetingId: string, seq: number, pass: Pass): Promise<JobRow | null> {
   const { data: cur, error: ce } = await db()
     .from("audio_voice_jobs")
-    .select("meeting_id, seq, job_id, status, attempts, created_at, leased_until")
+    .select("meeting_id, seq, status, attempts, final_attempts, leased_until")
     .eq("meeting_id", meetingId)
     .eq("seq", seq)
     .maybeSingle();
   if (ce) throw new Error(`voice: lease: ${ce.message}`);
-  const row = cur as (JobRow & { leased_until: string | null }) | null;
-  if (!row || row.status !== status) return null;
+  const row = cur as JobRow | null;
+  if (!row || row.status !== pass) return null;
   if (row.leased_until && Date.parse(row.leased_until) > Date.now()) return null;
-  const attempts = bump ? row.attempts + 1 : row.attempts;
+  const col = triesOf(pass);
+  if (row[col] >= MAX_ATTEMPTS) {
+    await giveUp(meetingId, seq, pass);
+    return null;
+  }
+  const tries = row[col] + 1;
+  const token = new Date(Date.now() + LEASE_MS).toISOString();
   const q = db()
     .from("audio_voice_jobs")
-    .update({ leased_until: new Date(Date.now() + LEASE_MS).toISOString(), updated_at: new Date().toISOString(), attempts }, { count: "exact" })
+    .update({ leased_until: token, updated_at: new Date().toISOString(), [col]: tries }, { count: "exact" })
     .eq("meeting_id", meetingId)
     .eq("seq", seq)
-    .eq("status", status);
+    .eq("status", pass);
   const { count, error } = await (row.leased_until ? q.eq("leased_until", row.leased_until) : q.is("leased_until", null));
   if (error) throw new Error(`voice: lease: ${error.message}`);
-  return count ? { ...row, attempts } : null;
+  return count ? { ...row, [col]: tries, lease: token } : null;
+}
+
+/** Give a chunk up: the first run marks it failed; the after-meeting pass keeps its result. */
+async function giveUp(meetingId: string, seq: number, pass: Pass) {
+  if (pass === "queued") await setStatus(meetingId, seq, "failed");
+  else await setStatus(meetingId, seq, "done", { final_at: new Date().toISOString() });
+}
+
+/**
+ * Hand the lease back, only while this run still holds it (a run past its lease may have lost the
+ * chunk to another). `refund`: the try is not counted (out of time: nothing went wrong).
+ */
+async function release(job: JobRow, pass: Pass, refund: boolean) {
+  const col = triesOf(pass);
+  if (!job.lease) return;
+  const { error } = await db()
+    .from("audio_voice_jobs")
+    .update({ leased_until: null, updated_at: new Date().toISOString(), ...(refund ? { [col]: Math.max(0, job[col] - 1) } : {}) })
+    .eq("meeting_id", job.meeting_id)
+    .eq("seq", job.seq)
+    .eq("leased_until", job.lease);
+  if (error) console.error(`voice ${job.meeting_id}/${job.seq}: release: ${error.message}`.slice(0, 200));
 }
 
 async function setStatus(meetingId: string, seq: number, status: string, extra: Record<string, unknown> = {}) {
@@ -121,209 +136,205 @@ async function setStatus(meetingId: string, seq: number, status: string, extra: 
   if (error) console.error(`voice ${meetingId}/${seq}: status: ${error.message}`.slice(0, 200));
 }
 
-export type SubmitResult = "submitted" | "busy" | "skipped" | "failed" | "retry";
-
-/** Send a queued chunk to pyannote's /identify. */
-export async function submitVoiceJob(meetingId: string, seq: number): Promise<SubmitResult> {
-  if (!voiceIdOn()) return "skipped";
-  const job = await lease(meetingId, seq, "queued", true);
-  if (!job) {
-    console.info(`voice ${meetingId}/${seq}: busy (leased or not queued)`);
-    return "busy";
-  }
-  try {
-    const { data: chunk, error: ce } = await db()
-      .from("meeting_audio_chunks")
-      .select("org_id, duration_ms, bytes, uploaded_at")
-      .eq("meeting_id", meetingId)
-      .eq("seq", seq)
-      .maybeSingle();
-    if (ce) throw new Error(`chunk: ${ce.message}`);
-    if (!chunk?.uploaded_at) {
-      console.warn(`voice ${meetingId}/${seq}: no saved chunk`);
-      await setStatus(meetingId, seq, "failed");
-      return "failed";
-    }
-    const { data: cands, error: ke } = await db().rpc("voice_candidates", { p_meeting_id: meetingId });
-    if (ke) throw new Error(`candidates: ${ke.message}`);
-    const voiceprints = ((cands ?? []) as { user_id: string; voiceprint_enc: string }[]).map((c) => ({ label: c.user_id, voiceprint: decrypt(c.voiceprint_enc) }));
-    if (!voiceprints.length) {
-      console.info(`voice ${meetingId}/${seq}: nobody to match; skipped`);
-      await setStatus(meetingId, seq, "skipped");
-      return "skipped";
-    }
-    if (await voiceBlockedToday()) {
-      // pyannote refused us earlier today: no call until tomorrow (no retry storm).
-      await setStatus(meetingId, seq, "skipped");
-      return "skipped";
-    }
-    // The browser's duration is a claim: bounded by the bytes and 35 s (lib/voice/spend.ts).
-    const seconds = chunkSeconds(Number(chunk.duration_ms), Number(chunk.bytes));
-    const usd = identifyUsd(seconds, getEnv().PYANNOTE_USD_PER_HOUR!);
-    // Reserved and booked in one step before the call: concurrent submits can't overshoot.
-    if (!(await reserveVoiceSpend(chunk.org_id as string, usd))) {
-      console.warn(`voice ${meetingId}/${seq}: over the daily cap; skipped`);
-      await setStatus(meetingId, seq, "skipped");
-      return "skipped";
-    }
-    const { data: signed, error: se } = await db().storage.from(AUDIO_BUCKET).createSignedUrl(audioPath(chunk.org_id as string, meetingId, seq), SIGNED_URL_SECONDS);
-    if (se || !signed?.signedUrl) throw new Error(`signed url: ${se?.message ?? "none"}`);
-    const webhook = webhookUrl(meetingId, seq);
-    const jobId = await startIdentify({ url: signed.signedUrl, voiceprints, webhook });
-    // With a webhook, leased a little (it usually comes first); the cron collects after the lease.
-    // Without one (a dev machine), the next cron collects it.
-    const { error: ue } = await db()
-      .from("audio_voice_jobs")
-      .update({ status: "submitted", job_id: jobId, billed_seconds: seconds, leased_until: webhook ? new Date(Date.now() + 30_000).toISOString() : null, updated_at: new Date().toISOString() })
-      .eq("meeting_id", meetingId)
-      .eq("seq", seq);
-    if (ue) throw new Error(`mark: ${ue.message}`);
-    return "submitted";
-  } catch (e) {
-    if (refused(e)) {
-      // The trial or plan ended, or the key was revoked: quietly failed, labels stay, the admin
-      // hears once a day, and nothing more is sent today.
-      console.warn(`voice ${meetingId}/${seq}: pyannote refused (${(e as PyannoteError).status}); failed`);
-      await setStatus(meetingId, seq, "failed");
-      await voiceAccessLost((e as PyannoteError).status);
-      return "failed";
-    }
-    console.error(`voice ${meetingId}/${seq}: submit: ${(e as Error).message}`.slice(0, 300));
-    if (job.attempts >= MAX_ATTEMPTS) {
-      await setStatus(meetingId, seq, "failed");
-      return "failed";
-    }
-    // The lease runs out and the cron tries again.
-    return "retry";
-  }
+interface Chunk {
+  seq: number;
+  org_id: string;
+  started_at: string;
+  duration_ms: number;
+  uploaded_at: string | null;
 }
 
-export type CollectResult = "applied" | "pending" | "failed" | "unknown" | "stale";
-
-/**
- * Fetch a submitted job's result from pyannote (with our key) and store the turns. `expectJobId`:
- * the webhook's claim, which must be this chunk's job.
- */
-export async function collectVoiceJob(meetingId: string, seq: number, expectJobId?: string): Promise<CollectResult> {
-  const { data: row, error } = await db().from("audio_voice_jobs").select("meeting_id, seq, job_id, status, attempts, created_at").eq("meeting_id", meetingId).eq("seq", seq).maybeSingle();
-  if (error) throw new Error(`voice: job: ${error.message}`);
-  const job = row as JobRow | null;
-  if (!job || !job.job_id || (expectJobId !== undefined && job.job_id !== expectJobId)) return "unknown";
-  if (job.status !== "submitted") return "stale";
-  let result;
-  try {
-    result = await getJob<IdentifyOutput & { billing?: { seconds?: unknown }; duration?: unknown }>(job.job_id);
-  } catch (e) {
-    if (!refused(e)) throw e;
-    console.warn(`voice ${meetingId}/${seq}: pyannote refused (${(e as PyannoteError).status}); failed`);
-    await setStatus(meetingId, seq, "failed");
-    await voiceAccessLost((e as PyannoteError).status);
-    return "failed";
+/** The candidates: enrolled members on this model, voiceprints decrypted (never logged). */
+async function candidates(meetingId: string): Promise<Candidate[]> {
+  const { data, error } = await db().rpc("voice_candidates_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL });
+  if (error) throw new Error(`candidates: ${error.message}`);
+  const out: Candidate[] = [];
+  for (const c of (data ?? []) as { user_id: string; voiceprint_enc: string }[]) {
+    const print = decodeVoiceprint(decrypt(c.voiceprint_enc));
+    if (print) out.push({ userId: c.user_id, print });
   }
-  if (result.status === "failed" || result.status === "canceled") {
-    await setStatus(meetingId, seq, "failed");
-    return "failed";
-  }
-  if (result.status !== "succeeded") {
-    if (Date.now() - Date.parse(job.created_at) > COLLECT_FOR_MS) {
-      await setStatus(meetingId, seq, "failed");
-      return "failed";
-    }
-    return "pending";
-  }
-
-  const [{ data: chunk }, { data: meeting }, { data: cands }, { data: prev }] = await Promise.all([
-    db().from("meeting_audio_chunks").select("started_at, duration_ms").eq("meeting_id", meetingId).eq("seq", seq).maybeSingle(),
-    db().from("meetings").select("started_at").eq("id", meetingId).maybeSingle(),
-    db().rpc("voice_candidates", { p_meeting_id: meetingId }),
-    db().from("audio_voice_jobs").select("offset_ms").eq("meeting_id", meetingId).eq("status", "done").lt("seq", seq).order("seq", { ascending: false }).limit(5),
-  ]);
-  if (!chunk || !meeting) {
-    await setStatus(meetingId, seq, "failed");
-    return "failed";
-  }
-  const labels = new Set(((cands ?? []) as { user_id: string }[]).map((c) => c.user_id));
-  const turns = turnsFromOutput(result.output, labels);
-  const chunkStart = Date.parse(chunk.started_at as string);
-  const chunkMs = Number(chunk.duration_ms);
-  const meetingStart = Date.parse(meeting.started_at as string);
-  const lines = turns.length ? await linesNear(meetingId, meetingStart, chunkStart - LINE_MARGIN_MS, chunkStart + chunkMs + LINE_MARGIN_MS) : [];
-  const prior = priorShift(((prev ?? []) as { offset_ms: number | null }[]).map((p) => p.offset_ms).reverse());
-  // Lines with browser times share the chunk's clock: a narrow search (chunkShift). A chunk whose
-  // lines haven't arrived yet (they land 15–45 s after the audio) gets the prior.
-  const shift = chunkShift(chunkStart, turns, lines, prior, chunkMs);
-  const placed = placeTurns(chunkStart, turns, shift);
-  const { data: applied, error: ae } = await db().rpc("apply_voice_result", {
-    p_meeting_id: meetingId,
-    p_seq: seq,
-    p_job_id: job.job_id,
-    p_offset_ms: shift,
-    // pyannote's own billed seconds when its output says (else the budgeted ones stay).
-    p_billed_seconds: billedFromOutput(result.output),
-    p_turns: placed.map((t, i) => ({
-      turn: i,
-      user_id: t.userId,
-      start_at: new Date(t.startMs).toISOString(),
-      end_at: new Date(Math.max(t.startMs, t.endMs)).toISOString(),
-      confidence: t.confidence,
-    })),
-  });
-  if (ae) throw new Error(`voice: apply: ${ae.message}`);
-  if (applied) console.info(`voice ${meetingId}/${seq}: ${placed.length} turns, shift ${shift} ms`);
-  return applied ? "applied" : "stale";
+  return out;
 }
 
-/**
- * The meeting's lines around a time window, on the lines' clock; `wall`: the line has a browser time
- * (else it is placed by the meeting's start: an older page's line).
- */
-async function linesNear(meetingId: string, meetingStartMs: number, fromMs: number, toMs: number): Promise<(LineTime & { wall: boolean })[]> {
-  const iso = (ms: number) => new Date(ms).toISOString();
+async function decodeChunk(c: Chunk, meetingId: string): Promise<PlacedAudio | null> {
+  if (!c.uploaded_at) return null;
+  const { data, error } = await db().storage.from(AUDIO_BUCKET).download(audioPath(c.org_id, meetingId, c.seq));
+  if (error || !data) throw new Error(`download ${c.seq}: ${error?.message ?? "none"}`);
+  const pcm = await decodeWebmOpus(new Uint8Array(await data.arrayBuffer()));
+  return pcm ? { startMs: Date.parse(c.started_at), pcm } : null;
+}
+
+/** The lines a chunk scores, read fresh (with a browser time, starting inside it). */
+async function chunkLines(meetingId: string, c: { started_at: string; duration_ms: number }): Promise<ScoredLine[]> {
+  const from = Date.parse(c.started_at);
+  const to = from + Number(c.duration_ms);
   const { data, error } = await db()
     .from("segments")
     .select("el_session_id, segment_index, run_index, start_ms, end_ms, wall_start_at")
     .eq("meeting_id", meetingId)
-    .or(
-      `and(wall_start_at.gte.${iso(fromMs)},wall_start_at.lte.${iso(toMs)}),and(wall_start_at.is.null,start_ms.gte.${Math.max(0, fromMs - meetingStartMs)},start_ms.lte.${Math.max(0, toMs - meetingStartMs)})`,
-    )
+    .gte("wall_start_at", new Date(from).toISOString())
+    .lt("wall_start_at", new Date(to).toISOString())
     .limit(500);
-  if (error) throw new Error(`voice: lines: ${error.message}`);
-  const rows = (data ?? []) as { el_session_id: string; segment_index: number; run_index: number; start_ms: number; end_ms: number; wall_start_at: string | null }[];
-  return rows.map((s) => ({ key: `${s.el_session_id}:${s.segment_index}:${s.run_index}`, ...lineTime(s, meetingStartMs), wall: Boolean(s.wall_start_at) }));
+  if (error) throw new Error(`lines: ${error.message}`);
+  return linesForChunk(from, to - from, (data ?? []) as Parameters<typeof linesForChunk>[2]);
 }
 
-/** The 5-minute cron: submit what is queued, collect what pyannote has finished. */
-export async function drainVoiceJobs(): Promise<{ submitted: number; applied: number; failed: number }> {
-  const done = { submitted: 0, applied: 0, failed: 0 };
-  if (!getEnv().PYANNOTE_API_KEY) return done;
-  if (voiceIdOn()) {
-    const { data: queued, error } = await db().from("audio_voice_jobs").select("meeting_id, seq").eq("status", "queued").or(free()).order("created_at").limit(DRAIN_SUBMIT);
-    if (error) console.error(`voice drain: ${error.message}`);
-    for (const j of (queued ?? []) as { meeting_id: string; seq: number }[]) {
-      const r = await submitVoiceJob(j.meeting_id, j.seq).catch(() => "retry" as const);
-      if (r === "submitted") done.submitted++;
-      if (r === "failed") done.failed++;
+export type ScoreResult = "done" | "skipped" | "failed" | "retry" | "busy";
+
+/**
+ * Score one chunk's lines (a leased job: `status` queued for the first run, done for the
+ * after-meeting pass) and store the result. At most pick.ts's capped lines; past `deadline` it
+ * stops between lines and hands the chunk back untouched. Logs counts and times only, never audio,
+ * text or who.
+ */
+export async function scoreChunk(meetingId: string, seq: number, opts: { final?: boolean; status?: Pass; deadline?: number } = {}): Promise<ScoreResult> {
+  const pass = opts.status ?? "queued";
+  const job = await lease(meetingId, seq, pass);
+  if (!job) return "busy";
+  const t0 = performance.now();
+  try {
+    const { data: rows, error: ce } = await db()
+      .from("meeting_audio_chunks")
+      .select("seq, org_id, started_at, duration_ms, uploaded_at")
+      .eq("meeting_id", meetingId)
+      .in("seq", [seq, seq + 1]);
+    if (ce) throw new Error(`chunk: ${ce.message}`);
+    const chunk = ((rows ?? []) as Chunk[]).find((r) => r.seq === seq);
+    if (!chunk?.uploaded_at) {
+      await giveUp(meetingId, seq, pass);
+      return "failed";
     }
+    const cands = await candidates(meetingId);
+    if (!cands.length) {
+      await setStatus(meetingId, seq, pass === "queued" ? "skipped" : "done", pass === "queued" ? {} : { final_at: new Date().toISOString() });
+      return "skipped";
+    }
+    const all = await chunkLines(meetingId, chunk);
+    const lines = capLines(all);
+    const turns: VoiceTurn[] = [];
+    if (lines.length) {
+      const audio: PlacedAudio[] = [];
+      const own = await decodeChunk(chunk, meetingId);
+      if (!own) throw new Error("decode: not a readable chunk");
+      audio.push(own);
+      const chunkEnd = Date.parse(chunk.started_at) + Number(chunk.duration_ms);
+      const next = ((rows ?? []) as Chunk[]).find((r) => r.seq === seq + 1);
+      if (next && lines.some((l) => l.endMs > chunkEnd)) {
+        // The next chunk only lends the end of a line: if it can't be read, those lines are cut
+        // to what this chunk holds (logged, not fatal).
+        const more = await decodeChunk(next, meetingId).catch((e: Error) => {
+          console.error(`voice ${meetingId}/${seq}: next chunk: ${e.message}`.slice(0, 200));
+          return null;
+        });
+        if (more) audio.push(more);
+      }
+      for (const line of lines) {
+        if (opts.deadline && Date.now() > opts.deadline) {
+          await release(job, pass, true);
+          console.info(`voice ${meetingId}/${seq}: out of time after ${turns.length} voices, handed back`);
+          return "retry";
+        }
+        const pcm = cutLine(audio, line);
+        if (!pcm) continue;
+        const t = bestTurn(line, await embed(pcm), cands);
+        if (t) turns.push(t);
+      }
+    }
+    const { data: applied, error: ae } = await db().rpc("apply_voice_lines", {
+      p_meeting_id: meetingId,
+      p_seq: seq,
+      p_model: VOICE_MODEL,
+      // Every line counted (also those over the cap): the after-meeting pass looks for new ones.
+      p_lines_seen: all.length,
+      p_final: Boolean(opts.final),
+      p_turns: turns.map((t, i) => ({
+        turn: i,
+        user_id: t.userId,
+        start_at: new Date(t.startMs).toISOString(),
+        end_at: new Date(t.endMs).toISOString(),
+        confidence: t.confidence,
+        line_key: t.lineKey ?? null,
+      })),
+    });
+    if (ae) throw new Error(`apply: ${ae.message}`);
+    console.info(`voice ${meetingId}/${seq}: ${lines.length}/${all.length} lines, ${turns.length} voices, ${Math.round(performance.now() - t0)} ms${opts.final ? " (late lines)" : ""}${applied ? "" : " (not applied)"}`);
+    if (applied) return "done";
+    // Refused: the job went with its meeting, was given up, or the after-meeting pass already wrote
+    // a newer result. Nothing failed here: the lease is handed back.
+    await release(job, pass, false);
+    return "skipped";
+  } catch (e) {
+    console.error(`voice ${meetingId}/${seq}: ${(e as Error).message}`.slice(0, 300));
+    if (job[triesOf(pass)] >= MAX_ATTEMPTS) {
+      await giveUp(meetingId, seq, pass);
+      return "failed";
+    }
+    return "retry"; // the lease runs out and the cron tries again
   }
-  // Collected even with matching switched off: a job already paid for is not thrown away.
-  const { data: open, error: oe } = await db().from("audio_voice_jobs").select("meeting_id, seq").eq("status", "submitted").or(free()).order("created_at").limit(DRAIN_COLLECT);
-  if (oe) console.error(`voice drain: ${oe.message}`);
-  for (const j of (open ?? []) as { meeting_id: string; seq: number }[]) {
-    if (!(await lease(j.meeting_id, j.seq, "submitted"))) continue;
-    try {
-      const r = await collectVoiceJob(j.meeting_id, j.seq);
-      if (r === "applied") done.applied++;
-      if (r === "failed") done.failed++;
-    } catch (e) {
-      console.error(`voice ${j.meeting_id}/${j.seq}: collect: ${(e as Error).message}`.slice(0, 300));
+}
+
+/** Queued chunks (of one meeting, or all) whose lines are in: uploaded LINES_WAIT_MS ago or more
+ *  by the server's clock, oldest first, never one that has had its tries. */
+async function readyChunks(meetingId: string | null, limit: number): Promise<{ meeting_id: string; seq: number }[]> {
+  const { data, error } = await db().rpc("voice_ready_jobs", {
+    p_meeting_id: meetingId,
+    p_uploaded_before: new Date(Date.now() - LINES_WAIT_MS).toISOString(),
+    p_max_attempts: MAX_ATTEMPTS,
+    p_limit: limit,
+  });
+  if (error) throw new Error(`voice: ready: ${error.message}`);
+  return (data ?? []) as { meeting_id: string; seq: number }[];
+}
+
+/** Right after a chunk's upload (after()): score this meeting's chunks whose lines are in. */
+export async function scoreReadyChunks(meetingId: string, budgetMs = AFTER_BUDGET_MS): Promise<number> {
+  if (!voiceIdOn()) return 0;
+  const until = Date.now() + budgetMs;
+  let n = 0;
+  for (const j of await readyChunks(meetingId, 5)) {
+    if (Date.now() > until - CHUNK_RESERVE_MS) break;
+    if ((await scoreChunk(j.meeting_id, j.seq, { deadline: until })) === "done") n++;
+  }
+  return n;
+}
+
+/**
+ * The cron: ready chunks of every meeting, then the after-meeting pass for meetings that ended: a
+ * chunk whose lines grew since it was scored is scored again, once.
+ */
+export async function drainVoiceJobs(budgetMs = CRON_BUDGET_MS): Promise<{ scored: number; rescored: number; failed: number }> {
+  const done = { scored: 0, rescored: 0, failed: 0 };
+  if (!voiceIdOn()) return done;
+  const until = Date.now() + budgetMs;
+  // Jobs that have had their tries get their final state (the pickers below already skip them).
+  const { error: ge } = await db().rpc("voice_give_up_jobs", { p_max_attempts: MAX_ATTEMPTS });
+  if (ge) console.error(`voice drain: give up: ${ge.message}`.slice(0, 200));
+  for (const j of await readyChunks(null, 100)) {
+    if (Date.now() > until - CHUNK_RESERVE_MS) return done;
+    const r = await scoreChunk(j.meeting_id, j.seq, { deadline: until }).catch(() => "retry" as const);
+    if (r === "done") done.scored++;
+    if (r === "failed") done.failed++;
+  }
+  // Late lines: done chunks of meetings that ended a little while ago, not yet checked.
+  const { data: rows, error } = await db().rpc("voice_late_jobs", {
+    p_ended_before: new Date(Date.now() - FINAL_WAIT_MS).toISOString(),
+    p_max_attempts: MAX_ATTEMPTS,
+    p_limit: 300,
+  });
+  if (error) {
+    console.error(`voice drain: late lines: ${error.message}`.slice(0, 200));
+    return done;
+  }
+  for (const r of (rows ?? []) as { meeting_id: string; seq: number; lines_seen: number | null; started_at: string; duration_ms: number }[]) {
+    if (Date.now() > until - CHUNK_RESERVE_MS) break;
+    const lines = await chunkLines(r.meeting_id, r).catch(() => null);
+    if (lines === null) continue;
+    if (lines.length > (r.lines_seen ?? 0)) {
+      const res = await scoreChunk(r.meeting_id, r.seq, { final: true, status: "done", deadline: until }).catch(() => "retry" as const);
+      if (res === "done") done.rescored++;
+    } else {
+      await setStatus(r.meeting_id, r.seq, "done", { final_at: new Date().toISOString() });
     }
   }
   return done;
-}
-
-/** Seconds pyannote billed, if its output says (`billing.seconds` or `duration`); else null. */
-export function billedFromOutput(output: unknown): number | null {
-  const o = (output ?? {}) as { billing?: { seconds?: unknown }; duration?: unknown };
-  const v = typeof o.billing?.seconds === "number" ? o.billing.seconds : typeof o.duration === "number" ? o.duration : null;
-  return v !== null && Number.isFinite(v) && v >= 0 && v < 3600 ? Math.ceil(v) : null;
 }

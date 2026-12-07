@@ -6,16 +6,15 @@ import { readLimited } from "@/lib/voice/enrol";
 import { testMyVoice } from "@/lib/voice/self-test";
 
 export const dynamic = "force-dynamic";
-// The identification takes a few seconds at pyannote; the request waits for it (at most ~40 s).
+// The clip is embedded here, by the speaker model (lib/voice/embed.ts): a second or two.
 export const maxDuration = 60;
 
 const noStore = { "cache-control": "no-store" };
 
 /**
  * Konto → "Din röst" → "Testa": the signed-in user's own reading of three short sentences (≤ 22 s,
- * WebM/Opus or MP4), checked against their own voiceprint only. The clip is passed to pyannote and
- * dropped. Answers { outcome, confidence }, { outcome: "short" } (too little speech to judge) or
- * { error }.
+ * 16 kHz mono WAV), checked in this function against their own voiceprint only, then dropped.
+ * Answers { outcome, confidence }, { outcome: "short" } (too little speech to judge) or { error }.
  */
 export async function POST(request: NextRequest) {
   // A voice sample only from this site's own page, never posted by another site with the cookies.
@@ -34,6 +33,6 @@ export async function POST(request: NextRequest) {
     const { ok: _ok, ...verdict } = result;
     return NextResponse.json(verdict, { headers: noStore });
   }
-  const status = { off: 503, no_voice: 409, bad_audio: 415, rate: 429, busy: 503, failed: 502 }[result.reason];
+  const status = { off: 503, no_voice: 409, bad_audio: 415, rate: 429, failed: 500 }[result.reason];
   return NextResponse.json({ error: result.reason }, { status, headers: noStore });
 }

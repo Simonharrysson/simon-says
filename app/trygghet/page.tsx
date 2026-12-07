@@ -18,11 +18,10 @@ const toc = ["sparas", "var", "tjanster", "vem", "radera", "lagring", "krypterin
 const glance = ["audio", "where", "who", "delete"] as const;
 const stored = ["audio", "transcript", "notes", "doc", "voice", "people", "usage"] as const;
 const where = ["db", "server", "docs", "ai"] as const;
-const processors = ["elevenlabs", "anthropic", "pyannote", "google", "supabase", "vercel", "resend"] as const;
+const processors = ["elevenlabs", "anthropic", "google", "supabase", "vercel", "resend"] as const;
 const processorNames: Record<(typeof processors)[number], string | null> = {
   elevenlabs: "ElevenLabs",
   anthropic: null, // "Anthropic (Claude)", from the catalog
-  pyannote: "pyannoteAI",
   google: "Google",
   supabase: "Supabase",
   vercel: "Vercel",
@@ -217,7 +216,7 @@ export default async function TrustPage() {
               <li>{t.rich("training.us", { strong })}</li>
               <li>{t.rich("training.anthropic", { strong, link: (chunks) => <a href={ANTHROPIC_TERMS}>{chunks}</a> })}</li>
               <li>{t.rich("training.elevenlabs", { strong })}</li>
-              <li>{t.rich("training.pyannote", { strong })}</li>
+              <li>{t.rich("training.voiceModel", { strong })}</li>
               <li>{t.rich("training.pilot", { strong })}</li>
             </ul>
           </Section>

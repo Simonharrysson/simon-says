@@ -14,7 +14,7 @@ import { loadMeetingVoices, loadVoiceData } from "./read";
 function fakeDb(rows: { user_id: string; start_at: string; end_at: string; confidence: number }[]) {
   const query = { select: () => query, eq: () => query, order: () => query, limit: async () => ({ data: rows, error: null }) };
   const rpc = (name: string) =>
-    name === "voice_candidates"
+    name === "voice_candidates_for"
       ? { select: async () => ({ data: [{ user_id: "u-anna" }], error: null }) }
       : Promise.resolve({ data: [{ user_id: "u-anna", name: "Anna Ek", person_id: "p-anna" }], error: null });
   return { from: () => query, rpc } as unknown as SupabaseClient;

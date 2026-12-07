@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { addressedNames, findAddressed, findIntroductions, type CueSegment, type Intro } from "./cues";
 import { MAX_SPAN_MS } from "./round";
 import { validName } from "./validate";
+import { VOICE_MODEL } from "@/lib/voice/score";
 
 // Smart names on the server (lib/names/cues.ts), every tick, free (no Claude, no voiceprints).
 //
@@ -45,7 +46,7 @@ export interface SmartVoices {
 }
 
 /**
- * Who HAS a voice profile among the people this meeting is matched against (voice_candidates: the
+ * Who HAS a voice profile among the people this meeting is matched against (voice_candidates_for, current model: the
  * org's members with a profile; Privat: the person recording), read on its own, never from the
  * meeting's voice_turns: with no turns yet (Röster off, nobody matched yet, the voice job lagging)
  * an enrolled person must still not be claimable. `unknown`: it could not be read: everyone counts
@@ -60,7 +61,7 @@ export interface Enrolled {
 
 export async function loadEnrolled(meetingId: string): Promise<Enrolled> {
   const closed: Enrolled = { personIds: new Set(), names: new Set(), unknown: true };
-  const { data: cands, error } = await db().rpc("voice_candidates", { p_meeting_id: meetingId }).select("user_id");
+  const { data: cands, error } = await db().rpc("voice_candidates_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL }).select("user_id");
   if (error) {
     console.error(`smart names ${meetingId}: enrolled: ${error.message}`.slice(0, 200));
     return closed;

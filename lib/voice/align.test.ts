@@ -1,22 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  chooseShift,
-  dominantVoice,
-  lineTime,
-  placeTurns,
-  priorShift,
-  selfConfidence,
-  selfTestOutcome,
-  selfTestVerdict,
-  speechSeconds,
-  MIN_TEST_SPEECH_S,
-  shownConfidence,
-  turnsFromOutput,
-  voiceLevel,
-  voicesForLines,
-  type ChunkTurn,
-  type LineTime,
-} from "./align";
+import { dominantVoice, lineTime, selfTestOutcome, shownConfidence, voiceLevel, voicesForLines, type LineTime } from "./align";
 import { pickName } from "./precedence";
 
 // Fictional ids and times only.
@@ -32,123 +15,6 @@ describe("voiceLevel (thresholds)", () => {
     expect(voiceLevel(50)).toBe("suggest");
     expect(voiceLevel(49)).toBeNull();
     expect(voiceLevel(Number.NaN)).toBeNull();
-  });
-});
-
-describe("turnsFromOutput", () => {
-  const labels = new Set([SIMON, ANNA]);
-  it("takes the confidence of the diarized speaker the label was matched to", () => {
-    const turns = turnsFromOutput(
-      {
-        identification: [
-          { speaker: SIMON, start: 0.5, end: 9, diarizationSpeaker: "SPEAKER_00", match: SIMON },
-          { speaker: ANNA, start: 9.2, end: 20, diarizationSpeaker: "SPEAKER_01", match: ANNA },
-          { speaker: "SPEAKER_02", start: 20, end: 29, diarizationSpeaker: "SPEAKER_02", match: null },
-        ],
-        voiceprints: [
-          { speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 90, [ANNA]: 12 } },
-          { speaker: "SPEAKER_01", match: ANNA, confidence: { [SIMON]: 20, [ANNA]: 61 } },
-          { speaker: "SPEAKER_02", match: null, confidence: { [SIMON]: 26, [ANNA]: 8 } },
-        ],
-      },
-      labels,
-    );
-    expect(turns).toEqual([
-      { userId: SIMON, start: 0.5, end: 9, confidence: 90 },
-      { userId: ANNA, start: 9.2, end: 20, confidence: 61 },
-    ]);
-  });
-
-  it("drops a weak match (threshold 0 matches everyone), unknown labels and bad times", () => {
-    const turns = turnsFromOutput(
-      {
-        identification: [
-          { start: 0, end: 5, diarizationSpeaker: "SPEAKER_00", match: SIMON },
-          { start: 5, end: 3, diarizationSpeaker: "SPEAKER_01", match: ANNA },
-          { start: 6, end: 9, diarizationSpeaker: "SPEAKER_02", match: "someone-else" },
-        ],
-        voiceprints: [
-          { speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 26 } },
-          { speaker: "SPEAKER_01", match: ANNA, confidence: { [ANNA]: 95 } },
-          { speaker: "SPEAKER_02", match: "someone-else", confidence: { "someone-else": 99 } },
-        ],
-      },
-      labels,
-    );
-    expect(turns).toEqual([]);
-    expect(turnsFromOutput(null, labels)).toEqual([]);
-    expect(turnsFromOutput({}, labels)).toEqual([]);
-  });
-
-  it("reads the real API's shape (smoke test 2026-11-30, a TTS voice then another TTS voice)", () => {
-    const L = "11111111-1111-4111-8111-111111111111";
-    const seg = (start: number, end: number) => ({ start, end, speaker: L, diarizationSpeaker: "SPEAKER_00", match: L, confidence: { [L]: 90 } });
-    const turns = turnsFromOutput({ identification: [seg(0.005, 0.865), seg(1.205, 2.785), seg(2.905, 7.065)], voiceprints: [{ speaker: "SPEAKER_00", match: L, confidence: { [L]: 90 } }] }, new Set([L]));
-    expect(turns.map((t) => [t.start, t.end, t.confidence])).toEqual([[0.005, 0.865, 90], [1.205, 2.785, 90], [2.905, 7.065, 90]]);
-  });
-
-  it("falls back to diarization[] when identification[] is missing", () => {
-    const turns = turnsFromOutput(
-      { diarization: [{ speaker: "SPEAKER_00", start: 1, end: 4 }], voiceprints: [{ speaker: "SPEAKER_00", match: ANNA, confidence: { [ANNA]: 77 } }] },
-      labels,
-    );
-    expect(turns).toEqual([{ userId: ANNA, start: 1, end: 4, confidence: 77 }]);
-  });
-});
-
-describe("alignment (the spike's ~5 s offset)", () => {
-  // True speech in the chunk (started at T0), with pauses: Simon until 11.5 s, then Anna.
-  const turns: ChunkTurn[] = [
-    { userId: SIMON, start: 1, end: 5, confidence: 90 },
-    { userId: SIMON, start: 5.5, end: 11.5, confidence: 90 },
-    { userId: ANNA, start: 12.3, end: 18, confidence: 88 },
-    { userId: ANNA, start: 18.5, end: 24, confidence: 88 },
-    { userId: ANNA, start: 24.5, end: 29.5, confidence: 88 },
-  ];
-  // The lines as stored, 5 s late (a server-clock fallback: token mint + socket opening).
-  const OFF = 5000;
-  const lines: LineTime[] = [
-    { key: "s1", startMs: T0 + 1000 + OFF, endMs: T0 + 5000 + OFF },
-    { key: "s2", startMs: T0 + 5500 + OFF, endMs: T0 + 11_500 + OFF },
-    { key: "a1", startMs: T0 + 12_300 + OFF, endMs: T0 + 18_000 + OFF },
-    { key: "a2", startMs: T0 + 18_500 + OFF, endMs: T0 + 24_000 + OFF },
-    { key: "a3", startMs: T0 + 24_500 + OFF, endMs: T0 + 29_500 + OFF },
-  ];
-
-  it("finds the shift that puts the change of speaker where the lines change", () => {
-    const shift = chooseShift(T0, turns, lines, 0);
-    expect(Math.abs(shift - OFF)).toBeLessThanOrEqual(500);
-    const v = voicesForLines(lines, placeTurns(T0, turns, shift));
-    expect([...v.entries()].map(([k, x]) => [k, x.userId])).toEqual([
-      ["s1", SIMON],
-      ["s2", SIMON],
-      ["a1", ANNA],
-      ["a2", ANNA],
-      ["a3", ANNA],
-    ]);
-  });
-
-  it("without the shift, a line across the change goes to the wrong voice: the shift matters", () => {
-    const v = voicesForLines(lines, placeTurns(T0, turns, 0));
-    expect(v.get("s2")?.userId).toBe(ANNA);
-  });
-
-  it("with one voice and no boundary, the prior wins", () => {
-    const one: ChunkTurn[] = [{ userId: SIMON, start: 0, end: 30, confidence: 90 }];
-    expect(chooseShift(T0, one, lines, 1250)).toBe(1250);
-    expect(chooseShift(T0, one, lines)).toBe(0);
-  });
-
-  it("no lines or no turns: the prior", () => {
-    expect(chooseShift(T0, turns, [], 750)).toBe(750);
-    expect(chooseShift(T0, [], lines, -500)).toBe(-500);
-  });
-
-  it("priorShift is the median of the last five", () => {
-    expect(priorShift([])).toBe(0);
-    expect(priorShift([null, 4000])).toBe(4000);
-    expect(priorShift([100, 5000, 4800, 5200, 4900, 5100])).toBe(5000);
-    expect(priorShift([1000, 2000])).toBe(1500);
   });
 });
 
@@ -224,19 +90,8 @@ describe("pickName (precedence)", () => {
   });
 });
 
-describe("Testa: selfConfidence / selfTestOutcome", () => {
-  it("takes the best confidence for the user's own label only, and the meeting bars", () => {
-    const out = {
-      voiceprints: [
-        { speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 71.6 } },
-        { speaker: "SPEAKER_01", match: SIMON, confidence: { [SIMON]: 40 } },
-        { speaker: "SPEAKER_02", match: ANNA, confidence: { [ANNA]: 99 } },
-      ],
-    };
-    expect(selfConfidence(out, SIMON)).toBe(72);
-    expect(selfConfidence({ voiceprints: [{ speaker: "SPEAKER_00", match: ANNA, confidence: { [ANNA]: 99 } }] }, SIMON)).toBe(0);
-    expect(selfConfidence(null, SIMON)).toBe(0);
-    expect(selfConfidence({ voiceprints: [{ speaker: "SPEAKER_00", confidence: { [SIMON]: "90" } }] } as never, SIMON)).toBe(0);
+describe("Testa: selfTestOutcome", () => {
+  it("the meeting bars", () => {
     expect(selfTestOutcome(70)).toBe("match");
     expect(selfTestOutcome(69)).toBe("near");
     expect(selfTestOutcome(50)).toBe("near");
@@ -252,47 +107,22 @@ describe("Testa: selfConfidence / selfTestOutcome", () => {
     expect(shownConfidence(49)).toBe(40);
     expect(shownConfidence(3)).toBe(0);
   });
+});
 
-  // Prod, 2026-12-06: the test clip held ~4.3 s of speech and pyannote answered 16 for the user's
-  // own fresh voiceprint, shown as "10 % säker". Reproduced with synthetic voices: against a full
-  // four-sentence voiceprint, 4.7 s of speech scored 16 (the same as a different speaker), 6.2 s
-  // scored 26, 8.7 s scored 90. Too little speech says nothing about the voice: never a verdict.
-  const prodShape = {
-    diarization: [
-      { start: 0.725, end: 1.785, speaker: "SPEAKER_00" },
-      { start: 2.405, end: 3.485, speaker: "SPEAKER_00" },
-      { start: 3.565, end: 4.945, speaker: "SPEAKER_00" },
-      { start: 5.565, end: 6.165, speaker: "SPEAKER_00" },
-    ],
-    identification: [{ start: 0.725, end: 6.165, speaker: SIMON, diarizationSpeaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 16 } }],
-    voiceprints: [{ speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 16 } }],
-  };
-
-  it("a clip with too little speech is no verdict: not 'not recognised, 10 %'", () => {
-    expect(speechSeconds(prodShape)).toBeCloseTo(4.12, 2);
-    const v = selfTestVerdict(prodShape, SIMON);
-    expect(v.outcome).toBe("short");
-    expect(v).not.toHaveProperty("confidence");
+describe("voicesForLines: a line's own voice (0106)", () => {
+  const T = Date.parse("2026-12-07T09:00:00.000Z");
+  it("a turn scored on a line belongs to that line only, never to a neighbour it overlaps", () => {
+    const lines = [
+      { key: "s:0:0", startMs: T, endMs: T + 4000 },
+      // Overlaps the first line almost entirely (ElevenLabs runs can overlap): no voice of its own.
+      { key: "s:1:0", startMs: T + 500, endMs: T + 3500 },
+    ];
+    const v = voicesForLines(lines, [{ userId: "anna", startMs: T, endMs: T + 4000, confidence: 90, lineKey: "s:0:0" }]);
+    expect(v.get("s:0:0")).toMatchObject({ userId: "anna", level: "match" });
+    expect(v.has("s:1:0")).toBe(false);
   });
-
-  it("enough speech gets the meeting bars and the stepped score", () => {
-    const long = { diarization: [{ start: 0.5, end: 0.5 + MIN_TEST_SPEECH_S, speaker: "SPEAKER_00" }], voiceprints: [{ speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 92 } }] };
-    expect(selfTestVerdict(long, SIMON)).toEqual({ outcome: "match", confidence: 90 });
-    const other = { ...long, voiceprints: [{ speaker: "SPEAKER_00", match: SIMON, confidence: { [SIMON]: 16 } }] };
-    expect(selfTestVerdict(other, SIMON)).toEqual({ outcome: "miss", confidence: 10 });
-  });
-
-  it("counts overlapping speech once and ignores bad turns", () => {
-    expect(
-      speechSeconds({
-        diarization: [
-          { start: 0, end: 4, speaker: "SPEAKER_00" },
-          { start: 3, end: 5, speaker: "SPEAKER_01" },
-          { start: 7, end: 6, speaker: "SPEAKER_00" },
-          { start: "x", end: 9, speaker: "SPEAKER_00" } as never,
-        ],
-      }),
-    ).toBe(5);
-    expect(speechSeconds(null)).toBe(0);
+  it("an older turn without a line key is still read by time", () => {
+    const v = voicesForLines([{ key: "s:0:0", startMs: T, endMs: T + 4000 }], [{ userId: "bo", startMs: T, endMs: T + 4000, confidence: 75 }]);
+    expect(v.get("s:0:0")).toMatchObject({ userId: "bo", level: "match" });
   });
 });

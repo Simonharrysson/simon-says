@@ -24,11 +24,11 @@ export function KomIgangCard({
   onDismiss?: () => Promise<unknown>;
   kind?: GuideContext["kind"];
   /** Röster (0081): a quiet line asking this admin to add their own voice (not a counted step). */
-  voiceHint?: boolean;
+  voiceHint?: false | "add" | "stale";
 }) {
   const t = useTranslations("onboarding");
   const [hiding, setHiding] = useState(false);
-  const [hintShown, setHintShown] = useState(voiceHint);
+  const [hintShown, setHintShown] = useState(Boolean(voiceHint));
   const ctx: GuideContext = { kind, preset: state.preset ?? null };
   const ids = stepIdsFor(ctx);
   const n = handled(state, ctx).length;
@@ -84,9 +84,9 @@ export function KomIgangCard({
         <div className="-mx-6 -mb-6 flex items-center gap-3 border-t border-line px-6 py-3 text-sm text-ink-2">
           <IconMic size={16} aria-hidden="true" className="flex-none text-ink-3" />
           <p className="min-w-0 flex-1">
-            {t("card.voiceHint")}{" "}
+            {t(voiceHint === "stale" ? "card.voiceHintStale" : "card.voiceHint")}{" "}
             <a href="/installningar#rost" className="font-medium whitespace-nowrap">
-              {t("card.voiceHintGo")}
+              {t(voiceHint === "stale" ? "card.voiceHintStaleGo" : "card.voiceHintGo")}
             </a>
           </p>
           <Button

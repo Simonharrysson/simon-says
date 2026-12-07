@@ -129,7 +129,10 @@
     "title": "Add your voice so Simon Says recognises you",
     "text": "You have been in several meetings. 20 seconds, and only you decide.",
     "go": "Add my voice",
-    "hide": "Not now"
+    "hide": "Not now",
+    "staleTitle": "Record your voice again",
+    "staleText": "Simon Says recognises voices in a new way now. 20 seconds, and we'll recognise you again.",
+    "staleGo": "Record again"
   },
   "search": {
     "label": "Search your meetings",

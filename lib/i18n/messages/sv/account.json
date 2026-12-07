@@ -31,7 +31,7 @@
     "summaryOff": "Inte inlagd",
     "intro": "Läs fyra meningar, så känner Simon Says igen dig i möten.",
     "consentTitle": "Jag godkänner att mitt röstavtryck sparas",
-    "consentText": "Krypterat, och du kan ta bort det när du vill. Medan du läser skriver ElevenLabs ut orden så att markeringen följer dig; vi sparar aldrig texten. <link>Läs mer</link>",
+    "consentText": "Det görs och jämförs av vår egen kod hos Vercel i Stockholm, sparas krypterat, och du kan ta bort det när du vill. Avtrycket lämnar aldrig oss, och ingen annan tjänst jämför rösterna. Medan du läser skriver ElevenLabs ut orden så att markeringen följer dig; vi sparar aldrig texten. <link>Läs mer</link>",
     "start": "Spela in min röst",
     "unsupported": "Den här webbläsaren kan inte spela in ljud. Prova Chrome, Edge, Firefox eller Safari.",
     "readAloud": "Läs högt, i din vanliga takt",
@@ -87,12 +87,12 @@
       "mic": "Mikrofonen är blockerad. Tillåt mikrofonen i adressfältet och försök igen.",
       "short": "Vi hörde för lite av din röst. Läs alla fyra meningarna, gärna närmare mikrofonen.",
       "rate": "Du har försökt många gånger den senaste timmen. Vänta en stund och försök igen.",
-      "busy": "Röstigenkänningen har nått dagens gräns. Försök igen i morgon.",
       "off": "Röstigenkänningen är inte påslagen än.",
       "failed": "Det gick inte att lära in rösten. Försök igen, gärna i ett tystare rum.",
       "offline": "Ingen kontakt med servern. Kontrollera nätet och försök igen.",
       "deleteFailed": "Det gick inte att ta bort rösten. Försök igen.",
       "load": "Vi kunde inte läsa om din röst är inlagd. Ladda om sidan."
-    }
+    },
+    "stale": "Simon Says känner igen röster på ett nytt sätt nu, i vår egen kod. Spela in din röst en gång till, så känner vi igen dig igen."
   }
 }

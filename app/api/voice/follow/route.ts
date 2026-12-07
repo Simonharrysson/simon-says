@@ -5,6 +5,7 @@ import { crossSite } from "@/lib/origin";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { FOLLOW_MAX_SECONDS, FOLLOW_PER_DAY, FOLLOW_PER_HOUR } from "@/lib/voice/consent";
+import { voiceEnrolOn } from "@/lib/voice/on";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
  * the browser and is never sent to us or stored. Off whenever adding a voice is off (enrol.ts). At
  * most FOLLOW_PER_HOUR and FOLLOW_PER_DAY a user, and its full length is booked first in the same
  * ledger and under the same daily caps as a meeting's transcription (reserve_follow_spend, 0104),
- * never in pyannote's voice cap. Any refusal only means the page follows sentence by sentence
+ * never in a voice cap of its own. Any refusal only means the page follows sentence by sentence
  * instead. Answers `{ token, wsUrl }` (connect to `${wsUrl}&token=${token}`) or `{ error }`.
  */
 export async function POST(request: NextRequest) {
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
   if (!user) return fail("unauthenticated", 401);
   const env = getEnv();
   // The same condition as enrolVoice: no voice can be added, so nothing to follow.
-  if (!env.PYANNOTE_API_KEY || env.PYANNOTE_USD_PER_VOICEPRINT === undefined || env.KILL_SWITCH) return fail("off", 503);
+  if (!voiceEnrolOn()) return fail("off", 503);
 
   const admin = supabaseAdmin();
   for (const [key, limit, seconds] of [
