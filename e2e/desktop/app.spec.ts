@@ -134,7 +134,8 @@ test.describe("signed in", () => {
       await expect(main.getByText("Skriva labbrapport").first()).toBeVisible();
       // One background refresh answers the write: never a burst of them.
       await page.waitForTimeout(2_500);
-      expect(desktop.log.since(clicked).filter((r) => r.rsc && !r.prefetch).length).toBeLessThanOrEqual(1);
+      const refreshes = desktop.log.since(clicked).filter((r) => r.rsc && !r.prefetch);
+      expect(refreshes.length, JSON.stringify(desktop.log.since(clicked))).toBeLessThanOrEqual(1);
 
       // No write this time, but the copy in memory is older than 30 s by the time it shows.
       await rail.getByRole("link", { name: "Konto" }).click();

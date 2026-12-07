@@ -40,7 +40,16 @@ describe("freshness", () => {
     noteRefresh(t + 5_100);
     // The refresh's render (server time just before the write's note, inside the slack) is fresh.
     expect(isStale(renderedLocally(t + 4_900, t + 5_300), t + 5_300, t + 5_000)).toBe(false);
-    // A later write still counts.
+    // A later write still counts against a copy kept since.
     expect(isStale(renderedLocally(t + 4_900, t + 9_000), t + 9_000, t + 8_000)).toBe(true);
+  });
+
+  it("a render just made for this tab (a component's own refresh after its save) is never refreshed again", () => {
+    const t = 1_000_000;
+    renderedLocally(t, t + 300);
+    // A save answered at t+5000, then the component's router.refresh(): rendered t+5100, shown t+5300.
+    expect(isStale(renderedLocally(t + 5_100, t + 5_300), t + 5_300, t + 5_000)).toBe(false);
+    // Even with the save's note landing just after the render.
+    expect(isStale(renderedLocally(t + 5_100, t + 5_400), t + 5_400, t + 5_250)).toBe(false);
   });
 });
