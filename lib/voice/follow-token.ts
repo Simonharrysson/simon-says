@@ -29,7 +29,9 @@ export async function askFollowToken(): Promise<FollowAnswer> {
     if (res.ok && typeof body.token === "string" && typeof body.wsUrl === "string") return { grant: { token: body.token, wsUrl: body.wsUrl } };
     // Any answer from the server counts: asking again would only take another of the user's sessions.
     return { refused: true };
-  } catch {
+  } catch (e) {
+    // Timed out: the server may have minted (and booked) it already, so never asked again.
+    if ((e as Error)?.name === "TimeoutError") return { refused: true };
     return { network: true };
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { followTokens, TOKEN_MAX_AGE_MS, type FollowAnswer } from "./follow-token";
+import { askFollowToken, followTokens, TOKEN_MAX_AGE_MS, type FollowAnswer } from "./follow-token";
 
 const grant = (n: number): FollowAnswer => ({ grant: { token: `t${n}`, wsUrl: "wss://el.test/realtime" } });
 
@@ -66,5 +66,16 @@ describe("followTokens", () => {
     tokens.prefetch();
     expect((await tokens.take())?.token).toBe("t2");
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("askFollowToken", () => {
+  it("offline: no answer (asked once more at the start); timed out: a refusal (it may have been booked)", async () => {
+    const f = vi.spyOn(globalThis, "fetch");
+    f.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await askFollowToken()).toEqual({ network: true });
+    f.mockRejectedValueOnce(Object.assign(new Error("timed out"), { name: "TimeoutError" }));
+    expect(await askFollowToken()).toEqual({ refused: true });
+    f.mockRestore();
   });
 });

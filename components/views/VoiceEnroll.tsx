@@ -13,7 +13,7 @@ import { rms } from "@/lib/audio/channels";
 import { AUDIO_MIME } from "@/lib/audio/recorder";
 import { pcm16ToBase64, resampleTo16kPcm16, TARGET_RATE } from "@/lib/audio/resample";
 import { parseEvent } from "@/lib/elevenlabs/events";
-import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "@/lib/voice/activity";
+import { canFinish, initialActivity, readingMs, shouldStop, stallEnoughVoice, stepActivity, type Activity } from "@/lib/voice/activity";
 import { recordingToWav } from "@/lib/voice/browser-wav";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followNext, followPause, initialFollow, makeScript, splitWords, type FollowState } from "@/lib/voice/follow";
@@ -658,6 +658,8 @@ function Recorder({
   const progressWall = useRef(0);
   const allReadAt = useRef<number | null>(null);
   const closeFollow = useRef<() => void>(() => {});
+  /** The transcript has answered since the held audio was sent: until then no stall-advance (stallEnoughVoice). */
+  const transcriptIn = useRef(false);
   const orb = useRef<HTMLSpanElement>(null);
   const total = maxMs;
   const n = texts.length;
@@ -797,7 +799,8 @@ function Recorder({
               stalledNow = isStalled;
               setStalled(isStalled);
             }
-            apply(followPause(follow.current, script, act.sinceVoice, act.voicedMs - sentenceFrom.current >= SENTENCE_SHARE * reading[s]));
+            const enoughVoice = stallEnoughVoice({ voicedMs: act.voicedMs - sentenceFrom.current, readingMs: reading[s], share: SENTENCE_SHARE, transcriptIn: transcriptIn.current });
+            apply(followPause(follow.current, script, act.sinceVoice, enoughVoice));
             // Voice, but no word of it recognised for a while: follow sentence by sentence instead.
             if (follow.current.sentence === s && act.voicedMs - progressAt.current > STUCK_VOICED_MS) {
               closeFollow.current();
@@ -836,6 +839,7 @@ function Recorder({
       const close = () => {
         closed = true;
         clearTimeout(timer);
+        held.length = 0;
         if (node) {
           node.port.onmessage = null;
           node.disconnect();
@@ -894,11 +898,13 @@ function Recorder({
           if (ev.kind === "started") {
             open = true;
             clearTimeout(timer);
+            transcriptIn.current = false;
             for (const m of held.splice(0)) socket.send(m);
             toMode("words");
             return;
           }
           if (ev.kind === "error" || ev.kind === "session_end") return giveUp();
+          if (ev.kind === "partial" || ev.kind === "committed") transcriptIn.current = true;
           if (ev.kind === "partial") partial = ev.text;
           else if (ev.kind === "committed") {
             committed = `${committed} ${ev.text}`.trim();
