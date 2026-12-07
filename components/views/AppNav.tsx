@@ -1,10 +1,13 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { startTransition, useEffect, useOptimistic } from "react";
+import { startTransition, useEffect, useOptimistic, useState } from "react";
 import { noteAccount } from "@/lib/realtime/browser";
 import { AppLink, useWarmAhead } from "@/components/ui/AppLink";
 import { orgTabHref } from "@/lib/orgs/tabs";
+import { currentOrgId } from "@/lib/orgs/switch";
+import { noteOrgVisit, recentFirst } from "@/lib/ui/recent-orgs";
+import { ORG_REWARM_MS } from "@/lib/ui/warm";
 import { useTranslations } from "next-intl";
 import { useSlider } from "@/components/motion/Slider";
 import { SubmitButton } from "@/components/ui/SubmitButton";
@@ -19,8 +22,8 @@ import { SignOutForm } from "@/components/auth/SignOutForm";
 // `wideNav`): "Organisationer" is long, so Konto shrinks to an icon there.
 const linkClass = `${baseLinkClass} relative max-[30rem]:px-1.5`;
 
-/** How many orgs' pages are rendered ahead (the switcher's list beyond that loads on intent). */
-const WARM_ORGS = 8;
+/** How many orgs' pages are rendered ahead: the most recently opened (the rest load on intent). */
+const WARM_ORGS = 4;
 
 const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" }[] = [
   { href: "/hem", key: "home" },
@@ -48,14 +51,26 @@ export function AppNav({ email, signOut, hasPrivat = false }: { email: string; s
   const current = navSection(shownPath);
   const slider = useSlider<HTMLSpanElement>(current);
   const orgs = useSwitcherOrgs();
-  // Every org's page (the first eight) is rendered ahead with its data shortly after the page
-  // loads, in idle time, so going into one from the switcher or Organisationer shows it from
-  // memory. Again after a refresh cleared the router's cache, at most once a minute per org.
+  // The Möten of the user's most recently opened orgs (up to four) is rendered ahead with its
+  // data shortly after the page loads, in idle time, so going into one from the switcher or
+  // Organisationer shows it from memory. Each at most once per 5 min (as long as next keeps it);
+  // a refresh does not start it again. Nothing on a low-data connection (lib/ui/warm.ts).
+  const here = currentOrgId(path);
+  useEffect(() => {
+    if (here) noteOrgVisit(here);
+  }, [here]);
+  const ids = orgs.map((o) => o.id).join(" ");
+  const [warmIds, setWarmIds] = useState<string[]>([]);
+  // After hydration (localStorage), and once per list: a visit reorders it for the next load.
+  useEffect(() => setWarmIds(recentFirst(ids ? ids.split(" ") : [], WARM_ORGS)), [ids]);
   useWarmAhead(
-    orgs.slice(0, WARM_ORGS).map((o) => orgTabHref(o.id, "moten")),
+    warmIds.map((id) => orgTabHref(id, "moten")),
     true,
-    { delay: 1_500, every: 60_000 },
+    { delay: 1_500, every: ORG_REWARM_MS, followClears: false, skipShown: true },
   );
+  // The org on screen is the one most likely gone back to: after a refresh cleared the router's
+  // cache, its Möten is rendered ahead again (at most every 30 s), unless it is what shows.
+  useWarmAhead(here ? [orgTabHref(here, "moten")] : [], true, { delay: 1_500, skipShown: true });
   return (
     <>
       <span

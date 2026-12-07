@@ -150,8 +150,9 @@ the app and the local stack; `E2E_DB_RTT_MS=0` turns it off), and the app prints
 line per org page render (`PERF_LOG=1`, `lib/perf/log.ts`). `speed.spec.ts` runs the window at 4x
 CPU slowdown with 80 ms of added round trip (`E2E_CPU_SLOWDOWN`, `E2E_NET_RTT_MS`) and checks how
 instant it feels: no long task while hovering the rail, rapid Privat/Hem clicks each land and the
-last one wins, and an org page from the switcher or Organisationer shows from memory. Its numbers go
-to `test-results/desktop/speed-*.json`.
+last one wins, an org page from the switcher or Organisationer shows from memory, and one older than
+30 s is usable at once (only its live meeting controls wait, for about one server round trip). Its
+numbers go to `test-results/desktop/speed-*.json`.
 
 CI: the `desktop-e2e` job runs it on Linux under `xvfb-run` against a production build (not a
 required check) and uploads the timings.

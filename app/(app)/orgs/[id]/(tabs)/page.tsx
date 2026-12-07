@@ -72,9 +72,9 @@ import { blockedOwnerShares, blockedRevocationCount } from "@/lib/foretag/reconc
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrgBoard } from "@/components/views/OrgBoard";
 import { SettingsHashRedirect } from "@/components/views/SettingsHashRedirect";
-import { loadMeetingList, type MeetingListInfo } from "@/lib/meetings/list";
+import { loadMeetingList, withCounts, withTranscriptEnds, type MeetingListInfo } from "@/lib/meetings/list";
 import { isRetiredTab, isSettingsCode, orgTab, orgTabHref, retiredTabHref, sectionForCode, settingsHref } from "@/lib/orgs/tabs";
-import { loadMeetingCards } from "@/lib/meetings/cards";
+import { chainItem, loadMeetingCards, readCardItems } from "@/lib/meetings/cards";
 import type { MeetingCards } from "@/lib/meetings/takeaways";
 import { orgModules } from "@/lib/orgs/modules";
 import { OrgModules } from "@/components/settings/OrgModules";
@@ -277,10 +277,11 @@ export default async function OrgPage({
   const notice = orgNotice(fel, klart, locale) ?? calendarNotice(kalender, locale);
   // Each read is a round trip to the database, so every read starts as soon as what it needs is
   // known, not in rounds. Those that need neither the role nor the tab start now, alongside the org
-  // and the user: they run as the user (RLS), so someone who may not see the org reads nothing and
-  // gets a 404 below before anything is shown. Service-role reads still start only after the
-  // checks. Each is awaited where it is used (`handled` only keeps one that fails before then from
-  // going unhandled; awaited, it fails the page as before).
+  // and the user: every one of them runs as the user (the RLS client `db`, nothing else), so
+  // someone who may not see the org reads nothing and gets a 404 below before anything is shown.
+  // No service-role read starts before the checks (the Testmöten's lengths included: they are
+  // added after, `withTranscriptEnds`). Each is awaited where it is used (`handled` only keeps one
+  // that fails before then from going unhandled; awaited, it fails the page as before).
   const user = db.auth.getUser();
   const orgRead = getOrg(db, id);
   const roleRead = user.then(({ data }) => (data.user ? memberRole(db, id, data.user.id) : null));
@@ -294,9 +295,17 @@ export default async function OrgPage({
   // Who may open each Doc: the starter and recorded shares (no Drive call per page view).
   const docSharesRead = handled(Promise.all([sharedMeetingIds(db), appCreatedFlags(db, id)]));
   // The tab is Möten unless the URL asks for another (or a settings notice takes an admin to
-  // Inställningar; lib/orgs/tabs.ts orgTab): its meeting list starts now too.
+  // Inställningar; lib/orgs/tabs.ts orgTab): its meeting list (titles, Testmöten) and the meetings'
+  // decision, task and Närvarande rows (read once: the cards and the list's counts) start now too.
   const surelyMoten = (!flik || (flik !== "installningar" && flik !== "personer")) && !isSettingsCode(notice?.code);
-  const listEarly = surelyMoten ? handled(loadMeetingList(db, id, t("titleAnd"))) : null;
+  const listOnly = { counts: false, lengths: false };
+  const listEarly = surelyMoten ? handled(loadMeetingList(db, id, t("titleAnd"), listOnly)) : null;
+  const itemsOf = (meetings: Promise<{ id: string }[]>) =>
+    meetings.then((ms) => readCardItems(db, ms.map((m) => m.id))).catch((err: Error) => {
+      console.error(`org page: meeting items: ${err.message}`.slice(0, 200));
+      return null;
+    });
+  const itemsEarly = surelyMoten ? itemsOf(meetingsRead) : null;
   // One round: the org, the signed-in user and their role (RLS reads; the role needs the user only).
   const [org, userResult, role] = await Promise.all([orgRead, user, roleRead]);
   const checkedAt = Date.now();
@@ -316,17 +325,21 @@ export default async function OrgPage({
   // "Läs in gamla protokoll" (admins, on Möten): the count, the Drive grant and a running import.
   const importHere = isAdmin && tab === "moten";
   // The meeting list's titles, Testmöten and counts (0048): only where the list shows.
-  const meetingInfoRead: Promise<Record<string, MeetingListInfo>> =
-    tab === "moten" ? (listEarly ?? loadMeetingList(db, id, t("titleAnd"))) : Promise.resolve({});
-  // Everything else the tab needs, each started now (or as soon as the reads it needs land). Every
-  // service-role read here runs only after the checks above (the org readable; admin where said).
+  // Every service-role read here runs only after the checks above (the org readable; admin where said).
+  const itemsRead = tab === "moten" ? (itemsEarly ?? itemsOf(meetingsRead)) : Promise.resolve(null);
+  const listRead = tab === "moten" ? (listEarly ?? loadMeetingList(db, id, t("titleAnd"), listOnly)) : null;
+  const meetingInfoRead: Promise<Record<string, MeetingListInfo>> = listRead
+    ? Promise.all([listRead, itemsRead]).then(([info, items]) => withTranscriptEnds(items ? withCounts(info, items.map(chainItem)) : info))
+    : Promise.resolve({});
+  // Everything else the tab needs, each started now (or as soon as the reads it needs land).
   const membersRead = safeMembers(id);
   const historyRead = importHere ? safeHistoryCount(db, id) : Promise.resolve(0);
   // The meeting cards (title, who was there, ≤ 3 takeaways) and the imports the viewer reads. The AI
   // summary only for meetings whose transcript this viewer may read (lib/meetings/cards.ts).
   const cardsRead =
     tab === "moten"
-      ? Promise.all([meetingsRead, meetingInfoRead]).then(([meetings, meetingInfo]) =>
+      ? // The titles only (not the counts or lengths added to the list): it runs alongside those.
+        Promise.all([meetingsRead, listRead ?? Promise.resolve({} as Record<string, MeetingListInfo>), itemsRead]).then(([meetings, meetingInfo, items]) =>
           loadMeetingCards(db, {
             orgId: id,
             userId: me,
@@ -335,6 +348,8 @@ export default async function OrgPage({
             meetings: meetings.map((m) => ({ id: m.id, title: meetingInfo[m.id]?.title ?? null })),
             and: t("titleAnd"),
             locale: locale === "en" ? "en" : "sv",
+            // Read once above (a failed read: the cards read them again themselves).
+            items: items ?? undefined,
           }),
         )
       : Promise.resolve(undefined as MeetingCards | undefined);

@@ -29,6 +29,43 @@ describe("warmInIdle", () => {
     expect(done).toEqual(["/orgs/a", "/orgs/b"]);
   });
 
+  it("with retry, renders a page skipped for its interval as soon as the interval ends", async () => {
+    vi.useFakeTimers();
+    const done: string[] = [];
+    warmInIdle(["/hem"], (h) => done.push(h), { every: 30_000 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(done).toEqual(["/hem"]);
+    // A refresh 10 s later cleared the router's cache: asked again, too soon.
+    await vi.advanceTimersByTimeAsync(10_000);
+    const cancel = warmInIdle(["/hem"], (h) => done.push(h), { every: 30_000, retry: true });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toEqual(["/hem"]);
+    // ...and once its 30 s are up, it is rendered ahead again.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(done).toEqual(["/hem", "/hem"]);
+    cancel();
+  });
+
+  it("renders nothing ahead on a low-data connection", async () => {
+    vi.useFakeTimers();
+    const nav = globalThis.navigator as Navigator & { connection?: unknown };
+    const had = Object.getOwnPropertyDescriptor(nav, "connection");
+    Object.defineProperty(nav, "connection", { value: { saveData: true }, configurable: true });
+    try {
+      const done: string[] = [];
+      warmInIdle(["/orgs/a"], (h) => done.push(h));
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(done).toEqual([]);
+      Object.defineProperty(nav, "connection", { value: { effectiveType: "slow-2g" }, configurable: true });
+      warmInIdle(["/orgs/a"], (h) => done.push(h));
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(done).toEqual([]);
+    } finally {
+      if (had) Object.defineProperty(nav, "connection", had);
+      else delete (nav as { connection?: unknown }).connection;
+    }
+  });
+
   it("stops when cancelled", async () => {
     vi.useFakeTimers();
     const done: string[] = [];

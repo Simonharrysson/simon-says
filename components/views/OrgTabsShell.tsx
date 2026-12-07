@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, startTransition, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { Activity, createContext, startTransition, useContext, useEffect, useOptimistic, useRef, useState, type ReactNode } from "react";
 import { useEntrance } from "@/components/motion/Enter";
 import { useSlider } from "@/components/motion/Slider";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,10 +24,13 @@ const KEPT_MS = 5 * 60_000;
  *   content, kept mounted but hidden in <Activity> (state, open folds and drafts survive), or a
  *   panel-shaped skeleton on a first visit;
  * - kept or prefetched content may be old (a meeting ended meanwhile), so until the server's
- *   fresh render has replaced it, it is inert (no "Fortsätt", no delete) and dims only if that takes over 600 ms (a usual refresh lands first, so nothing flashes);
- *   content from a prefetch is refreshed as soon as it shows;
+ *   fresh render has replaced it, the controls that act on live meeting state (Starta, Fortsätt,
+ *   Avsluta: `LiveGate`) are held, and dim only if that takes over 600 ms (a usual refresh lands
+ *   first, so nothing flashes); the rest of the panel, its links included, works at once. Content
+ *   from a prefetch is refreshed as soon as it shows;
  * - hovering, focusing or touching a tab prefetches it in full, so a first visit is usually
- *   instant too. Nothing is prefetched without intent: a page view costs one render, as before.
+ *   instant too. The tab bar prefetches nothing without intent (the top rail renders the user's
+ *   most recent orgs' Möten ahead: components/views/AppNav.tsx).
  *
  * Motion: the underline slides to the tab on the app's spring (components/motion/Slider.tsx); hover
  * is a plain CSS background. The panel's cards rise in with a short stagger
@@ -154,14 +157,30 @@ export function OrgTabsShell({
   );
 }
 
+/** Is what this panel shows possibly old (its fresh render not landed yet)? */
+const StaleCopy = createContext(false);
+
 /** A tab's content. Its cards rise in when it arrives after a click, and each time it is shown again. */
 function TabPanel({ stale, replay, children }: { stale: boolean; replay: boolean; children: ReactNode }) {
   const ref = useEntrance<HTMLDivElement>(replay);
   return (
+    <div ref={ref} data-panel data-tab-in="" className="contents">
+      <StaleCopy.Provider value={stale}>{children}</StaleCopy.Provider>
+    </div>
+  );
+}
+
+/**
+ * Controls that act on a meeting's live state (Starta, Fortsätt, Avsluta): held (inert) while the
+ * panel may be old, until the server's fresh render lands, so a meeting that ended meanwhile is
+ * never continued or ended from an old copy. Dims only if that takes over 600 ms. Outside an org
+ * tab panel: never held.
+ */
+export function LiveGate({ children }: { children: ReactNode }) {
+  const stale = useContext(StaleCopy);
+  return (
     <div
-      ref={ref}
-      data-panel
-      data-tab-in=""
+      data-live-gate=""
       className="contents [&>*]:transition-opacity [&>*]:duration-200 [&[data-stale]>*]:opacity-60 [&[data-stale]>*]:delay-[600ms]"
       data-stale={stale || undefined}
       inert={stale}

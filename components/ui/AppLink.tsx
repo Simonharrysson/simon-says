@@ -19,8 +19,9 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
    * other routes warm their loading state only):
    * - "intent" (default): on hover, focus or touch, so a long list never floods the server;
    * - "warm": as soon as the link mounts, and again after a refresh cleared the router's cache
-   *   (at most every 30 s), plus on intent: the top rail's sections, few and nearly always used,
-   *   so a click shows them from memory;
+   *   (at most every 30 s, and as soon as those 30 s end), plus on intent (a prefetch next still
+   *   holds costs nothing): the top rail's sections, few and nearly always used, so a click shows
+   *   them from memory;
    * - "viewport": the loading state only, as the link shows.
    */
   prefetch?: "viewport" | "intent" | "warm";
@@ -47,21 +48,32 @@ const no = () => false;
 const HOVER_DWELL_MS = 60;
 
 /**
- * Renders `hrefs` ahead (with their data) in idle time when mounted, and again after a refresh
- * cleared the router's cache, once that refresh has landed (never alongside it), at most every
- * `every` ms per page, so refreshes never multiply into server renders (lib/ui/warm.ts). A
- * prefetch next still holds is not fetched again.
+ * Renders `hrefs` ahead (with their data) in idle time when mounted, at most every `every` ms per
+ * page (lib/ui/warm.ts). With `followClears` (default), again after a refresh cleared the router's
+ * cache, once that refresh has landed (never alongside it); with `retry`, a page skipped because
+ * its interval had not ended is rendered ahead as soon as it ends, so it is never left cold; with
+ * `skipShown`, never the page on screen. A prefetch next still holds is not fetched again.
+ * Nothing on a low-data connection.
  */
-export function useWarmAhead(hrefs: string[], enabled: boolean, opts: { delay?: number; every?: number } = {}) {
+export function useWarmAhead(
+  hrefs: string[],
+  enabled: boolean,
+  opts: { delay?: number; every?: number; followClears?: boolean; retry?: boolean; skipShown?: boolean } = {},
+) {
   const router = useRouter();
+  const { delay = 0, every = REWARM_MS, followClears = true, retry = false, skipShown = false } = opts;
   // Only a warming link follows the refreshes (any other link never re-renders for them).
-  const clears = useSyncExternalStore(subscribe, enabled ? cacheClears : zero, zero);
+  const clears = useSyncExternalStore(subscribe, enabled && followClears ? cacheClears : zero, zero);
   const revalidating = useSyncExternalStore(subscribe, enabled ? isRevalidating : no, no);
   const key = hrefs.join(" ");
-  const { delay = 0, every = REWARM_MS } = opts;
   useEffect(() => {
     if (!enabled || revalidating || !key) return;
-    const run = () => warmInIdle(key.split(" "), (href) => router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]), { delay, every });
+    const prefetch = (href: string) => {
+      // `skipShown`: the page on screen was just rendered (it is what a refresh renders).
+      if (skipShown && href === window.location.pathname + window.location.search) return;
+      router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
+    };
+    const run = () => warmInIdle(key.split(" "), prefetch, { delay, every, retry });
     let cancel = run();
     // Back in a tab that was hidden: render ahead what waited (and what went old meanwhile).
     const onShow = () => {
@@ -74,7 +86,7 @@ export function useWarmAhead(hrefs: string[], enabled: boolean, opts: { delay?: 
       cancel();
       document.removeEventListener("visibilitychange", onShow);
     };
-  }, [key, enabled, revalidating, clears, delay, every, router]);
+  }, [key, enabled, revalidating, clears, delay, every, retry, skipShown, router]);
 }
 
 /**
@@ -88,18 +100,17 @@ export function AppLink({ href, prefetch = "intent", data, viewTransition = true
   const full = client && (data ?? mayPrefetchData(href));
   const warmed = client && prefetch === "warm" && full;
   // `kind` "full" is next's PrefetchKind.FULL (the data too); the public type does not list it.
-  // A "warm" link's page is already rendered ahead (and kept fresh by useWarmAhead): intent adds nothing.
-  const warm = () => {
-    if (!warmed) router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
-  };
+  // A "warm" link asks on intent too: next answers from memory while it still holds the page, and
+  // fetches it after a refresh cleared it (so a hover never finds the rail cold).
+  const warm = () => router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
   const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(dwell.current), []);
-  useWarmAhead([href], warmed);
+  useWarmAhead([href], warmed, { retry: true });
   const types = viewTransition ? NAV : undefined;
   const navigate: LinkProps["onNavigate"] = viewTransition
     ? onNavigate
     : (e) => {
-        markPlainNav();
+        markPlainNav(href);
         onNavigate?.(e);
       };
   if (!client) {

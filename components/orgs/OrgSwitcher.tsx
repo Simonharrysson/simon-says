@@ -213,7 +213,7 @@ export function OrgSwitcher({
     setSheetOpen(false);
     onNavigate?.();
     // No view transition: switching orgs should never wait on an animation (the page rises in).
-    markPlainNav();
+    markPlainNav(href);
     router.push(href);
   };
   const open = menuOpen || sheetOpen;

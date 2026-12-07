@@ -11,8 +11,9 @@ import { holdAccount } from "@/lib/ui/account-channel";
 // (stale-while-revalidate).
 //
 // A page can show from the router's memory instead of the server: the top rail's sections are
-// rendered ahead (AppLink "warm", kept for staleTimes.static, 5 min), org pages are prefetched with
-// their data on intent, a visited page is kept for 30 s (staleTimes.dynamic, next.config.ts), and
+// rendered ahead (AppLink "warm", kept for staleTimes.static, 5 min), so are the user's most
+// recently opened orgs' Möten (AppNav, at most once per 5 min each), any other org page is
+// prefetched with its data on intent, a visited page is kept for 30 s (staleTimes.dynamic, next.config.ts), and
 // back/forward always restores the kept copy. Each copy shows at once; it is then refreshed in the
 // background (router.refresh(): the server renders the page again and it swaps in place) when it
 // may be out of date (lib/ui/freshness.ts `judge`):
@@ -20,12 +21,15 @@ import { holdAccount } from "@/lib/ui/account-channel";
 //   non-GET request: TrackWrites; or a live signal: lib/ui/changes.ts) and the copy is not one
 //   just made for it, or
 // - the copy was rendered more than 30 s ago (never twice within 10 s: a wrong clock can't loop).
-// The refresh waits until the copy has stayed on screen a moment (SETTLE_MS), so switching quickly
-// between pages never refreshes the ones passed through.
-// One refresh at a time for the whole tab (`startRefresh`); while it runs `useRevalidating()` is
-// true, and the org page's panel is inert (OrgTabsShell), so nothing old can be pressed.
+// An old copy is refreshed as it shows; one made before a write waits until it has stayed on
+// screen a moment (SETTLE_MS), so switching quickly after a save never refreshes the pages passed
+// through. One refresh at a time for the whole tab (`startRefresh`), and the age rule rests 10 s
+// after each. While it runs `useRevalidating()` is true, and the org page holds its live meeting
+// controls (Starta, Fortsätt, Avsluta: LiveGate in OrgTabsShell), so nothing old about a meeting
+// can be pressed; the rest of the page, links included, stays usable.
 // router.refresh() also clears the router's cache; the rail renders its sections ahead again at
-// most every 30 s (AppLink "warm").
+// most every 30 s, and as soon as those 30 s end (AppLink "warm"), and the org on screen's Möten
+// likewise; the other orgs wait for their 5 min.
 //
 // The cache lives in this tab's memory only: never shared between users or tabs, and gone with
 // any full page load. Every sign-in ends in one, and signing out does too (the sign-in page reloads
@@ -82,13 +86,21 @@ export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; ren
     if (handled.current === renderId) return;
     handled.current = renderId;
     noteShown(window.location.pathname + window.location.search, renderId);
-    if (judge(renderedAt, Date.now(), lastChange(), documentAt()) !== "refresh") return;
-    // Not while someone is moving between pages: only once this copy has stayed on screen for
-    // SETTLE_MS, in idle time. A copy left sooner (rapid switching) never refreshes; the next one
-    // shown is judged in its turn. (A refresh clears the router's cache and competes with the
-    // click after it, so refreshing every copy in passing made switching wait on the server.)
-    // Meanwhile it counts as revalidating (useRevalidating): the org panel is inert at once, and
-    // nothing is rendered ahead alongside the coming refresh.
+    const verdict = judge(renderedAt, Date.now(), lastChange(), documentAt());
+    if (verdict === "fresh") return;
+    // Older than 30 s: refreshed as it shows. It may show a meeting that has ended meanwhile, and
+    // until its fresh render lands only the controls that act on live meeting state are held
+    // (LiveGate); everything else, navigation included, works at once.
+    if (verdict === "refresh-now") {
+      refreshRef.current();
+      return;
+    }
+    // Made before this tab's own write: only once it has stayed on screen for SETTLE_MS, in idle
+    // time. A copy left sooner (switching quickly after a save) never refreshes; the next one shown
+    // is judged in its turn. (A refresh clears the router's cache and competes with the click after
+    // it, so refreshing every copy in passing made switching wait on the server.) Meanwhile it
+    // counts as revalidating (useRevalidating): live controls are held at once, and nothing is
+    // rendered ahead alongside the coming refresh.
     noteScheduled(true);
     let cancelIdle = () => {};
     let started = false;

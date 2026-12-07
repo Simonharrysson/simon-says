@@ -22,7 +22,7 @@ describe("freshness", () => {
   it("a copy older than STALE_MS is refreshed; a younger one is not", () => {
     judge(T, T + 200, 0, T + 200);
     expect(judge(T + 10_000, T + 20_000, 0)).toBe("fresh");
-    expect(judge(T + 10_000, T + 10_000 + STALE_MS + 1_000, 0)).toBe("refresh");
+    expect(judge(T + 10_000, T + 10_000 + STALE_MS + 1_000, 0)).toBe("refresh-now");
   });
 
   it("one refresh answers every write before it; its own render never starts another", () => {
@@ -47,7 +47,7 @@ describe("freshness", () => {
     const jump = STALE_MS + 1_000;
     // Every copy now looks over 30 s old: one refresh.
     const now = T + 5_000 + jump;
-    expect(judge(T + 4_000, now, 0)).toBe("refresh");
+    expect(judge(T + 4_000, now, 0)).toBe("refresh-now");
     expect(startRefresh(now)).toBeGreaterThan(0);
     // Its render re-seeds the clock: fresh, and later renders are judged on the new clock.
     expect(judge(T + 5_100, now + 200, 0)).toBe("fresh");
@@ -61,7 +61,7 @@ describe("freshness", () => {
     expect(startRefresh(now)).toBeGreaterThan(0);
     judge(T + 59_900, now + 100, 0); // the answer
     expect(judge(T, now + 2_000, 0)).toBe("fresh");
-    expect(judge(T, now + MIN_GAP_MS + 1, 0)).toBe("refresh");
+    expect(judge(T, now + MIN_GAP_MS + 1, 0)).toBe("refresh-now");
   });
 
   it("two refresh requests at once are one; the flag shows until it lands", () => {
@@ -96,6 +96,13 @@ describe("freshness", () => {
     expect(cacheClears()).toBe(2);
     noteShown("/installningar", "d");
     expect(cacheClears()).toBe(2);
+  });
+
+  it("an old copy is refreshed at once, also when this tab wrote since (no settle wait)", () => {
+    judge(T, T + 200, 0, T + 200);
+    expect(judge(T + 1_000, T + 1_000 + STALE_MS + 1_000, T + 5_000)).toBe("refresh-now");
+    // A young copy made before the write waits to settle.
+    expect(judge(T + 20_000, T + 22_500, T + 21_000)).toBe("refresh");
   });
 
   it("a copy rendered just before a write is refreshed, however young", () => {

@@ -8,8 +8,9 @@ export const STALE_MS = 30_000;
 export const JUST_MADE_MS = 2_000;
 
 /**
- * A copy that may be out of date is refreshed only once it has stayed on screen this long: a page
- * passed through while switching quickly is never refreshed (a refresh clears the router's cache).
+ * A copy made before this tab's own write is refreshed only once it has stayed on screen this long:
+ * a page passed through while switching quickly after a save is never refreshed (a refresh clears
+ * the router's cache). A copy refreshed for its age (`"refresh-now"`) never waits.
  */
 export const SETTLE_MS = 600;
 
@@ -47,7 +48,8 @@ let tokens = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-export type Verdict = "fresh" | "refresh";
+/** "refresh": after SETTLE_MS on screen (this tab wrote since); "refresh-now": at once (it is old). */
+export type Verdict = "fresh" | "refresh" | "refresh-now";
 
 /**
  * A render made at `renderedAt` (server clock) shows now. Is it fresh, or should a background
@@ -62,7 +64,8 @@ export type Verdict = "fresh" | "refresh";
  * - This tab wrote something (`lastChangeAt`) after its last refresh, and the copy was rendered
  *   before the write or is older than JUST_MADE_MS: refresh (one refresh answers every write
  *   before it).
- * - The copy is older than STALE_MS, and no refresh ran in the last MIN_GAP_MS: refresh.
+ * - The copy is older than STALE_MS, and no refresh ran in the last MIN_GAP_MS: refresh now (it
+ *   may show a meeting that has ended; it is refreshed as it shows, never after a wait).
  */
 export function judge(renderedAt: number, now: number, lastChangeAt: number, documentAt?: number): Verdict {
   if (state.offset === null) state.offset = (documentAt ?? now) - renderedAt;
@@ -79,8 +82,9 @@ export function judge(renderedAt: number, now: number, lastChangeAt: number, doc
   // `lastChangeAt > renderedLocal`: a copy made before the write. TrackWrites notes a write again
   // when its answer lands, so a server action whose answer is slower than its own render can cost
   // one extra (background, harmless) refresh; never more, as that refresh answers it.
+  const old = age > STALE_MS && now - state.refreshedAt > MIN_GAP_MS;
+  if (old) return "refresh-now";
   if (lastChangeAt > state.refreshedAt && (age > JUST_MADE_MS || lastChangeAt > renderedLocal)) return "refresh";
-  if (age > STALE_MS && now - state.refreshedAt > MIN_GAP_MS) return "refresh";
   return "fresh";
 }
 

@@ -159,6 +159,20 @@ test.describe("transitions", () => {
     // It really ran (not skipped), heading morph included.
     await expect.poll(async () => (await motion(page)).vtDone).toBeGreaterThan(0);
     expect((await motion(page)).vtSkipped).toBe(0);
+
+    // A second one right after (the switcher's "Alla organisationer", a link with the page
+    // transition) runs too: consecutive view transitions are never skipped.
+    // Let the org page finish arriving (streamed content, the running view transition) first: a
+    // click during it can be committed together with that work rather than as its own transition.
+    await expect(page.getByRole("heading", { level: 1, name: org.name })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await page.waitForFunction(() => !document.getAnimations().some((a) => String((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith("::view-transition")));
+    await page.getByRole("navigation", { name: "Huvudmeny" }).getByRole("button", { name: /Organisationer/ }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: "Alla organisationer" }).click();
+    await expect(page).toHaveURL(/\/orgs$/);
+    await expect.poll(async () => (await motion(page)).vts.filter((types) => types.includes("nav")).length).toBeGreaterThanOrEqual(2);
+    await expect.poll(async () => (await motion(page)).vtDone).toBeGreaterThanOrEqual(2);
+    expect((await motion(page)).vtSkipped).toBe(0);
   });
 });
 

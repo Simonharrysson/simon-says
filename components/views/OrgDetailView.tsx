@@ -24,7 +24,7 @@ import { NoticeBanner } from "./NoticeBanner";
 import type { DocAccess } from "@/lib/docs/access-state";
 import { OrgSettings } from "@/components/settings/OrgSettings";
 import { settingsHref, type SettingsSectionId } from "@/lib/orgs/tabs";
-import { OrgTabsShell } from "./OrgTabsShell";
+import { LiveGate, OrgTabsShell } from "./OrgTabsShell";
 import { PersonRow } from "./PersonRow";
 import { OrgIcon } from "@/components/onboarding/OrgIcon";
 import type { OrgProfile } from "@/lib/orgs/profile";
@@ -444,6 +444,8 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
       {meetingsHere && (
         <div className={isAdmin ? "flex flex-col gap-6" : "grid grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] items-start gap-6 max-[56rem]:grid-cols-[minmax(0,1fr)]"}>
           <div className="flex flex-col gap-6">
+            {/* The Nästa möte card acts on live state (Starta, Fortsätt, Avsluta): held while the panel may be old. */}
+            <LiveGate>
             {actives.length ? (
               // The Nästa möte card's running states: live ("Fortsätt mötet") or the notes being finished.
               actives.map((active) => (
@@ -508,6 +510,7 @@ function OrgPanels(props: OrgDetailViewProps & { tab: OrgTab; invitePanel: React
             ) : (
               startMeeting
             )}
+            </LiveGate>
             <MeetingsPanel
               meetings={meetings}
               info={meetingInfo}

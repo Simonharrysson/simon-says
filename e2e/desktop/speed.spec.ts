@@ -291,3 +291,76 @@ test("an organisation's page is instant from the switcher and the list", async (
     await desktop.close();
   }
 });
+
+test("an organisation's page older than 30 s is usable at once; its live controls within a round trip", async ({ db, seedOrg, newEmail }) => {
+  test.setTimeout(240_000);
+  const { desktop, orgs, throttled } = await start(db, seedOrg, newEmail("speed-old"));
+  try {
+    const { page } = desktop;
+    const rail = page.getByRole("navigation", { name: "Huvudmeny" });
+    // Rendered ahead shortly after the load, then left to go over 30 s old (next still keeps it).
+    await page.waitForTimeout(3_000);
+    await quiet(desktop);
+    await page.waitForTimeout(32_000);
+    const org = orgs[0];
+    await rail.getByRole("button", { name: /Organisationer/ }).click();
+    await page.evaluate((name) => {
+      type Seen = { shownMs: number; heldMs: number; liveMs: number; linksHeldWhileGated: number; linksHeldAtShow: number };
+      const w = window as unknown as { __old: Promise<Seen> };
+      w.__old = new Promise<Seen>((resolve, reject) => {
+        let t0 = -1;
+        const seen: Seen = { shownMs: -1, heldMs: -1, liveMs: -1, linksHeldWhileGated: 0, linksHeldAtShow: 0 };
+        document.addEventListener("click", () => (t0 = performance.now()), { capture: true, once: true });
+        // Links in the page that aren't the live controls (the tabs, the meeting cards): held ones.
+        const heldLinks = () => [...document.querySelectorAll("main a[href]")].filter((a) => !a.closest("[data-live-gate]") && a.closest("[inert]")).length;
+        const deadline = setTimeout(() => reject(new Error(`not settled: ${JSON.stringify(seen)}`)), 30_000);
+        const tick = () => {
+          if (t0 >= 0) {
+            const now = Math.round(performance.now() - t0);
+            const h1 = document.querySelector("h1")?.textContent ?? "";
+            const gate = document.querySelector("main [data-live-gate]");
+            if (seen.shownMs < 0 && h1.includes(name) && gate) {
+              seen.shownMs = now;
+              seen.linksHeldAtShow = heldLinks();
+            }
+            if (seen.shownMs >= 0) {
+              const held = gate?.hasAttribute("inert") ?? false;
+              if (held) {
+                if (seen.heldMs < 0) seen.heldMs = now;
+                seen.linksHeldWhileGated = Math.max(seen.linksHeldWhileGated, heldLinks());
+              } else if (seen.heldMs >= 0) {
+                seen.liveMs = now;
+                clearTimeout(deadline);
+                return resolve(seen);
+              } else if (now - seen.shownMs > 3_000) {
+                // Never held: the copy was not taken for old (nothing to wait for).
+                clearTimeout(deadline);
+                return resolve(seen);
+              }
+            }
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+    }, org.name);
+    const t0 = Date.now();
+    await page.locator(`[data-org-id="${org.id}"]`).click();
+    const seen = await page.evaluate(() => (window as unknown as { __old: Promise<Record<string, number>> }).__old);
+    await quiet(desktop);
+    const rsc = desktop.log.since(t0).filter((r) => r.rsc);
+    const result = { ...seen, liveAfterShownMs: seen.liveMs - seen.shownMs, rscRequests: rsc.length, rscPaths: rsc.map((r) => r.path).join(" ") };
+    report("speed-old-org", { throttled, cpu: CPU, rttMs: RTT, ...result });
+    // Shown from memory, at once, with every link working.
+    expect(seen.shownMs, JSON.stringify(result)).toBeLessThan(600);
+    expect(seen.linksHeldAtShow, JSON.stringify(result)).toBe(0);
+    expect(seen.linksHeldWhileGated, JSON.stringify(result)).toBe(0);
+    // It was taken for old (refreshed as it showed), and its live controls came back within about
+    // a server round trip (the render with a 30 ms database and 80 ms network, on a 4x slower CPU).
+    expect(seen.heldMs, JSON.stringify(result)).toBeGreaterThanOrEqual(0);
+    expect(rsc.some((r) => r.path === `/orgs/${org.id}`), JSON.stringify(result)).toBe(true);
+    expect(seen.liveMs - seen.shownMs, JSON.stringify(result)).toBeLessThan(1_500);
+  } finally {
+    await desktop.close();
+  }
+});

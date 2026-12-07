@@ -4,9 +4,13 @@
 
 let pending = false;
 
-/** A plain navigation starts now. */
-export function markPlainNav(): void {
-  pending = true;
+/**
+ * A plain navigation to `href` starts now. One that stays on this page (the section already
+ * showing, another query) is no page change: the flag is cleared instead, so it can never be
+ * taken by a later navigation that does run a view transition.
+ */
+export function markPlainNav(href: string): void {
+  pending = typeof window === "undefined" || new URL(href, window.location.href).pathname !== window.location.pathname;
 }
 
 /** Did a plain navigation just land? (Answers once.) */
