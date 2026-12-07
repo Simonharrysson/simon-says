@@ -53,7 +53,7 @@ Decided by Simon on 2026-12-07. pyannoteAI is paid and its credits ran out. Rös
 - [x] Remove pyannote; gates read `voiceIdOn()`
 - [x] Privacy, trust and consent copy (sv, en)
 - [x] e2e: real model, synthetic voice
-- [ ] Build: trace sizes per route; preview: cold start and latency
+- [x] Build: trace sizes per route; preview: cold start and latency. Measured on a preview (arn1, 1 vCPU) with a temporary probe: the function is 60.7 MB; the model loads in 390 ms cold; embedding takes 3 s in ~0.2 s, 10 s in ~0.65 s and 20 s in ~1.3 s (about 4 s per minute of audio); memory ~0.5–0.7 GB.
 
 ## Known limits
 - Lines under 1.5 s are not scored. They still get a name from their label's dominant voice (`dominantVoice`).
