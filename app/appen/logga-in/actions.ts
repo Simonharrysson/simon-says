@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { flagSignedOut } from "@/lib/auth/signed-out-flag";
 import { safeNextPath } from "@/lib/next-path";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -10,6 +11,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  */
 export async function switchAccountHere(formData: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   await supabase.auth.signOut({ scope: "local" });
+  await flagSignedOut(user?.id);
   redirect(safeNextPath(formData.get("next")?.toString()));
 }

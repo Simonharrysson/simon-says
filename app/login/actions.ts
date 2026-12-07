@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { flagSignedOut } from "@/lib/auth/signed-out-flag";
 import { GOOGLE_SCOPES } from "@/lib/google/scopes";
 import { safeNextPath } from "@/lib/next-path";
 import { appOrigin } from "@/lib/origin";
@@ -33,13 +34,21 @@ export async function signInWithGoogle(formData?: FormData): Promise<void> {
 
 export async function signOut(): Promise<void> {
   const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   await supabase.auth.signOut();
+  await flagSignedOut(user?.id);
   redirect("/login");
 }
 
 /** Sign out and return to the same invite, so the person can pick another Google account. */
 export async function switchAccount(formData: FormData): Promise<void> {
   const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   await supabase.auth.signOut();
+  await flagSignedOut(user?.id);
   redirect(safeNextPath(formData.get("next")?.toString()));
 }

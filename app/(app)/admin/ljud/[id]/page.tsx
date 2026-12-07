@@ -20,6 +20,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * check again). Read with the service role.
  */
 export default async function AdminMeetingAudioPage({ params }: { params: Promise<{ id: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { id } = await params;
   const db = await createSupabaseServerClient();
   const {
@@ -30,7 +32,7 @@ export default async function AdminMeetingAudioPage({ params }: { params: Promis
   if (!data) notFound();
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <MeetingAudioView data={data} />
     </>
   );

@@ -259,6 +259,8 @@ export default async function OrgPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ fel?: string; klart?: string; flik?: string; import?: string; drive?: string; kalender?: string; valkommen?: string; drivekonto?: string }>;
 }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { id } = await params;
   const locale = await getLocale();
   const t = await getTranslations("org");
@@ -484,7 +486,7 @@ export default async function OrgPage({
 
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <OrgDetailView
         org={org}
         isAdmin={role === "admin"}

@@ -34,7 +34,7 @@ const SECTIONS: { href: NavSection; key: "home" | "privat" | "orgs" | "account" 
  * is the organisation switcher's trigger (a chevron; components/orgs/OrgSwitcher.tsx), whose menu
  * also leads to the list ("Alla organisationer"); with none it stays a plain link to /orgs.
  */
-export function AppNav({ email, signOut }: { email: string; signOut: FormAction }) {
+export function AppNav({ email, signOut, hasPrivat = false }: { email: string; signOut: FormAction; hasPrivat?: boolean }) {
   // Another account signed in on this tab: nothing the last one listened to keeps listening.
   useEffect(() => noteAccount(email), [email]);
   const t = useTranslations("common");
@@ -75,6 +75,11 @@ export function AppNav({ email, signOut }: { email: string; signOut: FormAction 
             key={s.href}
             className={linkClass}
             href={s.href}
+            // Every section is rendered ahead and kept, so a click shows it from memory (revalidated
+            // as it shows: Freshness.tsx). Privat only once its space exists: its first visit
+            // creates it (lib/ui/links.ts); until then it warms its loading state only.
+            prefetch="warm"
+            data={s.key === "privat" ? hasPrivat : undefined}
             data-slider-key={s.href}
             aria-current={current === s.href ? "page" : undefined}
             // Urgent, so it lands with the click; the navigation's own transition settles it.

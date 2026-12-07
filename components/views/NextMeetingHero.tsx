@@ -213,7 +213,7 @@ export function NextMeetingHero(props: NextMeetingHeroProps) {
       label = <Badge tone="neutral">{t("endingBadge")}</Badge>;
       title = t("endingTitle");
       text = t("endingText");
-      extra = <RefreshWhile ms={5000} />;
+      extra = <RefreshWhile meetingId={state.meetingId} status="ending" ms={5000} />;
       break;
     }
     case "ended": {

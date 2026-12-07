@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ signOut: vi.fn(async () => ({ error: null })) }));
-vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({ auth: { signOut: m.signOut } }) }));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: async () => ({
+    auth: { signOut: m.signOut, getUser: async () => ({ data: { user: { id: "u-1" } }, error: null }) },
+  }),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`REDIRECT ${to}`);

@@ -40,12 +40,13 @@ const nextConfig: NextConfig = {
   // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
   // bundled; pdfkit's files go with the export route.
   serverExternalPackages: ["pdfkit", "unpdf", "mammoth", "onnxruntime-node"],
-  // A page visited in the last 30 s shows from the browser's router cache at once (Organisationer
-  // ↔ a förening ↔ Hem); after a write in this tab it refreshes in the background
-  // (components/views/Freshness.tsx). The cache lives in this tab's memory only, never shared
-  // between users; revalidatePath, router.refresh() and sign-out (cookies change) clear it.
+  // The router's cache (this tab's memory only, never shared between users): a page visited in the
+  // last 30 s (dynamic) and a page rendered ahead with its data (static, 5 min: the top rail's
+  // sections, links on hover; components/ui/AppLink.tsx) show at once. A copy that may be out of
+  // date (a write in this tab since, or rendered over 30 s ago) is refreshed in the background as
+  // it shows (components/views/Freshness.tsx). revalidatePath and router.refresh() clear it.
   experimental: {
-    staleTimes: { dynamic: 30 },
+    staleTimes: { dynamic: 30, static: 300 },
   },
   outputFileTracingIncludes: {
     "/api/orgs/[id]/history/upload": PARSER_PACKAGES,

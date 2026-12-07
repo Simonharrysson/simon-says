@@ -23,6 +23,8 @@ export default async function PrivatMeetingPage({
   params: Promise<{ meetingId: string }>;
   searchParams: Promise<{ fel?: string; klart?: string }>;
 }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { meetingId } = await params;
   const { fel, klart } = await searchParams;
   if (!isUuid(meetingId)) notFound();
@@ -36,7 +38,7 @@ export default async function PrivatMeetingPage({
   const status = summaryStatus(m, data.summary !== null);
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <PrivatMeetingView
         meetingId={m.id}
         context={data.context}

@@ -29,12 +29,14 @@ export async function generateMetadata(): Promise<Metadata> {
  * tasks and meetings stream in under it.
  */
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ fel?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const t = await getTranslations("home");
   // The Mac app's sign-in was refused while it was still signed in (app/api/desktop/auth/redeem).
   const appError = (await searchParams).fel === "app" ? loginError("app", toLocale(await getLocale())) : null;
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <HomeColumn>
         <PageHeader title={t("title")} />
         {appError && (

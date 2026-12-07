@@ -15,6 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The user's own space (0045), created on the first visit. */
 export default async function PrivatPage({ searchParams }: { searchParams: Promise<{ fel?: string; klart?: string }> }) {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const { fel, klart } = await searchParams;
   const db = await createSupabaseServerClient();
   const spaceId = await ensurePrivatSpace(db);
@@ -24,7 +26,7 @@ export default async function PrivatPage({ searchParams }: { searchParams: Promi
   const locale = (await getLocale()) === "en" ? "en" : "sv";
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <PrivatHomeView
         startHref={`/meetings/ny/${spaceId}`}
         contexts={contexts}

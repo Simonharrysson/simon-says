@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { DropdownMenu as MenuPrimitive } from "radix-ui";
 import { AppLink } from "@/components/ui/AppLink";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuT
 import { IconCheck, IconPlus } from "@/components/ui/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { currentOrgId, SWITCHER_SEARCH_FROM, switchHref, type SwitcherOrg } from "@/lib/orgs/switch";
+import { mayPrefetchData } from "@/lib/ui/links";
 import { cn } from "@/lib/utils";
 import { OrgMark } from "./OrgMark";
 
@@ -72,7 +73,18 @@ const rowClass =
 /** ≤ 6 orgs: the menu. Items are links (middle-click opens a tab), checked = the current org. */
 function MenuRows({ orgs, current, onNavigate }: { orgs: SwitcherOrg[]; current: string | null; onNavigate?: () => void }) {
   const t = useTranslations("common.switcher");
+  const router = useRouter();
   const from = here();
+  // The menu is open (it mounts on open): someone is about to pick one of at most six orgs, so
+  // each is rendered ahead with its data and the click shows it from memory.
+  const hrefs = orgs.filter((o) => o.id !== current).map((o) => switchHref(o, from)).join(" ");
+  // After 150 ms open (a click straight through costs nothing), at most six.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const href of hrefs.split(" ").filter(mayPrefetchData).slice(0, 6)) router.prefetch(href, { kind: "full" } as Parameters<typeof router.prefetch>[1]);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [hrefs, router]);
   return (
     <>
       <MenuPrimitive.Label className="px-2 pt-1.5 pb-1 text-xs text-ink-3">{t("listLabel")}</MenuPrimitive.Label>
@@ -120,7 +132,8 @@ function CommandRows({ orgs, current, search, onPick }: { orgs: SwitcherOrg[]; c
     const href = hrefOf(value);
     if (!href || warmed.current.has(href) || value.startsWith("__")) return;
     warmed.current.add(href);
-    router.prefetch(href);
+    // With its data (a full prefetch, `kind` "full"), like AppLink's intent prefetch.
+    router.prefetch(href, mayPrefetchData(href) ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
   };
   return (
     // Without a search field the list itself takes focus (the sheet's first stop), so arrows and Enter work.

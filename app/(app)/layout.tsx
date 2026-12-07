@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if ((await cookies()).has(RETURN_COOKIE)) after(() => markInviteReturn(user.id).catch(() => {}));
   // The organisation switcher's list (top rail and org header), once per layout render: the layout
   // stays mounted across client navigations, so pages never read it again.
-  const orgs = await loadSwitcherOrgs(supabase, user.id);
+  const { orgs, hasPrivat } = await loadSwitcherOrgs(supabase, user.id);
 
   return (
     <OrgSwitcherProvider orgs={orgs}>
@@ -35,7 +35,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         homeHref="/hem"
         // Hem · Privat · Organisationer · Konto: its own row on a phone (0072).
         wideNav
-        nav={<AppNav email={user.email ?? ""} signOut={signOut} />}
+        nav={<AppNav email={user.email ?? ""} signOut={signOut} hasPrivat={hasPrivat} />}
       />
       {/* Link navigations (AppLink tags them "nav") crossfade the page under a still header.
           Tab switches ("tab") don't animate here: their panel swap is a sync render, so
@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </ViewTransition>
       <SiteFooter />
-      <TrackWrites />
+      <TrackWrites accountId={user.id} />
       <ViewTransitionGuard />
     </OrgSwitcherProvider>
   );

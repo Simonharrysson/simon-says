@@ -51,7 +51,14 @@ export async function launchDesktop(url: string): Promise<Desktop> {
     cleanUp();
     throw new Error(`desktop: the app did not take the test data folder (${actual})`);
   }
-  const page = await app.firstWindow();
+  let page: Page;
+  try {
+    page = await app.firstWindow();
+  } catch (err) {
+    await app.close().catch(() => undefined);
+    cleanUp();
+    throw err;
+  }
   const log = requests(page);
   return {
     app,
@@ -94,7 +101,10 @@ export interface LoggedRequest {
   path: string;
   /** A React Server Components request (a client navigation, refresh or prefetch). */
   rsc: boolean;
-  /** A router prefetch (next-router-prefetch). */
+  /**
+   * A router prefetch of the loading state (next-router-prefetch). Next's full prefetch (with data)
+   * carries no header of its own: it looks like a navigation, so tell them apart by timing.
+   */
   prefetch: boolean;
   /** A server action (next-action). */
   action: boolean;
@@ -104,26 +114,33 @@ export interface RequestLog {
   all: LoggedRequest[];
   /** Requests from `since` (a Date.now()) on. */
   since: (since: number) => LoggedRequest[];
+  /** Requests started and not yet finished or failed. */
+  inFlight: () => number;
 }
 
 /** Every request the page makes, to our own origin, classified (RSC navigation, prefetch, action). */
 export function requests(page: Page): RequestLog {
   const all: LoggedRequest[] = [];
+  const open = new Set<unknown>();
+  const done = (req: unknown) => open.delete(req);
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
   page.on("request", (req) => {
     const u = new URL(req.url());
     if (u.protocol !== "http:" && u.protocol !== "https:") return;
     if (u.pathname.startsWith("/_next/static/") || u.pathname.startsWith("/_next/image")) return;
     const h = req.headers();
+    open.add(req);
     all.push({
       at: Date.now(),
       method: req.method(),
       path: u.pathname + u.search.replace(/_rsc=[^&]*&?/, "").replace(/\?$/, ""),
       rsc: h["rsc"] === "1" || u.searchParams.has("_rsc"),
-      prefetch: h["next-router-prefetch"] === "1",
+      prefetch: Boolean(h["next-router-prefetch"]),
       action: Boolean(h["next-action"]),
     });
   });
-  return { all, since: (t) => all.filter((r) => r.at >= t) };
+  return { all, since: (t) => all.filter((r) => r.at >= t), inFlight: () => open.size };
 }
 
 export interface SwitchTiming {
@@ -131,12 +148,17 @@ export interface SwitchTiming {
   feedbackMs: number;
   /** Click to the new view with its data: the h1, no skeleton or busy region, `text` if given. */
   readyMs: number;
-  /** RSC requests the click itself waited on or started (not prefetches). */
+  /**
+   * RSC requests the view waited on: started between the click and the view being ready (a full
+   * prefetch made in that window counts too, so this never under-counts).
+   */
   rscNavigations: number;
-  /** Prefetches made while the switch settled (warming the next views). */
-  prefetches: number;
+  /** RSC requests after the view was ready: background refreshes and warming the next views. */
+  background: number;
   /** Every request to the site while the switch settled. */
   requests: number;
+  /** Cumulative layout shift from the click until the network was quiet (0 is the goal). */
+  cls: number;
 }
 
 /**
@@ -161,6 +183,14 @@ export async function timeSwitch(
         let feedback = -1;
         const startH1 = document.querySelector("h1")?.textContent?.trim();
         document.addEventListener("click", () => (t0 = performance.now()), { capture: true, once: true });
+        // Layout shift from the click on (the swap and any background refresh), read after it settles.
+        const w = window as unknown as { __switchCls: number; __switchClsObs?: PerformanceObserver };
+        w.__switchCls = 0;
+        w.__switchClsObs?.disconnect();
+        w.__switchClsObs = new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!e.hadRecentInput) w.__switchCls += e.value;
+        });
+        w.__switchClsObs.observe({ type: "layout-shift" });
         const deadline = setTimeout(() => {
           const busy = document.querySelector('main [aria-busy="true"], main [data-slot="skeleton"]');
           const h1 = document.querySelector("h1")?.textContent?.trim();
@@ -189,15 +219,38 @@ export async function timeSwitch(
   const t0 = Date.now();
   await target.link.click();
   const inPage = await page.evaluate(() => (window as unknown as { __switch: Promise<Watch> }).__switch);
-  await page.waitForLoadState("networkidle").catch(() => undefined);
-  await page.waitForTimeout(300);
+  await quiet(desktop);
   const reqs = log.since(t0);
+  const cls = await page.evaluate(() => {
+    const w = window as unknown as { __switchCls: number; __switchClsObs?: PerformanceObserver };
+    w.__switchClsObs?.disconnect();
+    return Math.round(w.__switchCls * 1000) / 1000;
+  });
   return {
     ...inPage,
-    rscNavigations: reqs.filter((r) => r.rsc && !r.prefetch).length,
-    prefetches: reqs.filter((r) => r.prefetch).length,
+    cls,
+    rscNavigations: reqs.filter((r) => r.rsc && r.at <= t0 + inPage.readyMs).length,
+    background: reqs.filter((r) => r.rsc && r.at > t0 + inPage.readyMs).length,
     requests: reqs.length,
   };
+}
+
+/**
+ * Waits until the window has nothing in flight and has started no request for `ms` (at most `max`). A client navigation never
+ * changes the page's load state, so Playwright's "networkidle" can't tell once a page has loaded.
+ */
+export async function quiet(desktop: Desktop, ms = 800, max = 15_000): Promise<void> {
+  const until = Date.now() + max;
+  for (;;) {
+    const last = desktop.log.all.at(-1)?.at ?? 0;
+    const idle = Date.now() - last;
+    if (idle >= ms && desktop.log.inFlight() === 0) return;
+    if (Date.now() > until) {
+      console.warn(`desktop: never quiet within ${max} ms (${desktop.log.inFlight()} in flight)`);
+      return;
+    }
+    await desktop.page.waitForTimeout(Math.max(50, ms - idle));
+  }
 }
 
 /** Writes `report` to test-results/desktop/<name>.json and prints it. */

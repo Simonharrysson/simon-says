@@ -22,6 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * meetings with saved audio (0079), each opening its player beside the transcript (/admin/ljud).
  */
 export default async function AdminPage() {
+  // Stamped before any read: a copy is never taken for newer than its data (Freshness.tsx).
+  const renderedAt = Date.now();
   const db = await createSupabaseServerClient();
   const {
     data: { user },
@@ -30,7 +32,7 @@ export default async function AdminPage() {
   const [{ overview, orgs }, audio] = await Promise.all([loadAdminDashboard(user.email), loadAudioMeetings(user.email)]);
   return (
     <>
-      <Fresh />
+      <Fresh renderedAt={renderedAt} />
       <AdminView overview={overview} orgs={orgs} audio={audio} updatedAt={new Date().toISOString()} />
     </>
   );

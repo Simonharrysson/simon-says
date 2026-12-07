@@ -1,27 +1,33 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { startTransition, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 import { lastChange, noteChange } from "@/lib/ui/changes";
+import { cacheClears, isRevalidating, judge, noteShown, refreshLanded, startRefresh, subscribe } from "@/lib/ui/freshness";
+import { holdAccount } from "@/lib/ui/account-channel";
 
-// How a signed-in page stays fresh while the router's cache makes navigation instant.
+// How a signed-in page stays fresh while the router's cache makes navigation instant
+// (stale-while-revalidate).
 //
-// next.config.ts keeps a visited page for 30 s (`staleTimes.dynamic`), and back/forward always
-// restores the kept copy. A kept copy may be old, but refreshing it is not free: router.refresh()
-// throws away the WHOLE client cache (every kept page), so refreshing on every arrival would make
-// the next click slow again. So a kept copy is refreshed in the background only when it may really
-// be out of date:
-// - this tab wrote something since the copy was rendered (a task ticked, a save from the document,
-//   any non-GET request: TrackWrites), or a live signal said something changed (realtime,
-//   lib/ui/changes.ts), or
-// - the copy is older than STALE_MS (only back/forward restores those; links fetch anew).
-// Changes other people make show within STALE_MS, as with a page left open.
-
-/** A kept copy younger than this is shown as is (the same as staleTimes.dynamic). */
-const STALE_MS = 30_000;
-
-/** When each server render (by its id) was first shown in this tab. */
-const firstShown = new Map<string, number>();
+// A page can show from the router's memory instead of the server: the top rail's sections are
+// rendered ahead (AppLink "warm", kept for staleTimes.static, 5 min), org pages are prefetched with
+// their data on intent, a visited page is kept for 30 s (staleTimes.dynamic, next.config.ts), and
+// back/forward always restores the kept copy. Each copy shows at once; it is then refreshed in the
+// background (router.refresh(): the server renders the page again and it swaps in place) when it
+// may be out of date (lib/ui/freshness.ts `judge`):
+// - this tab wrote something since its last refresh (a task ticked, a save from the document, any
+//   non-GET request: TrackWrites; or a live signal: lib/ui/changes.ts) and the copy is not one
+//   just made for it, or
+// - the copy was rendered more than 30 s ago (never twice within 10 s: a wrong clock can't loop).
+// One refresh at a time for the whole tab (`startRefresh`); while it runs `useRevalidating()` is
+// true, and the org page's panel is inert (OrgTabsShell), so nothing old can be pressed.
+// router.refresh() also clears the router's cache; the rail renders its sections ahead again at
+// most every 30 s (AppLink "warm").
+//
+// The cache lives in this tab's memory only: never shared between users or tabs, and gone with
+// any full page load. Every sign-in ends in one, and signing out does too (the sign-in page reloads
+// itself when reached by a client navigation: components/auth/DropRouterMemory.tsx); other tabs
+// reload when told the account changed (lib/ui/account-channel.ts).
 
 const WRAPPED = Symbol.for("simon-says.track-writes");
 
@@ -29,7 +35,9 @@ const WRAPPED = Symbol.for("simon-says.track-writes");
  * Notes every write this tab sends: a non-GET fetch to this site (route handlers and server
  * actions alike), at its start and when it answers. One place, so no save can forget it.
  */
-export function TrackWrites() {
+export function TrackWrites({ accountId }: { accountId: string }) {
+  // Signed out, or another account, in another tab: this tab's memory belongs to the old one.
+  useEffect(() => holdAccount(accountId, () => window.location.reload()), [accountId]);
   useEffect(() => {
     const w = window as typeof window & { [WRAPPED]?: true };
     if (w[WRAPPED]) return;
@@ -50,24 +58,66 @@ export function TrackWrites() {
   return null;
 }
 
+/** When the document's response arrived, on this tab's clock (the page load's render). */
+function documentAt(): number | undefined {
+  const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  return nav ? performance.timeOrigin + nav.responseStart : undefined;
+}
+
 /**
  * Rendered by `Fresh` (components/views/Fresh.tsx) on every signed-in page, with an id unique to
- * the server render. A new id is a fresh render: nothing to do. An id already shown is the router's
- * kept copy (a link back within 30 s, or back/forward): refreshed in the background only when it
- * may be out of date (see the top of this file).
+ * the server render and its time. Each time a render shows (first arrival, a kept copy, a
+ * prefetched one), it is refreshed in the background if it may be out of date (lib/ui/freshness.ts
+ * `judge`). While that refresh runs, `useRevalidating()` is true.
  */
-export function RefreshIfStale({ renderId }: { renderId: string }) {
-  const router = useRouter();
+export function RefreshIfStale({ renderId, renderedAt }: { renderId: string; renderedAt: number }) {
   const handled = useRef<string | null>(null);
+  const refresh = useBackgroundRefresh();
   useEffect(() => {
     if (handled.current === renderId) return;
     handled.current = renderId;
-    const shownAt = firstShown.get(renderId);
-    if (shownAt === undefined) {
-      firstShown.set(renderId, Date.now());
-      return;
-    }
-    if (lastChange() >= shownAt || Date.now() - shownAt > STALE_MS) startTransition(() => router.refresh());
-  }, [renderId, router]);
+    noteShown(window.location.pathname + window.location.search, renderId);
+    if (judge(renderedAt, Date.now(), lastChange(), documentAt()) === "refresh") refresh();
+  }, [renderId, renderedAt, refresh]);
   return null;
+}
+
+/**
+ * The tab's one background refresh (lib/ui/freshness.ts `startRefresh`): a second ask while one
+ * starts is dropped. Marks it landed when the router's refresh settles, or when the component
+ * that started it goes away.
+ */
+export function useBackgroundRefresh(): () => void {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  /** The refresh this component started (0: none). */
+  const mine = useRef(0);
+  useEffect(() => {
+    if (!pending && mine.current) {
+      refreshLanded(mine.current);
+      mine.current = 0;
+    }
+  }, [pending]);
+  useEffect(
+    () => () => {
+      if (mine.current) refreshLanded(mine.current);
+    },
+    [],
+  );
+  return useCallback(() => {
+    const token = startRefresh(Date.now());
+    if (!token) return;
+    mine.current = token;
+    start(() => router.refresh());
+  }, [router]);
+}
+
+/** True while a background refresh runs: what shows may be old (make old actions inert). */
+export function useRevalidating(): boolean {
+  return useSyncExternalStore(subscribe, isRevalidating, () => false);
+}
+
+/** How many refreshes have cleared the router's cache (to reset prefetch bookkeeping). */
+export function useCacheClears(): number {
+  return useSyncExternalStore(subscribe, cacheClears, () => 0);
 }

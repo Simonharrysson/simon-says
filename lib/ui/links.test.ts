@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isClientRoute } from "./links";
+import { isClientRoute, mayPrefetchData } from "./links";
 
 describe("isClientRoute", () => {
   it("app pages navigate client-side", () => {
@@ -15,5 +15,17 @@ describe("isClientRoute", () => {
   it("only whole path segments count", () => {
     expect(isClientRoute("/meetingsarkiv")).toBe(true);
     expect(isClientRoute("/apis")).toBe(true);
+  });
+});
+
+describe("mayPrefetchData", () => {
+  const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  it("the rail's sections and an org's page render ahead with data", () => {
+    for (const href of ["/hem", "/installningar", "/orgs", `/orgs/${ORG}`, `/orgs/${ORG}?flik=installningar`]) expect(mayPrefetchData(href), href).toBe(true);
+  });
+  it("everything else warms its loading state only: /privat (creates the space), deeper pages, full loads", () => {
+    for (const href of ["/privat", "/privat?fel=x", "/privat/ctx", `/orgs/${ORG}/protokoll`, `/orgs/${ORG}/mote/x`, "/meetings/abc", "/api/health", "/login", "/hem#x", null]) {
+      expect(mayPrefetchData(href), String(href)).toBe(false);
+    }
   });
 });
