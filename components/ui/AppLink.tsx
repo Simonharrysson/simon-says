@@ -4,6 +4,7 @@ import Link, { type LinkProps } from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type AnchorHTMLAttributes, type Ref } from "react";
 import { useCacheClears } from "@/components/views/Freshness";
+import { isStale } from "@/lib/ui/deployment";
 import { isClientRoute, mayPrefetchData } from "@/lib/ui/links";
 
 /** The view-transition type of a link navigation (app/(app)/layout.tsx). */
@@ -44,7 +45,8 @@ const REWARM_MS = 30_000;
 function useWarmAhead(href: string, enabled: boolean, router: ReturnType<typeof useRouter>) {
   const clears = useCacheClears();
   useEffect(() => {
-    if (!enabled) return;
+    // A newer deployment serves the site: the next click is a full load (lib/ui/deployment.ts).
+    if (!enabled || isStale()) return;
     const now = Date.now();
     if (now - (warmedAt.get(href) ?? 0) < REWARM_MS) return;
     warmedAt.set(href, now);
@@ -62,7 +64,7 @@ export function AppLink({ href, prefetch = "intent", data, onMouseEnter, onFocus
   const client = isClientRoute(href) && !rest.target && rest.download === undefined;
   const full = client && (data ?? mayPrefetchData(href));
   // `kind` "full" is next's PrefetchKind.FULL (the data too); the public type does not list it.
-  const warm = () => router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
+  const warm = () => !isStale() && router.prefetch(href, full ? ({ kind: "full" } as Parameters<typeof router.prefetch>[1]) : undefined);
   useWarmAhead(href, client && prefetch === "warm" && full, router);
   if (!client) {
     return <a href={href} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;

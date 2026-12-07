@@ -140,5 +140,5 @@ export function isSignedInArea(pathname: string): boolean {
 export const config = {
   // Skip static assets (incl. public/pcm-worklet.js), the OAuth callback and the Mac app's sign-in redeem (both set
   // the session themselves) and cron/health. The MCP server and its OAuth endpoints (Bearer tokens, no session cookies) skip it too.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|auth/callback|api/desktop/auth/redeem|api/health|api/mcp|api/oauth/|\\.well-known/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|auth/callback|api/desktop/auth/redeem|api/health|api/version|api/mcp|api/oauth/|\\.well-known/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|js)$).*)"],
 };

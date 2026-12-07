@@ -3,6 +3,8 @@ import { crossSite } from "@/lib/origin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ENROL_MAX_BYTES } from "@/lib/voice/consent";
 import { enrolVoice, readLimited } from "@/lib/voice/enrol";
+import { currentConsent } from "@/lib/voice/consent-text";
+import { LOCALE_COOKIE } from "@/lib/i18n/config";
 
 export const dynamic = "force-dynamic";
 // The voiceprint is made here, by the speaker model (lib/voice/embed.ts): a few seconds.
@@ -15,6 +17,9 @@ const noStore = { "cache-control": "no-store" };
  * most ~28 s, as 16 kHz mono WAV (the browser decodes its own recording). Header x-voice-consent:
  * the consent version the user ticked (must be the current one). The voiceprint is made in this
  * function and the recording dropped; only the encrypted voiceprint is kept. Answers { ok } or { error }.
+ * A "consent" refusal (the page was built before the text changed) also carries the current
+ * version and text ({ consent: { version, title, text } }), so the page can ask again and resend
+ * the same reading (lib/voice/refusal.ts).
  */
 export async function POST(request: NextRequest) {
   // A voice sample only from this site's own page, never posted by another site with the cookies.
@@ -32,5 +37,8 @@ export async function POST(request: NextRequest) {
   const result = await enrolVoice(user.id, bytes, request.headers.get("x-voice-consent") ?? "");
   if (result.ok) return NextResponse.json({ ok: true }, { headers: noStore });
   const status = { off: 503, consent: 400, bad_audio: 415, short: 422, rate: 429, failed: 500 }[result.reason];
+  if (result.reason === "consent") {
+    return NextResponse.json({ error: "consent", consent: currentConsent(request.cookies.get(LOCALE_COOKIE)?.value) }, { status, headers: noStore });
+  }
   return NextResponse.json({ error: result.reason }, { status, headers: noStore });
 }

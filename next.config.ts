@@ -36,6 +36,11 @@ const VOICE_EXCLUDES = [
 ];
 
 const nextConfig: NextConfig = {
+  // The deployment this build is (lib/ui/deployment.ts): the page's code and /api/version carry the
+  // same id, so a tab can tell it runs an older deployment's code. Vercel sets both at build
+  // (NEXT_DEPLOYMENT_ID with Skew Protection on); empty elsewhere (dev, tests), which turns the
+  // check off. Never `deploymentId` itself: Next sets that from NEXT_DEPLOYMENT_ID on its own.
+  env: { SS_DEPLOYMENT_ID: process.env.NEXT_DEPLOYMENT_ID || process.env.VERCEL_DEPLOYMENT_ID || "" },
   // "Ladda ner" and the file upload (0074): pdfkit loads its standard fonts at runtime (package
   // imports) and unpdf its pdf.js build, so they (and mammoth) run from node_modules, never
   // bundled; pdfkit's files go with the export route.

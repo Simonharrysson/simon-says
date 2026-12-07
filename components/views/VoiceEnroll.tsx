@@ -18,6 +18,8 @@ import { recordingToWav } from "@/lib/voice/browser-wav";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followNext, followPause, initialFollow, makeScript, splitWords, type FollowState } from "@/lib/voice/follow";
 import { followTokens, type FollowTokens } from "@/lib/voice/follow-token";
+import { enrolOutcome, splitConsentLink, testFailure, type EnrolFailure, type ServerConsent, type TestFailure } from "@/lib/voice/refusal";
+import { holdPageLoad } from "@/lib/ui/deployment";
 import { cn } from "@/lib/utils";
 import { useSectionSummary } from "./AccountSection";
 
@@ -26,11 +28,37 @@ import { useSectionSummary } from "./AccountSection";
 // each word lights up as it is heard, from a live transcript that is used only to follow along and
 // never stored, lib/voice/follow.ts; a path of four dots fills), processing (our own server makes
 // the voiceprint), done ("Simon Says känner igen din röst", record again, delete), failed (why, try
-// again). The recording is decoded here and goes to /api/voice/enrol as 16 kHz WAV, and is never
-// kept; only the voiceprint is, encrypted. Too little voice is refused before anything is sent.
+// again), reconsent (the consent text changed since the page was built: the new text, a new tick,
+// and the same reading is sent again; lib/voice/refusal.ts). The recording is decoded here and goes
+// to /api/voice/enrol as 16 kHz WAV; the page holds it only until it is saved, refused for good or
+// thrown away, and only the voiceprint is kept, encrypted. Too little voice is refused before
+// anything is sent.
 
-export type VoiceState = "none" | "recording" | "processing" | "done" | "failed";
-type Failure = "mic" | "short" | "rate" | "off" | "failed" | "offline";
+export type VoiceState = "none" | "recording" | "processing" | "done" | "failed" | "reconsent";
+type Failure = "mic" | EnrolFailure;
+
+/** The message key of each failure (account.voice.errors.*). */
+const FAILURE_KEY = {
+  mic: "mic",
+  short: "short",
+  rate: "rate",
+  off: "off",
+  failed: "failed",
+  offline: "offline",
+  bad_audio: "badAudio",
+  signed_out: "signedOut",
+} as const satisfies Record<Failure, string>;
+
+/** The message of each "Testa" failure (account.voice.*). */
+const TEST_FAILURE_KEY = {
+  rate: "testRate",
+  failed: "testFailed",
+  off: "testOff",
+  no_voice: "testNoVoice",
+  bad_audio: "testBadAudio",
+  offline: "testOffline",
+  signed_out: "testSignedOut",
+} as const satisfies Record<TestFailure, string>;
 
 const SENTENCES = ["s1", "s2", "s3", "s4"] as const;
 const TEST_SENTENCES = ["test1", "test2", "test3"] as const;
@@ -56,6 +84,7 @@ export function VoiceEnroll({
   deleteFailed,
   initialTest,
   previewBySentence,
+  initialConsent,
 }: {
   /** When the voice was added; null: not added. */
   enrolledAt: string | null;
@@ -76,6 +105,8 @@ export function VoiceEnroll({
   initialTest?: TestPhase;
   /** The design gallery: the recording, sentence by sentence (no live transcript). */
   previewBySentence?: boolean;
+  /** The design gallery: the changed consent to show in "reconsent". */
+  initialConsent?: ServerConsent;
 }) {
   const t = useTranslations("account.voice");
   const format = useFormatter();
@@ -92,17 +123,78 @@ export function VoiceEnroll({
   const [supported, setSupported] = useState(true);
   /** The live transcript's token, asked for as soon as the person shows they are about to read. */
   const [tokens] = useState(() => followTokens());
+  /** The changed consent the server sent (state "reconsent"): its text is what is agreed to. */
+  const [newConsent, setNewConsent] = useState<ServerConsent | null>(initialConsent ?? null);
+  /**
+   * The reading as sent (16 kHz WAV), held while it may still be sent again (a changed consent, no
+   * connection), so nobody has to read twice. Dropped once saved, refused for good, or thrown away.
+   */
+  const held = useRef<{ wav: Blob; ms: number; version: string } | null>(null);
+  /** No connection, the reading held: "Skicka igen" sends it as it was. */
+  const [resendable, setResendable] = useState(false);
   useEffect(() => setSupported(recorderType() !== null || initialState !== undefined), [initialState]);
   useEffect(() => {
     // A delete (server action + refresh) or another tab: follow the stored state.
     if (initialState) return;
     setSince(enrolledAt);
-    setState((s) => (s === "recording" || s === "processing" ? s : enrolledAt ? "done" : s === "done" ? "none" : s));
+    setState((s) => (s === "recording" || s === "processing" || s === "reconsent" ? s : enrolledAt ? "done" : s === "done" ? "none" : s));
   }, [enrolledAt, initialState]);
   useSectionSummary(state === "done" ? t("summaryOn") : t("summaryOff"), state === "done");
 
+  /** Sends the held reading with the consent version agreed to, and shows what came of it. */
+  const send = useCallback(
+    async (version: string) => {
+      const reading = held.current;
+      if (!reading) return;
+      reading.version = version;
+      setResendable(false);
+      setState("processing");
+      let status: number | null = null;
+      let body: unknown = null;
+      try {
+        const res = await fetch("/api/voice/enrol", {
+          method: "POST",
+          headers: { "content-type": "audio/wav", "x-voice-consent": version },
+          body: reading.wav,
+        });
+        status = res.status;
+        body = await res.json().catch(() => null);
+      } catch {
+        /* no connection: status stays null */
+      }
+      const outcome = enrolOutcome(status, body);
+      if (outcome.kind === "ok") {
+        held.current = null;
+        setNewConsent(null);
+        setSince(new Date().toISOString());
+        setTook(reading.ms);
+        setTest("offer");
+        setFailure(null);
+        setState("done");
+        router.refresh();
+        return;
+      }
+      if (outcome.kind === "consent") {
+        // Never agreed for the person: the new text, unticked, and the same reading waits.
+        setConsent(false);
+        setNewConsent(outcome.consent);
+        setFailure(null);
+        setState("reconsent");
+        return;
+      }
+      // Only a lost connection keeps the reading to send again; anything else means reading again.
+      if (outcome.failure !== "offline") held.current = null;
+      setResendable(outcome.failure === "offline");
+      setFailure(outcome.failure);
+      setState("failed");
+    },
+    [router],
+  );
+
   const finish = useCallback(
     async (blob: Blob, ms: number, voicedMs: number | null) => {
+      held.current = null;
+      setResendable(false);
       // Too short, or too little voice in it (too quiet, or not read): say so, send nothing.
       if (ms < ENROL_MIN_MS || (voicedMs !== null && voicedMs < ENROL_MIN_VOICED_MS)) {
         setFailure("short");
@@ -110,39 +202,29 @@ export function VoiceEnroll({
         return;
       }
       setState("processing");
-      let wav: Blob;
       try {
-        wav = await recordingToWav(blob);
+        held.current = { wav: await recordingToWav(blob), ms, version: VOICE_CONSENT_VERSION };
       } catch {
         setFailure("failed");
         setState("failed");
         return;
       }
-      try {
-        const res = await fetch("/api/voice/enrol", {
-          method: "POST",
-          headers: { "content-type": "audio/wav", "x-voice-consent": VOICE_CONSENT_VERSION },
-          body: wav,
-        });
-        const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-        if (res.ok && body.ok) {
-          setSince(new Date().toISOString());
-          setTook(ms);
-          setTest("offer");
-          setFailure(null);
-          setState("done");
-          router.refresh();
-          return;
-        }
-        const known: Failure[] = ["rate", "off", "short"];
-        setFailure(known.includes(body.error as Failure) ? (body.error as Failure) : "failed");
-      } catch {
-        setFailure("offline");
-      }
-      setState("failed");
+      await send(VOICE_CONSENT_VERSION);
     },
-    [router],
+    [send],
   );
+
+  /** Back to the start, the held reading thrown away. */
+  const startOver = useCallback(() => {
+    held.current = null;
+    setResendable(false);
+    setNewConsent(null);
+    setConsent(false);
+    setFailure(null);
+    setTook(null);
+    setTest(null);
+    setState("none");
+  }, []);
 
   if (loadFailed) {
     return (
@@ -186,13 +268,7 @@ export function VoiceEnroll({
               setPhase={setTest}
               tokens={tokens}
               preview={initialTest !== undefined}
-              recordAgain={() => {
-                setConsent(false);
-                setFailure(null);
-                setTook(null);
-                setTest(null);
-                setState("none");
-              }}
+              recordAgain={startOver}
             />
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -201,13 +277,7 @@ export function VoiceEnroll({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => {
-                  setConsent(false);
-                  setFailure(null);
-                  setTook(null);
-                  setTest(null);
-                  setState("none");
-                }}
+                onClick={startOver}
               >
                 {t("again")}
               </Button>
@@ -231,6 +301,18 @@ export function VoiceEnroll({
           preview={initialState === "recording"}
           previewMode={previewBySentence ? "sentences" : "words"}
         />
+      ) : state === "reconsent" && newConsent ? (
+        <Reconsent
+          consent={newConsent}
+          checked={consent}
+          setChecked={setConsent}
+          id={`${id}-reconsent`}
+          onSave={() => void send(newConsent.version)}
+          onDiscard={() => {
+            startOver();
+            if (since) setState("done");
+          }}
+        />
       ) : state === "processing" ? (
         <div className="flex min-h-24 items-center gap-3" role="status">
           <VoiceOrb waiting size="sm" />
@@ -252,7 +334,18 @@ export function VoiceEnroll({
             <p className="max-w-[68ch] text-ink-2">{t("intro")}</p>
           </div>
           {state === "failed" && failure && (
-            <Banner tone={failure === "off" ? "warning" : "danger"}>{t(`errors.${failure}`)}</Banner>
+            <Banner
+              tone={failure === "off" ? "warning" : "danger"}
+              action={
+                failure === "offline" && resendable ? (
+                  <Button variant="secondary" size="sm" onClick={() => held.current && void send(held.current.version)}>
+                    {t("resend")}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {t(`errors.${FAILURE_KEY[failure]}`)}
+            </Banner>
           )}
           {!supported ? (
             <Banner tone="warning" live={false}>
@@ -306,6 +399,50 @@ export function VoiceEnroll({
   );
 }
 
+/**
+ * The consent text changed since this page was built (a deploy while it was open): the server's
+ * new text, unticked, and the reading just made waits to be sent with it. Nothing is sent until
+ * the new text is ticked; thrown away, nothing is kept.
+ */
+function Reconsent({
+  consent,
+  checked,
+  setChecked,
+  id,
+  onSave,
+  onDiscard,
+}: {
+  consent: ServerConsent;
+  checked: boolean;
+  setChecked: (v: boolean) => void;
+  id: string;
+  onSave: () => void;
+  onDiscard: () => void;
+}) {
+  const t = useTranslations("account.voice");
+  const { before, link, after } = splitConsentLink(consent.text);
+  return (
+    <div className="flex animate-panel-in flex-col gap-4">
+      <Banner tone="info" title={t("consentChanged")}>
+        {t("consentChangedText")}
+      </Banner>
+      <Check id={id} title={consent.title} checked={checked} onCheckedChange={(v) => setChecked(v === true)}>
+        {before}
+        {link !== null && <a href="/trygghet">{link}</a>}
+        {after}
+      </Check>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" disabled={!checked} onClick={onSave}>
+          {t("consentSave")}
+        </Button>
+        <Button variant="ghost" onClick={onDiscard}>
+          {t("consentDiscard")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 type TestPhase =
   | "offer"
   | "recording"
@@ -314,7 +451,7 @@ type TestPhase =
   | { outcome: "match" | "near" | "miss"; confidence: number }
   /** Too little speech to say anything: no score, read it again. */
   | { outcome: "short" }
-  | { error: "rate" | "failed" };
+  | { error: TestFailure };
 
 /**
  * "Testa", right after an enrolment: read one more short sentence and hear at once whether Simon
@@ -344,8 +481,15 @@ function SelfTest({
         return;
       }
       setPhase("checking");
+      let wav: Blob;
       try {
-        const res = await fetch("/api/voice/test", { method: "POST", headers: { "content-type": "audio/wav" }, body: await recordingToWav(blob) });
+        wav = await recordingToWav(blob);
+      } catch {
+        setPhase({ error: "failed" });
+        return;
+      }
+      try {
+        const res = await fetch("/api/voice/test", { method: "POST", headers: { "content-type": "audio/wav" }, body: wav });
         const body = (await res.json().catch(() => ({}))) as { outcome?: string; confidence?: number; error?: string };
         if (res.ok && body.outcome === "short") {
           setPhase({ outcome: "short" });
@@ -355,9 +499,9 @@ function SelfTest({
           setPhase({ outcome: body.outcome, confidence: body.confidence });
           return;
         }
-        setPhase({ error: body.error === "rate" ? "rate" : "failed" });
+        setPhase({ error: testFailure(res.status, body) });
       } catch {
-        setPhase({ error: "failed" });
+        setPhase({ error: "offline" });
       }
     },
     [setPhase],
@@ -400,8 +544,14 @@ function SelfTest({
         </div>
       ) : "error" in phase ? (
         <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm text-ink-2">{phase.error === "rate" ? t("testRate") : t("testFailed")}</p>
-          {skip}
+          <p className="text-sm text-ink-2">{t(TEST_FAILURE_KEY[phase.error])}</p>
+          {phase.error === "no_voice" ? (
+            <Button variant="secondary" size="sm" onClick={recordAgain}>
+              {t("again")}
+            </Button>
+          ) : (
+            skip
+          )}
         </div>
       ) : phase.outcome === "short" ? (
         <div className="flex flex-col gap-3">
@@ -702,6 +852,9 @@ function Recorder({
     progressWall.current = Date.now();
     setMode(m);
   }, []);
+
+  // While the mic is open, a new deploy never turns a click into a full page load (lib/ui/deployment.ts).
+  useEffect(() => (preview ? undefined : holdPageLoad()), [preview]);
 
   useEffect(() => {
     if (preview) {
