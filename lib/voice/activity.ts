@@ -83,3 +83,13 @@ export function shouldStop(r: { elapsedMs: number; maxMs: number; minMs: number;
   if (r.elapsedMs >= r.maxMs) return true;
   return r.allReadForMs !== null && r.allReadForMs >= STOP_AFTER_READ_MS && canFinish(r);
 }
+
+/**
+ * Following the words: may a long pause move on by the voice alone (followPause's `enoughVoice`)?
+ * Only once the transcript has answered since the held audio was sent (`transcriptIn`): until then
+ * the words already read are still on their way, and moving on would match them to the next
+ * sentence, lighting words not read yet.
+ */
+export function stallEnoughVoice(r: { voicedMs: number; readingMs: number; share: number; transcriptIn: boolean }): boolean {
+  return r.transcriptIn && r.voicedMs >= r.share * r.readingMs;
+}
