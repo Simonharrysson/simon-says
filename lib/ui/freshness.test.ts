@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { isStale, renderedLocally, resetClock, STALE_MS } from "./freshness";
+import { isStale, noteRefresh, renderedLocally, resetClock, STALE_MS } from "./freshness";
 
 describe("freshness", () => {
   beforeEach(() => resetClock());
@@ -30,5 +30,17 @@ describe("freshness", () => {
     // Rendered 10 s before it shows: fresh.
     const fresh = renderedLocally(t + 40_000 - skew, t + 50_000);
     expect(isStale(fresh, t + 50_000, 0)).toBe(false);
+  });
+
+  it("the refresh a write asked for is not refreshed again (no burst within the clock slack)", () => {
+    const t = 1_000_000;
+    renderedLocally(t, t + 300);
+    // A write lands at t+5000; the page shown then is refreshed once.
+    expect(isStale(renderedLocally(t + 1_000, t + 5_100), t + 5_100, t + 5_000)).toBe(true);
+    noteRefresh(t + 5_100);
+    // The refresh's render (server time just before the write's note, inside the slack) is fresh.
+    expect(isStale(renderedLocally(t + 4_900, t + 5_300), t + 5_300, t + 5_000)).toBe(false);
+    // A later write still counts.
+    expect(isStale(renderedLocally(t + 4_900, t + 9_000), t + 9_000, t + 8_000)).toBe(true);
   });
 });

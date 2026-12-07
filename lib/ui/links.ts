@@ -17,16 +17,16 @@ export function isClientRoute(href: string | undefined | null): href is string {
   return !FULL_LOAD.test(href);
 }
 
-// Pages whose GET does something besides reading: never rendered ahead of a click. /privat
-// creates the user's Privat space on the first visit (lib/privat/space.ts), which would also end
-// "brand new" (Hem sends a brand-new user to Organisationer).
-const NO_DATA_PREFETCH = /^\/privat(\?|#|$)/;
+// Pages that may be rendered ahead of a click with their data (checked to only read on GET): the
+// top rail's sections and an org's own page (any tab). Every other link warms only its loading
+// state. Not /privat: its first visit creates the user's Privat space (lib/privat/space.ts), which
+// would also end "brand new" (Hem sends a brand-new user to Organisationer).
+const DATA_PREFETCH = /^\/(hem|installningar|orgs|orgs\/[0-9a-f-]{36})(\?[^#]*)?$/i;
 
 /**
  * May this client route be prefetched with its data (a full render, kept by the router for
- * staleTimes.static), not only its loading state? Every client route reads only, except the ones
- * above.
+ * staleTimes.static), not only its loading state? Only the pages above.
  */
 export function mayPrefetchData(href: string | undefined | null): href is string {
-  return isClientRoute(href) && !NO_DATA_PREFETCH.test(href);
+  return isClientRoute(href) && DATA_PREFETCH.test(href);
 }

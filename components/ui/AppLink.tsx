@@ -12,7 +12,8 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   href: string;
   ref?: Ref<HTMLAnchorElement>;
   /**
-   * When to warm the route, with its data where that is safe (lib/ui/links.ts `mayPrefetchData`):
+   * When to warm the route, with its data where that is allowed (lib/ui/links.ts `mayPrefetchData`;
+   * other routes warm their loading state only):
    * - "intent" (default): on hover, focus or touch, so a long list never floods the server;
    * - "warm": as soon as the link shows, and again whenever the router's cache is cleared (a
    *   refresh): the top rail's sections, few and nearly always used, so a click shows them from
@@ -20,6 +21,11 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
    * - "viewport": the loading state only, as the link shows.
    */
   prefetch?: "viewport" | "intent" | "warm";
+  /**
+   * Override `mayPrefetchData` for this link: true when the caller knows the page only reads now
+   * (Privat once its space exists), false to never prefetch its data.
+   */
+  data?: boolean;
   /** A client navigation is starting (next/link's; never called for a plain <a>). */
   onNavigate?: LinkProps["onNavigate"];
 };
@@ -29,12 +35,12 @@ export type AppLinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
  * stays and the route's skeleton shows at once); everything else (lib/ui/links.ts: the live
  * page, route handlers, other sites, new tabs, downloads) is a plain <a>.
  */
-export function AppLink({ href, prefetch = "intent", onMouseEnter, onFocus, onTouchStart, onNavigate, ...rest }: AppLinkProps) {
+export function AppLink({ href, prefetch = "intent", data, onMouseEnter, onFocus, onTouchStart, onNavigate, ...rest }: AppLinkProps) {
   const router = useRouter();
   if (!isClientRoute(href) || rest.target || rest.download !== undefined) {
     return <a href={href} onMouseEnter={onMouseEnter} onFocus={onFocus} onTouchStart={onTouchStart} {...rest} />;
   }
-  const full = mayPrefetchData(href);
+  const full = data ?? mayPrefetchData(href);
   if (prefetch === "viewport" || prefetch === "warm") {
     // prefetch={true}: next's full prefetch (the page's data, kept for staleTimes.static); `null`:
     // its default (the loading state). A kept copy is revalidated when it shows (Freshness.tsx).

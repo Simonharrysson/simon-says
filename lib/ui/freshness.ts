@@ -20,12 +20,25 @@ export function renderedLocally(renderedAt: number, now: number): number {
   return renderedAt + offset - SLACK_MS;
 }
 
-/** Should a copy rendered at `renderedLocal` (this tab's clock) be refreshed now? Pure. */
+/** When this tab last asked for a refresh (this tab's clock): a change before it is answered by it. */
+let refreshedAt = 0;
+
+/** A background refresh starts now. */
+export function noteRefresh(now: number): void {
+  refreshedAt = now;
+}
+
+/**
+ * Should a copy rendered at `renderedLocal` (this tab's clock) be refreshed now? A change after
+ * the render counts only if no refresh was asked for since it: the refresh's own render (or a
+ * server action's), arriving within the clock slack of the change, never starts another one.
+ */
 export function isStale(renderedLocal: number, now: number, lastChangeAt: number): boolean {
-  return lastChangeAt >= renderedLocal || now - renderedLocal > STALE_MS;
+  return (lastChangeAt >= renderedLocal && lastChangeAt > refreshedAt) || now - renderedLocal > STALE_MS;
 }
 
 /** Test only: forget the clock offset. */
 export function resetClock(): void {
   offset = Number.POSITIVE_INFINITY;
+  refreshedAt = 0;
 }

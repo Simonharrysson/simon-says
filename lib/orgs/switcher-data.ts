@@ -22,11 +22,17 @@ interface Row {
   org_members: { role: "admin" | "member" }[];
 }
 
-export const loadSwitcherOrgs = cache(async (db: SupabaseClient, userId: string): Promise<SwitcherOrg[]> => {
+/**
+ * The switcher's orgs, and whether the user's Privat space exists yet (the same read; then /privat
+ * only reads on GET and may be rendered ahead: components/views/AppNav.tsx).
+ */
+export const loadSwitcherOrgs = cache(async (db: SupabaseClient, userId: string): Promise<{ orgs: SwitcherOrg[]; hasPrivat: boolean }> => {
   try {
     const { data, error } = await db.from("orgs").select(COLUMNS).eq("org_members.user_id", userId).order("created_at");
     if (error) throw new Error(error.message);
-    return ((data ?? []) as unknown as Row[])
+    const rows = (data ?? []) as unknown as Row[];
+    const hasPrivat = rows.some((o) => o.kind === "privat");
+    const orgs: SwitcherOrg[] = rows
       .filter((o) => (o.kind ?? "forening") !== "privat")
       .map((o) => {
         const role = o.org_members[0]?.role === "admin" ? "admin" : "member";
@@ -40,8 +46,9 @@ export const loadSwitcherOrgs = cache(async (db: SupabaseClient, userId: string)
           tabs: switcherTabs({ tree: modules.tree, isAdmin: role === "admin" }),
         };
       });
+    return { orgs, hasPrivat };
   } catch (err) {
     console.error(`org switcher: ${(err as Error).message}`);
-    return [];
+    return { orgs: [], hasPrivat: false };
   }
 });

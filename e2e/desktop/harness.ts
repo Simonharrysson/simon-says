@@ -137,6 +137,8 @@ export interface SwitchTiming {
   prefetches: number;
   /** Every request to the site while the switch settled. */
   requests: number;
+  /** Cumulative layout shift from the click until the network was quiet (0 is the goal). */
+  cls: number;
 }
 
 /**
@@ -161,6 +163,14 @@ export async function timeSwitch(
         let feedback = -1;
         const startH1 = document.querySelector("h1")?.textContent?.trim();
         document.addEventListener("click", () => (t0 = performance.now()), { capture: true, once: true });
+        // Layout shift from the click on (the swap and any background refresh), read after it settles.
+        const w = window as unknown as { __switchCls: number; __switchClsObs?: PerformanceObserver };
+        w.__switchCls = 0;
+        w.__switchClsObs?.disconnect();
+        w.__switchClsObs = new PerformanceObserver((list) => {
+          for (const e of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!e.hadRecentInput) w.__switchCls += e.value;
+        });
+        w.__switchClsObs.observe({ type: "layout-shift" });
         const deadline = setTimeout(() => {
           const busy = document.querySelector('main [aria-busy="true"], main [data-slot="skeleton"]');
           const h1 = document.querySelector("h1")?.textContent?.trim();
@@ -192,8 +202,14 @@ export async function timeSwitch(
   await page.waitForLoadState("networkidle").catch(() => undefined);
   await page.waitForTimeout(300);
   const reqs = log.since(t0);
+  const cls = await page.evaluate(() => {
+    const w = window as unknown as { __switchCls: number; __switchClsObs?: PerformanceObserver };
+    w.__switchClsObs?.disconnect();
+    return Math.round(w.__switchCls * 1000) / 1000;
+  });
   return {
     ...inPage,
+    cls,
     rscNavigations: reqs.filter((r) => r.rsc && !r.prefetch).length,
     prefetches: reqs.filter((r) => r.prefetch).length,
     requests: reqs.length,

@@ -11,8 +11,8 @@ import { MeetingCardsSkeleton } from "./MeetingCardsSkeleton";
 /** moten | installningar, and personer with the tree (0050, 0072). */
 export type OrgTabId = "moten" | "installningar" | "personer";
 
-/** How long next keeps a full prefetch (staleTimes.static, 5 min): only then is it fetched again. */
-const KEPT_MS = 5 * 60_000;
+/** How long next keeps a full prefetch (staleTimes.static, 30 min: next.config.ts): only then is it fetched again. */
+const KEPT_MS = 30 * 60_000;
 
 /**
  * The förening page's tab bar and panels. The tabs stay real links (`?flik=`, shareable and

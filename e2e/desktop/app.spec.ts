@@ -128,9 +128,13 @@ test.describe("signed in", () => {
       // request counts): Hem shows at once, then the new task arrives without a reload.
       await db.from("context_tasks").insert({ context_id: privatContext, meeting_id: privatMeeting, text: "Skriva labbrapport", mine: true });
       await page.evaluate(() => fetch("/api/health", { method: "POST" }).catch(() => null));
+      const clicked = Date.now();
       await rail.getByRole("link", { name: "Hem" }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Hem" })).toBeVisible();
       await expect(main.getByText("Skriva labbrapport").first()).toBeVisible();
+      // One background refresh answers the write: never a burst of them.
+      await page.waitForTimeout(2_500);
+      expect(desktop.log.since(clicked).filter((r) => r.rsc && !r.prefetch).length).toBeLessThanOrEqual(1);
 
       // No write this time, but the copy in memory is older than 30 s by the time it shows.
       await rail.getByRole("link", { name: "Konto" }).click();
@@ -140,6 +144,27 @@ test.describe("signed in", () => {
       await rail.getByRole("link", { name: "Hem" }).click();
       await expect(page.getByRole("heading", { level: 1, name: "Hem" })).toBeVisible();
       await expect(main.getByText("Boka handledning").first()).toBeVisible();
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  test("signing out leaves nothing of the account in the window", async ({ db, seedOrg, newEmail }) => {
+    const { desktop } = await signedInDesktop(db, seedOrg, newEmail("desktop-out"));
+    try {
+      const { page } = desktop;
+      await expect(page.getByText("Boka lokalen").first()).toBeVisible();
+      // Let the rail render its sections ahead (they sit in memory with data).
+      await page.waitForLoadState("networkidle");
+      await page.waitForTimeout(1_000);
+      await page.getByRole("navigation", { name: "Huvudmeny" }).getByRole("button", { name: "Logga ut" }).click();
+      await expect(page).toHaveURL(/\/login/);
+      // The sign-in page reloads itself when reached by a client navigation: a new document.
+      await expect.poll(() => page.evaluate(() => new URL((performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).name).pathname)).toBe("/login");
+      await page.goBack();
+      await page.waitForLoadState("networkidle");
+      await expect(page).toHaveURL(/\/login/);
+      await expect(page.getByText("Boka lokalen")).toHaveCount(0);
     } finally {
       await desktop.close();
     }

@@ -19,8 +19,13 @@ describe("isClientRoute", () => {
 });
 
 describe("mayPrefetchData", () => {
-  it("read-only client routes render ahead; /privat (creates the space) and full loads never", () => {
-    for (const href of ["/hem", "/installningar", "/orgs", "/orgs/abc?flik=installningar", "/privat/ctx", "/privat/mote/x"]) expect(mayPrefetchData(href), href).toBe(true);
-    for (const href of ["/privat", "/privat?fel=x", "/privat#a", "/meetings/abc", "/api/health", "/login", null]) expect(mayPrefetchData(href), String(href)).toBe(false);
+  const ORG = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  it("the rail's sections and an org's page render ahead with data", () => {
+    for (const href of ["/hem", "/installningar", "/orgs", `/orgs/${ORG}`, `/orgs/${ORG}?flik=installningar`]) expect(mayPrefetchData(href), href).toBe(true);
+  });
+  it("everything else warms its loading state only: /privat (creates the space), deeper pages, full loads", () => {
+    for (const href of ["/privat", "/privat?fel=x", "/privat/ctx", `/orgs/${ORG}/protokoll`, `/orgs/${ORG}/mote/x`, "/meetings/abc", "/api/health", "/login", "/hem#x", null]) {
+      expect(mayPrefetchData(href), String(href)).toBe(false);
+    }
   });
 });
