@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Presence, PresenceLi } from "@/components/motion/Presence";
 import { AppLink } from "@/components/ui/AppLink";
+import { LiveGate } from "./OrgTabsShell";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconAlert, IconArrowRight, IconCheck, IconChevronDown, IconUsers } from "@/components/ui/icons";
@@ -205,7 +206,7 @@ function MeetingCard({ meeting, content, info, orgId, userId, liveMeetingHref }:
   const titleId = `mote-${meeting.id}-titel`;
   const finished = meeting.status === "done" || meeting.status === "abandoned";
   const names = content?.attendees ?? [];
-  return (
+  const card = (
     <article aria-labelledby={titleId} data-slot="card" data-meeting-card className={cn(cardBase, href && cardOpens)}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
         <time dateTime={meeting.started_at} className="tabular-nums">
@@ -238,6 +239,9 @@ function MeetingCard({ meeting, content, info, orgId, userId, liveMeetingHref }:
       )}
     </article>
   );
+  // A running or resumable meeting's card leads into its live page, like Fortsätt: held while the
+  // panel may be old (components/views/OrgTabsShell.tsx LiveGate).
+  return running ? <LiveGate>{card}</LiveGate> : card;
 }
 
 /** An imported protocol: the same card, quieter, and not a link (it has no page in the app). */

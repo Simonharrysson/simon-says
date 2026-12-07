@@ -12,7 +12,14 @@ import { APP_URL, e2eEnv, FAKE_URL } from "./e2e/env";
 
 const CI = Boolean(process.env.CI);
 const external = process.env.DESKTOP_URL;
-const env = external ? {} : e2eEnv();
+// The database round trip production pays (Vercel arn1 to Supabase eu-west-1, ~30 ms), added
+// between the app and the local stack (e2e/fakes/slow-db.ts) so server time counts its rounds.
+// E2E_DB_RTT_MS=0: the local stack directly.
+const DB_RTT_MS = Number(process.env.E2E_DB_RTT_MS ?? 30);
+const SLOW_DB_PORT = 54390;
+const base = external ? {} : e2eEnv();
+// PERF_LOG: server render timings in the app's output (lib/perf/log.ts), printed on CI.
+const env: Record<string, string> = external ? base : { ...base, PERF_LOG: "1", ...(DB_RTT_MS ? { SUPABASE_URL: `http://127.0.0.1:${SLOW_DB_PORT}` } : {}) };
 
 export default defineConfig({
   testDir: "e2e/desktop",
@@ -30,6 +37,17 @@ export default defineConfig({
   webServer: external
     ? undefined
     : [
+        ...(DB_RTT_MS
+          ? [
+              {
+                command: `npx tsx e2e/fakes/slow-db.ts ${SLOW_DB_PORT} ${(base as Record<string, string>).SUPABASE_URL} ${DB_RTT_MS / 2}`,
+                port: SLOW_DB_PORT,
+                reuseExistingServer: !CI,
+                stdout: "ignore" as const,
+                stderr: "pipe" as const,
+              },
+            ]
+          : []),
         {
           command: "npx tsx --conditions=react-server e2e/fakes/server.ts",
           url: `${FAKE_URL}/__e2e/health`,

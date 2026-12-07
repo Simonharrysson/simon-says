@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { reducedMotion } from "@/lib/motion";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -18,20 +18,18 @@ function measure(root: HTMLElement, key: string | null | undefined): Box | null 
 }
 
 /**
- * A sliding active marker and hover pill for a row of links (the top rail, a förening's tabs):
- * one element each, moved with transform on the app's spring (width follows; both are absolutely
+ * A sliding active marker for a row of links (the top rail, a förening's tabs, a segmented
+ * control): one element, moved with transform on the app's spring (width follows; it is absolutely
  * placed, so nothing else lays out). Items carry `data-slider-key`. Until the first measure (the
- * server HTML, no JS) the links' own `aria-current` styles show; once measured, the container
- * gets `data-slider` and CSS hands the look over to the marker (app/globals.css "Sliders").
- * The first placement, a resize and a font swap snap; only a change of item slides. The hover
- * pill is for a mouse only (touch "hovers" on tap) and fades in where it enters.
+ * server HTML, no JS) the links' own `aria-current` styles show; once measured, the container gets
+ * `data-slider` and CSS hands the look over to the marker (app/globals.css "Sliders"). The first
+ * placement, a resize and a font swap snap; only a change of item slides. Hover is the links' own
+ * CSS (no marker, no JS: nothing runs while a mouse moves over the row).
  */
 export function useSlider<T extends HTMLElement>(active: string | undefined) {
   const ref = useRef<T>(null);
-  const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [activeMark, setActive] = useState<Mark>({ box: null, snap: true });
-  const [hoverMark, setHover] = useState<Mark>({ box: null, snap: true });
-  const last = useRef<{ active?: string; hover: string | null }>({ hover: null });
+  const last = useRef<{ active?: string }>({});
 
   const place = useCallback(
     (resized: boolean) => {
@@ -39,10 +37,9 @@ export function useSlider<T extends HTMLElement>(active: string | undefined) {
       if (!root) return;
       const prev = last.current;
       setActive((m) => ({ box: measure(root, active), snap: resized || !m.box || prev.active === undefined || reducedMotion() }));
-      setHover((m) => ({ box: hoverKey ? measure(root, hoverKey) : m.box, snap: resized || !prev.hover || reducedMotion() }));
-      last.current = { active, hover: hoverKey };
+      last.current = { active };
     },
-    [active, hoverKey],
+    [active],
   );
 
   useLayoutEffect(() => place(false), [place]);
@@ -78,14 +75,5 @@ export function useSlider<T extends HTMLElement>(active: string | undefined) {
     ref,
     ready: activeMark.box !== null,
     activeStyle: style(activeMark, activeMark.box !== null),
-    hoverStyle: style(hoverMark, hoverKey !== null && hoverKey !== active),
-    hoverProps: {
-      onPointerOver: (e: PointerEvent) => {
-        if (e.pointerType !== "mouse") return;
-        const key = (e.target as Element).closest<HTMLElement>("[data-slider-key]")?.dataset.sliderKey ?? null;
-        if (key) setHoverKey(key);
-      },
-      onPointerLeave: () => setHoverKey(null),
-    },
   };
 }

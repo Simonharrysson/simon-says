@@ -7,6 +7,7 @@ import { AppNav } from "@/components/views/AppNav";
 import { DriveConsentNotice } from "@/components/google/DriveConsentNotice";
 import { TrackWrites } from "@/components/views/Freshness";
 import { ViewTransitionGuard } from "@/components/motion/ViewTransitionGuard";
+import { PageEntrance } from "@/components/motion/PageEntrance";
 import { SiteFooter } from "@/components/ui/SiteFooter";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { markInviteReturn, RETURN_COOKIE } from "@/lib/growth/claim";
@@ -37,7 +38,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         wideNav
         nav={<AppNav email={user.email ?? ""} signOut={signOut} hasPrivat={hasPrivat} />}
       />
-      {/* Link navigations (AppLink tags them "nav") crossfade the page under a still header.
+      {/* Link navigations (AppLink tags them "nav") crossfade the page under a still header; the top
+          rail's and the switcher's don't (switched quickly, they must never wait on an animation):
+          their page rises in instead (PageEntrance).
           Tab switches ("tab") don't animate here: their panel swap is a sync render, so
           OrgTabsShell fades the panel with CSS. Refreshes, server actions and back/forward don't
           animate. CSS: app/globals.css "View transitions". */}
@@ -46,7 +49,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <Suspense fallback={null}>
             <DriveConsentNotice />
           </Suspense>
-          {children}
+          <PageEntrance>{children}</PageEntrance>
         </main>
       </ViewTransition>
       <SiteFooter />

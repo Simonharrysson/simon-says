@@ -80,25 +80,55 @@ async function itemRows(db: SupabaseClient, ids: string[]): Promise<ChainItem[]>
   return out;
 }
 
-/** Per meeting id; empty when the rows could not be read (the list then shows dates only). */
-export async function loadMeetingList(db: SupabaseClient, orgId: string, and: string): Promise<Record<string, MeetingListInfo>> {
+/**
+ * Per meeting id; empty when the rows could not be read (the list then shows dates only).
+ * - `counts: false`: no "3 beslut · 5 uppgifter" read here (the caller adds them with `withCounts`
+ *   from note_items it reads anyway: the org page's meeting cards, lib/meetings/cards.ts);
+ * - `lengths: false`: no Testmöte length here. That one reads the transcript with the service role,
+ *   so a caller that reads this list before it has checked the viewer may see the org passes false
+ *   and adds them with `withTranscriptEnds` after the check.
+ */
+export async function loadMeetingList(
+  db: SupabaseClient,
+  orgId: string,
+  and: string,
+  opts: { counts?: boolean; lengths?: boolean } = {},
+): Promise<Record<string, MeetingListInfo>> {
+  const { counts: withItemCounts = true, lengths = true } = opts;
   try {
     const rows = await meetingRows(db, orgId);
-    const counts = await itemRows(db, rows.map((r) => r.id)).then(countItems, (err: Error) => {
-      console.error("org page: meeting counts unavailable", err?.message);
-      return new Map<string, { decisions: number; tasks: number }>();
-    });
-    // A Testmöte's length comes from its transcript (lib/meetings/duration.ts); real ones from the clock.
-    const tests = rows.filter((r) => r.is_test).slice(0, 20);
-    const ends = new Map(await Promise.all(tests.map(async (r) => [r.id, await transcriptEndMs(r.id)] as const)));
-    return Object.fromEntries(
-      rows.map((r) => [
-        r.id,
-        { title: meetingTitle(r, and), isTest: Boolean(r.is_test), decisions: counts.get(r.id)?.decisions ?? 0, tasks: counts.get(r.id)?.tasks ?? 0, ...(ends.has(r.id) ? { transcriptEndMs: ends.get(r.id) } : {}) },
-      ]),
+    const counts = withItemCounts
+      ? await itemRows(db, rows.map((r) => r.id)).then(countItems, (err: Error) => {
+          console.error("org page: meeting counts unavailable", err?.message);
+          return new Map<string, { decisions: number; tasks: number }>();
+        })
+      : new Map<string, { decisions: number; tasks: number }>();
+    const info: Record<string, MeetingListInfo> = Object.fromEntries(
+      rows.map((r) => [r.id, { title: meetingTitle(r, and), isTest: Boolean(r.is_test), decisions: counts.get(r.id)?.decisions ?? 0, tasks: counts.get(r.id)?.tasks ?? 0 }]),
     );
+    return lengths ? await withTranscriptEnds(info) : info;
   } catch (err) {
     console.error("org page: meeting list unavailable", (err as Error)?.message);
     return {};
   }
+}
+
+/** `info` with "3 beslut · 5 uppgifter" from `items` (decision and task rows of its meetings). */
+export function withCounts(info: Record<string, MeetingListInfo>, items: ChainItem[]): Record<string, MeetingListInfo> {
+  const counts = countItems(items);
+  return Object.fromEntries(Object.entries(info).map(([id, m]) => [id, { ...m, decisions: counts.get(id)?.decisions ?? 0, tasks: counts.get(id)?.tasks ?? 0 }]));
+}
+
+/**
+ * `info` with each Testmöte's length (≤ 20): where its transcript ends (lib/meetings/duration.ts,
+ * service role: only for meetings the caller read as the viewer, after it checked the viewer may
+ * see the org). Real meetings' lengths come from the clock.
+ */
+export async function withTranscriptEnds(info: Record<string, MeetingListInfo>): Promise<Record<string, MeetingListInfo>> {
+  const tests = Object.keys(info)
+    .filter((id) => info[id].isTest)
+    .slice(0, 20);
+  if (!tests.length) return info;
+  const ends = new Map(await Promise.all(tests.map(async (id) => [id, await transcriptEndMs(id)] as const)));
+  return Object.fromEntries(Object.entries(info).map(([id, m]) => [id, ends.has(id) ? { ...m, transcriptEndMs: ends.get(id) } : m]));
 }
