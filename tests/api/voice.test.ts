@@ -401,7 +401,7 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
 
       // After the meeting: a line that came late is scored by the cron's late-lines pass, once.
       await adminClient().from("segments").insert(line(3, "speaker_3", 1, 11));
-      await adminClient().from("meetings").update({ status: "ended", ended_at: new Date(Date.now() - 5 * 60_000).toISOString() }).eq("id", meetingId);
+      await adminClient().from("meetings").update({ status: "done", ended_at: new Date(Date.now() - 5 * 60_000).toISOString() }).eq("id", meetingId);
       expect((await drainVoiceJobs()).rescored).toBeGreaterThanOrEqual(1);
       expect(await countRows("voice_turns", "meeting_id", meetingId)).toBe(2);
       const { data: final } = await adminClient().from("audio_voice_jobs").select("lines_seen, final_at").eq("meeting_id", meetingId).single();
@@ -427,7 +427,9 @@ describe.skipIf(!hasLocalSupabase)("Röster (0081, 0106)", () => {
       expect((await adminClient().rpc("voice_candidate_count_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL })).data).toBe(1);
 
       // A result about an old voiceprint, a deleted voice or under 50 % is never stored.
-      await adminClient().from("audio_voice_jobs").insert({ meeting_id: meetingId, seq: 0 });
+      as(simon);
+      expect((await upload(meetingId)).status).toBe(200);
+      expect((await adminClient().from("audio_voice_jobs").select("status").eq("meeting_id", meetingId).eq("seq", 0).single()).data!.status).toBe("queued");
       const at = (s: number) => new Date(Date.now() + s * 1000).toISOString();
       const turns = [
         { turn: 0, user_id: anna.id, start_at: at(0), end_at: at(4), confidence: 88 },
