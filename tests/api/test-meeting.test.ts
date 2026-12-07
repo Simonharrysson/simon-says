@@ -10,7 +10,7 @@ const m = vi.hoisted(() => ({
   runFeed: vi.fn(),
   endMeeting: vi.fn(),
   after: vi.fn(),
-  getOrg: vi.fn(),
+  memberOrg: vi.fn(),
   getGoogleAuth: vi.fn(),
   createTestAgendaDoc: vi.fn(),
   trashTestDoc: vi.fn(),
@@ -31,7 +31,7 @@ vi.mock("@/lib/env", () => ({
 vi.mock("@/lib/meetings/start", () => ({ startMeeting: m.startMeeting }));
 vi.mock("@/lib/meetings/tick", () => ({ endMeeting: m.endMeeting }));
 vi.mock("@/lib/testmeeting/feed", () => ({ seedTestSession: m.seed, runFeed: m.runFeed }));
-vi.mock("@/lib/db/orgs", () => ({ getOrg: m.getOrg }));
+vi.mock("@/lib/db/orgs", () => ({ memberOrg: m.memberOrg }));
 vi.mock("@/lib/google/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/google/client")>()),
   getGoogleAuth: m.getGoogleAuth,
@@ -64,7 +64,7 @@ beforeEach(() => {
   m.endMeeting.mockReset().mockResolvedValue("ended");
   m.after.mockReset();
   m.order = [];
-  m.getOrg.mockReset().mockResolvedValue({ id: ORG, name: "Testföreningen", meeting_folder_id: "folderX" });
+  m.memberOrg.mockReset().mockResolvedValue({ org: { id: ORG, name: "Testföreningen", meeting_folder_id: "folderX" }, role: "admin" });
   m.getGoogleAuth.mockReset().mockResolvedValue({ auth: true });
   m.createTestAgendaDoc.mockReset().mockImplementation(async () => (m.order.push("doc"), { docId: "tdoc" }));
   m.trashTestDoc.mockReset().mockResolvedValue(undefined);
@@ -184,9 +184,10 @@ describe("POST /api/meetings/test, mode agenda (A13)", () => {
     expect(m.after).not.toHaveBeenCalled();
   });
 
-  it("404 for an org the user cannot see, before anything is started", async () => {
-    m.getOrg.mockResolvedValueOnce(null);
+  it("404 for an org the user is not a member of (readable or not), before anything is read or started", async () => {
+    m.memberOrg.mockResolvedValueOnce(null);
     expect((await call({ orgId: ORG, mode: "agenda" })).status).toBe(404);
+    expect(m.testRun).not.toHaveBeenCalled();
     expect(m.startMeeting).not.toHaveBeenCalled();
   });
 

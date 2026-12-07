@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/db/ids";
-import { getOrg, myRole } from "@/lib/db/orgs";
+import { memberOrg } from "@/lib/db/orgs";
 import { isForetagOrg } from "@/lib/foretag/guard";
 import { deleteOrgDriveAccount, orgDriveAccount } from "@/lib/google/drive-account";
 import { mayDisconnect } from "@/lib/google/drive-account-rules";
@@ -25,7 +25,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const fromOf = (v: FormDataEntryValue | null): DriveAccountReturn => (v?.toString() === "kom-igang" ? "kom-igang" : "installningar");
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 
-/** The signed-in admin of a förening, or a redirect. */
+/** The signed-in member of a förening with their role, or a redirect. */
 async function adminOf(orgId: string) {
   if (!isUuid(orgId)) redirect("/");
   const db = await createSupabaseServerClient();
@@ -33,10 +33,10 @@ async function adminOf(orgId: string) {
     data: { user },
   } = await db.auth.getUser();
   if (!user) redirect("/login");
-  const org = await getOrg(db, orgId);
-  if (!org || org.kind === "privat" || (await isForetagOrg(orgId))) redirect("/");
-  const role = await myRole(db, orgId);
-  return { user, role };
+  // Members only, before anything about the org is read (its kind included).
+  const access = await memberOrg(db, orgId, user.id);
+  if (!access || access.org.kind === "privat" || (await isForetagOrg(orgId))) redirect("/");
+  return { user, role: access.role };
 }
 
 /**

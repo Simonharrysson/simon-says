@@ -8,10 +8,13 @@ import { useMountedFresh } from "./fresh";
 const ITEM = '[data-slot="card"], [data-slot="alert"], [data-enter-item]';
 
 /** The entrance's items: the outermost ITEM matches under `root` (a card's own rows ride with it). */
-export function enterItems(root: HTMLElement): HTMLElement[] {
+export function enterItems(root: HTMLElement, skip?: string): HTMLElement[] {
   const found = [...root.querySelectorAll<HTMLElement>(ITEM)].filter((el) => {
     const outer = el.parentElement?.closest(ITEM);
-    return !(outer && root.contains(outer));
+    if (outer && root.contains(outer)) return false;
+    // Inside a region with an entrance of its own (`skip`): it animates itself.
+    const own = skip ? el.closest(skip) : null;
+    return !(own && root.contains(own));
   });
   return found.filter((el) => el.checkVisibility?.() ?? el.offsetParent !== null);
 }
@@ -22,8 +25,8 @@ export function enterItems(root: HTMLElement): HTMLElement[] {
  * frame through the delay and nothing after the end, so content is never left hidden and clicks
  * work throughout. Returns a cancel.
  */
-export function enter(root: HTMLElement): () => void {
-  const anims = enterItems(root).map((el, i) =>
+export function enter(root: HTMLElement, skip?: string): () => void {
+  const anims = enterItems(root, skip).map((el, i) =>
     el.animate(
       [
         { opacity: 0, transform: `translateY(${ENTER.rise}px)`, filter: `blur(${ENTER.blur}px)` },

@@ -603,9 +603,11 @@ li:first-child[data-exiting] + li > :first-child {
 }
 
 /* Sliders (components/motion/Slider.tsx): once the marker is measured, it carries the active
-   look; the links' own aria-current background and underline (the server HTML's) step aside, and
-   so does their hover background (the hover pill slides instead). */
-[data-slider] > [data-slider-key] {
+   look; the links' own aria-current background and underline (the server HTML's) step aside. A
+   hovered link keeps its own background (plain CSS, at once), except the current one, which the
+   marker slides under. */
+[data-slider] > [data-slider-key]:not(:hover),
+[data-slider] > [data-slider-key][aria-current="page"] {
   background-color: transparent;
 }
 [data-slider] > [data-slider-key]::after {

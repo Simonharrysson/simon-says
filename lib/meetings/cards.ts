@@ -27,12 +27,19 @@ const ID_CHUNK = 100;
 // Decisions, tasks and Närvarande, also legacy rows without a kind.
 const ITEM_FILTER = "kind.in.(decision,task,attendee),and(kind.is.null,section.in.(decision,action,attendees))";
 
+/** A row as the meeting chain reads it (lib/meetings/summary.ts: decisions, tasks). */
+export const chainItem = (r: CardItemRow) => ({ ...r, kind: r.kind ?? null, done: r.done ?? false, copy_of: r.copy_of ?? null, carried_from_meeting: r.carried_from_meeting ?? null, carried_from_id: r.carried_from_id ?? null });
+
 const chunks = <T,>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-type ItemRow = Pick<HomeNoteRow, "meeting_id" | "id" | "section" | "kind" | "text" | "owner" | "anchor" | "locked" | "deleted_by_human" | "copy_of" | "carried_from_meeting" | "carried_from_id" | "done" | "position">;
+export type CardItemRow = Pick<HomeNoteRow, "meeting_id" | "id" | "section" | "kind" | "text" | "owner" | "anchor" | "locked" | "deleted_by_human" | "copy_of" | "carried_from_meeting" | "carried_from_id" | "done" | "position">;
 
-async function itemRows(db: SupabaseClient, ids: string[]): Promise<ItemRow[]> {
-  const out: ItemRow[] = [];
+/**
+ * The decision, task and Närvarande rows of `ids` (the viewer's client: RLS), every page. The org
+ * page reads them once for both the cards and the list's counts (lib/meetings/list.ts `withCounts`).
+ */
+export async function readCardItems(db: SupabaseClient, ids: string[]): Promise<CardItemRow[]> {
+  const out: CardItemRow[] = [];
   for (const part of chunks(ids, ID_CHUNK)) {
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await db
@@ -45,7 +52,7 @@ async function itemRows(db: SupabaseClient, ids: string[]): Promise<ItemRow[]> {
         .order("id")
         .range(from, from + PAGE - 1);
       if (error) throw new Error(`meeting cards: items: ${error.message}`);
-      const rows = (data ?? []) as ItemRow[];
+      const rows = (data ?? []) as CardItemRow[];
       out.push(...rows);
       if (rows.length < PAGE) break;
     }
@@ -101,6 +108,8 @@ export interface MeetingCardsInput {
   and: string;
   /** The UI language (how a task is phrased). */
   locale?: "sv" | "en";
+  /** The meetings' rows (`readCardItems`), when the caller has read them already. */
+  items?: CardItemRow[];
 }
 
 /**
@@ -119,26 +128,25 @@ export async function loadMeetingCards(db: SupabaseClient, input: MeetingCardsIn
     : Promise.resolve([] as ImportedCard[]);
   try {
     const [rows, roles, allowed] = await Promise.all([
-      ids.length ? itemRows(db, ids) : Promise.resolve([]),
+      input.items ? Promise.resolve(input.items) : ids.length ? readCardItems(db, ids) : Promise.resolve([]),
       ids.length ? agendaRoles(db, ids) : Promise.resolve(new Map<string, Record<string, ItemRole>>()),
       transcriptVisibleIds(input.userId, ids, admin),
     ]);
     // Only what passed the check is ever read from the server-only table.
     const summaries = allowed.size ? await storedSummaries([...allowed], admin) : new Map<string, StoredSummary>();
-    const byMeeting = new Map<string, ItemRow[]>();
+    const byMeeting = new Map<string, CardItemRow[]>();
     for (const r of rows) byMeeting.set(r.meeting_id, [...(byMeeting.get(r.meeting_id) ?? []), r]);
     const cards: Record<string, MeetingCardContent> = {};
     for (const m of input.meetings) {
       const own = (byMeeting.get(m.id) ?? []).filter((r) => visible(r as HomeNoteRow, roles.get(m.id) ?? {}));
-      const chain = (r: ItemRow) => ({ ...r, kind: r.kind ?? null, done: r.done ?? false, copy_of: r.copy_of ?? null, carried_from_meeting: r.carried_from_meeting ?? null, carried_from_id: r.carried_from_id ?? null });
       const summary = allowed.has(m.id) ? summaries.get(m.id) : undefined;
       cards[m.id] = meetingCard({
         ai: summary ? aiPart(summary) : null,
         locale: input.locale,
         notesTitle: m.title,
-        decisions: own.filter((r) => isDecision(chain(r))).map((r) => r.text),
+        decisions: own.filter((r) => isDecision(chainItem(r))).map((r) => r.text),
         // Tasks written in this meeting; one carried in from last week belongs to that meeting.
-        tasks: own.filter((r) => isTask(chain(r)) && r.carried_from_id == null).map((r) => ({ text: r.text, owner: r.locked ? null : r.owner })),
+        tasks: own.filter((r) => isTask(chainItem(r)) && r.carried_from_id == null).map((r) => ({ text: r.text, owner: r.locked ? null : r.owner })),
         attendees: own.filter((r) => r.section === "attendees" || r.kind === "attendee").map((r) => r.text),
       });
     }
