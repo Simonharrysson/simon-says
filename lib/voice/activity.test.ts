@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sv from "@/lib/i18n/messages/sv/account.json";
-import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS } from "./consent";
-import { MIN_TEST_SPEECH_S } from "./align";
+import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, MIN_TEST_SPEECH_S, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS } from "./consent";
 import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "./activity";
 
 const FRAME = 16;
@@ -86,7 +85,7 @@ describe("voice activity (Konto → Din röst)", () => {
     expect(shouldStop({ ...stop, elapsedMs: ENROL_MAX_MS, voicedMs: 0, allReadForMs: null })).toBe(true);
   });
 
-  it("the test asks the browser for less voice than pyannote needs: a brisk reader is not turned away, the server judges", () => {
+  it("the test asks the browser for less voice than the server needs: a brisk reader is not turned away, the server judges", () => {
     expect(TEST_MIN_VOICED_MS).toBeLessThan(MIN_TEST_SPEECH_S * 1000);
     expect(TEST_MIN_MS).toBeLessThanOrEqual(TEST_MIN_VOICED_MS);
   });

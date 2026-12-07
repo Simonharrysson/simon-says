@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { VoiceTurn } from "./align";
 import { nameLines, NO_VOICES, type MeetingVoices, type VoiceSegment, type VoiceUser } from "./lines";
+import { VOICE_MODEL } from "./score";
 
 // Röster: a meeting's recognised voices, for the notes tick and the live page (service role only).
 // One small query when nobody was recognised; nothing else is read then.
@@ -34,7 +35,7 @@ export async function loadVoiceData(
   if (!rows.length) return null;
   const turns: VoiceTurn[] = rows.map((r) => ({ userId: r.user_id, startMs: Date.parse(r.start_at), endMs: Date.parse(r.end_at), confidence: Number(r.confidence) }));
   const matched = [...new Set(turns.map((t) => t.userId))];
-  const { data: cands, error: ce } = await db.rpc("voice_candidates", { p_meeting_id: meetingId }).select("user_id");
+  const { data: cands, error: ce } = await db.rpc("voice_candidates_for", { p_meeting_id: meetingId, p_model: VOICE_MODEL }).select("user_id");
   if (ce) {
     console.error(`voices ${meetingId}: candidates: ${ce.message}`.slice(0, 200));
     return null;

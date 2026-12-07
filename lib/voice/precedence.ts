@@ -4,7 +4,7 @@
 //      the label, because labels mix people and this voice was checked on this very line. Never on
 //      a label a person split off, never from a whole label's voice (that has no confidence), and
 //      never when the person the label was named for has an enrolled voice themselves (theirs
-//      would have matched: the naming is probably right, and pyannote's exclusive matching can
+//      would have matched: the naming is probably right, and exclusive matching (one voice a line) can
 //      hand a guest's line to an enrolled person who was silent in that chunk);
 //   -  "Stämmer inte" on a voice (speaker_map.voice_off): no voice names the label or its lines.
 //   1. a name a person gave on the live page (speaker_map, named_by 'human'; null = before 0081;

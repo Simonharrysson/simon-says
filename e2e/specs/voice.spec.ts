@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import { auditBorders, formatOffenders } from "../border-audit";
-import { APP_URL, FAKE_URL } from "../env";
+import { APP_URL } from "../env";
 import { fakeVoiceWav } from "../fake-voice";
 import { expect, expectAccessible, test } from "../fixtures";
 
 // Röster (0081): Konto → "Din röst" (consent, reading the sentences, done, delete) and a live meeting
-// naming a speaker by their recognised voice. pyannote is the fake (e2e/fakes/pyannote.ts): no paid
-// call, no real voice. The browser's microphone reads a synthetic voice with a pause every 5 s
+// naming a speaker by their recognised voice. The voiceprint is made and compared by the app itself
+// (the real speaker model, lib/voice/embed.ts): no outside call, no real voice. The browser's microphone reads a synthetic voice with a pause every 5 s
 // (e2e/fake-voice.ts), and the fake ElevenLabs "hears" the sentences as they are read, so the words
 // light up as in real life.
 
@@ -44,7 +44,7 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   expect(formatOffenders("Din röst (done)", await auditBorders(page)), "double borders").toEqual([]);
 
   // "Testa": offered right after, optional. Skipped, it is gone; taken, three short sentences are
-  // checked against this voice only (the fake pyannote answers 92, shown as 90).
+  // checked against this voice only (the same synthetic voice: recognised).
   await expect(s.getByText("Testa om Simon Says känner igen dig")).toBeVisible();
   if (!opts.test) {
     await s.getByRole("button", { name: "Hoppa över" }).click();
@@ -57,8 +57,8 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   expect(formatOffenders("Din röst (test recording)", await auditBorders(page)), "double borders").toEqual([]);
   // Read to the end (the words followed, or sentence by sentence on the pauses), it stops by itself.
   await expect(s.getByText("Det var du! ✓")).toBeVisible({ timeout: 45_000 });
-  // The exact score is never shown: 92 is "90 % säker".
-  await expect(s.getByText("90 % säker")).toBeVisible();
+  // The exact score is never shown: only steps of ten.
+  await expect(s.getByText(/^\d?\d0 % säker$/)).toBeVisible();
   expect(formatOffenders("Din röst (tested)", await auditBorders(page)), "double borders").toEqual([]);
 }
 
@@ -71,22 +71,14 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
 
   await enrol(page, { test: true });
   await expectAccessible(page);
-  const calls = (await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string; labels?: string[]; webhook?: string }[];
-  expect(calls.some((c) => c.kind === "voiceprint" && c.url?.startsWith("media://enrol-"))).toBe(true);
-
   // Stored (encrypted, never readable by the user), and the header says so after a reload.
   const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 });
   const me = users.users.find((u) => u.email === email)!;
-  // The test clip went as a temporary upload, against exactly this user's voiceprint (one label,
-  // theirs), with no webhook. The fake's call list is shared by the whole run: only ours counted.
-  const mine = calls.filter((c) => c.kind === "identify" && c.url?.startsWith("media://test-") && c.labels?.includes(me.id));
-  expect(mine.length).toBeGreaterThan(0);
-  for (const c of mine) {
-    expect(c.labels).toEqual([me.id]);
-    expect(c.webhook).toBeUndefined();
-  }
-  const { data: row } = await db.from("voice_profiles").select("voiceprint_enc, consent_version").eq("user_id", me.id).single();
+  const { data: row } = await db.from("voice_profiles").select("voiceprint_enc, consent_version, model").eq("user_id", me.id).single();
   expect(row!.voiceprint_enc).toMatch(/^v1:/);
+  expect(row!.model).toBe("ecapa-voxceleb-1");
+  // "Testa" kept nothing but the note that a test was made.
+  expect((await db.from("voice_turns").select("user_id").eq("user_id", me.id)).data).toHaveLength(0);
   // The URL still has #rost: the reload opens the section again.
   await page.reload();
   await expect(page.getByRole("button", { name: "Din röst", exact: true })).toHaveAttribute("aria-expanded", "true");
@@ -101,7 +93,7 @@ test("Konto: Din röst — consent first, read the sentences, recognised, then T
 });
 
 test("a live meeting names a speaker by their recognised voice", async ({ seedOrg, signedIn, newEmail, request, db }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const email = newEmail("rost-live");
   const org = await seedOrg({ admin: email });
   const { page } = await signedIn(email, "/installningar");
@@ -122,18 +114,24 @@ test("a live meeting names a speaker by their recognised voice", async ({ seedOr
   await expect(page.getByRole("heading", { name: "Namnrunda" })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "Hoppa över" }).click();
 
-  // Some talk, then Paus: the chunk uploads at once and goes to (fake) pyannote.
+  // Some talk, then Paus: the chunk uploads at once and is queued for its lines.
   await page.waitForTimeout(8000);
   await page.getByRole("button", { name: "Paus", exact: true }).click();
   await expect
-    .poll(async () => ((await (await fetch(`${FAKE_URL}/__e2e/pyannote/calls`)).json()) as { kind: string; url?: string }[]).filter((c) => c.kind === "identify" && !c.url?.startsWith("media://")).length, {
-      timeout: 30_000,
-      message: "the chunk is sent for identification",
-    })
+    .poll(async () => (await db.from("audio_voice_jobs").select("seq").eq("status", "queued")).data?.length ?? 0, { timeout: 30_000, message: "the chunk is queued" })
     .toBeGreaterThan(0);
-  // No webhook on a dev address: the cron collects the result.
-  const cron = await request.get(`${APP_URL}/api/cron/finalize`, { headers: { authorization: `Bearer ${process.env.E2E_CRON_SECRET}` } });
-  expect(cron.status()).toBe(200);
+  // A chunk is scored once its lines have had a minute to come in: the voice cron (every minute in
+  // production) picks it up then.
+  await expect
+    .poll(
+      async () => {
+        const cron = await request.get(`${APP_URL}/api/cron/voice`, { headers: { authorization: `Bearer ${process.env.E2E_CRON_SECRET}` } });
+        expect(cron.status()).toBe(200);
+        return (await db.from("voice_turns").select("user_id").eq("user_id", me.id)).data?.length ?? 0;
+      },
+      { timeout: 120_000, intervals: [5000], message: "the line is recognised" },
+    )
+    .toBeGreaterThan(0);
   await expect(page.getByText("känd röst").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Rut Röst").first()).toBeVisible();
 });

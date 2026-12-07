@@ -14,20 +14,22 @@ import { AUDIO_MIME } from "@/lib/audio/recorder";
 import { pcm16ToBase64, resampleTo16kPcm16, TARGET_RATE } from "@/lib/audio/resample";
 import { parseEvent } from "@/lib/elevenlabs/events";
 import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "@/lib/voice/activity";
+import { recordingToWav } from "@/lib/voice/browser-wav";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followNext, followPause, initialFollow, makeScript, splitWords, type FollowState } from "@/lib/voice/follow";
 import { cn } from "@/lib/utils";
 import { useSectionSummary } from "./AccountSection";
 
-// Konto → "Din röst" (Röster, 0081). States: none (consent + start), recording (four sentences, one
-// at a time, large; each word lights up as it is heard, from a live transcript that is used only to
-// follow along and never stored, lib/voice/follow.ts; a path of four dots fills), processing
-// (pyannote makes the voiceprint), done ("Simon Says känner igen din röst", record again, delete),
-// failed (why, try again). The recording goes to /api/voice/enrol and is never kept; only the
-// voiceprint is, encrypted. Too little voice is refused before anything is sent.
+// Konto → "Din röst" (Röster, 0081/0105). States: none (consent + start; "record again" when the
+// stored voiceprint is from the earlier model), recording (four sentences, one at a time, large;
+// each word lights up as it is heard, from a live transcript that is used only to follow along and
+// never stored, lib/voice/follow.ts; a path of four dots fills), processing (our own server makes
+// the voiceprint), done ("Simon Says känner igen din röst", record again, delete), failed (why, try
+// again). The recording is decoded here and goes to /api/voice/enrol as 16 kHz WAV, and is never
+// kept; only the voiceprint is, encrypted. Too little voice is refused before anything is sent.
 
 export type VoiceState = "none" | "recording" | "processing" | "done" | "failed";
-type Failure = "mic" | "short" | "rate" | "busy" | "off" | "failed" | "offline";
+type Failure = "mic" | "short" | "rate" | "off" | "failed" | "offline";
 
 const SENTENCES = ["s1", "s2", "s3", "s4"] as const;
 const TEST_SENTENCES = ["test1", "test2", "test3"] as const;
@@ -44,6 +46,7 @@ function recorderType(): string | null {
 
 export function VoiceEnroll({
   enrolledAt,
+  stale,
   loadFailed,
   deleteVoice,
   initialState,
@@ -55,6 +58,8 @@ export function VoiceEnroll({
 }: {
   /** When the voice was added; null: not added. */
   enrolledAt: string | null;
+  /** A voiceprint from the earlier model is stored: it matches nothing, record again. */
+  stale?: boolean;
   /** The state could not be read. */
   loadFailed?: boolean;
   /** "Ta bort min röst" (server action). */
@@ -102,11 +107,19 @@ export function VoiceEnroll({
         return;
       }
       setState("processing");
+      let wav: Blob;
+      try {
+        wav = await recordingToWav(blob);
+      } catch {
+        setFailure("failed");
+        setState("failed");
+        return;
+      }
       try {
         const res = await fetch("/api/voice/enrol", {
           method: "POST",
-          headers: { "content-type": blob.type || "audio/webm", "x-voice-consent": VOICE_CONSENT_VERSION },
-          body: blob,
+          headers: { "content-type": "audio/wav", "x-voice-consent": VOICE_CONSENT_VERSION },
+          body: wav,
         });
         const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
         if (res.ok && body.ok) {
@@ -118,7 +131,7 @@ export function VoiceEnroll({
           router.refresh();
           return;
         }
-        const known: Failure[] = ["rate", "busy", "off"];
+        const known: Failure[] = ["rate", "off", "short"];
         setFailure(known.includes(body.error as Failure) ? (body.error as Failure) : "failed");
       } catch {
         setFailure("offline");
@@ -224,12 +237,17 @@ export function VoiceEnroll({
       ) : (
         <div className="flex flex-col gap-4">
           {deleted && state === "none" && <Banner tone="success">{t("deleted")}</Banner>}
+          {stale && !deleted && state === "none" && (
+            <Banner tone="info" live={false}>
+              {t("stale")}
+            </Banner>
+          )}
           <div className="flex items-center gap-4">
             <ReadAloudPicture />
             <p className="max-w-[68ch] text-ink-2">{t("intro")}</p>
           </div>
           {state === "failed" && failure && (
-            <Banner tone={failure === "busy" || failure === "off" ? "warning" : "danger"}>{t(`errors.${failure}`)}</Banner>
+            <Banner tone={failure === "off" ? "warning" : "danger"}>{t(`errors.${failure}`)}</Banner>
           )}
           {!supported ? (
             <Banner tone="warning" live={false}>
@@ -253,6 +271,19 @@ export function VoiceEnroll({
                   {state === "failed" ? t("retry") : t("start")}
                 </Button>
               </div>
+              {stale && !deleted && (
+                <div>
+                  <ConfirmAction
+                    action={deleteVoice}
+                    hidden={{}}
+                    trigger={t("delete")}
+                    title={t("deleteTitle")}
+                    description={t("deleteText")}
+                    confirmLabel={t("delete")}
+                    pendingLabel={t("deleting")}
+                  />
+                </div>
+              )}
             </>
           )}
         </div>
@@ -273,23 +304,22 @@ type TestPhase =
 
 /**
  * "Testa", right after an enrolment: read one more short sentence and hear at once whether Simon
- * Says recognises you (pyannote, against your own voiceprint only: /api/voice/test). Three short
- * sentences, ~12 s: on less speech pyannote's score means nothing (a one-sentence test said 16 % to
- * the user's own voice), so too little is "short", never a score. Optional, one click to skip. The
- * clip is never kept.
+ * Says recognises you (our own server, against your own voiceprint only: /api/voice/test). Three
+ * short sentences, ~12 s; too little speech is "short", never a score. Optional, one click to skip.
+ * The clip is never kept.
  */
 function SelfTest({ phase, setPhase, recordAgain, preview }: { phase: TestPhase; setPhase: (p: TestPhase) => void; recordAgain: () => void; preview?: boolean }) {
   const t = useTranslations("account.voice");
   const run = useCallback(
     async (blob: Blob, ms: number, voicedMs: number | null) => {
-      // Too little voice to say anything (pyannote needs ~9 s of speech): no paid call, no score.
+      // Too little voice to say anything: nothing sent, no score.
       if (ms < TEST_MIN_MS || (voicedMs !== null && voicedMs < TEST_MIN_VOICED_MS)) {
         setPhase({ outcome: "short" });
         return;
       }
       setPhase("checking");
       try {
-        const res = await fetch("/api/voice/test", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
+        const res = await fetch("/api/voice/test", { method: "POST", headers: { "content-type": "audio/wav" }, body: await recordingToWav(blob) });
         const body = (await res.json().catch(() => ({}))) as { outcome?: string; confidence?: number; error?: string };
         if (res.ok && body.outcome === "short") {
           setPhase({ outcome: "short" });

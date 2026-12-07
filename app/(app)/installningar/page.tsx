@@ -15,7 +15,7 @@ import { mcpConfigured } from "@/lib/mcp/deps";
 import { resourceUri } from "@/lib/mcp/oauth";
 import { appOrigin } from "@/lib/origin";
 import { VoiceEnroll } from "@/components/views/VoiceEnroll";
-import { getEnv } from "@/lib/env";
+import { voiceEnrolOn } from "@/lib/voice/on";
 import { loadMyVoice } from "@/lib/voice/profile";
 import { deleteMyVoiceAction, revokeConnectionAction, saveEmailPrefsAction, saveLocaleAction } from "./actions";
 import { Fresh } from "@/components/views/Fresh";
@@ -39,8 +39,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     loadConnections(db),
     loadMyVoice(db),
   ]);
-  // Din röst (Röster, 0081): offered once pyannote is configured; always to someone enrolled (to delete).
-  const showVoice = Boolean(getEnv().PYANNOTE_API_KEY) || Boolean(myVoice?.enrolled);
+  // Din röst (Röster, 0081/0105): offered unless the kill switch is on; always to someone with a
+  // voiceprint (to delete it, or record again after the model changed).
+  const showVoice = voiceEnrolOn() || Boolean(myVoice?.enrolled || myVoice?.stale);
   // Kopplade AI-assistenter: for everyone while MCP is on, and for anyone who still has a connection.
   const showAi = mcpConfigured() || ai.connections.length > 0;
   return (
@@ -81,6 +82,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 node: (
                   <VoiceEnroll
                     enrolledAt={myVoice?.enrolled ? myVoice.createdAt : null}
+                    stale={Boolean(myVoice?.stale)}
                     loadFailed={myVoice === null}
                     deleteVoice={deleteMyVoiceAction}
                     deleted={rost === "borttagen"}

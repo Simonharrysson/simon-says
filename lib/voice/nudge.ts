@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { voiceEnrolOn } from "./on";
 import { loadMyVoice } from "./profile";
 
 // Smart names: a gentle nudge to enrol (Konto → Din röst, GDPR art. 9 consent). Shown only to the
@@ -38,7 +38,7 @@ export async function namedMeetingCount(userId: string): Promise<number> {
 
 /** Show the nudge: voices are on, not dismissed, known not enrolled, named in enough meetings. Never throws. */
 export async function voiceNudgeDue(db: SupabaseClient, userId: string, dismissed: boolean): Promise<boolean> {
-  if (dismissed || !getEnv().PYANNOTE_API_KEY) return false;
+  if (dismissed || !voiceEnrolOn()) return false;
   try {
     const voice = await loadMyVoice(db);
     if (voice?.enrolled !== false) return false; // enrolled, or unknown: never guess

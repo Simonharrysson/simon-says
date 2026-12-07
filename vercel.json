@@ -4,6 +4,7 @@
   "crons": [
     { "path": "/api/health", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/finalize", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/voice", "schedule": "* * * * *" },
     { "path": "/api/cron/import", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/alarm", "schedule": "0 6 * * *" },
     { "path": "/api/cron/audio", "schedule": "30 3 * * *" }

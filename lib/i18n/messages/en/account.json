@@ -31,7 +31,7 @@
     "summaryOff": "Not added",
     "intro": "Read four sentences, and Simon Says recognises you in meetings.",
     "consentTitle": "I agree that my voiceprint is stored",
-    "consentText": "Encrypted, and you can delete it whenever you like. While you read, ElevenLabs transcribes the words so the highlight can follow you; we never save the text. <link>Learn more</link>",
+    "consentText": "It is made and compared only on our own servers in Stockholm, stored encrypted, and you can delete it whenever you like. While you read, ElevenLabs transcribes the words so the highlight can follow you; we never save the text. <link>Learn more</link>",
     "start": "Record my voice",
     "unsupported": "This browser can't record audio. Try Chrome, Edge, Firefox or Safari.",
     "readAloud": "Read aloud, at your normal pace",
@@ -87,12 +87,12 @@
       "mic": "The microphone is blocked. Allow the microphone in the address bar and try again.",
       "short": "We heard too little of your voice. Read all four sentences, ideally closer to the microphone.",
       "rate": "You've tried many times in the last hour. Wait a while and try again.",
-      "busy": "Voice recognition has reached today's limit. Try again tomorrow.",
       "off": "Voice recognition isn't switched on yet.",
       "failed": "Your voice couldn't be learned. Try again, ideally in a quieter room.",
       "offline": "No connection to the server. Check the network and try again.",
       "deleteFailed": "Your voice couldn't be deleted. Try again.",
       "load": "We couldn't read whether your voice is added. Reload the page."
-    }
+    },
+    "stale": "Simon Says now recognises voices in a new way, on our own servers. Record your voice once more and we'll recognise you again."
   }
 }

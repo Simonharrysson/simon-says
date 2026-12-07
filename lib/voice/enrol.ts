@@ -1,104 +1,59 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { encrypt } from "@/lib/crypto";
-import { getEnv } from "@/lib/env";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { ENROL_MAX_BYTES, ENROL_PER_HOUR, VOICE_CONSENT_VERSION } from "./consent";
-import { reserveVoiceSpend, voiceAccessLost, voiceBlockedToday } from "./spend";
-import { getJob, PyannoteError, startVoiceprint, uploadMedia, VOICE_MODEL } from "./pyannote";
+import { ENROL_MAX_BYTES, ENROL_MIN_SPEECH_S, ENROL_PER_HOUR, VOICE_CONSENT_VERSION } from "./consent";
+import { embed } from "./embed";
+import { voiceEnrolOn } from "./on";
+import { encodeVoiceprint, meanEmbedding, speechSeconds, VOICE_MODEL, windows } from "./score";
+import { parseWav } from "./wav";
 
-// Konto → "Din röst": the person reads a few sentences aloud (≤ 28 s), the browser sends the
-// recording here, pyannote makes a voiceprint of it, and only the voiceprint is kept (encrypted,
-// voice_profiles, 0081). The recording itself is never stored by us: it goes straight to pyannote's
-// temporary media store (deleted there within 48 h) and is dropped from memory after the request.
+// Konto → "Din röst": the person reads a few sentences aloud (≤ 28 s); the browser decodes its own
+// recording and sends it as 16 kHz mono WAV (lib/voice/wav.ts). Our own function makes the
+// voiceprint (lib/voice/embed.ts, in Stockholm): the mean embedding of 4 s windows of the reading.
+// Only the voiceprint is kept (encrypted, voice_profiles, 0081/0105); the recording never leaves the
+// function and is dropped from memory after the request.
 
-export type EnrolResult =
-  | { ok: true }
-  | { ok: false; reason: "off" | "consent" | "bad_audio" | "rate" | "busy" | "failed" };
+export type EnrolResult = { ok: true } | { ok: false; reason: "off" | "consent" | "bad_audio" | "short" | "rate" | "failed" };
 
-/** How long the request waits for the voiceprint (pyannote takes a few seconds). */
-const POLL_BUDGET_MS = 40_000;
-const POLL_EVERY_MS = 1500;
-
-/** WebM (Chrome, Firefox) or MP4 (Safari); anything else is refused before any paid call. */
-export function sniffAudio(bytes: Uint8Array): "audio/webm" | "audio/mp4" | null {
-  if (bytes.byteLength < 12 || bytes.byteLength > ENROL_MAX_BYTES) return null;
-  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return "audio/webm";
-  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return "audio/mp4";
-  return null;
+/** A 16 kHz mono WAV of at most ENROL_MAX_BYTES; anything else is refused before any work. */
+export function readVoiceWav(bytes: Uint8Array, maxBytes: number): Float32Array | null {
+  if (bytes.byteLength < 44 || bytes.byteLength > maxBytes) return null;
+  return parseWav(bytes);
 }
 
-export async function enrolVoice(
-  userId: string,
-  bytes: Uint8Array,
-  consentVersion: string,
-  opts: { sleep?: (ms: number) => Promise<void>; now?: () => number } = {},
-): Promise<EnrolResult> {
-  const env = getEnv();
-  // Fail-safe: no key or no price, nothing is sent.
-  if (!env.PYANNOTE_API_KEY || env.PYANNOTE_USD_PER_VOICEPRINT === undefined || env.KILL_SWITCH) return { ok: false, reason: "off" };
+/** The voiceprint of a reading: windows of it embedded one by one, then averaged. */
+export async function voiceprintOf(pcm: Float32Array): Promise<Float32Array> {
+  const es: Float32Array[] = [];
+  for (const [a, b] of windows(pcm.length)) es.push(await embed(pcm.subarray(a, b)));
+  return meanEmbedding(es);
+}
+
+export async function enrolVoice(userId: string, bytes: Uint8Array, consentVersion: string): Promise<EnrolResult> {
+  if (!voiceEnrolOn()) return { ok: false, reason: "off" };
   if (consentVersion !== VOICE_CONSENT_VERSION) return { ok: false, reason: "consent" };
-  const type = sniffAudio(bytes);
-  if (!type) return { ok: false, reason: "bad_audio" };
+  const pcm = readVoiceWav(bytes, ENROL_MAX_BYTES);
+  if (!pcm) return { ok: false, reason: "bad_audio" };
+  // Too little voice to learn from (silence, a cough): said so, nothing stored.
+  if (speechSeconds(pcm) < ENROL_MIN_SPEECH_S) return { ok: false, reason: "short" };
   const db = supabaseAdmin();
   const { data: allowed, error: claimError } = await db.rpc("claim_voice_enrolment", { p_user_id: userId, p_max: ENROL_PER_HOUR });
   if (claimError) throw new Error(`enrol: claim: ${claimError.message}`);
   if (!allowed) return { ok: false, reason: "rate" };
-  if (await voiceBlockedToday()) return { ok: false, reason: "busy" };
-  // Reserved and booked before the call, atomically (reserve_voice_spend).
-  if (!(await reserveVoiceSpend(null, env.PYANNOTE_USD_PER_VOICEPRINT))) return { ok: false, reason: "busy" };
 
-  const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  const now = opts.now ?? Date.now;
-  let jobId: string;
+  let print: Float32Array;
   try {
-    const url = await uploadMedia(`enrol-${randomUUID()}`, bytes, type);
-    jobId = await startVoiceprint(url);
+    print = await voiceprintOf(pcm);
   } catch (e) {
     console.error(`enrol ${userId}: ${(e as Error).message}`.slice(0, 300));
-    if (e instanceof PyannoteError && (e.status === 402 || e.status === 403)) {
-      await voiceAccessLost(e.status);
-      return { ok: false, reason: "busy" };
-    }
     return { ok: false, reason: "failed" };
   }
-
-  const until = now() + POLL_BUDGET_MS;
-  while (now() < until) {
-    await sleep(POLL_EVERY_MS);
-    let job;
-    try {
-      job = await getJob<{ voiceprint?: unknown }>(jobId);
-    } catch (e) {
-      console.error(`enrol ${userId}: poll: ${(e as Error).message}`.slice(0, 300));
-      continue;
-    }
-    if (job.status === "failed" || job.status === "canceled") {
-      console.error(`enrol ${userId}: voiceprint job ${job.status}`);
-      return { ok: false, reason: "failed" };
-    }
-    if (job.status !== "succeeded") continue;
-    const vp = job.output?.voiceprint;
-    if (typeof vp !== "string" || vp.length < 100 || vp.length > 15_000 || !/^[A-Za-z0-9+/=]+$/.test(vp)) {
-      console.error(`enrol ${userId}: voiceprint missing or malformed`);
-      return { ok: false, reason: "failed" };
-    }
-    const { error } = await db.from("voice_profiles").upsert(
-      {
-        user_id: userId,
-        voiceprint_enc: encrypt(vp),
-        model: VOICE_MODEL,
-        consent_at: new Date().toISOString(),
-        consent_version: consentVersion,
-        created_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
-    if (error) throw new Error(`enrol: save: ${error.message}`);
-    return { ok: true };
-  }
-  console.error(`enrol ${userId}: voiceprint took too long`);
-  return { ok: false, reason: "failed" };
+  const now = new Date().toISOString();
+  const { error } = await db.from("voice_profiles").upsert(
+    { user_id: userId, voiceprint_enc: encrypt(encodeVoiceprint(print)), model: VOICE_MODEL, consent_at: now, consent_version: consentVersion, created_at: now },
+    { onConflict: "user_id" },
+  );
+  if (error) throw new Error(`enrol: save: ${error.message}`);
+  return { ok: true };
 }
 
 /**

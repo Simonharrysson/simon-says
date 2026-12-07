@@ -4,10 +4,12 @@ import { isUuid } from "@/lib/db/ids";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { driftFixOn, hasPendingDrift, repairDrift } from "@/lib/segments/drift-fix";
-import { enqueueVoiceJob, submitVoiceJob, voiceIdOn } from "@/lib/voice/jobs";
+import { enqueueVoiceJob, scoreReadyChunks } from "@/lib/voice/jobs";
+import { voiceIdOn } from "@/lib/voice/on";
 
 export const dynamic = "force-dynamic";
-// Röster: the chunk goes to pyannote after the response (after()); a submit takes a few seconds.
+// Röster: after the response (after()), the meeting's earlier chunks whose lines are in are scored
+// here, in this function (lib/voice/jobs.ts): up to ~40 s of work.
 export const maxDuration = 60;
 
 const noStore = { "cache-control": "no-store" };
@@ -83,15 +85,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .eq("meeting_id", meeting.id)
     .eq("seq", row.seq);
   if (markError) console.error(`audio ${meeting.id}/${row.seq}: mark: ${markError.message}`.slice(0, 300));
-  // Röster (0081): who is speaking in this chunk, when anyone in the förening has enrolled their
-  // voice. Never in the way of the upload: a failure here is logged and the cron tries again.
+  // Röster (0081, 0105): who is speaking, when anyone in the förening has enrolled their voice. This
+  // chunk is queued; the earlier ones whose lines are in by now are scored after the response. Never
+  // in the way of the upload: a failure here is logged and the cron (/api/cron/voice) tries again.
   if (!markError && voiceIdOn()) {
     const seq = row.seq;
     const queued = await enqueueVoiceJob(meeting.id, seq).catch((e: Error) => {
       console.error(`audio ${meeting.id}/${seq}: voice queue: ${e.message}`.slice(0, 300));
       return false;
     });
-    if (queued) after(() => submitVoiceJob(meeting.id, seq).catch((e: Error) => console.error(`audio ${meeting.id}/${seq}: voice: ${e.message}`.slice(0, 300))));
+    if (queued) after(() => scoreReadyChunks(meeting.id).catch((e: Error) => console.error(`audio ${meeting.id}/${seq}: voice: ${e.message}`.slice(0, 300))));
   }
   // Drift guard (0088): lines waiting for this audio are re-heard now (a cheap check first).
   if (!markError && driftFixOn() && (await hasPendingDrift(meeting.id))) after(() => repairDrift(meeting.id));

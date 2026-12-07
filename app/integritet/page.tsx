@@ -13,11 +13,10 @@ export async function generateMetadata(): Promise<Metadata> {
 // Plain-language privacy text for a free service (lib/i18n/messages/*/privacy.json). Update
 // `updated` there when the content changes.
 
-const processors = ["elevenlabs", "anthropic", "pyannote", "google", "supabase", "vercel", "resend"] as const;
+const processors = ["elevenlabs", "anthropic", "google", "supabase", "vercel", "resend"] as const;
 const processorNames: Record<(typeof processors)[number], string> = {
   elevenlabs: "ElevenLabs",
   anthropic: "Anthropic",
-  pyannote: "pyannoteAI",
   google: "Google",
   supabase: "Supabase",
   vercel: "Vercel",

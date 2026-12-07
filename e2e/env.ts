@@ -69,12 +69,8 @@ export function e2eEnv(): Record<string, string> {
     RESEND_API_KEY: "",
     E2E_MAIL_URL: `${FAKE_URL}/resend/emails`,
     E2E_WEB_ROOT: `${FAKE_URL}/web/`,
-    // Röster (0081): the fake pyannote; matching on (only where someone has enrolled).
-    PYANNOTE_API_KEY: "e2e",
-    PYANNOTE_API_URL: `${FAKE_URL}/pyannote`,
+    // Röster (0081, 0105): the real speaker model runs in the app; matching on (only where someone has enrolled).
     VOICE_ID_ENABLED: "1",
-    PYANNOTE_USD_PER_HOUR: "0.16",
-    PYANNOTE_USD_PER_VOICEPRINT: "0.017",
     ALARM_EMAIL: "alarm@e2e.test",
     ADMIN_EMAILS: [ADMIN_EMAIL, ...OPERATORS].join(","),
     CRON_SECRET: runSecret("E2E_CRON_SECRET", () => randomBytes(16).toString("hex")),

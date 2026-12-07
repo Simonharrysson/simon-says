@@ -63,6 +63,7 @@ import { ReopenKomIgang } from "@/components/settings/ReopenKomIgang";
 import { MeetingFolderDetails, VoicesSetting } from "@/components/settings/MeetingSettings";
 import { GoogleExportSetting } from "@/components/settings/GoogleExportSetting";
 import { OldMinutesUpload } from "@/components/settings/OldMinutesUpload";
+import { voiceEnrolOn } from "@/lib/voice/on";
 import { loadMyVoice, orgVoiceCount } from "@/lib/voice/profile";
 import { DriveAccountLostBanner } from "@/components/settings/DriveAccountLostBanner";
 import { orgDriveAccount } from "@/lib/google/drive-account";
@@ -358,7 +359,7 @@ export default async function OrgPage({
     // Röster (0081): how many members have added their voice (a number, never who), and a quiet
     // reminder in Kom igång for an admin who hasn't added theirs (hidden by its cookie).
     settings ? orgVoiceCount(db, id) : Promise.resolve(null),
-    isAdmin && Boolean(getEnv().PYANNOTE_API_KEY)
+    isAdmin && voiceEnrolOn()
       ? cookies().then(async (c) => c.get(VOICE_HINT_COOKIE)?.value !== "0" && (await loadMyVoice(db))?.enrolled === false)
       : Promise.resolve(false),
     // Grupper (0054): the tree and everyone's place, read as the admin (RLS).
