@@ -25,7 +25,7 @@ const VOICE_FILES = [
   "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/*",
   "./node_modules/onnxruntime-common/**/*",
 ];
-const VOICE_ROUTES = ["/api/voice/enrol", "/api/voice/test", "/api/cron/voice", "/api/meetings/[id]/audio"];
+const VOICE_ROUTES = ["/api/voice/probe", "/api/voice/enrol", "/api/voice/test", "/api/cron/voice", "/api/meetings/[id]/audio"];
 const VOICE_EXCLUDES = [
   "./node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*",
   "./node_modules/onnxruntime-node/bin/napi-v6/win32/**/*",
