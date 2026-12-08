@@ -7,8 +7,8 @@ import { expect, expectAccessible, test } from "../fixtures";
 // Röster (0081): Konto → "Din röst" (consent, reading the sentences, done, delete) and a live meeting
 // naming a speaker by their recognised voice. The voiceprint is made and compared by the app itself
 // (the real speaker model, lib/voice/embed.ts): no outside call, no real voice. The browser's microphone reads a synthetic voice with a pause every 5 s
-// (e2e/fake-voice.ts), and the fake ElevenLabs "hears" the sentences as they are read, so the words
-// light up as in real life.
+// (e2e/fake-voice.ts), and the fake ElevenLabs "hears" the sentences as they are read, so the mark
+// follows the reading as in real life.
 
 test.use({
   launchOptions: {
@@ -37,10 +37,12 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   await expect(step).toContainText("Simon Says lyssnar på mötet");
   const done = s.getByRole("button", { name: "Klar", exact: true });
   await expect(done).toBeDisabled();
-  // The words light up as they are heard (the live transcript), never ahead of it.
-  await expect(step.locator('[data-word="now"]')).toBeVisible({ timeout: 10_000 });
+  // All the sentences are on screen (the reader never waits for the page); one is marked.
+  await expect(s.getByText("My voice is mine, and I can delete it whenever I like.")).toBeVisible();
+  await expect(s.locator('li[aria-current="step"]')).toHaveCount(1);
   expect(formatOffenders("Din röst (recording)", await auditBorders(page)), "double borders").toEqual([]);
-  // Read on: the next sentences take over, and the last one ends the recording by itself.
+  // Read on: the mark moves as each sentence is heard read (the live transcript), and the last one
+  // ends the recording by itself.
   await expect(step).toContainText("Beslut hamnar hos rätt person", { timeout: 15_000 });
   await expect(step).toContainText("My voice is mine", { timeout: 20_000 });
   await expect(s.getByText("Simon Says känner igen din röst")).toBeVisible({ timeout: 40_000 });
@@ -58,7 +60,7 @@ async function enrol(page: Page, opts: { test?: boolean } = {}) {
   await expect(s.getByText(/^Spelar in · 0:\d\d$/)).toBeVisible();
   await expect(step).toContainText("Hej Simon Says, det är jag");
   expect(formatOffenders("Din röst (test recording)", await auditBorders(page)), "double borders").toEqual([]);
-  // Read to the end (the words followed, or sentence by sentence on the pauses), it stops by itself.
+  // Read to the end (followed: the last sentence heard ends it; else at the end of the time), it stops by itself.
   await expect(s.getByText("Det var du! ✓")).toBeVisible({ timeout: 45_000 });
   // The exact score is never shown: only steps of ten.
   await expect(s.getByText(/^\d?\d0 % säker$/)).toBeVisible();

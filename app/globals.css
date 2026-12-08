@@ -221,7 +221,6 @@
   /* Konto → "Din röst" (components/views/VoiceEnroll.tsx): the word being read pops (a quick
      spring up and back), the voice orb breathes while it waits, and a
      voice learned sends one soft halo out. Reduced motion: the global rule shows the end at once. */
-  --animate-word-pop: word-pop 300ms var(--ease-out);
   --animate-voice-breathe: voice-breathe 2.8s ease-in-out infinite alternate;
   --animate-voice-halo: voice-halo 900ms var(--ease-out) 120ms both;
 
@@ -250,12 +249,6 @@
     from {
       opacity: 0;
       transform: scale(0.6);
-    }
-  }
-  @keyframes word-pop {
-    40% {
-      scale: 1.12;
-      translate: 0 -2px;
     }
   }
   @keyframes voice-breathe {

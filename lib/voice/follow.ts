@@ -1,32 +1,33 @@
-// Röster: the word cursor of Konto → "Din röst". While the person reads the sentences aloud, the
-// mic goes to ElevenLabs' realtime speech-to-text (a short session of its own, /api/voice/follow)
-// and its running transcript is matched here, word by word, against the sentence on screen. The
-// text is used only for this, in the browser, and never stored. Pure, so it is unit-tested
-// (follow.test.ts) with transcripts shaped like ElevenLabs' (cumulative partials that get revised).
+// Röster: which sentence of Konto → "Din röst" is being read. While the person reads the sentences
+// aloud, the mic goes to ElevenLabs' realtime speech-to-text (a short session of its own,
+// /api/voice/follow) and its running transcript is matched here, word by word, against the
+// sentences on screen. The text is used only for this, in the browser, and never stored. Pure, so
+// it is unit-tested (follow.test.ts) with transcripts shaped like ElevenLabs' (one cumulative
+// partial that gets revised), several of them recorded from the real service.
 //
-// The cursor is the furthest word of the sentence that was heard: it never moves back, and never
-// past what was said. It forgives: case, punctuation, missing å/ä/ö, "sjutton" heard as "17", a
-// misheard word (a close spelling counts), a skipped word or two. A word far ahead of the cursor
-// (a repeat, a stray match) counts only when the word after it matches too. A sentence is done
-// when most of it was heard (≥ 80 %, or its last two words, or its last word and ≥ 60 %) and the
-// reader pauses; read straight on and the next sentence's first words take over at once.
+// It moves on only on words heard, never on time or silence: a sentence is done when its last word
+// was heard, in its place (the word before it, or most of the sentence, heard too); or when the
+// reader is heard reading the next one (one of its first words, a long one, once most of this one
+// was heard; two of its words in a row once half of it was; else three). A short word alone ("is",
+// "a") never does: it is too easily a misheard bit of this sentence. A pause, however long, never moves it, so a breath at a comma or a
+// hesitation before the last word stays on the sentence. Within a sentence it keeps the furthest
+// word heard (for the cursor and the tests): never back, never past what was said. It forgives:
+// case, punctuation, missing å/ä/ö, "sjutton" heard as "17", a misheard word (a close spelling
+// counts), a skipped word or two. A word far ahead of the cursor (a repeat, a stray match) counts
+// only when the word after it matches too.
 
 /** A heard word may match this many sentence words from the cursor (the next, or skip one or two). */
 export const WINDOW = 3;
 /** Further ahead (a reader who skipped a stretch), a match needs the next word to match too. */
 export const RESYNC = 12;
-/** A sentence is done when this share of it was heard (and the reader pauses). */
+/** Most of a sentence: with this share heard, one of the next sentence's first words takes over, if it is this long. */
 export const DONE_SHARE = 0.8;
-/** …or its last word and this share. */
-export const DONE_SHARE_WITH_LAST = 0.6;
-/** The pause that ends a sentence: shorter once its last word was heard. */
-export const PAUSE_MS = 900;
-export const PAUSE_AFTER_LAST_MS = 500;
-/**
- * Heard too poorly to be sure (an accent, a noisy room), but the reader has read it (enough voice
- * for the sentence) and is waiting: after this long a pause, on to the next anyway. Never a dead end.
- */
-export const STALL_PAUSE_MS = 1800;
+export const LONE_WORD_MIN = 4;
+/** Its last word ends a sentence with the word before it, or with this share of it heard. */
+export const DONE_SHARE_WITH_LAST = 0.5;
+/** Words of the next sentence in a row that take over: two once half of this one was heard, else three. */
+export const HALF = 0.5;
+export const NEXT_RUN = 3;
 
 // Numbers said as words: both "17" and "sjutton" become "17". One ("en", "ett", "one") is left
 // out: in Swedish they are mostly articles.
@@ -117,10 +118,8 @@ export interface FollowState {
   word: number;
   /** How many of its words were heard. */
   matched: number;
-  /** Heard enough of it to move on at a pause. */
+  /** Most of it heard: the next sentence's first word takes over. */
   ready: boolean;
-  /** Its last word was heard. */
-  last: boolean;
   /** Where in the transcript this sentence starts (words before it belong to earlier ones). */
   offset: number;
   /**
@@ -128,33 +127,38 @@ export interface FollowState {
    * transcript (ElevenLabs merges "Simon sägs" into "Simons") never moves it.
    */
   anchor: string[];
-  /** Words in the latest transcript, and its last two. */
-  heard: number;
-  tail: string[];
 }
 
 /** How far a revision may have moved the boundary (words either way). */
 export const RELOCATE = 4;
 
 export function initialFollow(): FollowState {
-  return { sentence: 0, word: -1, matched: 0, ready: false, last: false, offset: 0, anchor: [], heard: 0, tail: [] };
+  return { sentence: 0, word: -1, matched: 0, ready: false, offset: 0, anchor: [] };
 }
 
-/** The boundary in a new transcript: right after its anchor words, nearest to where it was. */
+/**
+ * The boundary in a new transcript: right after its anchor words, nearest to where it was. Not
+ * found (a revision dropped the words around it for now): where it was, so a transcript that
+ * shrinks and grows back never hands the last sentence's words to this one.
+ */
 function relocate(heard: string[], offset: number, anchor: string[]): number {
-  if (!anchor.length) return Math.min(offset, heard.length);
+  if (!anchor.length) return offset;
   let best = -1;
   for (let p = Math.max(anchor.length, offset - RELOCATE); p <= Math.min(heard.length, offset + RELOCATE); p++) {
     if (anchor.every((a, k) => same(heard[p - anchor.length + k], a)) && (best === -1 || Math.abs(p - offset) < Math.abs(best - offset))) best = p;
   }
-  return best === -1 ? Math.min(offset, heard.length) : best;
+  return best === -1 ? offset : best;
 }
 
 function isReady(matched: ReadonlySet<number>, count: number): boolean {
+  return count === 0 || matched.size >= Math.ceil(DONE_SHARE * count);
+}
+
+/** Its last word heard, in its place: with the word before it, or with most of the sentence. */
+function isFinished(matched: ReadonlySet<number>, count: number): boolean {
   if (count === 0) return true;
-  const last = matched.has(count - 1);
-  const lastTwo = last && (count < 2 || matched.has(count - 2));
-  return matched.size >= Math.ceil(DONE_SHARE * count) || lastTwo || (last && matched.size >= Math.ceil(DONE_SHARE_WITH_LAST * count));
+  if (!matched.has(count - 1)) return false;
+  return count < 2 || matched.has(count - 2) || matched.size >= Math.ceil(DONE_SHARE_WITH_LAST * count);
 }
 
 /** The first target in [from, to) the heard word matches (and, if `then` is given, the next one `then`). */
@@ -165,9 +169,21 @@ function find(t: Target[], from: number, to: number, word: string, then?: string
   return -1;
 }
 
+/** Heard words from `i` are `run` targets of `t` in a row, starting within its first RESYNC. */
+function runAt(t: Target[], heard: string[], i: number, run: number): boolean {
+  if (i + run > heard.length) return false;
+  for (let j = 0; j + run <= Math.min(t.length, RESYNC + run - 1); j++) {
+    let k = 0;
+    while (k < run && same(heard[i + k], t[j + k].key)) k++;
+    if (k === run) return true;
+  }
+  return false;
+}
+
 /**
- * Match the transcript's words from `offset` against one sentence. Stops where, with the sentence
- * read enough, a word starts the next one (`cross`: its index in the transcript).
+ * Match the transcript's words from `offset` against one sentence. Stops where the sentence ends
+ * (`end`: its last word heard, in its place) or where the next one starts (`cross`), as transcript
+ * indexes: the words from there on belong to the next sentence.
  */
 function align(s: ScriptSentence, next: ScriptSentence | null, heard: string[], offset: number) {
   const matched = new Set<number>();
@@ -181,75 +197,88 @@ function align(s: ScriptSentence, next: ScriptSentence | null, heard: string[], 
         matched.add(j).add(j + 1);
         pos = j + 2;
         i++;
+        if (isFinished(matched, s.count)) return { matched, end: i + 1 };
         continue;
       }
     }
     if (j !== -1) {
       matched.add(j);
       pos = j + 1;
+      if (isFinished(matched, s.count)) return { matched, end: i + 1 };
       continue;
     }
-    if (next && isReady(matched, s.count) && find(next.targets, 0, WINDOW, w) !== -1) return { matched, cross: i };
+    if (next && ((w.length >= LONE_WORD_MIN && isReady(matched, s.count) && find(next.targets, 0, WINDOW, w) !== -1) || runAt(next.targets, heard, i, matched.size >= Math.ceil(HALF * s.count) ? 2 : NEXT_RUN))) return { matched, end: i };
   }
-  return { matched, cross: null };
+  return { matched, end: null };
 }
 
 function summary(s: ScriptSentence, matched: ReadonlySet<number>) {
   let word = -1;
   for (const j of matched) word = Math.max(word, s.targets[j].word);
-  return { word, matched: matched.size, ready: isReady(matched, s.count), last: matched.has(s.count - 1) };
+  return { word, matched: matched.size, ready: isReady(matched, s.count) };
 }
+
+export interface Heard {
+  /** The segments ElevenLabs has committed (at the reader's pauses), in order. */
+  committed: string;
+  /** The segment it is still hearing: revised with every partial, empty after a commit. */
+  partial: string;
+}
+
+/**
+ * A realtime message into the running transcript (null: not a transcript). A follow session's
+ * commits come without a segment index (lib/elevenlabs/events.ts parseEvent wants one, for the
+ * meeting), and after each commit the partial starts over: missing a commit loses every word read
+ * before the reader's pause.
+ */
+export function followMessage(h: Heard, raw: string): Heard | null {
+  let m: { message_type?: unknown; text?: unknown };
+  try {
+    m = JSON.parse(raw) as typeof m;
+  } catch {
+    return null;
+  }
+  const text = typeof m?.text === "string" ? m.text : "";
+  if (m?.message_type === "partial_transcript") return { committed: h.committed, partial: text };
+  if (m?.message_type === "committed_transcript") return { committed: `${h.committed} ${text}`.trim(), partial: "" };
+  return null;
+}
+
+/** The running transcript as one text, for followHeard. */
+export const heardText = (h: Heard) => `${h.committed} ${h.partial}`.trim();
 
 /** A new transcript (everything heard so far, committed and partial, as one text). */
 export function followHeard(state: FollowState, script: Script, text: string): FollowState {
   const n = script.sentences.length;
+  if (state.sentence >= n) return state;
   const heard = tokens(text);
-  const tail = heard.slice(-2);
-  if (state.sentence >= n) return { ...state, heard: heard.length, tail };
   let sentence = state.sentence;
   let offset = relocate(heard, state.offset, state.anchor);
   let anchor = state.anchor;
   for (;;) {
     const s = script.sentences[sentence];
     const next = sentence + 1 < n ? script.sentences[sentence + 1] : null;
-    const { matched, cross } = align(s, next, heard, offset);
-    if (cross !== null) {
+    const { matched, end } = align(s, next, heard, offset);
+    if (end !== null) {
       sentence++;
-      offset = cross;
-      anchor = heard.slice(Math.max(0, cross - 2), cross);
+      offset = end;
+      anchor = heard.slice(Math.max(0, end - 2), end);
+      if (sentence >= n) return { ...initialFollow(), sentence, offset, anchor };
       continue;
     }
     const now = summary(s, matched);
     // Never back: a revised (shorter) transcript keeps what the sentence already had.
     if (sentence === state.sentence) {
+      if (offset === state.offset && now.word <= state.word && now.matched <= state.matched && (!now.ready || state.ready)) return state;
       return {
         sentence,
         offset,
         anchor,
-        heard: heard.length,
-        tail,
         word: Math.max(state.word, now.word),
         matched: Math.max(state.matched, now.matched),
         ready: state.ready || now.ready,
-        last: state.last || now.last,
       };
     }
-    return { sentence, offset, anchor, heard: heard.length, tail, ...now };
+    return { sentence, offset, anchor, ...now };
   }
-}
-
-/**
- * The reader has been quiet for `quietMs`: a sentence heard enough is done; one heard poorly is done
- * too after a longer pause, if there was `enoughVoice` for it (the page measures that).
- */
-export function followPause(state: FollowState, script: Script, quietMs: number, enoughVoice = false): FollowState {
-  if (state.sentence >= script.sentences.length) return state;
-  const done = state.ready ? quietMs >= (state.last ? PAUSE_AFTER_LAST_MS : PAUSE_MS) : enoughVoice && quietMs >= STALL_PAUSE_MS;
-  return done ? followNext(state, script) : state;
-}
-
-/** Skip to the next sentence (the "Nästa" button, or reading without the transcript). */
-export function followNext(state: FollowState, script: Script): FollowState {
-  if (state.sentence >= script.sentences.length) return state;
-  return { ...initialFollow(), sentence: state.sentence + 1, offset: state.heard, anchor: state.tail, heard: state.heard, tail: state.tail };
 }

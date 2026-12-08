@@ -1427,7 +1427,7 @@ const render: Record<string, () => ReactNode> = {
                             ? { outcome: "short" }
                             : undefined
                   }
-                  previewBySentence={view === "recording-sentences"}
+                  previewPlain={view === "recording-sentences"}
                   initialConsent={state === "reconsent" ? { version: "preview", title: "Jag godkänner att mitt röstavtryck sparas", text: "Det görs och jämförs av vår egen kod hos Vercel i Stockholm, sparas krypterat, och du kan ta bort det när du vill. <link>Läs mer</link>" } : undefined}
                   deleted={state === "deleted"}
                 />

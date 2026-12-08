@@ -1,8 +1,9 @@
 // Röster: is the person reading aloud right now? From the mic's loudness only (RMS of the samples
 // the browser already has), on this device: it says *whether* someone speaks, never *what*. Konto →
-// "Din röst" uses it for the pause that ends a sentence (lib/voice/follow.ts), for the voice orb,
-// for the sentence-at-a-time fallback when the live transcript is not there, and to refuse a
-// sample with too little voice before it is sent. Pure and time-injected (activity.test.ts).
+// "Din röst" uses it for the voice orb, to notice a live transcript that no longer follows (voice
+// but no words), for "Klar" (enough voice), and to refuse a sample with too little voice before
+// it is sent. Never to move the reading on: only words heard do (lib/voice/follow.ts). Pure and
+// time-injected (activity.test.ts).
 
 import { VOICED_RMS } from "@/lib/audio/channels";
 import { splitWords } from "./follow";
@@ -82,14 +83,4 @@ export function canFinish(r: { elapsedMs: number; minMs: number; voicedMs: numbe
 export function shouldStop(r: { elapsedMs: number; maxMs: number; minMs: number; voicedMs: number | null; minVoicedMs: number; allReadForMs: number | null }): boolean {
   if (r.elapsedMs >= r.maxMs) return true;
   return r.allReadForMs !== null && r.allReadForMs >= STOP_AFTER_READ_MS && canFinish(r);
-}
-
-/**
- * Following the words: may a long pause move on by the voice alone (followPause's `enoughVoice`)?
- * Only once the transcript has answered since the held audio was sent (`transcriptIn`): until then
- * the words already read are still on their way, and moving on would match them to the next
- * sentence, lighting words not read yet.
- */
-export function stallEnoughVoice(r: { voicedMs: number; readingMs: number; share: number; transcriptIn: boolean }): boolean {
-  return r.transcriptIn && r.voicedMs >= r.share * r.readingMs;
 }
