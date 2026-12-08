@@ -86,7 +86,7 @@ export function shouldStop(r: { elapsedMs: number; maxMs: number; minMs: number;
 }
 
 /** Quiet this long on the last sentence: the reader is probably done. */
-export const POINT_TO_FINISH_MS = 1200;
+export const POINT_TO_FINISH_MS = 2000;
 
 /**
  * Point to "Klar" (a hint, never a move on): the reader is on the last sentence, has gone quiet,

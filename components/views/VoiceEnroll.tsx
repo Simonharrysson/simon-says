@@ -1225,7 +1225,7 @@ function Recorder({
         </div>
         <SentenceList texts={texts} keys={keys} active={plain ? null : view.sentence} label={t("readAloud")} sentenceLabel={(i) => t("sentence", { n: i + 1, total: n })} />
         {/* On a phone the path sits under the sentences, so the header keeps its one line. */}
-        {n > 1 && <SentencePath total={n} active={allRead ? n : active} className={cn("px-1 min-[40rem]:hidden", plain && "hidden")} />}
+        {n > 1 && <SentencePath total={n} active={allRead ? n : active} className={cn("px-1 min-[40rem]:hidden", plain && "invisible")} />}
       </div>
       {/* For screen readers: the sentence being read, when it is followed (the root is a polite live region). */}
       <p className="sr-only">{allRead ? t("cheerDone") : pointKlar ? t("hintPlainDone") : plain ? "" : t("sentence", { n: active + 1, total: n })}</p>
