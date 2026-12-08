@@ -20,7 +20,7 @@
  * word per FOLLOW_WORD_S of audio, as one growing partial transcript (no commits). Like the real
  * reading, which mixes Swedish and English, it must be multilang: a follow session with a pinned
  * language_code, or without multilang_mode, is refused with an input_error, so the page falls
- * back to sentence by sentence and the e2e test that follows the words fails loudly.
+ * back to the plain sentences and the e2e test that follows the reading fails loudly.
  *
  * Simulate a network drop: `curl localhost:8787/drop` (closes every socket without a close frame).
  * Simulate a fatal service error: `curl 'localhost:8787/fatal?type=quota_exceeded'` (also

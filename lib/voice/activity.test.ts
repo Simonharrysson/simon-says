@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sv from "@/lib/i18n/messages/sv/account.json";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, MIN_TEST_SPEECH_S, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS } from "./consent";
-import { canFinish, initialActivity, readingMs, shouldStop, stallEnoughVoice, stepActivity, type Activity } from "./activity";
+import { canFinish, initialActivity, pointToFinish, POINT_TO_FINISH_MS, readingMs, shouldStop, stepActivity, type Activity } from "./activity";
 
 const FRAME = 16;
 const VOICE = 0.12;
@@ -91,13 +91,14 @@ describe("voice activity (Konto → Din röst)", () => {
   });
 });
 
-describe("stallEnoughVoice", () => {
-  const base = { voicedMs: 3000, readingMs: 4000, share: 0.6 };
-  it("enough voice for the sentence: a long pause may move on", () => {
-    expect(stallEnoughVoice({ ...base, transcriptIn: true })).toBe(true);
-    expect(stallEnoughVoice({ ...base, voicedMs: 2000, transcriptIn: true })).toBe(false);
+describe("pointToFinish: the last sentence read but its last word not heard", () => {
+  it("quiet on the last sentence, and it can finish: point to Klar (a hint, never a move on)", () => {
+    expect(pointToFinish({ onLast: true, finishable: true, sinceVoiceMs: POINT_TO_FINISH_MS })).toBe(true);
   });
-  it("a slow connect: until the held audio's transcript is in, never (its words would light the next sentence)", () => {
-    expect(stallEnoughVoice({ ...base, voicedMs: 10_000, transcriptIn: false })).toBe(false);
+  it("still reading, on an earlier sentence, or not yet enough to finish: nothing", () => {
+    expect(pointToFinish({ onLast: true, finishable: true, sinceVoiceMs: POINT_TO_FINISH_MS - 1 })).toBe(false);
+    expect(pointToFinish({ onLast: false, finishable: true, sinceVoiceMs: 10_000 })).toBe(false);
+    expect(pointToFinish({ onLast: true, finishable: false, sinceVoiceMs: 10_000 })).toBe(false);
   });
 });
+

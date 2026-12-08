@@ -140,8 +140,8 @@ describe("LiveStream ↔ fake ElevenLabs", () => {
     let st = initialFollow();
     const script = makeScript([s.s1, s.s2, s.s3, s.s4]);
     for (const p of partials) st = followHeard(st, script, p);
-    // Read straight through: each sentence takes over from the one before; the last waits for a pause.
-    expect(st).toMatchObject({ sentence: 3, ready: true, last: true });
+    // Read straight through: each sentence ends on its last word heard, the last one too: all read.
+    expect(st).toMatchObject({ sentence: 4 });
   });
 
   it("a follow session with a pinned language (or no multilang) is refused, so following can't regress silently", async () => {

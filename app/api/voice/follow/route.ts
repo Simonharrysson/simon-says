@@ -19,8 +19,8 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
  * the browser and is never sent to us or stored. Off whenever adding a voice is off (enrol.ts). At
  * most FOLLOW_PER_HOUR and FOLLOW_PER_DAY a user, and its full length is booked first in the same
  * ledger and under the same daily caps as a meeting's transcription (reserve_follow_spend, 0104),
- * never in a voice cap of its own. Any refusal only means the page follows sentence by sentence
- * instead. Answers `{ token, wsUrl }` (connect to `${wsUrl}&token=${token}`) or `{ error }`.
+ * never in a voice cap of its own. Any refusal only means the page shows the sentences plain
+ * (nothing marked) instead. Answers `{ token, wsUrl }` (connect to `${wsUrl}&token=${token}`) or `{ error }`.
  */
 export async function POST(request: NextRequest) {
   // Only this site's own page, never another site with the cookies.

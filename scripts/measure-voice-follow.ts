@@ -1,30 +1,32 @@
 /**
- * Konto → "Din röst": how fast do the words light up when someone reads them aloud? A recording is
- * played into the page as its microphone (Chrome's fake capture device), and the page is timed from
- * the outside: when "Spela in min röst" was pressed, when the voice starts, when each word lights up.
- * No product instrumentation, so the same script measures any commit.
+ * Konto → "Din röst": does the highlight keep up with the reader, and does it ever run ahead? A
+ * reader made with macOS `say` (scripts/voice-follow-scenarios.ts: straight on, quick, slow with
+ * breaths at the commas, and hesitating just before a sentence's last word) is played into the page
+ * as its microphone (Chrome's fake capture device), and the page is timed from the outside: when
+ * the voice starts, when the mark moves to each sentence. No
+ * product instrumentation, so the same script measures any commit.
  *
  * It drives the design gallery's Recorder (/design?vy=account-voice-none: the real component, no
  * database needed) under `next dev`. /api/voice/follow is answered here: a real single-use
  * ElevenLabs token minted by this script (the same mint as the route), after a delay that stands in
- * for the route's own work (sign-in check, rate limits, the spend booking): `--route-ms`. So the
- * transcript is the real one, and only the route's latency is simulated.
+ * for the route's own work: `--route-ms`. So the transcript is the real one.
  *
- *   say -v Alva -r 170 -o enrol.wav --data-format=LEI16@16000 -f sentences.txt   (sentences s1–s4)
- *   (word timings: ElevenLabs batch speech-to-text with word timestamps → words.json)
- *   ELEVENLABS_API_KEY=… npx tsx scripts/measure-voice-follow.ts --wav enrol.wav --words words.json \
- *     [--url http://127.0.0.1:3200] [--runs 3] [--route-ms 400]
+ *   ELEVENLABS_API_KEY=… npx tsx scripts/measure-voice-follow.ts \
+ *     [--url http://127.0.0.1:3200] [--runs 2] [--scenarios flow180,fast220,slow140,hesitate] [--route-ms 400]
  *
- * Costs: one ~25 s realtime session per run (about $0.002 each). Prints, per run, the time from the
- * press to the first lit word and from the first spoken word to it, the lag of every word (lit −
- * spoken end, median and p90), and the stages (token, socket, session_started, first partial).
+ * Per sentence change it reports: the lag from the reader starting the next sentence (and from
+ * finishing this one), and an EARLY mark when it left a sentence before the reader finished it.
+ * Costs: one ≤35 s realtime session per run (about
+ * $0.002 each at $0.22 an hour).
  */
-import { readFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium, type Page } from "playwright-core";
 import svAccount from "../lib/i18n/messages/sv/account.json";
-import { splitWords } from "../lib/voice/follow";
+import { buildReader, SCENARIOS, type Timeline } from "./voice-follow-scenarios";
 
 const FOLLOW_MAX_SECONDS = 35;
+/** Onset detection in the page and in the file differ by up to this much: closer than it is not "early". */
+const TOLERANCE_MS = 120;
 const fakeWs = process.argv.includes("--ws") ? process.argv[process.argv.indexOf("--ws") + 1] : null;
 const WS_URL =
   "wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v3_live&multilang_mode=true&audio_format=pcm_16000&commit_strategy=vad";
@@ -34,34 +36,6 @@ function arg(name: string, fallback?: string): string {
   if (i !== -1 && process.argv[i + 1]) return process.argv[i + 1];
   if (fallback === undefined) throw new Error(`--${name} is required`);
   return fallback;
-}
-
-interface Word {
-  text: string;
-  start: number;
-  end: number;
-}
-
-/** The spoken words, one per word on screen: a number said as two words ("nine thirty") but heard as one ("9:30") is split in two. */
-function spokenTimes(words: Word[], sentences: string[]): Word[][] {
-  const out: Word[][] = [];
-  let k = 0;
-  for (const s of sentences) {
-    const screen = splitWords(s);
-    const mine: Word[] = [];
-    while (mine.length < screen.length && k < words.length) {
-      const w = words[k++];
-      const ends = /[.?!]$/.test(w.text);
-      if (/^\d+:\d+$/.test(w.text.replace(/[.,]$/, "")) && mine.length + 2 <= screen.length) {
-        const mid = (w.start + w.end) / 2;
-        mine.push({ text: w.text, start: w.start, end: mid }, { text: w.text, start: mid, end: w.end });
-      } else mine.push(w);
-      if (ends) break;
-    }
-    if (mine.length !== screen.length) throw new Error(`words.json does not line up with "${s}" (${mine.length} vs ${screen.length})`);
-    out.push(mine);
-  }
-  return out;
 }
 
 async function mint(key: string): Promise<string> {
@@ -129,30 +103,23 @@ function probe() {
         this.addEventListener("message", (e) => {
           const t = String(e.data);
           if (t.includes('"session_started"')) stamp("started");
-          if (t.includes("_transcript")) {
-            stamp("firstPartial");
-            try {
-              m.partials.push([performance.now(), (JSON.parse(t) as { text: string }).text]);
-            } catch {
-              /* not ours */
-            }
-          }
+          if (t.includes("_transcript")) stamp("firstPartial");
+          // Every message as it came (replayed offline: scripts/replay-voice-follow.ts).
+          m.partials.push([performance.now(), t]);
         });
       }
     }
   } as typeof WebSocket;
-  // The cursor: the active sentence (li[aria-current=step]) and its lit word (data-word=now).
+  // The mark: the sentence being read (li[aria-current=step]); none once all is read (99).
   let last = "";
   const tick = () => {
     const li = document.querySelector('li[aria-current="step"]');
     if (li) {
-      const s = [...(li.parentElement?.children ?? [])].indexOf(li);
-      const words = [...li.querySelectorAll("[data-word]")];
-      const now = words.findIndex((x) => x.getAttribute("data-word") === "now");
-      const key = `${s}:${now}`;
+      const s = [...(li.parentElement?.querySelectorAll(":scope > li") ?? [])].indexOf(li);
+      const key = `${s}`;
       if (key !== last) {
         last = key;
-        m.cursor.push([performance.now(), s, now]);
+        m.cursor.push([performance.now(), s, -1]);
       }
     } else if (last && !last.startsWith("done")) {
       last = "done";
@@ -163,6 +130,7 @@ function probe() {
   requestAnimationFrame(tick);
 }
 
+
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN;
@@ -171,14 +139,24 @@ const pct = (xs: number[], p: number) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN;
 };
+const r0 = (x: number) => (Number.isFinite(x) ? String(Math.round(x)) : "–");
 
-async function run(page: Page, base: string, routeMs: number, key: string, spoken: Word[][], firstStart: number, sentences: string[]) {
+interface Result {
+  /** Highlight on sentence i+1 − the reader starting it (i < n−1). */
+  fromStart: number[];
+  /** Highlight off sentence i − the reader finishing it (every i, the last one: "all read"). */
+  fromEnd: number[];
+  /** Sentence changes before the reader finished the sentence (beyond the tolerance). */
+  early: number;
+  /** Sentence changes that never came. */
+  missed: number;
+}
+
+async function run(page: Page, base: string, routeMs: number, key: string, tl: Timeline, label: string): Promise<Result> {
   await page.route("**/api/voice/follow", async (route) => {
-    const t = Date.now();
     // --ws: a local fake transcriber instead (npm run fake-el), no token needed.
     const token = fakeWs ? "fake" : await mint(key);
-    await new Promise((r) => setTimeout(r, Math.max(0, routeMs - 0)));
-    process.stdout.write(`  (mint ${Date.now() - t - routeMs} ms + route ${routeMs} ms)\n`);
+    await new Promise((r) => setTimeout(r, routeMs));
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ token, wsUrl: fakeWs ?? WS_URL }) });
   });
   await page.goto(`${base}/design?vy=account-voice-none`, { waitUntil: "domcontentloaded", timeout: 120_000 });
@@ -189,88 +167,93 @@ async function run(page: Page, base: string, routeMs: number, key: string, spoke
     await consent.click();
     await page.waitForTimeout(500);
   }
-  // Settle: whatever the page does once consent is given has time to finish, as a person reading the text would give it.
   await page.waitForTimeout(Number(arg("settle-ms", "1500")));
   await page.getByRole("button", { name: "Spela in min röst" }).click();
-  await page.waitForFunction(() => (window as unknown as { __m: { cursor: [number, number][] } }).__m.cursor.some((c) => c[1] === 99), null, { timeout: 45_000 }).catch(() => null);
+  // Until all is read, or the reader is done and a little more.
+  await page
+    .waitForFunction(() => (window as unknown as { __m: { cursor: [number, number][] } }).__m.cursor.some((c) => c[1] === 99), null, { timeout: tl.lengthMs + 6000 })
+    .catch(() => null);
   const m = (await page.evaluate(() => (window as unknown as { __m: unknown }).__m)) as Record<string, number> & { cursor: [number, number, number][]; partials: [number, string][] };
   await page.unroute("**/api/voice/follow");
-  const voice = m.voice;
-  // Each word's first lit time: the cursor at it or past it (a later word of the sentence, or a later sentence).
-  const lit = spoken.map((ws) => ws.map(() => NaN));
-  for (const [t, s, w] of m.cursor) {
-    for (let si = 0; si < spoken.length; si++) {
-      for (let wi = 0; wi < spoken[si].length; wi++) {
-        if (!Number.isNaN(lit[si][wi])) continue;
-        if (si < s || (si === s && w >= wi)) lit[si][wi] = t;
-      }
-    }
+  const at = (ms: number) => m.voice + ms; // timeline → page clock
+  /** The first time the mark was past sentence s (on a later one, or all read: 99). */
+  const movedOff = (s: number) => m.cursor.find(([, cs]) => cs > s)?.[0] ?? NaN;
+  const n = tl.sentences.length;
+  const res: Result = { fromStart: [], fromEnd: [], early: 0, missed: 0 };
+  const lines: string[] = [];
+  tl.sentences.forEach((sen, i) => {
+    const off = movedOff(i);
+    if (Number.isNaN(off)) res.missed++;
+    const fromEnd = off - at(sen.end);
+    res.fromEnd.push(fromEnd);
+    const isEarly = fromEnd < -TOLERANCE_MS;
+    if (isEarly) res.early++;
+    const fromStart = i < n - 1 ? off - at(tl.sentences[i + 1].start) : NaN;
+    if (i < n - 1) res.fromStart.push(fromStart);
+    lines.push(`s${i + 1}→ ${i < n - 1 ? `+${r0(fromStart)} from next start, ` : ""}${r0(fromEnd)} from end${isEarly ? " EARLY" : ""}${Number.isNaN(off) ? " MISSED" : ""}`);
+  });
+  console.log(`  ${lines.join(" | ")}`);
+  // The held audio's words (#163): the first transcript, and the first sentence's end heard (its "from end" above).
+  console.log(`  first transcript ${r0(m.firstPartial - m.voice)} ms after voice`);
+  if (process.env.MEASURE_VERBOSE) for (const [t, s] of m.cursor) console.log(`    mark ${r0(t - m.voice)} ms: ${s === 99 ? "all read" : `s${s + 1}`}`);
+  // --dump dir: the run's messages and timeline, for scripts/replay-voice-follow.ts.
+  const dump = process.argv.includes("--dump") ? arg("dump") : null;
+  if (dump) {
+    mkdirSync(dump, { recursive: true });
+    const events = m.partials.map(([t, raw]) => [Math.round(t - m.voice), raw]);
+    writeFileSync(`${dump}/${label}-${Date.now()}.json`, JSON.stringify({ label, timeline: tl, events, cursor: m.cursor.map(([t, s, w]) => [Math.round(t - m.voice), s, w]) }));
   }
-  const lags: number[] = [];
-  let first: number | null = null;
-  spoken.forEach((ws, si) =>
-    ws.forEach((wd, wi) => {
-      const said = voice + (wd.end - firstStart) * 1000;
-      if (!Number.isNaN(lit[si][wi])) lags.push(lit[si][wi] - said);
-    }),
-  );
-  const firstLit = m.cursor.find(([, s, w]) => s !== 99 && w >= 0);
-  if (firstLit) first = firstLit[0];
-  const rel = (k: string) => (m[k] === undefined ? "–" : `${Math.round(m[k] - m.click)}`);
-  const firstWordIdx = firstLit ? firstLit[2] : -1;
-  const r = {
-    pressToFirstLit: first === null ? NaN : first - m.click,
-    voiceToFirstLit: first === null ? NaN : first - voice,
-    firstLitWord: firstWordIdx,
-    medianLag: median(lags),
-    p90Lag: pct(lags, 0.9),
-    words: lags.length,
-  };
+  return res;
+}
+
+function summarise(label: string, rs: Result[]) {
+  const all = (k: "fromStart" | "fromEnd") => rs.flatMap((r) => r[k]).filter((x) => Number.isFinite(x));
+  const sum = (k: "early" | "missed") => rs.reduce((n, r) => n + r[k], 0);
+  const fs = all("fromStart");
+  const fe = all("fromEnd");
   console.log(
-    `  press→first lit ${Math.round(r.pressToFirstLit)} ms (word ${r.firstLitWord}), voice→first lit ${Math.round(r.voiceToFirstLit)} ms, word lag median ${Math.round(r.medianLag)} ms, p90 ${Math.round(r.p90Lag)} ms (${r.words} words)`,
+    `${label} (${rs.length} runs): next sentence marked +${r0(median(fs))} ms median, +${r0(pct(fs, 0.9))} p90, +${r0(Math.max(...fs))} max from its start ` +
+      `(over 1 s: ${fs.filter((x) => x > 1000).length} of ${fs.length}); ${r0(median(fe))} median / ${r0(Math.max(...fe))} max from the end of the one before; ` +
+      `EARLY ${sum("early")}, missed ${sum("missed")}`,
   );
-  console.log(
-    `  stages from press: mic ${rel("gumDone")}, voice ${rel("voice")}, token ${rel("tokenCall")}→${rel("tokenDone")}, ws ${rel("wsNew")}→open ${rel("wsOpen")}, started ${rel("started")}, first partial ${rel("firstPartial")} "${(m.partials[0]?.[1] ?? "").slice(0, 40)}"`,
-  );
-  if (process.env.MEASURE_VERBOSE) {
-    // Per sentence: each word's lag; and when the transcript changed.
-    spoken.forEach((ws, si) => console.log(`  s${si + 1}: ${ws.map((wd, wi) => `${splitWords(sentences[si])[wi]} ${Math.round(lit[si][wi] - (voice + (wd.end - firstStart) * 1000))}`).join(", ")}`));
-    for (const [t, text] of m.partials) console.log(`    ${Math.round(t - voice)} ms: ${text}`);
-  }
-  return r;
 }
 
 async function main() {
   const key = process.env.ELEVENLABS_API_KEY ?? "";
   if (!key && !fakeWs) throw new Error("ELEVENLABS_API_KEY is not set");
-  const wav = arg("wav");
-  const words = JSON.parse(readFileSync(arg("words"), "utf8")) as Word[];
   const base = arg("url", "http://127.0.0.1:3200");
-  const runs = Number(arg("runs", "3"));
+  const runs = Number(arg("runs", "2"));
   const routeMs = Number(arg("route-ms", "400"));
+  const names = arg("scenarios", SCENARIOS.map((s) => s.name).join(",")).split(",");
   const sentences = (["s1", "s2", "s3", "s4"] as const).map((k) => svAccount.voice[k]);
-  const spoken = spokenTimes(words, sentences);
-  const firstStart = spoken[0][0].start;
-  const browser = await chromium.launch({
-    channel: process.env.MEASURE_CHANNEL ?? "chrome",
-    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", `--use-file-for-fake-audio-capture=${wav}%noloop`],
-  });
-  const results: Awaited<ReturnType<typeof run>>[] = [];
-  try {
-    for (let i = 0; i < runs; i++) {
-      const ctx = await browser.newContext({ locale: "sv-SE", permissions: ["microphone"] });
-      // tsx (esbuild) wraps named functions in __name(): give the page one.
-      await ctx.addInitScript({ content: `var __name = (f) => f; (${probe.toString()})();` });
-      const page = await ctx.newPage();
-      console.log(`run ${i + 1}/${runs}`);
-      results.push(await run(page, base, routeMs, key, spoken, firstStart, sentences));
-      await ctx.close();
+  const everything: Result[] = [];
+  for (const sc of SCENARIOS.filter((s) => names.includes(s.name))) {
+    const wav = `${process.env.TMPDIR ?? "/tmp"}/voice-follow-${sc.name}.wav`;
+    const tl = buildReader(sc, sentences, wav);
+    console.log(`\n${sc.name}: ${(tl.lengthMs / 1000).toFixed(1)} s, sentences ${tl.sentences.map((s) => `${r0(s.start)}–${r0(s.end)}`).join(", ")}`);
+    const browser = await chromium.launch({
+      channel: process.env.MEASURE_CHANNEL ?? "chrome",
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", `--use-file-for-fake-audio-capture=${wav}%noloop`],
+    });
+    const results: Result[] = [];
+    try {
+      for (let i = 0; i < runs; i++) {
+        const ctx = await browser.newContext({ locale: "sv-SE", permissions: ["microphone"] });
+        // tsx (esbuild) wraps named functions in __name(): give the page one.
+        await ctx.addInitScript({ content: `var __name = (f) => f; (${probe.toString()})();` });
+        const page = await ctx.newPage();
+        console.log(` run ${i + 1}/${runs}`);
+        results.push(await run(page, base, routeMs, key, tl, sc.name));
+        await ctx.close();
+      }
+    } finally {
+      await browser.close();
     }
-  } finally {
-    await browser.close();
+    summarise(sc.name, results);
+    everything.push(...results);
   }
-  const col = (k: keyof (typeof results)[number]) => Math.round(median(results.map((r) => r[k] as number)));
-  console.log(`\nmedian of ${runs}: press→first lit ${col("pressToFirstLit")} ms, voice→first lit ${col("voiceToFirstLit")} ms, word lag median ${col("medianLag")} ms, p90 ${col("p90Lag")} ms`);
+  console.log("");
+  summarise("ALL", everything);
 }
 
 void main().catch((e) => {

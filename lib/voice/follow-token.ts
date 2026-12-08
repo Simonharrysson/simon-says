@@ -1,5 +1,5 @@
 // Konto → "Din röst": the live transcript's token (/api/voice/follow), asked for ahead of time. The
-// words light up only once the transcript is connected, and asking for the token takes a round
+// reading is followed only once the transcript is connected, and asking for the token takes a round
 // trip through our server and ElevenLabs (often most of a second): asked for when the person shows
 // they are about to read (ticks the consent, points at "Testa"), it is ready by the time they press
 // record. Only the token is fetched early, never the session: the session's 35 s clock and its cost
