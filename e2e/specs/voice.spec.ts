@@ -242,41 +242,31 @@ test("no connection when sending: the reading is kept, and Skicka igen sends it 
   expect((await db.from("voice_profiles").select("user_id").eq("user_id", me.id)).data).toHaveLength(1);
 });
 
-test("the first words light up as they are read, even when the transcript connects late", async ({ signedIn, newEmail }) => {
+test("the first words are heard as they are read, even when the transcript connects late", async ({ signedIn, newEmail }) => {
   // Simon read the top of two rows before a word lit (2026-12-07): the mic's audio before the
   // transcript had connected was dropped, so its first words were never heard. Now it is held from
   // the mic's first block and sent once connected. Here the token takes 3 s to come (a slow route),
   // and the fake transcriber hears one word per FOLLOW_WORD_S of audio it is sent: if the first
-  // seconds were dropped, the words lit lag seconds behind the time read.
+  // seconds were dropped, the first sentence would end (and the mark move on) seconds late.
   test.setTimeout(60_000);
   const { page } = await signedIn(newEmail("rost-start"), "/installningar");
+  const ROUTE_MS = 3000;
   await page.route("**/api/voice/follow", async (route) => {
-    await new Promise((r) => setTimeout(r, 3000));
+    await new Promise((r) => setTimeout(r, ROUTE_MS));
     await route.continue();
   });
-  // In the page: when the mic opened, and the lit word at every change (performance.now()), counted
-  // from the first sentence's first word (the fake hears the sentences as one running text).
+  // In the page: when the mic opened, and when the mark moved to the second sentence (performance.now()).
   await page.addInitScript(() => {
-    const w = window as unknown as { __mic?: number; __lit: [number, number][] };
-    w.__lit = [];
+    const w = window as unknown as { __mic?: number; __second?: number };
     const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (c) => {
       const stream = await gum(c);
       w.__mic ??= performance.now();
       return stream;
     };
-    let last = -2;
     const tick = () => {
       const li = document.querySelector('li[aria-current="step"]');
-      let at = -1;
-      if (li) {
-        const now = [...li.querySelectorAll("[data-word]")].findIndex((x) => x.getAttribute("data-word") === "now");
-        if (now >= 0) {
-          at = now;
-          for (let p = li.previousElementSibling; p; p = p.previousElementSibling) at += p.querySelectorAll("[data-word]").length;
-        }
-      }
-      if (at !== last) w.__lit.push([performance.now(), (last = at)]);
+      if (li && li.parentElement && [...li.parentElement.querySelectorAll(":scope > li")].indexOf(li) >= 1) w.__second ??= performance.now();
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -291,25 +281,19 @@ test("the first words light up as they are read, even when the transcript connec
   await s.getByRole("button", { name: "Spela in min röst" }).click();
   const step = s.locator('li[aria-current="step"]');
   await expect(step).toContainText("Simon Says lyssnar på mötet");
-  await expect(step.locator('[data-word="now"]')).toBeVisible({ timeout: 15_000 });
-  // The held audio arrives in one go and its words light within moments: look a little later.
-  await page.waitForTimeout(600);
-  const { mic, lit, now } = await page.evaluate(() => {
-    const w = window as unknown as { __mic: number; __lit: [number, number][] };
-    return { mic: w.__mic, lit: w.__lit, now: performance.now() };
+  await expect(step).toContainText("Beslut hamnar hos rätt person", { timeout: 15_000 });
+  const { mic, second } = await page.evaluate(() => {
+    const w = window as unknown as { __mic: number; __second: number };
+    return { mic: w.__mic, second: w.__second };
   });
-  const wordMs = FOLLOW_WORD_S * 1000;
-  const first = lit.find(([, i]) => i >= 0)!;
-  const audioS = (first[0] - mic) / 1000;
-  const reached = Math.max(...lit.map(([, i]) => i));
-  // The audio from the mic's opening was heard: as many words lit as the time read allows (1.5 s
-  // allowance for the audio context starting, the worklet loading and the last partial). Dropped,
-  // they would be seconds behind (measured: 2–3 words lit after 4 s, where 8–9 are due).
-  expect(reached, `word ${reached} lit after ${((now - mic) / 1000).toFixed(2)} s of audio`).toBeGreaterThanOrEqual(Math.floor((now - mic - 1500) / wordMs));
-  // And never ahead of what was read.
-  for (const [t, i] of lit.filter(([, x]) => x >= 0)) expect(i, `word ${i} lit after ${((t - mic) / 1000).toFixed(2)} s`).toBeLessThanOrEqual(Math.floor((t - mic) / wordMs) + 1);
-  // Within budget: the 3 s route, the connection, and the first partial.
-  expect(audioS).toBeLessThan(6);
+  const firstSentenceMs = 10 * FOLLOW_WORD_S * 1000; // "Simon Says lyssnar på mötet och skriver ner det viktigaste."
+  const at = second - mic;
+  // Never ahead of what was read: its ten words take this much audio.
+  expect(at, `moved on after ${(at / 1000).toFixed(2)} s of audio`).toBeGreaterThanOrEqual(firstSentenceMs - 300);
+  // The held audio was heard: on as soon as the transcript connected (the 3 s route, the connection,
+  // the first partial: 3 s allowance, as before). Dropped, its words would only be heard after
+  // the connection: 3 s more (over 6 s).
+  expect(at, `moved on after ${(at / 1000).toFixed(2)} s of audio`).toBeLessThan(Math.max(ROUTE_MS, firstSentenceMs) + 3000);
 });
 
 test("a live meeting names a speaker by their recognised voice", async ({ seedOrg, signedIn, newEmail, request, db }) => {

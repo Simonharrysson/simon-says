@@ -57,11 +57,11 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith(".json")).sort()) {
 }
 const all = { fromStart: [] as number[], fromEnd: [] as number[], early: 0, missed: 0, runs: 0 };
 for (const [label, a] of byLabel) {
-  console.log(`${label} (${a.runs}): +${Math.round(median(a.fromStart))} median, +${Math.round(Math.max(...a.fromStart))} max from next start; ${Math.round(median(a.fromEnd))} / ${Math.round(Math.max(...a.fromEnd))} from end; EARLY ${a.early}, missed ${a.missed}`);
+  console.log(`${label} (${a.runs}): +${Math.round(median(a.fromStart))} median, +${Math.round(Math.max(...a.fromStart))} max from next start; ${Math.round(median(a.fromEnd))} / ${Math.round(Math.max(...a.fromEnd))} from end; EARLY ${a.early}, missed ${a.missed}; over 1 s from next start: ${a.fromStart.filter((x) => x > 1000).length} of ${a.fromStart.length}`);
   all.fromStart.push(...a.fromStart);
   all.fromEnd.push(...a.fromEnd);
   all.early += a.early;
   all.missed += a.missed;
   all.runs += a.runs;
 }
-console.log(`ALL (${all.runs}): +${Math.round(median(all.fromStart))} median, +${Math.round(Math.max(...all.fromStart))} max from next start; ${Math.round(median(all.fromEnd))} / ${Math.round(Math.max(...all.fromEnd))} from end; EARLY ${all.early}, missed ${all.missed}`);
+console.log(`ALL (${all.runs}): +${Math.round(median(all.fromStart))} median, +${Math.round(Math.max(...all.fromStart))} max from next start; ${Math.round(median(all.fromEnd))} / ${Math.round(Math.max(...all.fromEnd))} from end; EARLY ${all.early}, missed ${all.missed}; over 1 s from next start: ${all.fromStart.filter((x) => x > 1000).length} of ${all.fromStart.length}`);

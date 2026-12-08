@@ -118,7 +118,7 @@ describe("POST /api/voice/follow", () => {
     expect(m.mint).not.toHaveBeenCalled();
   });
 
-  it("a failed mint is a plain failure (the page then follows sentence by sentence)", async () => {
+  it("a failed mint is a plain failure (the page then shows the sentences plain)", async () => {
     m.mint.mockRejectedValueOnce(new Error("mintToken: ElevenLabs 401"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect((await call()).status).toBe(502);

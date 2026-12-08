@@ -33,6 +33,7 @@ export const SCENARIOS: Scenario[] = [
   { name: "fast220", rate: 220, gapMs: 250 },
   // The same, with the English sentences in an English voice (Alva reads them with Swedish sounds).
   { name: "flow180en", rate: 180, gapMs: 400, english: "Daniel" },
+  { name: "fast220en", rate: 220, gapMs: 250, english: "Daniel" },
   // Slow, with a breath at each comma (and one in the first sentence).
   {
     name: "slow140",
@@ -47,6 +48,7 @@ export const SCENARIOS: Scenario[] = [
     gapMs: 400,
     pauses: { 0: [[7, 1400]], 1: [[9, 1400]], 2: [[10, 1400]], 3: [[9, 1400]] },
   },
+  { name: "hesitateEn", rate: 200, gapMs: 400, english: "Daniel", pauses: { 0: [[7, 1400]], 1: [[9, 1400]], 2: [[10, 1400]], 3: [[9, 1400]] } },
 ];
 
 export interface Piece {

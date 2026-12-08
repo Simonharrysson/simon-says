@@ -378,7 +378,7 @@ export function VoiceEnroll({
                 checked={consent}
                 onCheckedChange={(v) => {
                   setConsent(v === true);
-                  // About to read: the live transcript's token, so the words light up from the first one.
+                  // About to read: the live transcript's token, so the reading is followed from the first word.
                   if (v === true) tokens.prefetch();
                 }}
               >
@@ -765,7 +765,7 @@ function SentenceList({ texts, keys, active, label, sentenceLabel }: { texts: st
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-surface shadow-xs",
+          "pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-surface",
           pill?.moved && "transition-[translate,height,opacity] duration-300 ease-[cubic-bezier(0.22,1.2,0.36,1)] motion-reduce:transition-none",
           marked === null || !pill ? "opacity-0" : "opacity-100",
         )}
@@ -1010,7 +1010,7 @@ function Recorder({
     /**
      * The live transcript: a short ElevenLabs session of its own (/api/voice/follow), fed 16 kHz PCM
      * from the same mic. Its text is matched to the sentences here and dropped; nothing of it is
-     * sent to us or kept. Anything that goes wrong: sentence by sentence.
+     * sent to us or kept. Anything that goes wrong: the sentences plain.
      *
      * It starts at once, alongside the mic: the token (usually asked for ahead, FollowTokens), taken
      * and connected once the mic is open (a permission prompt must not eat the session's 35 s, and a
