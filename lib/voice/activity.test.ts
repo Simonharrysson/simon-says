@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sv from "@/lib/i18n/messages/sv/account.json";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, MIN_TEST_SPEECH_S, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS } from "./consent";
-import { canFinish, initialActivity, readingMs, shouldStop, stepActivity, type Activity } from "./activity";
+import { canFinish, initialActivity, pointToFinish, POINT_TO_FINISH_MS, readingMs, shouldStop, stepActivity, type Activity } from "./activity";
 
 const FRAME = 16;
 const VOICE = 0.12;
@@ -88,6 +88,17 @@ describe("voice activity (Konto → Din röst)", () => {
   it("the test asks the browser for less voice than the server needs: a brisk reader is not turned away, the server judges", () => {
     expect(TEST_MIN_VOICED_MS).toBeLessThan(MIN_TEST_SPEECH_S * 1000);
     expect(TEST_MIN_MS).toBeLessThanOrEqual(TEST_MIN_VOICED_MS);
+  });
+});
+
+describe("pointToFinish: the last sentence read but its last word not heard", () => {
+  it("quiet on the last sentence, and it can finish: point to Klar (a hint, never a move on)", () => {
+    expect(pointToFinish({ onLast: true, finishable: true, sinceVoiceMs: POINT_TO_FINISH_MS })).toBe(true);
+  });
+  it("still reading, on an earlier sentence, or not yet enough to finish: nothing", () => {
+    expect(pointToFinish({ onLast: true, finishable: true, sinceVoiceMs: POINT_TO_FINISH_MS - 1 })).toBe(false);
+    expect(pointToFinish({ onLast: false, finishable: true, sinceVoiceMs: 10_000 })).toBe(false);
+    expect(pointToFinish({ onLast: true, finishable: false, sinceVoiceMs: 10_000 })).toBe(false);
   });
 });
 

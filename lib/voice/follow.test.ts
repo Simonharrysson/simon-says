@@ -232,6 +232,17 @@ describe("follow the reader (Konto → Din röst)", () => {
     expect(feed(s, ["Hej Simon Says det är jag"])).toMatchObject({ sentence: 0, word: 5 });
   });
 
+  it("the last sentence heard poorly (its last word misheard): never all read by silence; the page points to Klar instead", () => {
+    // "like" heard as "look" (a close spelling like "lake" still counts), then the reader goes quiet:
+    // no next sentence will come to take over.
+    const heard = `${S1} ${S2} ${S3} My voice is mine and I can delete it whenever I look.`;
+    const st = feed(script, [heard, heard, heard]);
+    expect(st.sentence).toBe(3);
+    // The hint (lib/voice/activity.ts pointToFinish) is what helps here; the mark stays honest.
+    // A close mishearing is forgiven and ends it.
+    expect(feed(script, [`${S1} ${S2} ${S3} My voice is mine and I can delete it whenever I lake.`]).sentence).toBe(4);
+  });
+
   it("all sentences read: done, and it stays done", () => {
     const heard = [S1, S2, S3, S4].join(" ");
     const st = feed(script, [heard]);

@@ -13,7 +13,7 @@ import { rms } from "@/lib/audio/channels";
 import { AUDIO_MIME } from "@/lib/audio/recorder";
 import { pcm16ToBase64, resampleTo16kPcm16, TARGET_RATE } from "@/lib/audio/resample";
 import { parseEvent } from "@/lib/elevenlabs/events";
-import { canFinish, initialActivity, shouldStop, stepActivity, type Activity } from "@/lib/voice/activity";
+import { canFinish, initialActivity, pointToFinish, shouldStop, stepActivity, type Activity } from "@/lib/voice/activity";
 import { recordingToWav } from "@/lib/voice/browser-wav";
 import { ENROL_MAX_MS, ENROL_MIN_MS, ENROL_MIN_VOICED_MS, TEST_MAX_MS, TEST_MIN_MS, TEST_MIN_VOICED_MS, VOICE_CONSENT_VERSION } from "@/lib/voice/consent";
 import { followHeard, followMessage, heardText, initialFollow, makeScript, type FollowState, type Heard } from "@/lib/voice/follow";
@@ -856,6 +856,8 @@ function Recorder({
   const [micError, setMicError] = useState(false);
   /** Long enough, with enough voice: "Klar" opens, and reading the last sentence ends it. */
   const [finishable, setFinishable] = useState(!!preview);
+  /** On the last sentence, quiet, and it can finish: point to "Klar" (its last word may not have been heard). */
+  const [quietAtEnd, setQuietAtEnd] = useState(false);
   const rec = useRef<{ mr: MediaRecorder; stream: MediaStream; parts: Blob[]; started: number; cancelled: boolean; ctx: AudioContext | null } | null>(null);
   const modeRef = useRef<FollowMode>("connecting");
   const follow = useRef<FollowState>(initialFollow());
@@ -1157,11 +1159,13 @@ function Recorder({
       setElapsed(ms);
       const readAt = allReadAt.current;
       const gate = { elapsedMs: ms, minMs, minVoicedMs, voicedMs: measured.current ? activity.current.voicedMs : null };
-      setFinishable(canFinish(gate));
+      const can = canFinish(gate);
+      setFinishable(can);
+      setQuietAtEnd(measured.current && pointToFinish({ onLast: follow.current.sentence === n - 1, finishable: can, sinceVoiceMs: activity.current.sinceVoice }));
       if (shouldStop({ ...gate, maxMs: total, allReadForMs: readAt === null ? null : Date.now() - readAt })) stop();
     }, 200);
     return () => clearInterval(timer);
-  }, [micError, minMs, minVoicedMs, preview, stop, total]);
+  }, [micError, minMs, minVoicedMs, n, preview, stop, total]);
 
   if (micError) {
     return (
@@ -1183,18 +1187,21 @@ function Recorder({
   const readAgain = allRead && !finishable && !preview;
   /** The last seconds: say so, as the time bar used to. */
   const endingSoon = !preview && !allRead && elapsed > 0 && total - elapsed <= 5000;
-  const hintKey = readAgain ? "again" : (cheer ?? (endingSoon ? "ending" : plain ? (finishable ? "plainDone" : "plain") : view.heard ? "reading" : "idle"));
-  const hint = readAgain
-    ? t("hintReadAgain")
-    : cheer
-      ? t(cheer)
-      : endingSoon
+  /** "Läst allt? Tryck Klar": plain once it can finish, or quiet on the last sentence (its last word maybe unheard). */
+  const pointKlar = !allRead && ((plain && finishable) || quietAtEnd);
+  const hintKey = readAgain ? "again" : (cheer ?? (endingSoon ? "ending" : pointKlar ? "klar" : plain || view.heard ? "reading" : "idle"));
+  const hint =
+    hintKey === "again"
+      ? t("hintReadAgain")
+      : hintKey === "ending"
         ? t("hintEnding")
-        : plain
-          ? t(finishable ? "hintPlainDone" : "hintReading")
-          : view.heard
+        : hintKey === "klar"
+          ? t("hintPlainDone")
+          : hintKey === "reading"
             ? t("hintReading")
-            : t("hintIdle");
+            : hintKey === "idle"
+              ? t("hintIdle")
+              : t(hintKey);
   return (
     <div className="flex flex-col gap-4">
       {/* The stage: tinted, never framed (it sits in Konto's card). */}
@@ -1217,9 +1224,11 @@ function Recorder({
           {n > 1 && <SentencePath total={n} active={allRead ? n : active} className={cn("hidden min-[40rem]:flex", plain && "invisible")} />}
         </div>
         <SentenceList texts={texts} keys={keys} active={plain ? null : view.sentence} label={t("readAloud")} sentenceLabel={(i) => t("sentence", { n: i + 1, total: n })} />
+        {/* On a phone the path sits under the sentences, so the header keeps its one line. */}
+        {n > 1 && <SentencePath total={n} active={allRead ? n : active} className={cn("px-1 min-[40rem]:hidden", plain && "hidden")} />}
       </div>
       {/* For screen readers: the sentence being read, when it is followed (the root is a polite live region). */}
-      <p className="sr-only">{allRead ? t("cheerDone") : plain ? "" : t("sentence", { n: active + 1, total: n })}</p>
+      <p className="sr-only">{allRead ? t("cheerDone") : pointKlar ? t("hintPlainDone") : plain ? "" : t("sentence", { n: active + 1, total: n })}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" disabled={!finishable} onClick={() => stop()}>
           {t("finish")}

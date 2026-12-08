@@ -22,7 +22,7 @@ export const FLOOR_MAX = 0.015;
 /** A tab in the background hands over one long frame: never count more than this at once. */
 export const MAX_FRAME_MS = 250;
 
-/** How long a sentence takes to read at a natural pace, in ms (about 2.5 words a second). */
+/** How long a sentence takes to read at a natural pace, in ms (about 2.5 words a second): the sentences must fit the time (activity.test.ts). */
 export function readingMs(text: string): number {
   return splitWords(text).reduce((ms, w) => ms + WORD_BASE_MS + w.replace(/[^\p{L}\p{N}]/gu, "").length * WORD_LETTER_MS, 0);
 }
@@ -83,4 +83,16 @@ export function canFinish(r: { elapsedMs: number; minMs: number; voicedMs: numbe
 export function shouldStop(r: { elapsedMs: number; maxMs: number; minMs: number; voicedMs: number | null; minVoicedMs: number; allReadForMs: number | null }): boolean {
   if (r.elapsedMs >= r.maxMs) return true;
   return r.allReadForMs !== null && r.allReadForMs >= STOP_AFTER_READ_MS && canFinish(r);
+}
+
+/** Quiet this long on the last sentence: the reader is probably done. */
+export const POINT_TO_FINISH_MS = 1200;
+
+/**
+ * Point to "Klar" (a hint, never a move on): the reader is on the last sentence, has gone quiet,
+ * and the recording can finish. Its last word may not have been heard (misheard, or lost), so the
+ * mark would wait there until the time runs out; the hint says what to do instead.
+ */
+export function pointToFinish(r: { onLast: boolean; finishable: boolean; sinceVoiceMs: number }): boolean {
+  return r.onLast && r.finishable && r.sinceVoiceMs >= POINT_TO_FINISH_MS;
 }

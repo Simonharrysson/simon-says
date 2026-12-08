@@ -3,7 +3,7 @@
  * reader made with macOS `say` (scripts/voice-follow-scenarios.ts: straight on, quick, slow with
  * breaths at the commas, and hesitating just before a sentence's last word) is played into the page
  * as its microphone (Chrome's fake capture device), and the page is timed from the outside: when
- * the voice starts, when the highlight moves to each sentence, when it reaches each word. No
+ * the voice starts, when the mark moves to each sentence. No
  * product instrumentation, so the same script measures any commit.
  *
  * It drives the design gallery's Recorder (/design?vy=account-voice-none: the real component, no
@@ -15,8 +15,8 @@
  *     [--url http://127.0.0.1:3200] [--runs 2] [--scenarios flow180,fast220,slow140,hesitate] [--route-ms 400]
  *
  * Per sentence change it reports: the lag from the reader starting the next sentence (and from
- * finishing this one), and an EARLY mark when the highlight left a sentence before its last word
- * was said, or lit a word before it was said. Costs: one ≤35 s realtime session per run (about
+ * finishing this one), and an EARLY mark when it left a sentence before the reader finished it.
+ * Costs: one ≤35 s realtime session per run (about
  * $0.002 each at $0.22 an hour).
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -110,18 +110,16 @@ function probe() {
       }
     }
   } as typeof WebSocket;
-  // The cursor: the active sentence (li[aria-current=step]) and its lit word (data-word=now).
+  // The mark: the sentence being read (li[aria-current=step]); none once all is read (99).
   let last = "";
   const tick = () => {
     const li = document.querySelector('li[aria-current="step"]');
     if (li) {
       const s = [...(li.parentElement?.querySelectorAll(":scope > li") ?? [])].indexOf(li);
-      const words = [...li.querySelectorAll("[data-word]")];
-      const now = words.findIndex((x) => x.getAttribute("data-word") === "now");
-      const key = `${s}:${now}`;
+      const key = `${s}`;
       if (key !== last) {
         last = key;
-        m.cursor.push([performance.now(), s, now]);
+        m.cursor.push([performance.now(), s, -1]);
       }
     } else if (last && !last.startsWith("done")) {
       last = "done";
@@ -152,10 +150,6 @@ interface Result {
   early: number;
   /** Sentence changes that never came. */
   missed: number;
-  /** Words lit before they were said (a piece after a pause lit before the reader resumed). */
-  earlyWords: number;
-  /** The highlight reaching a pause's or a sentence's last word − the reader saying it. */
-  wordLag: number[];
 }
 
 async function run(page: Page, base: string, routeMs: number, key: string, tl: Timeline, label: string): Promise<Result> {
@@ -182,13 +176,13 @@ async function run(page: Page, base: string, routeMs: number, key: string, tl: T
   const m = (await page.evaluate(() => (window as unknown as { __m: unknown }).__m)) as Record<string, number> & { cursor: [number, number, number][]; partials: [number, string][] };
   await page.unroute("**/api/voice/follow");
   const at = (ms: number) => m.voice + ms; // timeline → page clock
-  /** The first time the highlight was at sentence > s, or at s on word ≥ w. */
-  const reached = (s: number, w: number) => m.cursor.find(([, cs, cw]) => cs > s || (cs === s && cw >= w))?.[0] ?? NaN;
+  /** The first time the mark was past sentence s (on a later one, or all read: 99). */
+  const movedOff = (s: number) => m.cursor.find(([, cs]) => cs > s)?.[0] ?? NaN;
   const n = tl.sentences.length;
-  const res: Result = { fromStart: [], fromEnd: [], early: 0, missed: 0, earlyWords: 0, wordLag: [] };
+  const res: Result = { fromStart: [], fromEnd: [], early: 0, missed: 0 };
   const lines: string[] = [];
   tl.sentences.forEach((sen, i) => {
-    const off = reached(i + 1, -1);
+    const off = movedOff(i);
     if (Number.isNaN(off)) res.missed++;
     const fromEnd = off - at(sen.end);
     res.fromEnd.push(fromEnd);
@@ -196,23 +190,12 @@ async function run(page: Page, base: string, routeMs: number, key: string, tl: T
     if (isEarly) res.early++;
     const fromStart = i < n - 1 ? off - at(tl.sentences[i + 1].start) : NaN;
     if (i < n - 1) res.fromStart.push(fromStart);
-    for (const [k, p] of sen.pieces.entries()) {
-      // Reached by the word cursor, or by the sentence moving on (no word cursor): whichever first.
-      const lit = reached(i, p.last);
-      res.wordLag.push(lit - at(p.end));
-      if (k > 0) {
-        const first = m.cursor.find(([, cs, cw]) => cs === i && cw >= p.first)?.[0];
-        if (first !== undefined && first < at(p.start) - TOLERANCE_MS) res.earlyWords++;
-      }
-    }
     lines.push(`s${i + 1}→ ${i < n - 1 ? `+${r0(fromStart)} from next start, ` : ""}${r0(fromEnd)} from end${isEarly ? " EARLY" : ""}${Number.isNaN(off) ? " MISSED" : ""}`);
   });
   console.log(`  ${lines.join(" | ")}`);
-  const firstWord = m.cursor.find(([, s, w]) => s === 0 && w >= 0)?.[0];
-  console.log(
-    `  word lag at pieces: ${res.wordLag.map(r0).join(", ")}; early words ${res.earlyWords}; voice→first word lit ${firstWord === undefined ? "– (no word cursor)" : r0(firstWord - m.voice)}; first transcript ${r0(m.firstPartial - m.voice)} ms after voice`,
-  );
-  if (process.env.MEASURE_VERBOSE) for (const [t, s, w] of m.cursor) console.log(`    cursor ${r0(t - m.voice)} ms: s${s === 99 ? "done" : s + 1} w${w}`);
+  // The held audio's words (#163): the first transcript, and the first sentence's end heard (its "from end" above).
+  console.log(`  first transcript ${r0(m.firstPartial - m.voice)} ms after voice`);
+  if (process.env.MEASURE_VERBOSE) for (const [t, s] of m.cursor) console.log(`    mark ${r0(t - m.voice)} ms: ${s === 99 ? "all read" : `s${s + 1}`}`);
   // --dump dir: the run's messages and timeline, for scripts/replay-voice-follow.ts.
   const dump = process.argv.includes("--dump") ? arg("dump") : null;
   if (dump) {
@@ -224,15 +207,14 @@ async function run(page: Page, base: string, routeMs: number, key: string, tl: T
 }
 
 function summarise(label: string, rs: Result[]) {
-  const all = (k: "fromStart" | "fromEnd" | "wordLag") => rs.flatMap((r) => r[k]).filter((x) => Number.isFinite(x));
-  const sum = (k: "early" | "missed" | "earlyWords") => rs.reduce((n, r) => n + r[k], 0);
+  const all = (k: "fromStart" | "fromEnd") => rs.flatMap((r) => r[k]).filter((x) => Number.isFinite(x));
+  const sum = (k: "early" | "missed") => rs.reduce((n, r) => n + r[k], 0);
   const fs = all("fromStart");
   const fe = all("fromEnd");
-  const wl = all("wordLag");
   console.log(
-    `${label} (${rs.length} runs): next sentence lit +${r0(median(fs))} ms median, +${r0(Math.max(...fs))} max from its start; ` +
-      `${r0(median(fe))} median / ${r0(Math.max(...fe))} max from the end of the one before; ` +
-      `EARLY ${sum("early")}, missed ${sum("missed")}, early words ${sum("earlyWords")}; word lag ${r0(median(wl))} median, p90 ${r0(pct(wl, 0.9))}`,
+    `${label} (${rs.length} runs): next sentence marked +${r0(median(fs))} ms median, +${r0(pct(fs, 0.9))} p90, +${r0(Math.max(...fs))} max from its start ` +
+      `(over 1 s: ${fs.filter((x) => x > 1000).length} of ${fs.length}); ${r0(median(fe))} median / ${r0(Math.max(...fe))} max from the end of the one before; ` +
+      `EARLY ${sum("early")}, missed ${sum("missed")}`,
   );
 }
 
